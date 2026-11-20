@@ -41,7 +41,7 @@
     "consola": "^3.4.0",
     "mqtt": "^5.16.1",
     "node-opcua-certificate-manager": "2.169.0",
-    "node-opcua-client": "2.169.0",
+    "node-opcua-client": "2.170.1",
     "nodes7": "0.3.18",
     "yaml": "^2.8.1",
     "zod": "^4.6.7"
