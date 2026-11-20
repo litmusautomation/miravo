@@ -1,0 +1,22 @@
+{
+  "root": true,
+  "title": "Get Started",
+  "description": "Build and run a simulated factory.",
+  "icon": "Rocket",
+  "pages": [
+    "---Introduction---",
+    "index",
+    "what-is-miravo",
+    "agents",
+    "agent-testing",
+    "---Templates---",
+    "templates",
+    "models",
+    "---Protocols---",
+    "protocols",
+    "---Integrations---",
+    "integrations",
+    "---Troubleshooting---",
+    "troubleshooting"
+  ]
+}

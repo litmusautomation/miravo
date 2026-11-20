@@ -1,0 +1,1085 @@
+schema_version: "2"
+model:
+  name: cold-room
+  namespace: com.miravo.industrial.coldchain
+  description: "Refrigerated storage room (chiller +2..+8 degC or freezer -18..-28 degC) with insulation and door-infiltration heat gain, bursty dock-door openings, evaporator frost buildup and periodic defrost, a PI-modulated refrigeration duty that follows a bound refrigeration-available input, slow product temperature, high-temperature alarm, and surfaced fault health"
+
+display:
+  headline: [room_temperature, refrigeration_duty, power_draw]
+
+parameters:
+  # Defaults describe a 3000 m3 frozen store at -20 degC. For a chilled room set setpoint_c to
+  # 2..8 and lower insulation_ua_kw_k and refrigeration_capacity_kw to match its smaller load.
+  setpoint_c:
+    type: float
+    default: -20
+    min: -30
+    max: 10
+    unit: degC
+  room_volume_m3:
+    type: float
+    default: 3000
+    min: 100
+    max: 100000
+    unit: m3
+  floor_area_m2:
+    type: float
+    default: 400
+    min: 20
+    max: 20000
+  # Evaporator capacity with a clean coil at full duty. Sized about 1.8x the average load so the
+  # room pulls down after a door event or defrost and runs at 50-60 % duty.
+  refrigeration_capacity_kw:
+    type: float
+    default: 40
+    min: 2
+    max: 1000
+    unit: kW
+  # Whole-envelope conductance (walls, roof, floor): 0.25 kW/K is about 1800 m2 of 200 mm PIR panel.
+  insulation_ua_kw_k:
+    type: float
+    default: 0.25
+    min: 0.02
+    max: 10
+  door_area_m2:
+    type: float
+    default: 9
+    min: 1
+    max: 40
+  # Openings are generated in steps of 3 per hour, each open for about 90 s: 6 is two streams.
+  door_openings_per_hour:
+    type: float
+    default: 6
+    min: 0
+    max: 36
+  defrost_interval_min:
+    type: float
+    default: 480
+    min: 60
+    max: 1440
+    unit: min
+  defrost_duration_min:
+    type: float
+    default: 20
+    min: 5
+    max: 60
+    unit: min
+  # Shifts the first defrost so rooms on one plant do not all defrost together.
+  defrost_offset_min:
+    type: float
+    default: 0
+    min: 0
+    max: 1440
+    unit: min
+  # Stored product that follows the air temperature slowly (kg per m2 of floor, ~2.5 kJ/kg.K).
+  stock_kg_per_m2:
+    type: float
+    default: 120
+    min: 20
+    max: 2000
+  alarm_band_c:
+    type: float
+    default: 4
+    min: 0.5
+    max: 10
+    unit: degC
+
+inputs:
+  ambient_temp:
+    default: 20
+    unit: degC
+    description: "Air temperature outside the room envelope and doors (dock or warehouse). Bind it per template to a building or dock temperature; unbound it holds 20 degC."
+  refrigeration_available:
+    default: 1
+    unit: pu
+    flow: in
+    medium: coolant
+    description: "Fraction of the refrigeration plant that is serving this room (0 to 1). Bind it per template to a compressor or chiller online or capacity-coverage member; unbound it is 1."
+  product_load_kw:
+    default: 0
+    unit: kW
+    description: "Heat from warm product put into the room, such as pallets arriving above setpoint. Bind it per template to an inbound-flow or dock-door member; unbound it is 0."
+
+methods:
+  Start:
+    description: "Start refrigeration and the evaporator fans."
+    runtime:
+      type: set-members
+      writes:
+        - member: run_command
+          value: true
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the start request is accepted."
+  Stop:
+    description: "Stop refrigeration and the evaporator fans. The room warms toward ambient."
+    runtime:
+      type: set-members
+      writes:
+        - member: run_command
+          value: false
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the stop request is accepted."
+  ResetFault:
+    description: "Reset the active cold room fault."
+    runtime:
+      type: clear-faults
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the reset request is accepted."
+  SetTemperatureSetpoint:
+    description: "Set the room air temperature setpoint."
+    input_arguments:
+      temperature_setpoint:
+        data_type: Double
+        unit: degC
+        description: "Requested room air temperature setpoint."
+    runtime:
+      type: set-parameters
+      writes:
+        - parameter: setpoint_c
+          argument: temperature_setpoint
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the setpoint request is accepted."
+
+members:
+  # Identity and nameplate
+  serial_number: { kind: property, data_type: String, access: read, default: "SN-0000" }
+
+  model_number: { kind: property, data_type: String, access: read, default: "CRM-3000" }
+
+  manufacturer: { kind: property, data_type: String, access: read, default: "Miravo Industrial" }
+
+  run_command: { kind: variable, data_type: Boolean, access: readwrite, default: true }
+
+  operating_pu:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: expression
+      expression: "run_command"
+      min: 0
+      max: 1
+
+  # --- Boundary inputs ---
+  ambient_temperature:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [-40, 55]
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: 1.0
+          input:
+            port: ambient_temp
+      min: -40
+      max: 55
+
+  # Refrigeration coverage. The refrigeration_loss fault multiplies it to 0.
+  refrigeration_available_pu:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: 1.0
+          input:
+            port: refrigeration_available
+      min: 0
+      max: 1
+
+  product_load_in_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 2000]
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: 1.0
+          input:
+            port: product_load_kw
+      min: 0
+      max: 2000
+
+  temperature_setpoint:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [-30, 10]
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: 1.0
+          input:
+            param: setpoint_c
+
+  # --- Dock door activity ---
+  # Twelve independent opening streams of 3 per hour, each open about 90 s. A stream is enabled when
+  # door_openings_per_hour reaches its step (rounded to the nearest 3), so the opening rate follows the
+  # parameter. Overlapping openings merge into one open period.
+  door_event_tag:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: weighted-sum
+          bias: 0
+          terms:
+            - {
+                weight: "clamp(($param.door_openings_per_hour - 0 - 1.5) * 1000, 0, 1)",
+                input:
+                  {
+                    generator:
+                      {
+                        type: impulse,
+                        baseline: 0,
+                        amplitude: 1,
+                        rate_per_hour: 3,
+                        duration_s: 90,
+                      },
+                  },
+              }
+            - {
+                weight: "clamp(($param.door_openings_per_hour - 3 - 1.5) * 1000, 0, 1)",
+                input:
+                  {
+                    generator:
+                      {
+                        type: impulse,
+                        baseline: 0,
+                        amplitude: 1,
+                        rate_per_hour: 3,
+                        duration_s: 90,
+                      },
+                  },
+              }
+            - {
+                weight: "clamp(($param.door_openings_per_hour - 6 - 1.5) * 1000, 0, 1)",
+                input:
+                  {
+                    generator:
+                      {
+                        type: impulse,
+                        baseline: 0,
+                        amplitude: 1,
+                        rate_per_hour: 3,
+                        duration_s: 90,
+                      },
+                  },
+              }
+            - {
+                weight: "clamp(($param.door_openings_per_hour - 9 - 1.5) * 1000, 0, 1)",
+                input:
+                  {
+                    generator:
+                      {
+                        type: impulse,
+                        baseline: 0,
+                        amplitude: 1,
+                        rate_per_hour: 3,
+                        duration_s: 90,
+                      },
+                  },
+              }
+            - {
+                weight: "clamp(($param.door_openings_per_hour - 12 - 1.5) * 1000, 0, 1)",
+                input:
+                  {
+                    generator:
+                      {
+                        type: impulse,
+                        baseline: 0,
+                        amplitude: 1,
+                        rate_per_hour: 3,
+                        duration_s: 90,
+                      },
+                  },
+              }
+            - {
+                weight: "clamp(($param.door_openings_per_hour - 15 - 1.5) * 1000, 0, 1)",
+                input:
+                  {
+                    generator:
+                      {
+                        type: impulse,
+                        baseline: 0,
+                        amplitude: 1,
+                        rate_per_hour: 3,
+                        duration_s: 90,
+                      },
+                  },
+              }
+            - {
+                weight: "clamp(($param.door_openings_per_hour - 18 - 1.5) * 1000, 0, 1)",
+                input:
+                  {
+                    generator:
+                      {
+                        type: impulse,
+                        baseline: 0,
+                        amplitude: 1,
+                        rate_per_hour: 3,
+                        duration_s: 90,
+                      },
+                  },
+              }
+            - {
+                weight: "clamp(($param.door_openings_per_hour - 21 - 1.5) * 1000, 0, 1)",
+                input:
+                  {
+                    generator:
+                      {
+                        type: impulse,
+                        baseline: 0,
+                        amplitude: 1,
+                        rate_per_hour: 3,
+                        duration_s: 90,
+                      },
+                  },
+              }
+            - {
+                weight: "clamp(($param.door_openings_per_hour - 24 - 1.5) * 1000, 0, 1)",
+                input:
+                  {
+                    generator:
+                      {
+                        type: impulse,
+                        baseline: 0,
+                        amplitude: 1,
+                        rate_per_hour: 3,
+                        duration_s: 90,
+                      },
+                  },
+              }
+            - {
+                weight: "clamp(($param.door_openings_per_hour - 27 - 1.5) * 1000, 0, 1)",
+                input:
+                  {
+                    generator:
+                      {
+                        type: impulse,
+                        baseline: 0,
+                        amplitude: 1,
+                        rate_per_hour: 3,
+                        duration_s: 90,
+                      },
+                  },
+              }
+            - {
+                weight: "clamp(($param.door_openings_per_hour - 30 - 1.5) * 1000, 0, 1)",
+                input:
+                  {
+                    generator:
+                      {
+                        type: impulse,
+                        baseline: 0,
+                        amplitude: 1,
+                        rate_per_hour: 3,
+                        duration_s: 90,
+                      },
+                  },
+              }
+            - {
+                weight: "clamp(($param.door_openings_per_hour - 33 - 1.5) * 1000, 0, 1)",
+                input:
+                  {
+                    generator:
+                      {
+                        type: impulse,
+                        baseline: 0,
+                        amplitude: 1,
+                        rate_per_hour: 3,
+                        duration_s: 90,
+                      },
+                  },
+              }
+          min: 0
+          max: 1
+
+  door_open:
+    {
+      kind: variable,
+      data_type: Boolean,
+      access: read,
+      binding: { type: threshold, member: door_event_tag, operator: ">", threshold: 0.5 },
+      default: false,
+    }
+
+  door_open_count:
+    kind: variable
+    data_type: UInt32
+    access: read
+    unit: count
+    eu_range: [0, 4294967295]
+    default: 0
+    generator:
+      type: expression
+      expression: "$prev.door_open_count + max(0, door_open - $prev.door_open)"
+      min: 0
+      max: 4294967295
+
+  door_open_minutes:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: min
+    eu_range: [0, 1000000]
+    generator:
+      type: integrator
+      initial_value: 0
+      gain: 0.0166667
+      bias_rate: 0
+      min: 0
+      max: 1000000
+      wrap: false
+      wrap_at: null
+      input:
+        member: door_event_tag
+
+  # Warm moist air exchange while a door is open. A fully open 3 x 3 m freezer door at 40 K delta
+  # carries about 390 kW (Gosselin); a dock shelter and strip curtain stop about 90 %, so 0.1 kW per
+  # m2 and K. Sanity: 9 m2 x 40 K x 0.1 = 36 kW while open, about 5 kW averaged at 6 openings/h.
+  infiltration_load_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 400]
+    generator:
+      type: expression
+      expression: "door_event_tag * 0.1 * $param.door_area_m2 * max(ambient_temperature - $prev.room_temperature, 0)"
+      min: 0
+      max: 400
+
+  # --- Defrost cycle ---
+  # defrost_phase counts running time as 0..1 of the interval; the last defrost_duration of every
+  # interval is the defrost. The defrost_failure fault multiplies defrost_tag to 0.
+  defrost_phase:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: integrator
+      initial_value: "$param.defrost_offset_min / $param.defrost_interval_min"
+      gain: "1 / ($param.defrost_interval_min * 60)"
+      bias_rate: 0
+      min: 0
+      max: 1
+      wrap: true
+      wrap_at: 1
+      input:
+        member: operating_pu
+
+  defrost_tag:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: expression
+      expression: "clamp((defrost_phase - (1 - $param.defrost_duration_min / $param.defrost_interval_min)) * 1000000, 0, 1)"
+      min: 0
+      max: 1
+
+  defrost_active:
+    {
+      kind: variable,
+      data_type: Boolean,
+      access: read,
+      binding: { type: threshold, member: defrost_tag, operator: ">", threshold: 0.5 },
+      default: false,
+    }
+
+  # Fans run at 90 % and stop during defrost.
+  evaporator_fan_speed:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 100]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: weighted-sum
+          bias: 90
+          terms:
+            - weight: -90
+              input:
+                member: defrost_tag
+            - {
+                weight: 1,
+                input:
+                  {
+                    generator:
+                      {
+                        type: mean-reverting-noise,
+                        mean: 0,
+                        tau: 300,
+                        sigma: 0.5,
+                        initial_value: 0,
+                        min: -1.2,
+                        max: 1.2,
+                      },
+                  },
+              }
+          min: 0
+          max: 100
+
+  # Frost builds on the coil from the moist air that gets in: 0.15 per interval at the baseline, more
+  # with door infiltration. Only a defrost melts it (clear in half the defrost time).
+  # Sanity: 0.15 x 1.75 = 0.26 at the end of an interval at 6 openings/h, so about 13 % lost capacity.
+  frost_level:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: integrator
+      initial_value: 0.1
+      gain: 1
+      bias_rate: 0
+      min: 0
+      max: 1
+      wrap: false
+      wrap_at: null
+      input:
+        generator:
+          type: expression
+          expression: "operating_pu * (1 - defrost_tag) * 0.15 / ($param.defrost_interval_min * 60) * (1 + 0.15 * infiltration_load_kw) - defrost_tag * 2 / ($param.defrost_duration_min * 60)"
+
+  # --- Refrigeration ---
+  # Capacity falls 50 % at full frost and to 15 % without evaporator fans; it is zero in defrost and
+  # follows the refrigeration plant coverage.
+  available_capacity_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 1000]
+    generator:
+      type: expression
+      expression: "$param.refrigeration_capacity_kw * operating_pu * refrigeration_available_pu * (1 - 0.5 * frost_level) * (0.15 + 0.85 * clamp(evaporator_fan_speed / 90, 0, 1)) * (1 - defrost_tag)"
+      min: 0
+      max: 1000
+
+  # PI gain scaled by the room thermal mass per kW of capacity, so the loop damping is the same for
+  # any room size. 40 % per K is the tuning for 3000 m3 and 40 kW.
+  controller_gain:
+    kind: variable
+    data_type: Double
+    access: read
+    eu_range: [5, 400]
+    generator:
+      type: expression
+      expression: "40 * ($param.room_volume_m3 * 2.5 / $param.refrigeration_capacity_kw) / 187.5"
+      min: 5
+      max: 400
+
+  # The integral term is held during defrost and when refrigeration is unavailable, and stops
+  # integrating while the duty is saturated at 100 %, so a recovery pulls down without overshoot.
+  cooling_integral:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 100]
+    generator:
+      type: integrator
+      initial_value: 55
+      gain: 0.04
+      bias_rate: 0
+      min: 0
+      max: 100
+      wrap: false
+      wrap_at: null
+      input:
+        generator:
+          type: expression
+          expression: "($prev.room_temperature - $param.setpoint_c) * controller_gain / 40 * (1 - defrost_tag) * operating_pu * clamp((refrigeration_available_pu - 0.5) * 1000, 0, 1) * (1 - clamp(($prev.refrigeration_duty - 99.5) * 1000, 0, 1) * clamp(($prev.room_temperature - $param.setpoint_c) * 1000, 0, 1))"
+
+  refrigeration_duty:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 100]
+    default: 55
+    generator:
+      type: expression
+      expression: "clamp(controller_gain * ($prev.room_temperature - $param.setpoint_c) + cooling_integral, 0, 100) * operating_pu * (1 - defrost_tag)"
+      min: 0
+      max: 100
+
+  cooling_delivered_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 1000]
+    generator:
+      type: expression
+      expression: "available_capacity_kw * refrigeration_duty / 100"
+      min: 0
+      max: 1000
+
+  # --- Heat balance (kW into the room air) ---
+  envelope_load_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [-100, 500]
+    generator:
+      type: expression
+      expression: "$param.insulation_ua_kw_k * (ambient_temperature - $prev.room_temperature)"
+      min: -100
+      max: 500
+
+  # Lighting and forklifts at 8 W/m2, plus the evaporator fan motors at 4 % of capacity.
+  internal_load_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 200]
+    generator:
+      type: expression
+      expression: "0.008 * $param.floor_area_m2 + 0.04 * $param.refrigeration_capacity_kw * clamp(evaporator_fan_speed / 90, 0, 1)"
+      min: 0
+      max: 200
+
+  # Defrost element or hot-gas heat: 30 % of the capacity reaches the room air, the rest melts the frost.
+  defrost_heat_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 300]
+    generator:
+      type: expression
+      expression: "0.3 * $param.refrigeration_capacity_kw * defrost_tag"
+      min: 0
+      max: 300
+
+  # Heat from the stored product to the air: 0.02 kW per m2 of floor and K.
+  product_heat_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [-200, 200]
+    generator:
+      type: expression
+      expression: "0.02 * $param.floor_area_m2 * ($prev.product_temperature - $prev.room_temperature)"
+      min: -200
+      max: 200
+
+  # The heat the refrigeration plant has to remove from this room, without the defrost heat.
+  # Bind it per template to a compressor or condenser load input.
+  cooling_load_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [-100, 1000]
+    generator:
+      type: expression
+      expression: "envelope_load_kw + infiltration_load_kw + internal_load_kw + product_heat_kw"
+      min: -100
+      max: 1000
+
+  # Air node with thermal mass of 2.5 kJ/K per m3 (air, racking and packaging surfaces).
+  # Sanity (default room at -20 degC, 20 degC ambient): 10 kW envelope + 5 kW doors + 4.8 kW internal
+  # = 20 kW against 37 kW available, so about 55 % duty. Without refrigeration: 25 kW / 7500 kJ/K =
+  # 3 mK/s, held to about 3 K above the product by the product coupling, then 0.3 K/h with the stock.
+  room_temperature:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [-45, 45]
+    default: -20
+    generator:
+      type: integrator
+      initial_value: "$param.setpoint_c"
+      gain: "1 / ($param.room_volume_m3 * 2.5)"
+      bias_rate: 0
+      min: -45
+      max: 45
+      wrap: false
+      wrap_at: null
+      input:
+        generator:
+          type: expression
+          expression: "cooling_load_kw + defrost_heat_kw - cooling_delivered_kw"
+    observation_effects:
+      [
+        { type: white_noise, strength: 0.002, scale: 60 },
+        { type: drift, tau: 900, sigma: 0.001 },
+        { type: quantize, bits: 14 },
+      ]
+
+  # Stored product: 2.5 kJ/kg.K x stock mass, coupled to the air through product_heat_kw. Incoming
+  # warm product (product_load_in_kw) heats it directly. Time constant about 4 h at the defaults.
+  product_temperature:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [-45, 45]
+    default: -20
+    generator:
+      type: integrator
+      initial_value: "$param.setpoint_c"
+      gain: "1 / ($param.floor_area_m2 * $param.stock_kg_per_m2 * 2.5)"
+      bias_rate: 0
+      min: -45
+      max: 45
+      wrap: false
+      wrap_at: null
+      input:
+        generator:
+          type: expression
+          expression: "product_load_in_kw - product_heat_kw"
+    observation_effects:
+      [{ type: white_noise, strength: 0.002, scale: 60 }, { type: quantize, bits: 12 }]
+
+  # The evaporator coil sits below the air by a temperature difference that grows with the delivered
+  # cooling and with frost. In defrost it warms to about +3 degC.
+  # Sanity: 14 K x 20 kW / 40 kW = 7 K below the air, about -27 degC in a -20 degC room.
+  evaporator_coil_temperature:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [-50, 20]
+    default: -27
+    generator:
+      type: first-order-lag
+      tau: 90
+      initial_value: "$param.setpoint_c - 7"
+      gain: 1
+      bias: 0
+      min: -50
+      max: 20
+      input:
+        generator:
+          type: expression
+          expression: "(1 - defrost_tag) * ($prev.room_temperature - 14 * cooling_delivered_kw / $param.refrigeration_capacity_kw * (1 + 0.8 * frost_level)) + defrost_tag * 3"
+    observation_effects:
+      [{ type: white_noise, strength: 0.002, scale: 60 }, { type: quantize, bits: 12 }]
+
+  # Moist door air and defrost steam raise it; refrigeration dries it back. Typical 80-92 %.
+  relative_humidity:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [40, 100]
+    default: 84
+    generator:
+      type: first-order-lag
+      tau: 600
+      initial_value: 84
+      gain: 1
+      bias: 0
+      min: 40
+      max: 100
+      input:
+        generator:
+          type: expression
+          expression: "clamp(82 + 0.12 * infiltration_load_kw + 8 * defrost_tag + 5 * frost_level, 40, 100)"
+    observation_effects:
+      [{ type: white_noise, strength: 0.003 }, { type: quantize, resolution: 0.1 }]
+
+  # --- Alarm ---
+  # High-temperature alarm: asserts after the room has been over setpoint + alarm_band_c for about
+  # 23 min (first-order lag tau 600 s crosses 0.9 after 2.3 tau), so a door event or the defrost bump
+  # does not alarm. It clears about 23 min after the room is back in band.
+  temperature_deviation:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [0, 60]
+    generator:
+      type: expression
+      expression: "max(room_temperature - $param.setpoint_c, 0)"
+      min: 0
+      max: 60
+
+  temperature_alarm_tag:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: hysteresis-relay
+      mode: rising
+      on_threshold: 0.9
+      off_threshold: 0.1
+      output_on: 1
+      output_off: 0
+      initial_state: off
+      input:
+        generator:
+          type: first-order-lag
+          tau: 600
+          initial_value: 0
+          gain: 1
+          bias: 0
+          min: 0
+          max: 1
+          input:
+            generator:
+              type: hysteresis-relay
+              mode: rising
+              on_threshold: "$param.alarm_band_c"
+              off_threshold: "$param.alarm_band_c - 0.5"
+              output_on: 1
+              output_off: 0
+              initial_state: off
+              input:
+                member: temperature_deviation
+
+  temperature_alarm:
+    {
+      kind: variable,
+      data_type: Boolean,
+      access: read,
+      binding: { type: threshold, member: temperature_alarm_tag, operator: ">", threshold: 0.5 },
+      default: false,
+    }
+
+  excursion_count:
+    kind: variable
+    data_type: UInt32
+    access: read
+    unit: count
+    eu_range: [0, 4294967295]
+    default: 0
+    generator:
+      type: expression
+      expression: "$prev.excursion_count + max(0, temperature_alarm - $prev.temperature_alarm)"
+      min: 0
+      max: 4294967295
+
+  # --- Electrical ---
+  # Compressor input power attributed to this room at a coefficient of performance that falls with
+  # lower setpoint: 2.55 at -20 degC, 3.9 at +4 degC.
+  compressor_power_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 500]
+    generator:
+      type: expression
+      expression: "cooling_delivered_kw / clamp(2.2 + 0.07 * ($param.setpoint_c + 25), 1.5, 5)"
+      min: 0
+      max: 500
+
+  # Compressor share, evaporator fans, lighting at 3 W/m2 and the defrost element (60 % of capacity).
+  power_draw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 600]
+    generator:
+      type: expression
+      expression: "compressor_power_kw + operating_pu * (0.04 * $param.refrigeration_capacity_kw * clamp(evaporator_fan_speed / 90, 0, 1) + 0.003 * $param.floor_area_m2) + 0.6 * $param.refrigeration_capacity_kw * defrost_tag"
+      min: 0
+      max: 600
+    observation_effects: [{ type: white_noise, strength: 0.003, scale: 60 }]
+
+  energy_total:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kWh
+    eu_range: [0, 100000000]
+    generator:
+      type: integrator
+      initial_value: 0
+      gain: 0.00027778
+      bias_rate: 0
+      min: 0
+      max: 100000000
+      wrap: false
+      wrap_at: null
+      input:
+        member: power_draw
+
+  # Explicit state and health surfaces
+  running:
+    {
+      kind: variable,
+      data_type: Boolean,
+      access: read,
+      binding: { type: threshold, member: operating_pu, operator: ">", threshold: 0.5 },
+      default: true,
+    }
+
+  fault_active:
+    {
+      kind: variable,
+      data_type: Boolean,
+      access: read,
+      binding: { type: fault-active },
+      default: false,
+    }
+
+  fault_count:
+    {
+      kind: variable,
+      data_type: UInt16,
+      access: read,
+      unit: count,
+      binding: { type: fault-count },
+      default: 0,
+    }
+
+  active_fault_code:
+    {
+      kind: variable,
+      data_type: String,
+      access: read,
+      enum_values: [none, door_left_open, defrost_failure, evap_fan_failure, refrigeration_loss],
+      binding: { type: active-fault-code, fallback: none },
+      default: none,
+    }
+
+  lifecycle_stage:
+    {
+      kind: variable,
+      data_type: String,
+      access: read,
+      enum_values: [healthy, early_wear, degraded, advanced_wear, critical],
+      binding: { type: lifecycle-stage },
+      default: healthy,
+    }
+
+  health_state:
+    {
+      kind: variable,
+      data_type: String,
+      access: read,
+      enum_values: [healthy, early_wear, degraded, advanced_wear, critical, faulted],
+      binding: { type: health-state },
+      default: healthy,
+    }
+
+  availability_state:
+    {
+      kind: variable,
+      data_type: String,
+      access: read,
+      enum_values: [stopped, running, faulted],
+      binding: { type: availability-state, member: operating_pu, operator: ">", threshold: 0.5 },
+      default: running,
+    }
+
+faults:
+  # A door propped open or jammed: no seal, so the infiltration is three times the cycling level, and
+  # the room climbs past its alarm band within about 20 min.
+  - name: door_left_open
+    trigger:
+      condition: "power_draw > 1"
+      rate_per_hour: 0.03
+    effects:
+      door_event_tag: { offset: 1, onset_s: 5, recovery_s: 60, duration_s: 2400 }
+      infiltration_load_kw: { multiplier: 3, onset_s: 5, recovery_s: 60, duration_s: 2400 }
+
+  # The defrost is skipped for 16 h, two intervals (failed timer, heater or termination sensor): the coil keeps frosting
+  # and the capacity falls.
+  - name: defrost_failure
+    trigger:
+      lifecycle_stage: degraded
+      condition: "power_draw > 1"
+      rate_per_hour: 0.6
+    effects:
+      defrost_tag: { multiplier: 0, onset_s: 1, recovery_s: 60, duration_s: 57600 }
+
+  # Evaporator fan motor or contactor failure: only natural convection is left, so the capacity falls
+  # to 15 % and the room warms.
+  - name: evap_fan_failure
+    trigger:
+      lifecycle_stage: advanced_wear
+      condition: "evaporator_fan_speed > 20"
+      rate_per_hour: 0.5
+    effects:
+      evaporator_fan_speed: { multiplier: 0, onset_s: 20, recovery_s: 300, duration_s: 5400 }
+
+  # Compressor rack trip or lost chilled supply: the room is without refrigeration for 90 min even
+  # when the bound input stays at 1. A drop of the bound input has the same effect.
+  - name: refrigeration_loss
+    trigger:
+      condition: "power_draw > 1"
+      rate_per_hour: 0.01
+    effects:
+      refrigeration_available_pu: { multiplier: 0, onset_s: 30, recovery_s: 600, duration_s: 5400 }
+
+lifecycle:
+  running_member: running
+  stages:
+    - name: healthy
+      duration_hours: [7000, 11000]
+      effects: {}
+    - name: early_wear
+      duration_hours: [1500, 2500]
+      effects:
+        infiltration_load_kw: { multiplier: 1.05 }
+    - name: degraded
+      duration_hours: [1000, 1800]
+      effects:
+        infiltration_load_kw: { multiplier: 1.12 }
+        envelope_load_kw: { multiplier: 1.05 }
+    - name: advanced_wear
+      duration_hours: [400, 800]
+      effects:
+        infiltration_load_kw: { multiplier: 1.2 }
+        envelope_load_kw: { multiplier: 1.1 }
+        available_capacity_kw: { multiplier: 0.96 }
+    - name: critical
+      duration_hours: [200, 600]
+      effects:
+        infiltration_load_kw: { multiplier: 1.3 }
+        envelope_load_kw: { multiplier: 1.15 }
+        available_capacity_kw: { multiplier: 0.9 }

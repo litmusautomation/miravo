@@ -1,0 +1,139 @@
+.floor-scene .sf-pipe[data-medium="heat"],
+.floor-scene .sf-glint[data-medium="heat"] {
+  --m: var(--chart-2);
+}
+.floor-scene .sf-pipe[data-medium="heatret"],
+.floor-scene .sf-glint[data-medium="heatret"] {
+  --m: color-mix(in srgb, var(--chart-4) 60%, #6b7480);
+}
+.floor-scene .sf-pipe[data-medium="steam"],
+.floor-scene .sf-glint[data-medium="steam"] {
+  --m: #b8c2c9;
+}
+.floor-scene .bl-window {
+  fill: #0a0705;
+}
+.floor-scene .bl-flame {
+  fill: var(--chart-1);
+  filter: drop-shadow(0 0 0.8px var(--chart-2));
+  opacity: 0;
+}
+.floor-scene .bl-vapour {
+  fill: #aeb7bd;
+}
+.floor-scene .bd-win {
+  fill: #0d1114;
+  stroke: #232a30;
+  stroke-width: 0.3;
+  transition: fill 600ms var(--ease);
+}
+.floor-scene .bd-win[data-on] {
+  fill: #6b675b;
+}
+.floor-scene .bd-cross {
+  fill: #d4dadf;
+}
+.floor-scene .sb-act {
+  fill: #2a2418;
+}
+.floor-scene .sb-act[data-s="a"] {
+  fill: var(--warning);
+  filter: drop-shadow(0 0 1px var(--warning));
+}
+.floor-scene .sf-pipe[data-medium="coolantret"],
+.floor-scene .sf-glint[data-medium="coolantret"] {
+  --m: color-mix(in srgb, var(--chart-4) 55%, #6b7480);
+}
+.floor-scene .sf-pipe[data-medium="duct"],
+.floor-scene .sf-glint[data-medium="duct"] {
+  --m: #6f7a80;
+}
+.floor-scene .sf-glint.sf-glint[data-medium="duct"] {
+  fill: color-mix(in srgb, var(--m) 92%, #ffffff);
+}
+.floor-scene .sf-pipe[data-medium="pw"],
+.floor-scene .sf-glint[data-medium="pw"] {
+  --m: color-mix(in srgb, var(--info) 65%, #8a96a0);
+}
+.floor-scene .cr-glass {
+  fill: color-mix(in srgb, #bcd3dc 7%, transparent);
+  stroke: color-mix(in srgb, #bcd3dc 22%, transparent);
+  stroke-width: 0.3;
+}
+.floor-scene .cr-window {
+  fill: #0d1114;
+  stroke: #2a3238;
+  stroke-width: 0.3;
+}
+.floor-scene .cr-grille {
+  fill: #14191d;
+  stroke: #2a3238;
+  stroke-width: 0.3;
+}
+.floor-scene .cr-port {
+  fill: #0d1114;
+  stroke: #3a444b;
+  stroke-width: 0.3;
+}
+.floor-scene .cr-stream {
+  stroke: #cfdde4;
+  stroke-width: 0.5;
+  stroke-linecap: round;
+  fill: none;
+  opacity: 0;
+}
+.floor-scene .cr-door {
+  fill: #2b3237;
+  stroke: #4a555c;
+  stroke-width: 0.4;
+}
+.floor-scene .cr-white .iso-top {
+  fill: #7d868b;
+}
+.floor-scene .cr-white .iso-shade[data-shade="0"] {
+  fill: #6a7277;
+}
+.floor-scene .cr-white .iso-shade[data-shade="1"] {
+  fill: #586065;
+}
+.floor-scene .cr-white .iso-shade[data-shade="2"] {
+  fill: #474e52;
+}
+.floor-scene .cr-white .iso-shade[data-shade="3"] {
+  fill: #383e42;
+}
+.floor-scene .cr-staff {
+  transition: opacity 600ms var(--ease);
+}
+.floor-scene .cr-lamp,
+.floor-scene .cr-pm {
+  fill: #2a2418;
+}
+.floor-scene .cr-lamp[data-s="a"],
+.floor-scene .cr-pm[data-s="a"] {
+  fill: var(--warning);
+  filter: drop-shadow(0 0 1px var(--warning));
+}
+.floor-scene .cr-lamp[data-s="g"],
+.floor-scene .cr-pm[data-s="g"] {
+  fill: var(--success);
+  filter: drop-shadow(0 0 1px var(--success));
+}
+.floor-scene .cr-pm[data-s="r"] {
+  fill: var(--destructive);
+  filter: drop-shadow(0 0 1px var(--destructive));
+}
+.floor-scene .sf-pipe[data-medium="fuel"],
+.floor-scene .sf-glint[data-medium="fuel"] {
+  --m: #8f8a4c;
+}
+.floor-scene .fuel-tank .tk-level,
+.floor-scene .gen-set .tk-level {
+  fill: #77733f;
+}
+.floor-scene .gs-blade {
+  fill: #2c373e;
+  stroke: #667983;
+  stroke-width: 0.35;
+  stroke-linejoin: round;
+}

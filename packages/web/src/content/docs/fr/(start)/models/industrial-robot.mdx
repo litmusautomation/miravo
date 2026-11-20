@@ -1,0 +1,80 @@
+---
+title: "Robot industriel"
+description: "Simulez un robot à pince à vide ou un robot mobile sur batterie."
+icon: Bot
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="Illustration du modèle Robot industriel"
+    className="mx-auto block aspect-[3/2] h-auto max-h-[28rem] w-auto max-w-full rounded-[var(--miravo-radius-stadium-sm)] object-contain"
+    src="/maquette/spec-industrial-robot.webp"
+  />
+</div>
+
+Dans l'[Usine intelligente](/fr/docs/templates/smart-factory), deux robots fixes déplacent les pièces entre les postes avec des pinces à vide. Un robot mobile sur batterie évacue les pièces terminées et s'arrête pour se recharger.
+
+## Test du modèle
+
+Demandez à votre agent de lancer le test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance la smart factory. Déclenche progressivement une surchauffe d'articulation sur robot-001 et montre-moi quelle mesure change en premier et combien de temps dure une prise une fois le défaut actif.
+```
+
+</div>
+
+Pour faire le test vous-même, [installez Miravo](/fr/docs#installer-miravo-vous-même) et lancez ces commandes depuis le terminal quand le simulateur est à l'arrêt.
+
+```bash
+miravo start -t smart-factory -d
+miravo inject robot-001 joint_overtemp --gradual
+```
+
+Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `robot-001`. Pour annuler le défaut, ajoutez `--clear` à la commande `miravo inject` et retirez `--gradual`.
+
+## Mesures et états
+
+| Valeur | Unité |
+| --- | --- |
+| Commande et état de marche | Booléen |
+| Charge des axes et vide de préhension | % |
+| Durée du cycle | s |
+| Puissance | kW |
+| Température de l'articulation | °C |
+| État de charge et niveau de la batterie | pu, % |
+| Nombre de prises et temps de fonctionnement | Nombre, h |
+| Nombre et code des défauts, cycle de vie et santé | Booléen, nombre, états |
+
+## Modes de panne
+
+- Mauvaise prise. La charge des axes tombe à zéro et le poste s'arrête.
+- Arrêt sur collision. La charge des axes tombe à zéro et la puissance baisse. Effacez le défaut pour lever l'arrêt.
+- Surchauffe d'articulation. La température de l'articulation augmente pendant 10 minutes simulées avant la panne. Elle monte ensuite davantage, le cycle s'allonge et le poste ralentit.
+- Batterie faible. Le robot mobile interrompt son travail et se recharge.
+- Trajet bloqué. Le robot mobile interrompt son travail tant que le passage est bloqué.
+
+## Raccordements et réglages
+
+Le modèle par défaut est un bras fixe. Reliez-le à la pression du collecteur du compresseur pour qu'une perte d'air comprimé affecte la prise. Choisissez la variante mobile pour simuler la décharge et la recharge de la batterie. Utilisez `Maintain` pour remettre l'usure à zéro et effacer les défauts.
+
+## Pages liées
+
+<Cards>
+  <Card title="Modèles" href="/fr/docs/models">
+    Choisissez un autre équipement pour votre usine.
+  </Card>
+  <Card title="Tags" href="/fr/docs/console/tags">
+    Trouvez l'adresse que votre client doit lire.
+  </Card>
+  <Card title="Inspecter le modèle" href="/fr/docs/cli/reference#miravo-models-inspect">
+    Vérifiez les noms des tags, les valeurs par défaut et les défauts avec `miravo models inspect industrial-robot`.
+  </Card>
+  <Card title="Modèles personnalisés" href="/fr/docs/core/custom-content">
+    Copiez ce modèle dans un template et adaptez son comportement.
+  </Card>
+</Cards>

@@ -1,0 +1,6 @@
+const ADMIN_API_PREFIX = "/api";
+const ADMIN_USERNAME = "admin";
+const DEFAULT_ADMIN_PASSWORD = "admin";
+const SESSION_COOKIE_NAME = "miravo_session";
+
+export { ADMIN_API_PREFIX, ADMIN_USERNAME, DEFAULT_ADMIN_PASSWORD, SESSION_COOKIE_NAME };

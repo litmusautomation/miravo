@@ -1,0 +1,54 @@
+{
+  "name": "@miravo/cli-source",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Open-source factory simulator. Describe a plant and your agent builds it: machines that wear and fail on demand, live over OPC UA, Modbus TCP, S7, MQTT and Sparkplug B.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/litmusautomation/miravo.git",
+    "directory": "packages/cli"
+  },
+  "keywords": [
+    "iiot",
+    "factory-simulator",
+    "mqtt",
+    "simulator",
+    "uns",
+    "industrial-iot"
+  ],
+  "engines": {
+    "bun": ">=1.0.0"
+  },
+  "bin": {
+    "miravo": "./src/index.ts"
+  },
+  "files": [
+    "src/",
+    "console-dist/"
+  ],
+  "dependencies": {
+    "@clack/prompts": "^1.9.0",
+    "@miravo/core": "workspace:*",
+    "@miravo/modbus": "workspace:*",
+    "@miravo/mqtt": "workspace:*",
+    "@miravo/opcua": "workspace:*",
+    "@miravo/shared": "workspace:*",
+    "@miravo/s7": "workspace:*",
+    "@miravo/sparkplug": "workspace:*",
+    "commander": "^14.0.0",
+    "consola": "^3.4.0",
+    "mqtt": "^5.16.1",
+    "node-opcua-certificate-manager": "2.169.0",
+    "node-opcua-client": "2.169.0",
+    "nodes7": "0.3.18",
+    "yaml": "^2.8.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@miravo/console": "workspace:*",
+    "graphql": "^17.1.0",
+    "node-opcua-variant": "2.169.0"
+  }
+}

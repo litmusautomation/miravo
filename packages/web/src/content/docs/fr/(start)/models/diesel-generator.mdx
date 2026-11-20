@@ -1,0 +1,80 @@
+---
+title: "Groupe électrogène diesel"
+description: "Testez la production électrique de secours, la consommation de carburant et les défauts de sortie."
+icon: Zap
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="Illustration du modèle Groupe électrogène diesel"
+    className="mx-auto block aspect-[3/2] h-auto max-h-[28rem] w-auto max-w-full rounded-[var(--miravo-radius-stadium-sm)] object-contain"
+    src="/maquette/spec-diesel-generator.webp"
+  />
+</div>
+
+Le groupe simule la tension, la fréquence et la consommation de carburant quand la charge électrique varie. L'[Installation d'alimentation de secours](/fr/docs/templates/backup-power) utilise trois groupes diesel pour le secours. Le [Bâtiment commercial](/fr/docs/templates/commercial-building) utilise un seul groupe de secours.
+
+## Test du modèle
+
+Demandez à votre agent de lancer le test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance l'installation d'alimentation de secours, puis mets backup-power-generator-001 en service. Déclenche un défaut du régulateur de vitesse sur ce groupe et montre-moi la tension et la fréquence avant et après le défaut.
+```
+
+</div>
+
+Pour faire le test vous-même, [installez Miravo](/fr/docs#installer-miravo-vous-même) et lancez ces commandes depuis le terminal quand le simulateur est à l'arrêt.
+
+```bash
+miravo start -t backup-power -d
+miravo call backup-power-generator-001 Start
+miravo inject backup-power-generator-001 governor_fault
+```
+
+Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `backup-power-generator-001`. Pour annuler le défaut, ajoutez `--clear` à la commande `miravo inject`.
+
+## Mesures et états
+
+| Valeur | Unité |
+| --- | --- |
+| Commande et état de marche | Booléen |
+| Consigne, référence et charge réelle | kW |
+| Fréquence interne et fréquence publiée | Hz |
+| Tensions interne, publiée et de batterie | V |
+| Débit et total de carburant consommé, niveau du réservoir | L/h, L, % |
+| Températures du liquide de refroidissement et de l'échappement | °C |
+| Nombre et code des défauts, cycle de vie et santé | Booléen, nombre, états |
+
+## Modes de panne
+
+- Filtre à carburant colmaté. La charge fournie baisse et les gaz d'échappement chauffent.
+- Fuite de liquide de refroidissement. Le liquide chauffe et la charge fournie baisse.
+- Défaut du régulateur de vitesse. La fréquence présente un pic et la tension monte.
+- Batterie de démarrage faible. La tension de la batterie baisse.
+- Panne du thermocouple d'échappement. La température affiche zéro avec une mauvaise qualité.
+
+## Raccordements et réglages
+
+La puissance nominale est de 500 kVA par défaut, sous 400 V à 50 Hz, avec 1000 L de carburant. Utilisez `SetLoadSetpoint` pour demander une charge en kW. La consommation augmente avec la charge et le niveau de carburant baisse au fil du fonctionnement.
+
+## Pages liées
+
+<Cards>
+  <Card title="Modèles" href="/fr/docs/models">
+    Choisissez un autre équipement pour votre usine.
+  </Card>
+  <Card title="Tags" href="/fr/docs/console/tags">
+    Trouvez l'adresse que votre client doit lire.
+  </Card>
+  <Card title="Inspecter le modèle" href="/fr/docs/cli/reference#miravo-models-inspect">
+    Vérifiez les noms des tags, les valeurs par défaut et les défauts avec `miravo models inspect diesel-generator`.
+  </Card>
+  <Card title="Modèles personnalisés" href="/fr/docs/core/custom-content">
+    Copiez ce modèle dans un template et adaptez son comportement.
+  </Card>
+</Cards>

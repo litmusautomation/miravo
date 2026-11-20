@@ -1,0 +1,38 @@
+---
+title: "Integrations"
+description: "Connect a running Miravo factory to Litmus Edge and follow live machine data through Digital Twins and edge analytics."
+icon: Boxes
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+## Litmus Edge connection
+
+Connect a running factory to Litmus Edge to see each machine's live tags in its place on the line. Use that context to analyze downtime at the edge and send plant events to your dashboards. Start with this prompt:
+
+<div className="miravo-prompt-blocks">
+
+```text
+Run the AcmePrecision Detroit demo with Litmus Edge and show me where to watch line downtime in Grafana.
+```
+
+</div>
+
+To connect a factory yourself, use the Console or the CLI. Ignition, AWS IoT SiteWise and Azure IoT are on the roadmap.
+
+## Connection guides
+
+<Cards>
+  <Card title="Litmus Edge" href="/docs/integrations/litmus-edge">
+    Run the Detroit demo or connect your own plant.
+  </Card>
+  <Card title="Console integrations" href="/docs/console/integrations">
+    Save a connection and preview what Miravo creates in Litmus Edge.
+  </Card>
+  <Card title="CLI integrations" href="/docs/cli/integrations/litmus-edge">
+    Preview, apply, export or clean up the mapping from the shell.
+  </Card>
+  <Card title="Protocols" href="/docs/protocols">
+    Get the endpoint and an example tag for your own client.
+  </Card>
+</Cards>

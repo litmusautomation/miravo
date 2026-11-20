@@ -1,0 +1,73 @@
+---
+title: "Control"
+description: "Set the simulation speed, configure protocol connections and trigger faults in the running factory."
+icon: SlidersHorizontal
+---
+
+import { Callout } from "@/components/docs/mdx-primitives";
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Ask your agent to change the running simulation.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Run the smart factory at 60x. Trigger valve_leak on compressor-001 and show me what happens to press-001 as the air pressure drops.
+```
+
+```text
+Turn off MQTT in the running smart factory. Leave the other protocols on.
+```
+
+</div>
+
+## Simulation speed and protocols
+
+In the Console, open **Control**, then **Monitor**. Use **Pause** to freeze simulated time and **Resume** to continue. Enter a multiplier under **Speed** and click **Set**. At `60`, one real minute is one simulated hour. The multiplier can go up to `1000`.
+
+To turn off a protocol, expand its card and click the disable button, such as **Disable MQTT**. This drops active connections on that protocol.
+
+To change a protocol's settings, expand its card and select **Edit settings**. Choose **Apply & restart** for an enabled protocol or **Apply & enable** for a disabled one. Applying interrupts that protocol's connections. If the replacement fails, the protocol stays disabled. Correct the settings and try again. If Miravo reports that the previous connection failed to stop, restart Miravo before retrying.
+
+Use **Bind address** `127.0.0.1` for local clients. Read [Security](/docs/cli/security) before using a network address. For MQTT, Sparkplug B, OPC UA and Modbus TCP, **Port** `0` lets Miravo choose a free port. Siemens S7 requires a port from `1` to `65535`. Copy the endpoint the card shows after applying. See [`miravo adapter`](/docs/cli/reference#miravo-adapter) for protocol options.
+
+### MQTT and Sparkplug connections
+
+Configure **MQTT** and **Sparkplug B** separately. Choose **Embedded broker** or **External broker**. For an external broker, enter the **Broker URL** and put credentials in the separate fields. If the URL changes and credentials are already set, choose **Replace credentials** or **No credentials**. Use **Keep existing credentials** for the current broker.
+
+With persistence enabled, supply the external broker URL and any required credentials at startup to restore saved broker settings. See the startup options for [MQTT](/docs/protocols/mqtt) and [Sparkplug B](/docs/protocols/sparkplug).
+
+For Sparkplug B, fill in **Group ID** and **Edge Node ID**. If you set **Primary Host ID**, **Waiting for primary host** means the broker is connected and publication waits for that host to come online. **Preparing session** means Sparkplug B is setting up the session. Changing the identity starts a new session and publishes fresh birth messages.
+
+## Fault controls
+
+<span id="operate" />
+
+On **Control**, open **Operate**. In **Fault Lab**, select `compressor-001` and `valve_leak`, then click **Trigger**. Open **Events** to follow the fault and any downstream effects. To end the fault early, return to **Fault Lab** and click **Clear**.
+
+## Factory reset
+
+<span id="reset" />
+
+<Callout type="warn" title="Reset removes all running equipment">
+  Reset unloads every template and removes every machine, including standalone assets. With persistence on, the factory stays empty after restart. A run started with `--template none` leaves any previously saved state untouched. To remove a single template, use **Unload** on its card in **Factory**.
+</Callout>
+
+To empty the factory, open **Operate**. In **Danger Zone**, click **Reset**, then **Confirm Reset**. See [`miravo reset`](/docs/cli/reference#miravo-reset) for the shell path.
+
+## Where to go next
+
+<Cards>
+  <Card title="Events" href="/docs/console/events">
+    Trace when a fault began and which machines recovered.
+  </Card>
+  <Card title="Tags" href="/docs/console/tags">
+    Check the addresses available after enabling a protocol.
+  </Card>
+  <Card title="CLI reference" href="/docs/cli/reference#miravo-inject">
+    Script a fault test with the same fault each run.
+  </Card>
+  <Card title="Troubleshooting" href="/docs/troubleshooting">
+    Resolve port conflicts and restore a working connection.
+  </Card>
+</Cards>

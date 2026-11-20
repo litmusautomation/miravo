@@ -1,0 +1,86 @@
+---
+title: "Modbus TCP"
+description: "Poll the holding registers of a running Miravo factory and find the address and type of each tag."
+icon: Cable
+---
+
+import { ProtocolBadge } from "@/components/docs/mdx-primitives";
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<ProtocolBadge protocol="Modbus TCP" />
+
+## Modbus TCP connection
+
+<div className="miravo-prompt-blocks">
+
+```text
+Start the smart factory on Modbus TCP. Read the CNC spindle speed setpoint and give me the endpoint, holding register address and data type for my polling client.
+```
+
+</div>
+
+To start it yourself, run `miravo start -t smart-factory`. Built-in templates enable Modbus TCP. For a custom template, add `protocols.modbus` or pass `--modbus` to [`miravo start`](/docs/cli/reference#miravo-start).
+
+Connect to `127.0.0.1:1502`. Use `--modbus-port` or `--modbus-host` to change the endpoint. Set your client to use zero-based holding register addresses. A float32 or 32-bit integer takes two registers in big-endian word and byte order (`AB CD`). Turn off word swapping. The server accepts unit IDs `0` to `255`.
+
+For a client on another machine, read [Security](/docs/cli/security) first. Modbus TCP has no authentication. A client that reaches the port can read values and write to writable tags. On an isolated network, pass `--modbus-host 0.0.0.0` or set `MIRAVO_MODBUS_HOST` or `protocols.modbus.host` to a reachable bind address.
+
+## Smart Factory register map
+
+| Asset and tag | Address | Registers | Access |
+| --- | --- | --- | --- |
+| `cnc-001` · `run_command` | `0` | 1 Boolean | Read/write |
+| `cnc-001` · `spindle_speed_setpoint` | `1` | 2 float32 | Read only |
+| `cnc-001` · `spindle_speed_feedback` | `5` | 2 float32 | Read only |
+| `cnc-001` · `running` | `7` | 1 Boolean | Read only |
+| `wash-001` · `run_command` | `112` | 1 Boolean | Read/write |
+
+Find the live map with `miravo adapter inspect modbus --json`, in **Tags** in the Console or at `GET /api/manifest`. Addresses stay put while the adapter runs. A restart rebuilds the map, so changes to the template or models can shift addresses. If you reach the 65,536-register limit, use fewer assets or read the full plant over MQTT or OPC UA. Strings such as production stop reasons are available through those protocols.
+
+<h2 id="how-to-know-it-worked">Spindle speed read</h2>
+
+Read two holding registers at address `1` with FC03. Decode `0x45FA 0x0000` as one float32 to get `8000.0` rpm. Run this example with Python 3:
+
+```bash
+python3 - <<'EOF'
+import socket, struct
+
+def read(n):
+    data = b""
+    while len(data) < n:
+        chunk = s.recv(n - len(data))
+        if not chunk:
+            raise SystemExit("connection closed")
+        data += chunk
+    return data
+
+s = socket.create_connection(("127.0.0.1", 1502), timeout=5)
+s.sendall(struct.pack(">HHHBBHH", 1, 0, 6, 1, 3, 1, 2))  # unit 1, FC03, address 1, 2 registers
+_, _, length = struct.unpack(">HHH", read(6))  # MBAP header: transaction, protocol, length
+pdu = read(length)  # unit, function code, byte count, data
+if pdu[1] & 0x80:
+    raise SystemExit(f"Modbus exception {pdu[2]:02d}")
+print(struct.unpack(">f", pdu[3:7])[0])
+EOF
+```
+
+The script prints the current setpoint, such as `8000.0`. The setpoint ranges from 7500 to 11000 rpm over a 600-second simulated cycle. Compare the result with the setpoint in the Console. A silent server times out after five seconds. Run `miravo status` to check for open connections or successful reads. For scripts, use `GET /api/metrics`. A polling client may open a new connection for each read.
+
+FC04 reads the same values as FC03. Use FC06 for a single-register write or FC16 for a multi-register write. A write must cover the entire value of a writable tag. If a read returns exception `02`, check the address and wait for the first tick. Use [Modbus troubleshooting](/docs/troubleshooting#modbus-returns-an-exception) for other exceptions and request limits.
+
+## Next steps
+
+<Cards>
+  <Card title="Console Tags" href="/docs/console/tags">
+    Look up register addresses and download the current map as CSV.
+  </Card>
+  <Card title="CLI probe" href="/docs/cli/reference#miravo-probe">
+    Verify live reads from a local Modbus TCP endpoint.
+  </Card>
+  <Card title="Production lines" href="/docs/core/production-lines">
+    Learn what station states, counts and durations represent.
+  </Card>
+  <Card title="Litmus Edge" href="/docs/integrations/litmus-edge">
+    Poll holding registers and analyze the machine values in context at the edge.
+  </Card>
+</Cards>

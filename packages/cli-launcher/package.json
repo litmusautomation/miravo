@@ -1,0 +1,31 @@
+{
+  "name": "@litmusio/miravo",
+  "version": "0.0.0",
+  "description": "Open-source factory simulator. Describe a plant and your agent builds it: machines that wear and fail on demand, live over OPC UA, Modbus TCP, S7, MQTT and Sparkplug B.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/litmusautomation/miravo.git",
+    "directory": "packages/cli-launcher"
+  },
+  "bin": {
+    "miravo": "bin/miravo.js"
+  },
+  "files": [
+    "bin/",
+    "install.sh",
+    "install.ps1",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "private": true,
+  "optionalDependencies": {},
+  "exports": {
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

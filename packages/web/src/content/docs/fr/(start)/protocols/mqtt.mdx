@@ -1,0 +1,65 @@
+---
+title: "MQTT"
+description: "Abonnez-vous aux valeurs Miravo en direct sur des topics MQTT qui suivent la hiérarchie de l'usine."
+icon: Radio
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+## Connexion MQTT
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance la smart factory en MQTT. Lis la vitesse mesurée de la broche CNC et donne-moi l'URL du broker, le topic et un exemple de message pour mon tableau de bord.
+```
+
+</div>
+
+Pour lancer l'usine vous-même, exécutez `miravo start -t smart-factory`. MQTT est actif par défaut. Le broker intégré écoute sur `mqtt://127.0.0.1:1883`. Utilisez `--mqtt-port` et `--mqtt-host` pour modifier l'endpoint ou `--no-mqtt` pour désactiver MQTT.
+
+Pour un client sur une autre machine, lisez d'abord la page [Sécurité](/fr/docs/cli/security). Tout client qui atteint le broker intégré peut s'abonner et publier sans authentification ni TLS. Pour commander une machine, utilisez la [Console](/fr/docs/console/control#operate) ou l'API d'administration. Sur un réseau isolé, passez `--mqtt-host 0.0.0.0` ou définissez une adresse d'écoute accessible avec `MIRAVO_MQTT_HOST` ou `protocols.mqtt.host`. Ouvrez [**Control** dans la Console](/fr/docs/console/control#connexions-mqtt-et-sparkplug) pour modifier les réglages du broker ou connecter Miravo à un broker externe.
+
+## Topics de la Smart Factory
+
+Connectez [MQTT Explorer](http://mqtt-explorer.com/) à `localhost:1883` et abonnez-vous à `#` pour voir toute l'usine. Pour voir uniquement les tags du CNC, abonnez-vous à `MiravoWorks/smart-factory/production/machining/cnc-001/#`. Les topics suivent le format `enterprise/site/area/line/asset/member`.
+
+Pour vous abonner en ligne de commande avec Node.js installé, exécutez :
+
+```bash
+npx mqtt sub -h 127.0.0.1 -p 1883 -t 'MiravoWorks/smart-factory/#' -v
+```
+
+Avec Mosquitto, exécutez `mosquitto_sub -h 127.0.0.1 -p 1883 -t '#' -v`. Chaque ligne affiche un topic et son contenu. Voici un exemple de topic et de message JSON :
+
+```text
+MiravoWorks/smart-factory/production/machining/cnc-001/spindle_speed_feedback
+{"value":7999.6368005619,"timestamp":1791170002313,"quality":"good","unit":"rpm","assetId":"cnc-001","model":"cnc-spindle","dataType":"Double"}
+```
+
+`timestamp` est exprimé en millisecondes depuis l'époque Unix. `quality` vaut `good`, `uncertain` ou `bad`. `unit` apparaît si le tag a une unité. Retrouvez tous les topics avec `miravo adapter inspect mqtt` ou dans **Tags** dans la Console.
+
+<h2 id="verify-data-is-flowing">Valeurs en direct et valeurs retenues</h2>
+
+Un nouvel abonné reçoit aussitôt la dernière valeur retenue de chaque topic correspondant, même celle d'un tag constant. Gardez l'abonnement ouvert pour voir la vitesse mesurée de la broche en direct. Avec le broker intégré, `miravo status` affiche le nombre de clients MQTT connectés. Avec un broker externe, la commande indique si Miravo est connecté à ce broker. Dans un script, utilisez `GET /api/metrics`.
+
+Définissez `protocols.mqtt.payload: plain` pour publier des valeurs brutes en UTF-8 comme `7999.6368005619`, `true` ou `running`. Gardez le format par défaut `envelope` si votre client a besoin des horodatages, de la qualité ou des unités.
+
+Définissez `protocols.mqtt.retain: false` pour ne plus retenir les nouvelles valeurs. Si vous supprimez un équipement avec la rétention activée, Miravo efface automatiquement ses topics retenus sur le broker connecté. Avec `--mqtt-mode external`, le broker conserve les messages retenus après l'arrêt de Miravo. [Effacez les anciens topics MQTT](/fr/docs/troubleshooting#les-topics-mqtt-restent-après-larrêt) s'ils apparaissent toujours dans votre client.
+
+## Étapes suivantes
+
+<Cards>
+  <Card title="Tags dans la Console" href="/fr/docs/console/tags">
+    Filtrez les tags MQTT et téléchargez la liste des topics en CSV.
+  </Card>
+  <Card title="Sonde CLI" href="/fr/docs/cli/reference#miravo-probe">
+    Vérifiez les publications MQTT depuis un broker local.
+  </Card>
+  <Card title="Sparkplug B" href="/fr/docs/protocols/sparkplug">
+    Connectez une application hôte Sparkplug aux métriques et aux messages de cycle de vie des Devices.
+  </Card>
+  <Card title="Litmus Edge" href="/fr/docs/integrations/litmus-edge">
+    Connectez les capteurs MQTT simulés et utilisez leurs topics dans vos traitements en périphérie.
+  </Card>
+</Cards>

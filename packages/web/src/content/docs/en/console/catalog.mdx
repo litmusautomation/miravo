@@ -1,0 +1,55 @@
+---
+title: "Templates and Models"
+description: "Add a complete plant from a template or add standalone machines from a model."
+icon: Layers
+---
+
+import { Figure } from "@/components/docs/mdx-primitives";
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Tell your agent what equipment to add to the running factory.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Add two standalone centrifugal pumps to my running factory using the prefix test-pump. Give me their asset IDs.
+```
+
+</div>
+
+## Templates
+
+In the Console sidebar, open **Templates**. Click **Launch** on a card and confirm with **Launch**. The template joins the running factory. A template can be loaded once at a time. If it shows **Loaded**, use **Open** to find its card in **Factory**.
+
+Use **Inspect** to see which assets the template adds in **Overview**, browse their hierarchy in **UNS** or download the YAML or a Litmus Edge template file in **Export**.
+
+<Figure caption="Inspect a template before adding its machines to the factory.">
+  <img
+    alt="Miravo Console template catalog"
+    className="w-full rounded-[var(--miravo-radius-stadium-sm)]"
+    src="/screenshots/console/catalog.png"
+  />
+</Figure>
+
+## Models
+
+Open **Models** in the sidebar. Use **Inspect** to check a model's tags and faults or use **Export** to download its YAML or Litmus Edge Digital Twins model.
+
+Click **Spawn** to add standalone machines. In **ID or prefix**, enter a full ID like `pump-001` for one machine or a prefix like `test-pump` to generate IDs for a batch. The preview shows expected IDs. Check the confirmation for the IDs Miravo created. If you select a protocol that is off, spawning also enables it and opens its port.
+
+## Where to go next
+
+<Cards>
+  <Card title="Built-in templates" href="/docs/templates">
+    Pick a plant based on the process you want to test.
+  </Card>
+  <Card title="Built-in models" href="/docs/models">
+    Find a machine with the readings and faults you need.
+  </Card>
+  <Card title="Factory" href="/docs/console/factory#the-floor">
+    Open the live floor of a built-in template.
+  </Card>
+  <Card title="CLI reference" href="/docs/cli/reference#miravo-load">
+    Load and unload templates or spawn machines from the shell.
+  </Card>
+</Cards>

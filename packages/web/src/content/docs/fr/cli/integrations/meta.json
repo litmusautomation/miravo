@@ -1,0 +1,5 @@
+{
+  "title": "Intégrations",
+  "description": "Provisionnez des ressources intégration depuis des scripts, le CI et des workflows headless.",
+  "pages": ["litmus-edge"]
+}

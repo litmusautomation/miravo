@@ -1,0 +1,220 @@
+---
+title: "Litmus Edge"
+description: "Connect a Miravo factory to Litmus Edge, follow live values in Digital Twins and analyze them at the edge."
+icon: /litmus-logo.svg
+---
+
+import { Callout, Figure } from "@/components/docs/mdx-primitives";
+import { Accordion, Accordions } from "fumadocs-ui/components/accordion";
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="Litmus Edge logo"
+    className="h-32 w-auto object-contain"
+    src="/litmus-edge-logo.svg"
+  />
+</div>
+
+Connect your running factory to [Litmus Edge](https://litmus.io/litmus-edge). Follow live machine values in Digital Twins and see how a fault affects the whole line.
+
+## From machine data to plant events
+
+<Cards>
+  <Card title="Machine connections">
+    Miravo creates devices and tags from your plant so Litmus Edge can read them over OPC UA, Modbus TCP, Siemens S7 or MQTT.
+  </Card>
+  <Card title="Machine context">
+    Each machine has a Digital Twin with live values and a place in the plant, such as `AcmePrecision / Detroit / Production / Line-1`.
+  </Card>
+  <Card title="Edge analytics">
+    Track OEE, downtime, energy per part and asset health. Correlate machine events to trace a line stop to its cause.
+  </Card>
+  <Card title="Plant events">
+    Send events to databases and dashboards. The demo uses PostgreSQL and four Grafana dashboards.
+  </Card>
+</Cards>
+
+## AcmePrecision Detroit demo
+
+This demo runs a machining plant, AcmePrecision Detroit: a six-station Line-1 with its shop air, process cooling and standby power, 11 assets in all. Litmus Edge connects to it over OPC UA (CNCs, robots), Siemens S7 (press, chiller skid), Modbus TCP (compressor, VFD, genset) and MQTT (retrofit sensors on the inspection conveyor and coolant pump). Six Analytics workspaces compute OEE, downtime, energy, asset health and predictive maintenance at the edge.
+
+When the compressor leaks, the robots misgrip and the press loses clamping pressure. Litmus Edge opens one incident that traces the line stop back to the compressor.
+
+<Figure caption="Grafana shows line OEE, downtime, asset condition, predictive maintenance and energy views, computed by Litmus Edge from the running Miravo plant.">
+  <img
+    alt="Grafana dashboard from the Miravo Litmus Edge demo"
+    className="w-full rounded-[var(--miravo-radius-stadium-sm)]"
+    src="/screenshots/get-started/litmus-edge-grafana-dashboard.png"
+  />
+</Figure>
+
+<Accordions>
+  <Accordion title="View the demo architecture">
+    <Figure caption="Miravo simulates the Detroit plant. Litmus Edge maps devices and Digital Twins, and Analytics computes the KPIs that feed the Grafana dashboards and event views.">
+      <Mermaid chart={`
+flowchart TB
+  subgraph plant["Miravo · AcmePrecision Detroit"]
+    direction LR
+    prod["Production · Line-1<br/>2 CNC · 2 robots · press · inspection"]
+    util["Utilities<br/>compressor · chiller · coolant pump + VFD · genset"]
+  end
+  subgraph le["Litmus Edge"]
+    direction LR
+    dh["DeviceHub<br/>OPC UA · Modbus TCP · MQTT · S7"]
+    dt["Digital Twins<br/>UNS context per asset"]
+    an["Analytics<br/>6 workspaces"]
+    ts[("Time-series DB")]
+    int["Integration<br/>PostgreSQL connector"]
+    dh --> dt --> an
+    dh --> ts
+    an --> ts
+    an --> int
+  end
+  plant -- "OPC UA · Modbus · MQTT · S7" --> dh
+  int --> pg[("PostgreSQL<br/>plant events")]
+  ts --> gf["Grafana<br/>4 dashboards"]
+  pg --> gf
+      `} />
+    </Figure>
+  </Accordion>
+</Accordions>
+
+## Run the demo
+
+Ask your agent to start it:
+
+<div className="miravo-prompt-blocks">
+
+```text
+Run the AcmePrecision Detroit Litmus Edge demo with Docker Compose and give me the Miravo, Litmus Edge and Grafana URLs.
+```
+
+</div>
+
+To run it yourself, use Docker Engine 24 or later and Docker Compose v2. The demo needs about 6 GB of free RAM and runs on amd64 and arm64 (Apple Silicon).
+
+```bash
+git clone https://github.com/litmusautomation/miravo.git && \
+  cd miravo/examples/miravo-litmus-edge-dfd && \
+  docker compose up
+```
+
+The demo uses the public `latest` image by default and was verified on Litmus Edge 4.4.2. See the [demo README](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd) to select the image with `LE_IMAGE`.
+
+Allow 2 to 3 minutes for the first startup. Grafana opens on **Plant Overview** and fills in the metrics over the first few minutes.
+
+<Accordions>
+  <Accordion title="Clone only the example folder">
+
+```bash
+git clone --depth=1 --filter=blob:none --sparse https://github.com/litmusautomation/miravo.git && \
+  cd miravo && \
+  git sparse-checkout set examples/miravo-litmus-edge-dfd && \
+  cd examples/miravo-litmus-edge-dfd && \
+  docker compose up
+```
+
+  </Accordion>
+</Accordions>
+
+<Callout type="warn" title="Two-hour trial">
+  Follow the renewal instructions in Litmus Edge when the trial expires. To use a license key, set `LITMUS_EDGE_LICENSE_KEY` before starting the demo.
+</Callout>
+
+Sign in to these three services as `admin` with `Miravo@Demo1`.
+
+| Service | URL |
+| --- | --- |
+| Grafana | http://localhost:3000 |
+| Litmus Edge | https://localhost:8443 |
+| Miravo Console | http://localhost:8080 |
+
+The optional Litmus Edge message broker uses `localhost:4222` over TLS. See the [demo README](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd) to enable it and connect.
+
+If a port is already taken on your host, set `GRAFANA_PORT`, `LE_UI_PORT`, `LE_BROKER_PORT` or `MIRAVO_PORT`, for example `GRAFANA_PORT=3001 docker compose up`.
+
+<Callout type="success" title="Explore the demo">
+  Open **Plant Overview** in Grafana. Then open **DeviceHub**, **Digital Twins**
+  and **Analytics** in Litmus Edge. Trigger `valve_leak` on `compressor-001`
+  in the Miravo Console. Watch the air pressure drop and the incident open.
+</Callout>
+
+<Cards>
+  <Card
+    title="Full walkthrough on GitHub"
+    href="https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd"
+    external
+  >
+    The 5-minute demo script, plant model and license notes.
+  </Card>
+</Cards>
+
+## Map your own template
+
+Give your agent a saved Litmus Edge target and ask it to preview the connection:
+
+<div className="miravo-prompt-blocks">
+
+```text
+Preview sending my running Smart Factory to the saved Litmus Edge target Demo. Show me which devices and Digital Twins it would create before you apply any changes.
+```
+
+</div>
+
+### Console setup
+
+Open **Integrations** in the Miravo Console and add a target. Set **Source host (Miravo)** to an address Litmus Edge can reach. In **Factory**, open **Integrations** and choose **Apply** next to a running template or standalone asset. Review the preview before you confirm. To review past runs, open **Activity** on the **Integrations** page.
+
+### CLI setup
+
+Save the target. In this example, `10.0.1.100` is the Litmus Edge address and `10.0.1.50` is the address it uses to reach Miravo.
+
+```bash
+miravo le target add --label Demo --hostname 10.0.1.100 --source-hostname 10.0.1.50
+```
+
+Preview the mapping for the running Smart Factory, then apply it.
+
+```bash
+miravo le apply --target Demo -t smart-factory --dry-run
+```
+
+```bash
+miravo le apply --target Demo -t smart-factory
+```
+
+If you changed a Miravo port, pass `--exposed-port` with the port Litmus Edge should use, for example `--exposed-port modbus=5502`. See [miravo le apply](/docs/cli/reference#miravo-le-apply) for protocol selection and other flags.
+
+### Offline templates
+
+If your machine cannot reach Litmus Edge, generate an importable bundle locally with [miravo le export template](/docs/cli/reference#miravo-le-export-template).
+
+```bash
+miravo le export template -t smart-factory
+```
+
+This writes `smart-factory.le-template.json` and `smart-factory-tags.csv`. In Litmus Edge, choose **Template Store**, then **Import** and select the JSON file. Use `--source-hostname` when Litmus Edge needs an address other than `localhost` to reach Miravo.
+
+MQTT tags arrive as text in Litmus Edge. Use OPC UA, Modbus or Siemens S7 if you need numeric tags. See the [resource reference](/docs/cli/integrations/litmus-edge#created-resources) for what Miravo creates.
+
+## Next steps
+
+<Cards>
+  <Card title="Choose a template" href="/docs/templates">
+    Map a different template into Litmus Edge.
+  </Card>
+  <Card title="Console integrations" href="/docs/console/integrations">
+    Save targets, preview changes and review past runs.
+  </Card>
+  <Card title="Litmus Edge CLI" href="/docs/cli/integrations/litmus-edge">
+    Save a target, apply a mapping or remove it from Litmus Edge.
+  </Card>
+  <Card
+    title="Litmus Edge docs"
+    href="https://docs.litmus.io/litmusedge/developer-edition-2-hour-trial"
+    external
+  >
+    Trial and product documentation.
+  </Card>
+</Cards>

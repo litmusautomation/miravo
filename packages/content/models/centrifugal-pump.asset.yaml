@@ -1,0 +1,837 @@
+schema_version: "2"
+model:
+  name: centrifugal-pump
+  namespace: com.miravo.industrial.pump
+  description: "Centrifugal pump with explicit operating state, hydraulic response, vibration growth, and surfaced fault health"
+
+display:
+  headline: [flow_rate, discharge_pressure, speed_feedback]
+
+parameters:
+  rated_rpm:
+    type: float
+    default: 1750
+    min: 500
+    max: 3600
+    unit: rpm
+  rated_flow:
+    type: float
+    default: 50
+    min: 10
+    max: 200
+    unit: m3/h
+  rated_head:
+    type: float
+    default: 30
+    min: 5
+    max: 100
+    unit: m
+  motor_power_kw:
+    type: float
+    default: 15
+    min: 1
+    max: 200
+    unit: kW
+  suction_pressure_nominal:
+    type: float
+    default: 2.0
+    min: 0.5
+    max: 10
+    unit: bar
+  head_offset:
+    type: float
+    default: -20.4
+    unit: m
+  # Pressure coefficient: rated_head / (10.2 × rated_rpm²) = 30 / (10.2 × 1750²) ≈ 9.6e-7
+  # P_discharge = suction + pressure_coeff × speed²
+  pressure_coeff:
+    type: float
+    default: 0.00000096
+  # N+1 role: 0 = duty (runs whenever it is commanded and permitted), 1 = standby (starts only
+  # when the unit bound to the duty_* inputs has tripped: an active fault and no speed)
+  standby_unit:
+    type: int
+    default: 0
+    min: 0
+    max: 1
+  # Intake interlock on the tank this pump fills: full speed at or below destination_low_pct, stopped
+  # at or above destination_high_pct, linear between (the pump slows as its tank fills)
+  destination_low_pct:
+    type: float
+    default: 15
+    min: 0
+    max: 99
+    unit: "%"
+  destination_high_pct:
+    type: float
+    default: 85
+    min: 1
+    max: 100
+    unit: "%"
+  # Low-level cutout on the tank this pump draws: stopped at or below source_cutout_pct, full speed
+  # 10 % above it
+  source_cutout_pct:
+    type: float
+    default: 5
+    min: 0
+    max: 90
+    unit: "%"
+  # 0 = the pump follows the daily speed_command schedule; 1 = it holds a flow: flow_setpoint_m3h
+  # plus whatever the flow_demand_lps, flow_demand_lpm and flow_demand_m3h inputs ask for (a constant-flow or
+  # demand-following pump)
+  flow_follow:
+    type: int
+    default: 0
+    min: 0
+    max: 1
+  flow_setpoint_m3h:
+    type: float
+    default: 0
+    min: 0
+    max: 400
+    unit: m3/h
+  # 0 = the speed comes from speed_command / flow_follow; 1 = the drive_speed_rpm input replaces that
+  # term (the tank interlocks and standby factor still apply)
+  drive_follow:
+    type: int
+    default: 0
+    min: 0
+    max: 1
+
+inputs:
+  destination_level_pct:
+    default: 0
+    unit: "%"
+    flow: out
+    medium: water
+    description: "level_percent of the tank this pump fills. The pump slows as it rises from destination_low_pct and stops at destination_high_pct. Unbound it holds 0 (no intake interlock)."
+  source_level_pct:
+    default: 100
+    unit: "%"
+    flow: in
+    medium: water
+    description: "level_percent of the tank this pump draws. The pump slows as it falls to source_cutout_pct + 10 and stops at source_cutout_pct. Unbound it holds 100 (no low-level cutout)."
+  flow_demand_lps:
+    default: 0
+    unit: L/s
+    description: "Flow the pump must deliver on top of flow_setpoint_m3h, typically the inflow_rate or outflow_rate of the tank it serves. Only read when flow_follow is 1."
+  flow_demand_lpm:
+    default: 0
+    unit: L/min
+    description: "The same demand in L/min, added to flow_demand_lps: typically the coolant_flow_rate of the chiller whose loop this pump circulates. Only read when flow_follow is 1."
+  flow_demand_m3h:
+    default: 0
+    unit: m3/h
+    description: "Demand in m3/h, added to the other flow_demand inputs: typically a cooling tower's condenser_water_flow. Only read when flow_follow is 1."
+  duty_speed_rpm:
+    default: 0
+    unit: rpm
+    description: "speed_feedback of the duty pump this unit backs up. Only read when standby_unit is 1."
+  duty_fault_count:
+    default: 0
+    unit: count
+    description: "fault_count of the duty pump this unit backs up. Only read when standby_unit is 1: the standby starts when this is at least 1 and duty_speed_rpm has fallen below 100 rpm (the duty pump tripped). Unbound, a standby unit stays stopped."
+
+  drive_speed_rpm:
+    default: 0
+    unit: rpm
+    description: "output_speed_rpm of the variable frequency drive that runs this pump. Only read when drive_follow is 1; the pump then coasts down when the drive trips."
+
+methods:
+  Start:
+    description: "Start the pump drive and allow the speed command to ramp into service."
+    runtime:
+      type: set-members
+      writes:
+        - member: run_command
+          value: true
+        - member: speed_command
+          value: 1500
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the start request is accepted."
+  Stop:
+    description: "Stop the pump drive."
+    runtime:
+      type: set-members
+      writes:
+        - member: run_command
+          value: false
+        - member: speed_command
+          value: 0
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the stop request is accepted."
+  ResetFault:
+    description: "Reset the active pump fault after maintenance action."
+    runtime:
+      type: clear-faults
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the reset request is accepted."
+  Maintain:
+    description: "Service the pump: restore the lifecycle to the healthy stage and clear faults."
+    runtime:
+      type: reset-lifecycle
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the maintenance request is accepted."
+  SetSpeed:
+    description: "Set the pump speed reference."
+    input_arguments:
+      speed_rpm:
+        data_type: Double
+        unit: rpm
+        description: "Requested shaft speed."
+    runtime:
+      type: set-members
+      writes:
+        - member: speed_command
+          argument: speed_rpm
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the setpoint request is accepted."
+  PrimePump:
+    description: "Prime the pump casing before startup."
+    runtime:
+      type: set-members
+      writes:
+        - member: prime_request
+          value: true
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the priming request is accepted."
+
+members:
+  # Identity and nameplate
+  serial_number:
+    kind: property
+    data_type: String
+    access: read
+    default: "SN-0000"
+
+  model_number:
+    kind: property
+    data_type: String
+    access: read
+    default: "CP-1500"
+
+  manufacturer:
+    kind: property
+    data_type: String
+    access: read
+    default: "Miravo Industrial"
+
+  # Commands and process
+  run_command:
+    kind: variable
+    data_type: Boolean
+    access: readwrite
+    default: true
+
+  prime_request:
+    kind: variable
+    data_type: Boolean
+    access: readwrite
+    default: false
+
+  speed_command:
+    kind: variable
+    data_type: Double
+    access: readwrite
+    unit: rpm
+    eu_range: [0, 3600]
+    generator:
+      # Day schedule + slow MRN for day-to-day demand variation (±50 rpm)
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: 1.0
+          input:
+            generator:
+              type: timetable
+              repeat: true
+              interpolation: step
+              points:
+                - { time: 0, value: 1200 }
+                - { time: 21600, value: 1200 }
+                - { time: 28800, value: 1600 }
+                - { time: 64800, value: 900 }
+                - { time: 79200, value: 0 }
+                - { time: 86400, value: 0 }
+        - weight: 1.0
+          input:
+            generator:
+              type: mean-reverting-noise
+              mean: 0
+              tau: 3600
+              sigma: 50
+              initial_value: 0
+              min: -150
+              max: 150
+      min: 0
+      max: 3600
+
+  # drive_speed_rpm with drive_follow, else speed_command (or, with flow_follow, the speed that
+  # delivers the wanted flow), scaled by the tank level interlocks and, for a standby unit, by the
+  # duty pump having tripped (an active fault and no speed). A duty unit with nothing bound follows
+  # speed_command exactly.
+  speed_reference:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: rpm
+    eu_range: [0, 3600]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: expression
+          expression: "($param.drive_follow * $port.drive_speed_rpm + (1 - $param.drive_follow) * ((1 - $param.flow_follow) * speed_command + $param.flow_follow * ($param.flow_setpoint_m3h + 3.6 * $port.flow_demand_lps + 0.06 * $port.flow_demand_lpm + $port.flow_demand_m3h) / $param.rated_flow * $param.rated_rpm)) * clamp(($param.destination_high_pct - $port.destination_level_pct) / max(1, $param.destination_high_pct - $param.destination_low_pct), 0, 1) * clamp(($port.source_level_pct - $param.source_cutout_pct) / 10, 0, 1) * (1 - $param.standby_unit * (1 - min(1, $port.duty_fault_count) * (1 - min(1, $port.duty_speed_rpm / 100))))"
+          min: 0
+          max: 3600
+
+  speed_feedback:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: rpm
+    eu_range: [0, 1850]
+    generator:
+      type: slew-rate-limiter
+      rate_up: 220
+      rate_down: 320
+      # a standby unit starts at rest
+      initial_value: "1200 * (1 - $param.standby_unit)"
+      min: 0
+      max: 1850
+      input:
+        member: speed_reference
+
+  running:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: threshold
+      member: speed_feedback
+      operator: ">"
+      threshold: 50
+    default: false
+
+  discharge_pressure:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: bar
+    eu_range: [0, 6]
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: 1.0
+          input:
+            generator:
+              # Hydraulic response: P = suction + pressure_coeff × speed²
+              # Uses first-order-lag (tau=5s) on the quadratic speed-to-pressure
+              # to model hydraulic inertia during speed changes
+              type: first-order-lag
+              tau: 5
+              initial_value: 3.4
+              gain: 1.0
+              bias: 0
+              min: 0.5
+              max: 5.5
+              input:
+                generator:
+                  # Quadratic affinity law: factor × speed² + suction_pressure
+                  type: correlated
+                  source: speed_feedback
+                  factor: "$param.pressure_coeff"
+                  offset: "$param.suction_pressure_nominal"
+                  power: 2
+        - weight: 1.0
+          input:
+            generator:
+              type: mean-reverting-noise
+              mean: 0
+              tau: 240
+              sigma: 0.06
+              initial_value: 0
+              min: -0.2
+              max: 0.2
+      min: 0.5
+      max: 5.5
+    observation_effects:
+      - type: white_noise
+        strength: 0.0005
+      - type: drift
+        tau: 600
+        sigma: 0.001
+      - type: quantize
+        bits: 12
+
+  differential_head:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: m
+    eu_range: [0, 60]
+    generator:
+      type: correlated
+      source: discharge_pressure
+      factor: 10.2
+      offset: "$param.head_offset"
+    observation_effects:
+      - type: white_noise
+        strength: 0.001
+      - type: drift
+        tau: 600
+        sigma: 0.001
+      - type: quantize
+        bits: 12
+
+  flow_rate:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: m3/h
+    eu_range: [0, 200]
+    generator:
+      type: gate
+      enabled_member: running
+      disabled_value: 0
+      input:
+        generator:
+          type: weighted-sum
+          bias: 0
+          terms:
+            # affinity: flow = rated_flow * speed / rated_rpm (0.02857 m3/h per rpm at the defaults)
+            - weight: "$param.rated_flow / $param.rated_rpm"
+              input:
+                member: speed_feedback
+            # flow wander scales with the rating (1.5 m3/h at the 50 m3/h default)
+            - weight: "$param.rated_flow / 50"
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 0
+                  tau: 90
+                  sigma: 1.5
+                  initial_value: 0
+                  min: -5
+                  max: 5
+          min: 0
+          max: 200
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+        scale: 100
+      - type: gap
+        probability: 0.0005
+        duration: 5
+      - type: quantize
+        bits: 12
+
+  motor_current:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: A
+    eu_range: [0, 60]
+    generator:
+      type: gate
+      enabled_member: running
+      disabled_value: 0
+      input:
+        generator:
+          type: weighted-sum
+          bias: 0
+          terms:
+            - weight: "$param.motor_power_kw"
+              input:
+                generator:
+                  type: correlated
+                  source: speed_feedback
+                  factor: 0.0008
+                  offset: 0
+            - weight: 0.03
+              input:
+                member: flow_rate
+            - weight: 1.0
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 0
+                  tau: 180
+                  sigma: 0.4
+          min: 0
+          max: 60
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+
+  runtime_hours:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: h
+    eu_range: [0, 200000]
+    generator:
+      type: integrator
+      initial_value: 0
+      gain: 0.00000015873
+      bias_rate: 0
+      min: 0
+      max: 200000
+      wrap: false
+      wrap_at: null
+      input:
+        member: speed_feedback
+
+  # Condition and performance
+  vibration_baseline:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: mm/s
+    eu_range: [0, 10]
+    generator:
+      type: gate
+      enabled_member: running
+      disabled_value: 0
+      input:
+        generator:
+          type: weighted-sum
+          bias: 0
+          terms:
+            - weight: 1.0
+              input:
+                generator:
+                  type: health-dependent
+                  stages:
+                    healthy:
+                      type: mean-reverting-noise
+                      mean: 0.5
+                      tau: 120
+                      sigma: 0.1
+                      min: 0
+                      max: 2
+                    early_wear:
+                      type: mean-reverting-noise
+                      mean: 0.8
+                      tau: 110
+                      sigma: 0.15
+                      min: 0
+                      max: 3
+                    degraded:
+                      type: mean-reverting-noise
+                      mean: 1.2
+                      tau: 90
+                      sigma: 0.2
+                      min: 0
+                      max: 4
+                    advanced_wear:
+                      type: mean-reverting-noise
+                      mean: 2.0
+                      tau: 75
+                      sigma: 0.3
+                      min: 0
+                      max: 6
+                    critical:
+                      type: mean-reverting-noise
+                      mean: 2.8
+                      tau: 60
+                      sigma: 0.4
+                      min: 0
+                      max: 8
+            # Vibration scales with shaft speed: -0.5 mm/s at standstill, 0 at rated rpm
+            - weight: 1.0
+              input:
+                generator:
+                  type: expression
+                  expression: "0.5 * (speed_feedback / $param.rated_rpm - 1)"
+                  min: -0.5
+                  max: 0.5
+          min: 0
+          max: 10
+    observation_effects:
+      - type: white_noise
+        strength: 0.005
+      - type: drift
+        tau: 1200
+        sigma: 0.002
+
+  vibration_axial:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: mm/s
+    eu_range: [0, 15]
+    generator:
+      type: gate
+      enabled_member: running
+      disabled_value: 0
+      input:
+        generator:
+          type: weighted-sum
+          bias: 0
+          terms:
+            - weight: 1.0
+              input:
+                member: vibration_baseline
+            - weight: 1.0
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 0.8
+                  tau: 30
+                  sigma: 0.3
+                  min: -1.5
+                  max: 1.5
+          min: 0
+          max: 15
+    observation_effects:
+      - type: white_noise
+        strength: 0.005
+      - type: drift
+        tau: 1200
+        sigma: 0.002
+
+  vibration_radial:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: mm/s
+    eu_range: [0, 20]
+    generator:
+      type: gate
+      enabled_member: running
+      disabled_value: 0
+      input:
+        generator:
+          type: weighted-sum
+          bias: 0
+          terms:
+            - weight: 1.0
+              input:
+                member: vibration_baseline
+            - weight: 1.0
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 1.0
+                  tau: 30
+                  sigma: 0.35
+                  min: -2.0
+                  max: 2.0
+          min: 0
+          max: 20
+    observation_effects:
+      - type: white_noise
+        strength: 0.005
+      - type: drift
+        tau: 1200
+        sigma: 0.002
+
+  bearing_temperature:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [20, 150]
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: 1.0
+          input:
+            generator:
+              type: first-order-lag
+              tau: 120
+              initial_value: 50
+              gain: 0.018
+              bias: 22
+              min: 20
+              max: 110
+              input:
+                member: speed_feedback
+        - weight: 1.0
+          input:
+            generator:
+              type: mean-reverting-noise
+              mean: 0
+              tau: 300
+              sigma: 1.2
+              initial_value: 0
+              min: -4
+              max: 4
+      min: 20
+      max: 110
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+        scale: 65
+      - type: drift
+        tau: 1800
+        sigma: 0.002
+        scale: 65
+      - type: quantize
+        bits: 14
+      - type: stuck
+        probability: 2.0e-5
+        duration_s: [300, 1800]
+
+  # Explicit state and health surfaces
+  fault_active:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: fault-active
+    default: false
+
+  fault_count:
+    kind: variable
+    data_type: UInt16
+    access: read
+    unit: count
+    binding:
+      type: fault-count
+    default: 0
+
+  active_fault_code:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [none, bearing_wear, cavitation, impeller_imbalance, bearing_seizure]
+    binding:
+      type: active-fault-code
+      fallback: none
+    default: "none"
+
+  lifecycle_stage:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [healthy, early_wear, degraded, advanced_wear, critical]
+    binding:
+      type: lifecycle-stage
+    default: "healthy"
+
+  health_state:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [healthy, early_wear, degraded, advanced_wear, critical, faulted]
+    binding:
+      type: health-state
+    default: "healthy"
+
+  availability_state:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [stopped, running, faulted]
+    binding:
+      type: availability-state
+      member: speed_feedback
+      operator: ">"
+      threshold: 50
+    default: "stopped"
+
+lifecycle:
+  running_member: running
+  hours_member: runtime_hours
+  stages:
+    - name: healthy
+      duration_hours: [3000, 5500]
+      effects: {}
+    - name: early_wear
+      duration_hours: [1000, 1500]
+      effects:
+        vibration_baseline: { multiplier: 1.25 }
+        bearing_temperature: { offset: 4 }
+    - name: degraded
+      duration_hours: [600, 1200]
+      effects:
+        vibration_baseline: { multiplier: 1.4 }
+        bearing_temperature: { offset: 8 }
+    - name: advanced_wear
+      duration_hours: [300, 500]
+      effects:
+        vibration_baseline: { multiplier: 1.7 }
+        bearing_temperature: { offset: 13 }
+        flow_rate: { multiplier: 0.92 }
+    - name: critical
+      duration_hours: [100, 300]
+      effects:
+        vibration_baseline: { multiplier: 2.0 }
+        bearing_temperature: { offset: 18 }
+        flow_rate: { multiplier: 0.85 }
+
+faults:
+  - name: bearing_wear
+    trigger:
+      lifecycle_stage: early_wear
+      rate_per_hour: 1.26
+    # Vibration and bearing temperature creep for 30 simulated minutes before the fault activates
+    precursor:
+      duration_s: 1800
+      effects:
+        vibration_axial: { multiplier: 1.15 }
+        vibration_radial: { multiplier: 1.15 }
+        bearing_temperature: { offset: 2 }
+    effects:
+      vibration_axial: { multiplier: 1.4, duration_s: 600 }
+      vibration_radial: { multiplier: 1.4, duration_s: 600 }
+      bearing_temperature: { offset: 6, duration_s: 600 }
+
+  - name: cavitation
+    trigger:
+      # Cascading: bearing_wear raises bearing_temperature; hot bearings
+      # expand and reduce seal clearance, increasing cavitation risk
+      condition: "speed_feedback > 500 AND bearing_temperature > 65"
+      rate_per_hour: 0.288
+    effects:
+      vibration_radial: { spike: 1.8, duration_s: 180 }
+      flow_rate: { multiplier: 0.75, duration_s: 180 }
+      motor_current: { offset: 3, duration_s: 180 }
+      discharge_pressure: { multiplier: 0.85, duration_s: 180 }
+      differential_head: { multiplier: 0.80, duration_s: 180 }
+
+  - name: impeller_imbalance
+    trigger:
+      # Cascading: bearing_wear and cavitation raise vibration_radial;
+      # sustained high vibration loosens impeller fit
+      condition: "vibration_radial > 3 AND speed_feedback > 500"
+      lifecycle_stage: degraded
+      rate_per_hour: 0.54
+    effects:
+      vibration_axial: { offset: 1.5, duration_s: 300 }
+      vibration_radial: { offset: 1.2, duration_s: 300 }
+      motor_current: { offset: 2, duration_s: 300 }
+
+  # Terminal failure: a pump left in critical seizes a bearing and trips. Stays tripped
+  # (no duration_s) until ResetFault / Maintain / inject --clear.
+  - name: bearing_seizure
+    production_effect: stop
+    trigger:
+      lifecycle_stage: critical
+      rate_per_hour: 0.05
+    precursor:
+      duration_s: 1800
+      effects:
+        vibration_radial: { multiplier: 1.3 }
+        bearing_temperature: { offset: 5 }
+    effects:
+      speed_feedback: { multiplier: 0, onset_s: 20 }
+      bearing_temperature: { offset: 25 }

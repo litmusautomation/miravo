@@ -1,0 +1,148 @@
+---
+title: "Litmus Edge"
+description: "Connectez des machines simulées et créez des jumeaux numériques dans Litmus Edge depuis des scripts ou la CI."
+icon: /litmus-logo.svg
+---
+
+import { Callout } from "@/components/docs/mdx-primitives";
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="Logo Litmus Edge"
+    className="h-32 w-auto object-contain"
+    src="/litmus-edge-logo.svg"
+  />
+</div>
+
+Demandez à votre agent de préparer la connexion à Litmus Edge. Une fois le template appliqué, les tags des machines et les jumeaux numériques mettent les données en contexte pour l'analyse à l'edge.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Utilise ma cible Litmus Edge demo pour préparer le déploiement de la smart factory. Montre-moi ce qui changerait et attends avant d'appliquer les changements.
+```
+
+</div>
+
+## Aperçu du déploiement
+
+Dans le terminal, enregistrez une cible avant de prévisualiser le déploiement.
+
+```bash
+# Enregistrer une cible (token lu sur stdin)
+printf %s "$LE_TOKEN" | miravo le target add \
+  --label demo \
+  --hostname 10.0.0.20 \
+  --source-hostname 172.17.0.1 \
+  --api-token-stdin
+```
+
+Sans `--api-token-stdin`, le terminal affiche une invite masquée. Pour vous connecter sans enregistrer de cible, définissez `LITMUS_EDGE_API_TOKEN` et passez `--le-hostname`. Consultez la [priorité des réglages](/fr/docs/cli/environment-variables#resolution-order).
+
+Après avoir enregistré `demo`, exécutez [`miravo le target test demo`](/fr/docs/cli/reference#miravo-le-target-test) pour vérifier la connexion et voir la version détectée. Miravo prend en charge Litmus Edge à partir de la version 4.0.10 et a été testé jusqu'à la version 4.4.2. La commande affiche un avertissement si la version est antérieure à 4.0.10.
+
+```bash
+# Prévisualiser les changements
+miravo le apply --target demo -t smart-factory --dry-run
+```
+
+<Callout type="warn" title="Accès aux protocoles depuis Litmus Edge">
+  Miravo écoute sur `127.0.0.1` par défaut. Si Litmus Edge tourne sur une autre machine, rendez accessibles uniquement les protocoles nécessaires, sur un réseau isolé. Par exemple, `miravo start --opcua-host 0.0.0.0` écoute sur toutes les interfaces si le template active OPC UA. Consultez la page [Sécurité](/fr/docs/cli/security).
+</Callout>
+
+## Mise à jour des ressources
+
+La même commande applique ou met à jour le template. Miravo marque les ressources inchangées `NOOP`. Si tout correspond déjà, la commande affiche `Applied 0 resources.` Un modèle Digital Twins de même nom compte comme inchangé, même si son schéma a changé. Pour le remplacer, prévisualisez le nettoyage, puis nettoyez et appliquez de nouveau.
+
+```bash
+# Créer ou mettre à jour les ressources
+miravo le apply --target demo -t smart-factory
+```
+
+```bash
+# Limiter les types de ressources
+miravo le apply --target demo -t smart-factory --scope devices,models
+```
+
+```bash
+# Cibler un seul équipement
+miravo le apply --target demo -t smart-factory --asset smart-factory-pump-001
+```
+
+L'application et l'export utilisent les mêmes identifiants d'équipement que `miravo load -t`, y compris les identifiants générés sous la forme `<template-id>-<model>-NNN`. L'application se bloque si un appareil ou une instance Digital Twins de même nom appartient à une autre installation Miravo. `--if-unmanaged` fixe le comportement si une ressource de même nom n'est pas gérée par Miravo. Consultez [`miravo le apply`](/fr/docs/cli/reference#miravo-le-apply) pour les flags et les valeurs par défaut.
+
+## Nettoyage des ressources
+
+`-t` limite le nettoyage aux ressources que ce `MIRAVO_HOME` a créées pour le template, depuis la CLI ou la Console. `--all-instances` inclut les autres installations Miravo pour le même template. `--all-managed` couvre tous les templates. Les ressources que Miravo ne gère pas restent en place.
+
+```bash
+# Prévisualiser la suppression
+miravo le cleanup --target demo -t smart-factory --dry-run
+```
+
+```bash
+# Supprimer les ressources gérées
+miravo le cleanup --target demo -t smart-factory -y
+```
+
+Si Miravo ne peut pas vérifier à qui appartient un modèle ou une instance, le nettoyage signale un blocage. Réessayez quand Litmus Edge répond. Si un modèle reste utilisé et si `--scope` inclut `models` sans `assets`, le nettoyage renvoie le code `1` avant toute suppression. Ajoutez `assets` à `--scope` ou omettez `--scope` pour supprimer les instances, puis les modèles et les appareils. Consultez [`miravo le cleanup`](/fr/docs/cli/reference#miravo-le-cleanup).
+
+## Fichiers d'import
+
+Exportez si Miravo ne peut pas joindre Litmus Edge directement ou si vous avez besoin de fichiers d'import.
+
+```bash
+# Exporter le template
+miravo le export template -t smart-factory
+```
+
+```bash
+# Indiquer l'hôte que Litmus Edge doit joindre
+miravo le export template -t smart-factory --source-hostname 192.168.1.100 --protocol opcua -o ./out/sf
+```
+
+La commande écrit `<prefix>.le-template.json` et `<prefix>-tags.csv` et indique le nombre d'équipements par protocole. Avec `--protocol`, elle signale les équipements ignorés. Omettez ce flag pour inclure tous les protocoles. Dans Litmus Edge, choisissez **Template Store**, puis **Import** et sélectionnez le fichier JSON.
+
+```bash
+# Exporter les tags de l'usine en marche au format CSV
+miravo le export tags --device smart_factory_cnc_001 --protocol opcua
+```
+
+```bash
+# Écrire les tags dans un fichier CSV
+miravo le export tags --device smart_factory_cnc_001 --protocol mqtt -o tags.csv
+```
+
+```bash
+# Exporter un modèle Digital Twins sans démarrer d'usine
+miravo le export dt centrifugal-pump
+```
+
+## Ressources créées
+
+- Un appareil par équipement et par protocole, avec des tags pour les membres publiés, leurs unités et leurs niveaux d'accès.
+- Un modèle Digital Twins par modèle d'équipement et une instance Digital Twins par équipement, reliée à son appareil et à ses tags.
+
+Les tags Modbus portent des nombres ou des états booléens. Les tags OPC UA et Siemens S7 peuvent aussi contenir du texte. Les tags Siemens S7 utilisent le numéro de DB et le décalage en octets. Appliquez S7 depuis l'usine en marche pour que les adresses correspondent. Les tags MQTT contiennent le message Miravo complet sous forme de texte (`value`, `timestamp`, `quality`). Avec `protocols.mqtt.payload: plain`, le tag contient la valeur sous forme de texte. Utilisez OPC UA, Modbus ou Siemens S7 pour les tags numériques.
+
+## Noms d'hôte source
+
+Utilisez `--source-hostname '{asset}.plant.internal'` pour donner sa propre adresse à chaque équipement. Litmus Edge se connecte alors à `cnc-001.plant.internal` pour `cnc-001`, ou au broker partagé `mqtt.plant.internal` pour les appareils MQTT. Configurez le DNS ou les alias Docker pour que ces noms pointent vers Miravo. Chaque partie du nom d'hôte accepte des lettres, des chiffres et des tirets internes, dans la limite de 63 caractères.
+
+## Pages liées
+
+<Cards>
+  <Card title="Configuration de Litmus Edge" href="/fr/docs/integrations/litmus-edge">
+    Connectez l'usine en marche et vérifiez ses tags dans Litmus Edge.
+  </Card>
+  <Card title="Cibles enregistrées" href="/fr/docs/cli/reference#miravo-le-target">
+    Listez, enregistrez, inspectez, modifiez, supprimez ou testez une cible.
+  </Card>
+  <Card title="Commandes d'export" href="/fr/docs/cli/reference#miravo-le-export">
+    Retrouvez les flags et les valeurs par défaut pour les fichiers de templates, de tags et de modèles.
+  </Card>
+  <Card title="Intégrations dans la Console" href="/fr/docs/console/integrations">
+    Créez ou supprimez des ressources depuis le navigateur.
+  </Card>
+</Cards>

@@ -1,0 +1,104 @@
+---
+title: "Siemens S7"
+description: "Read and write Miravo values from a classic S7 client using absolute data block addresses."
+icon: Cable
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+## S7 connection
+
+<div className="miravo-prompt-blocks">
+
+```text
+Start a simulated centrifugal pump on classic Siemens S7. Read its discharge pressure and give me the endpoint and absolute DB addresses for pressure and the run command.
+```
+
+</div>
+
+To set up the pump yourself, start an empty factory and add the pump:
+
+```bash
+miravo start --template none --name s7-demo --no-mqtt --s7 -d
+miravo spawn centrifugal-pump --protocols s7
+```
+
+After the next tick, get the addresses:
+
+```bash
+miravo adapter inspect s7 --json
+```
+
+The same map is available in **Tags** and at `GET /api/manifest`.
+
+| Client setting | Value |
+| --- | --- |
+| Endpoint | `127.0.0.1:1102` |
+| Mode | Classic S7 with absolute DB addressing |
+| Rack and slot | Start with rack `0` and slot `2` if required |
+| Data area | `DB` |
+
+For S7-300, S7-400, S7-1200 or S7-1500 drivers, select classic S7 mode with absolute addresses. Verify the driver's mode before testing tags. Choose a driver that can connect without symbolic addresses, optimized DBs, TIA project imports or S7CommPlus.
+
+Read [Security](/docs/cli/security) before opening S7 to other machines. Any client that reaches the port can read and write to writable tags. Use `--s7-host` to bind to a reachable interface and allow the actual port in your firewall. A client in a container must use a route to the Miravo host. Its own loopback address reaches only the container.
+
+## Template and port settings
+
+To expose an existing template such as `smart-factory` over S7, add this block to its protocols. `--s7` starts the listener. Use [protocol coverage](/docs/core/templates#choose-protocols-and-their-scope) to make sure S7 includes the assets you need. `--no-s7` disables the adapter.
+
+```yaml
+protocols:
+  s7:
+    host: 127.0.0.1
+    port: 1102
+```
+
+Use `--s7-host` and `--s7-port` or `MIRAVO_S7_HOST` and `MIRAVO_S7_PORT` to override the endpoint. Use port `102` if your driver requires it and your host permits it. To pick a free port, set the template port or `--s7-port` to `0`, set `MIRAVO_S7_PORT=0`, or use `--auto-ports` without an explicit port. Find the selected port in the startup summary or at `GET /api/state`.
+
+## S7 reads and writes
+
+Copy the DB number, byte offset and type from the live map. Miravo assigns one DB per asset. The addresses below illustrate the format. Use your driver's syntax and the offsets from your factory.
+
+| Tag | Example address | Client type |
+| --- | --- | --- |
+| Measurement | `DB1,LREAL0` | `LREAL`, 8 bytes |
+| Command | `DB1,X8.0` | `BOOL`, byte 8 bit 0 |
+
+1. Read the measurement and compare it with the Console. If your driver reads raw bytes, decode eight bytes as a big-endian float64.
+2. Save the original command value. Write `true` or `false` as a Boolean. If your driver takes an absolute bit index, byte `8`, bit `0` is `8 × 8 + 0 = 64`.
+3. Read the command back and check the asset in the Console. Restore the original value after the test.
+
+| Miravo type | S7 representation |
+| --- | --- |
+| `Boolean` | One byte, value at bit `0` |
+| `UInt16` | Big-endian unsigned 16-bit integer |
+| `Int32`, `UInt32` | Big-endian 32-bit integer |
+| `Float`, `Double` | Big-endian float32 or float64 |
+| `String` | `STRING[254]` in Latin-1, with capacity and length bytes |
+
+Use MQTT or OPC UA for strings outside the S7 limit of 254 Latin-1 characters.
+
+## Address and connection fixes
+
+- If S7 cannot load, reinstall the [complete package](/docs) for your operating system and CPU. With an archive, keep `native/` beside the executable. From source, run `bun run scripts/build-s7-native.ts`.
+- If the port does not open, check that the host owns the bind address and the port is free. Use `1102` if the system denies port `102`.
+- If reads fail, check the asset's S7 coverage and confirm the DB number, type and offset units. If writes fail, choose a writable tag and send its complete value. For a Boolean, use bit `0` of its byte.
+- To keep addresses across restarts, reuse the factory name and back up `$MIRAVO_HOME/protocol-state/s7/`. Keep that backup when using `--fresh`. Removed assets and tags keep their address reservations.
+- If S7 reports an address allocation error, check write permissions and restore damaged address data from backup. A new factory name starts a new address map, so update the client if you change the name. For a data error, check that values fit the types above.
+
+## Next steps
+
+<Cards>
+  <Card title="Console Tags" href="/docs/console/tags">
+    Find S7 DB addresses and export a tag list.
+  </Card>
+  <Card title="CLI probe" href="/docs/cli/reference#miravo-probe">
+    Verify live reads from a local S7 endpoint.
+  </Card>
+  <Card title="Troubleshooting" href="/docs/troubleshooting">
+    Fix busy ports and check which bind address a client can reach.
+  </Card>
+  <Card title="Litmus Edge" href="/docs/integrations/litmus-edge">
+    Connect S7 machines and analyze their values in context. Export their addresses with `miravo le export tags --device my-device --protocol s7`.
+  </Card>
+</Cards>

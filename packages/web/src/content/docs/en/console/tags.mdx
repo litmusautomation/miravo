@@ -1,0 +1,52 @@
+---
+title: "Tags"
+description: "Find the protocol address of a live value or export a filtered list of tags."
+icon: RadioTower
+---
+
+import { Figure } from "@/components/docs/mdx-primitives";
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Ask your agent for the exact address your client needs.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Give me the MQTT broker URL and exact topic for the CNC spindle speed feedback in the running smart factory.
+```
+
+</div>
+
+## Tag addresses
+
+In the Console, open **Tags**. Filter by protocol, asset or model, or press `/` to find a value by name. Expand its row for the addresses available for that tag, such as the MQTT topic, OPC UA NodeId, Modbus register or Siemens S7 data block address.
+
+<Figure caption="Expand a value to find the protocol addresses your client can use.">
+  <img
+    alt="Miravo Console Tag Explorer"
+    className="w-full rounded-[var(--miravo-radius-stadium-sm)]"
+    src="/screenshots/console/tags.png"
+  />
+</Figure>
+
+For example, the MQTT topic for the Smart Factory reading above is `MiravoWorks/smart-factory/production/machining/cnc-001/spindle_speed_feedback`.
+
+## Tag exports
+
+Open **Export**, then **Download CSV** to save the filtered list with its addresses. Clear the filters first to export the full list.
+
+For a Litmus Edge import file, choose **Export for Integration…**. Enter a **Device name**, then select **MQTT**, **OPC UA**, **Modbus** or **Siemens S7** and click **Download CSV**. This export uses the same filters.
+
+## Where to go next
+
+<Cards>
+  <Card title="Protocols" href="/docs/protocols">
+    Connect a client and check that live values arrive.
+  </Card>
+  <Card title="Assets" href="/docs/console/assets">
+    Watch the same readings on the machine's page.
+  </Card>
+  <Card title="Integrations" href="/docs/console/integrations">
+    Send devices, tags and Digital Twins directly to Litmus Edge.
+  </Card>
+</Cards>

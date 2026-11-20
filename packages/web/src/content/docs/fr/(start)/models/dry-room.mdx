@@ -1,0 +1,87 @@
+---
+title: "Salle sèche"
+description: "Testez la régulation du point de rosée d'une salle sèche équipée d'une roue dessiccante."
+icon: Droplets
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="Illustration du modèle Salle sèche"
+    className="mx-auto block aspect-[3/2] h-auto max-h-[28rem] w-auto max-w-full rounded-[var(--miravo-radius-stadium-sm)] object-contain"
+    src="/maquette/spec-dry-room.webp"
+  />
+</div>
+
+Une roue dessiccante assèche l'air soufflé. Le chauffage de régénération sèche la roue pour tenir le point de rosée de la salle. Le personnel, les ouvertures de porte et les fuites d'air apportent de l'humidité.
+
+## Test du modèle
+
+Demandez à votre agent de tester le modèle seul.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance une salle sèche seule sous l'identifiant dry-001. Mets le chauffage de régénération en panne et montre-moi sa sortie, le point de rosée et la teneur en eau de la salle avant et après la panne.
+```
+
+</div>
+
+Pour faire le test vous-même, [installez Miravo](/fr/docs#installer-miravo-vous-même) et lancez ces commandes depuis le terminal quand le simulateur est à l'arrêt.
+
+```bash
+miravo start -t none -d
+miravo spawn dry-room --id dry-001
+miravo inject dry-001 regen_heater_failure
+```
+
+Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `dry-001`. Pour annuler le défaut, ajoutez `--clear` à la commande `miravo inject`.
+
+## Mesures et états
+
+| Valeur | Unité |
+| --- | --- |
+| Commande et état de marche, présence du personnel, état de la porte et de l'alarme | Booléen |
+| Personnel présent, ouvertures de porte et excursions du point de rosée | Nombre |
+| Activité des équipes, signaux de porte et de débit d'air | pu |
+| Vitesse du ventilateur, demande et sortie du chauffage | % |
+| Débit d'air soufflé et renouvellements d'air par heure | m³/h, ACH |
+| Pression et consigne de la salle, perte de charge du filtre | Pa |
+| Températures de la salle et de l'air de régénération, consigne de régénération | °C |
+| Points de rosée de l'air neuf, soufflé et de la salle, écart du point de rosée | °C |
+| Teneur en eau de l'air neuf, à l'entrée de la roue, au soufflage et dans la salle | ppm |
+| Humidité apportée par le personnel, les portes et les fuites | kg/h |
+| Vitesse de la roue | tr/min |
+| Rotation, régénération, sécheresse et état du matériau dessiccant | pu |
+| Puissance du chauffage, charge de refroidissement, puissance totale et énergie | kW, kWh |
+| Numéro de série, numéro de modèle et fabricant | Texte |
+| Défaut actif, nombre et code des défauts, cycle de vie, santé et disponibilité | Booléen, nombre, états |
+
+## Modes de panne
+
+- Colmatage du filtre. La perte de charge du filtre augmente et le débit d'air soufflé baisse.
+- Panne du chauffage de régénération. La sortie du chauffage tombe à zéro et la roue assèche moins l'air.
+- Défaut du sas. La porte reste ouverte et l'entrée d'humidité augmente.
+- Arrêt de la roue. La vitesse de la roue tombe à zéro et le séchage faiblit.
+
+## Raccordements et réglages
+
+La consigne par défaut est de -50 °C pour trois personnes et un débit nominal de 9000 m³/h. Si le chauffage atteint sa limite avant une consigne plus basse, réduisez l'occupation ou augmentez le débit d'air et la puissance du chauffage. Raccordez le point de rosée de l'air neuf, l'occupation, l'activité du sas et la disponibilité de l'eau glacée.
+
+## Pages liées
+
+<Cards>
+  <Card title="Modèles" href="/fr/docs/models">
+    Choisissez un autre équipement pour votre usine.
+  </Card>
+  <Card title="Tags" href="/fr/docs/console/tags">
+    Trouvez l'adresse que votre client doit lire.
+  </Card>
+  <Card title="Inspecter le modèle" href="/fr/docs/cli/reference#miravo-models-inspect">
+    Vérifiez les noms des tags, les valeurs par défaut et les défauts avec `miravo models inspect dry-room`.
+  </Card>
+  <Card title="Modèles personnalisés" href="/fr/docs/core/custom-content">
+    Copiez ce modèle dans un template et adaptez son comportement.
+  </Card>
+</Cards>

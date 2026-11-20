@@ -1,0 +1,34 @@
+{
+  "name": "@miravo/opcua",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "OPC UA protocol adapter for the Miravo factory simulator",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/litmusautomation/miravo.git",
+    "directory": "packages/protocols/opcua"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./hostname-compat": "./src/hostname-compat.ts",
+    "./standard-nodeset": "./src/standard-nodeset.ts"
+  },
+  "files": [
+    "src/"
+  ],
+  "dependencies": {
+    "@miravo/shared": "workspace:*",
+    "node-opcua-address-space": "2.169.0",
+    "node-opcua-crypto": "^5.3.5",
+    "node-opcua-server": "2.169.0",
+    "node-opcua-status-code": "2.169.0",
+    "node-opcua-types": "2.169.0",
+    "node-opcua-variant": "2.169.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "mitt": "^3.0.1"
+  }
+}

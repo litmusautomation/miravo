@@ -1,0 +1,48 @@
+{
+  "name": "miravo",
+  "type": "module",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "packages/protocols/*"
+  ],
+  "scripts": {
+    "dev": "bun run dev:server & bun run dev:ui",
+    "dev:server": "bun --watch packages/cli/src/index.ts start --no-ui --no-auth",
+    "dev:ui": "MIRAVO_API_URL=http://127.0.0.1:8080 bun run --cwd packages/console dev",
+    "test": "bun test scripts packages/core packages/cli packages/cli-launcher packages/shared packages/protocols packages/console/tests/*.test.ts --dots --silent --bail=1",
+    "test:install": "bash scripts/test-install.sh",
+    "test:install:windows": "bun run scripts/test-install-windows.ts",
+    "test:integration": "bun test ./tests/validation ./packages/cli/src/__tests__/integration/executable-methods.integration.ts ./packages/cli/src/__tests__/integration/protocol-fidelity.integration.ts ./packages/cli/src/__tests__/integration/opcua-concurrent-clients.integration.ts --timeout 30000 --bail=1",
+    "e2e": "bun run --cwd packages/console e2e",
+    "typecheck": "tsc -b",
+    "lint": "biome check packages scripts tests",
+    "lint:ci": "biome ci packages scripts tests",
+    "lint:fix": "biome check --write packages scripts tests",
+    "format": "biome format --write .",
+    "gen:openapi": "bun run packages/shared/scripts/gen-openapi.ts && bun run --cwd packages/console gen:admin-client",
+    "gen:skill-theme": "bun run scripts/sync-skill-theme.ts",
+    "build:standalone": "bun run scripts/build-standalone.ts",
+    "pack:platform": "bun run scripts/pack-platform-package.ts",
+    "pack:launcher": "bun run scripts/pack-launcher-package.ts",
+    "bump": "bun run scripts/bump-version.ts",
+    "check:secrets": "bun run scripts/check-secrets.ts",
+    "check:notices": "bun run scripts/check-notices.ts",
+    "notices:build": "bun run scripts/build-notices.ts",
+    "knip": "knip --no-progress",
+    "jscpd": "jscpd packages/shared/src/ packages/core/src/ packages/cli/src/ packages/protocols/mqtt/src/"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.8",
+    "@commitlint/cli": "^21.2.4",
+    "@commitlint/config-conventional": "^20.5.3",
+    "@types/bun": "^1.4.4",
+    "jscpd": "^4.3.0",
+    "knip": "^5.85.0",
+    "lefthook": "^2.2.2",
+    "typescript": "^5"
+  },
+  "overrides": {
+    "zod": "^4.6.7"
+  }
+}

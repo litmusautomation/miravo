@@ -1,0 +1,89 @@
+---
+title: "Cooling tower"
+description: "Check condenser-water temperature, fan cycling and basin water balance."
+icon: Fan
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="Cooling tower model illustration"
+    className="mx-auto block aspect-[3/2] h-auto max-h-[28rem] w-auto max-w-full rounded-[var(--miravo-radius-stadium-sm)] object-contain"
+    src="/maquette/spec-cooling-tower.webp"
+  />
+</div>
+
+This induced-draft tower cools a condenser-water loop. The fan modulates to hold the supply setpoint. On hot days it can reach full speed while the water still warms. Evaporation and blowdown draw down the basin, and makeup water restores its level.
+
+## Model test
+
+Ask your agent to test the model on its own.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Run a standalone cooling tower as tower-001. Trip the fan motor and show me the fan speed and cold-water temperature before the trip, during it and after recovery.
+```
+
+</div>
+
+To run the test yourself, [install Miravo](/docs#install-miravo-yourself) and run these commands in a terminal when the simulator is stopped.
+
+```bash
+miravo start -t none -d
+miravo spawn cooling-tower --id tower-001
+miravo inject tower-001 fan_motor_trip
+```
+
+In the Console, open [**Assets**](/docs/console/assets) and select `tower-001`. To clear the fault, add `--clear` to the `miravo inject` command.
+
+## Readings and states
+
+| Value | Unit |
+| --- | --- |
+| Run command, running, fan state and low basin level | Boolean |
+| Wet-bulb, water supply target, supply and return temperatures | °C |
+| Water temperature drop and approach to wet-bulb | °C difference |
+| Condenser flow, evaporation, blowdown, makeup and net basin flow | m³/h |
+| Heat load, heat rejected and fan power | kW |
+| Fan speed and basin level | % |
+| Fan demand and enable, base load, fill fouling and blowdown valve state | pu |
+| Fan vibration | mm/s |
+| Basin conductivity | µS/cm |
+| Cycles of concentration | pu |
+| Total makeup water | m³ |
+| Fan operating time and starts | h, count |
+| Serial number, model number and manufacturer | Text |
+| Fault flag, count and code, lifecycle, health and availability | Boolean, count, states |
+
+## Failure modes
+
+- Fill fouling. Cold water leaves farther above wet-bulb temperature.
+- Fan imbalance. Fan vibration and power rise.
+- Fan motor trip. The fan stops temporarily.
+- Stuck makeup valve. Makeup flow stops and the basin loses water.
+- Gearbox failure. The fan stays stopped until the fault is cleared.
+
+## Connections and settings
+
+The default cell rejects 500 kW at its design conditions and targets 29.4 °C supply. Blowdown opens at 1800 µS/cm and closes 150 µS/cm below that threshold by default.
+
+For a water-cooled [industrial chiller](/docs/models/industrial-chiller), send the tower's cold-water temperature to the chiller's condenser inlet. Enable load following on the tower and feed it both the chiller's cooling load and its electrical power. Multiple cells can share one wet-bulb reading.
+
+## Related pages
+
+<Cards>
+  <Card title="Models" href="/docs/models">
+    Find another piece of equipment for your plant.
+  </Card>
+  <Card title="Tags" href="/docs/console/tags">
+    Find the address your client needs to read.
+  </Card>
+  <Card title="Inspect the model" href="/docs/cli/reference#miravo-models-inspect">
+    Look up exact tag names, defaults and faults with `miravo models inspect cooling-tower`.
+  </Card>
+  <Card title="Custom models" href="/docs/core/custom-content">
+    Copy this model into a template and adapt its behavior.
+  </Card>
+</Cards>

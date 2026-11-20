@@ -1,0 +1,44 @@
+---
+title: "OpenAPI"
+description: "Récupérez le contrat de l'API admin généré par Miravo depuis une usine en marche ou depuis le dépôt, et réutilisez le schéma dans vos outils."
+icon: Code
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Miravo génère un seul document OpenAPI pour l'API admin. Le même contrat alimente la route en direct `/api/openapi.json`, le fichier `docs/api/openapi.json` versionné et le client admin généré de la Console.
+
+## Récupérer le document en direct
+
+```bash
+curl -s http://127.0.0.1:8080/api/openapi.json | jq .
+```
+
+- `GET /api/openapi.json` ne demande pas d'authentification.
+- Les binaires autonomes servent une copie embarquée du document.
+- Le serveur admin par défaut écoute sur le port `8080`.
+
+## Régénérer depuis les sources
+
+```bash
+bun run gen:openapi
+```
+
+- Les métadonnées de routes se trouvent dans `packages/shared/src/admin/endpoints.ts`.
+- L'enregistrement des schémas se trouve dans `packages/shared/src/admin/openapi-registry.ts`.
+- La commande écrit le document dans `docs/api/openapi.json`.
+- Elle met aussi à jour `packages/console/src/lib/admin-client.generated.ts`.
+
+## Pages liées
+
+<Cards>
+  <Card title="API admin" href="/fr/docs/openapi/admin-api">
+    Groupes de routes, authentification et comportement d'exécution.
+  </Card>
+  <Card title="Docker" href="/fr/docs/cli/docker">
+    Publiez le port admin et récupérez la spécification depuis un conteneur.
+  </Card>
+  <Card title="CLI ⭢ miravo start" href="/fr/docs/cli/reference#miravo-start">
+    Hôte admin, port, mode détaché et options d'exécution.
+  </Card>
+</Cards>

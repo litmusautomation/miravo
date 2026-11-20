@@ -1,0 +1,19 @@
+# Extends the default gitleaks rules. Allowlists here are narrow and commented.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Dependency and build output, never committed"
+paths = [
+  '''(^|/)node_modules/''',
+  '''(^|/)dist/''',
+  '''(^|/)\.git/''',
+]
+
+# False positive: the docs show curl against a local simulator with its
+# documented default demo login (admin:admin, loopback only). Not a secret.
+[[allowlists]]
+description = "Docs curl examples using the documented local demo login"
+condition = "AND"
+paths = ['''(^|/)packages/web/src/content/docs/(en|fr)/.*\.mdx$''']
+regexes = ['''^admin:admin$''']

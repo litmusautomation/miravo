@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>North plant · water treatment</title>
+  <link rel="stylesheet" href="plant-kit.css">
+  <style>body { margin: 0; }</style>
+</head>
+<body>
+  <!-- Continuous process. Set port below, then open miravo-view/view.html. -->
+  <div id="plant"></div>
+  <script src="plant-kit.js"></script>
+  <script>
+    MiravoPlant.mount(document.getElementById("plant"), {
+      port: 8080, // Replace with the admin port from the first start's JSON result.
+      title: "North plant · water treatment",
+      template: "water-treatment",
+      // The story: water in, through treatment, out to the network. Levels and flows tell it.
+      kpis: [
+        { kind: "member", label: "Raw water in", asset: "water-treatment-pump-001", member: "flow_rate" },
+        { kind: "member", label: "Clarifier level", asset: "water-treatment-tank-002", member: "level_percent" },
+        { kind: "member", label: "Clear well level", asset: "water-treatment-tank-003", member: "level_percent" },
+        { kind: "member", label: "To network", asset: "water-treatment-pump-005", member: "flow_rate" },
+        { kind: "faults" },
+      ],
+      labels: {
+        "water-treatment-pump-001": "Raw water pump A",
+        "water-treatment-pump-002": "Raw water pump B",
+        "water-treatment-tank-001": "Raw water tank",
+        "water-treatment-compressor-001": "Aeration blower",
+        "water-treatment-pump-003": "Dosing pump",
+        "water-treatment-motor-001": "Flash mixer",
+        "water-treatment-pump-004": "Sludge pump",
+        "water-treatment-tank-002": "Clarifier",
+        "water-treatment-tank-003": "Clear well",
+        "water-treatment-pump-005": "High-lift pump A",
+        "water-treatment-pump-006": "High-lift pump B",
+      },
+      symbols: { "ac-induction-motor": "mixer", "air-compressor": "fan" },
+      // Per model: what an operator reaches for first.
+      inspector: {
+        "centrifugal-pump": { trends: ["flow_rate", "discharge_pressure"], controls: ["run_command", "speed_command", "cavitation"] },
+        "storage-tank": { trends: ["level_percent"], controls: ["outlet_valve_position", "outlet_leak"] },
+      },
+    });
+  </script>
+</body>
+</html>

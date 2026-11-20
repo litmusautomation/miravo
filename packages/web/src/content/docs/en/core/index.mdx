@@ -1,0 +1,50 @@
+---
+title: "Miravo Core"
+description: "Reference for building plants, modeling equipment, and understanding what a running factory publishes and saves."
+icon: Boxes
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+## Factory setup
+
+Ask your agent to start a factory before you edit its files. The [Quick Start](/docs) covers agent setup.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Start the Smart Factory and show me the Console link and the protocol endpoints.
+```
+
+</div>
+
+To start it yourself, use [`miravo start -t smart-factory`](/docs/cli/reference#miravo-start). For another plant, see the [built-in templates](/docs/templates). The CLI can inspect [a model](/docs/cli/reference#miravo-models-inspect) or [a template](/docs/cli/reference#miravo-templates-inspect) and [copy a template for editing](/docs/cli/reference#miravo-init).
+
+## Runtime reference
+
+- [Concepts](/docs/core/concepts) defines the terms used in the schema reference.
+- [Architecture](/docs/core/architecture) traces live values from the runtime to clients and the Console.
+- [Persistence](/docs/core/persistence) lists what Miravo restores on restart.
+
+## Authoring reference
+
+<Cards>
+  <Card title="Build your own template" href="/docs/core/custom-content">
+    Copy a plant, add models and check the files before starting it.
+  </Card>
+  <Card title="Asset models" href="/docs/core/asset-models">
+    Define readings, controls and inputs for a machine.
+  </Card>
+  <Card title="Template schema" href="/docs/core/templates">
+    Place machines in the plant, connect them and set protocol coverage.
+  </Card>
+  <Card title="Production lines" href="/docs/core/production-lines">
+    Set cycle times and shifts, then calculate OEE from published values.
+  </Card>
+  <Card title="Generators" href="/docs/core/generators">
+    Give a reading a source and model how it changes over time.
+  </Card>
+  <Card title="Lifecycle and faults" href="/docs/core/lifecycle-and-faults">
+    Model wear, schedule maintenance and test a failure.
+  </Card>
+</Cards>

@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Machining line</title>
+  <link rel="stylesheet" href="plant-kit.css">
+  <style>body { margin: 0; }</style>
+</head>
+<body>
+  <!-- Discrete line. Set port below, then open miravo-view/view.html. -->
+  <div id="plant"></div>
+  <script src="plant-kit.js"></script>
+  <script>
+    MiravoPlant.mount(document.getElementById("plant"), {
+      port: 8080, // Replace with the admin port from the first start's JSON result.
+      title: "Machining line",
+      template: "smart-factory",
+      // The story: parts through six stations, held up by utilities. Output, scrap and the bottleneck tell it.
+      kpis: [
+        { kind: "line", label: "Good parts", line: "production/machining", metric: "good" },
+        { kind: "line", label: "Scrap", line: "production/machining", metric: "scrap" },
+        { kind: "member", label: "Press force", asset: "press-001", member: "press_force" },
+        { kind: "member", label: "Air header", asset: "compressor-001", member: "header_pressure" },
+        { kind: "running", label: "Machines running" },
+        { kind: "faults" },
+      ],
+      labels: {
+        "cnc-001": "CNC mill",
+        "robot-001": "Unload robot",
+        "wash-001": "Wash conveyor",
+        "press-001": "Press",
+        "test-001": "Inspection",
+        "robot-002": "Packing robot",
+        "chiller-001": "Coolant chiller",
+        "compressor-001": "Air compressor",
+        "smart-factory-pump-001": "Coolant pump",
+        "amr-001": "Tote AMR",
+      },
+      // The AMR is a mobile robot, not an arm.
+      symbols: {
+        "amr-001": { svg: '<rect class="mp-s" x="6" y="14" width="36" height="20" rx="4"/><circle class="mp-s" cx="14" cy="38" r="4"/><circle class="mp-s" cx="34" cy="38" r="4"/><path class="mp-l" d="M14 22 H34"/>' },
+      },
+      inspector: {
+        "hydraulic-press": { trends: ["press_force", "system_pressure"], controls: ["run_command", "seal_leak", "overpressure"] },
+        "industrial-robot": { controls: ["run_command", "gripper_misgrip"] },
+      },
+    });
+  </script>
+</body>
+</html>

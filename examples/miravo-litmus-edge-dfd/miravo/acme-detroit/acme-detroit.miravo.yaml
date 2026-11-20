@@ -1,0 +1,94 @@
+kind: MiravoTemplate
+version: "1"
+name: AcmePrecision Detroit
+description: "Brownfield precision machining plant: a six-station machining and assembly line with shop air, process cooling and standby power, exposed the way a real plant is: OPC UA controllers, Modbus utility PLCs, Siemens S7 PLCs on the press and the chiller skid, and MQTT retrofit sensors."
+
+namespace:
+  enterprise: AcmePrecision
+  site: Detroit
+
+areas:
+  # Production: one serial line from raw blank to packed part.
+  - name: Production
+    lines:
+      - name: Line-1
+        assets:
+          # OP10 roughing and OP20 finishing. OP10 already has 66 operating hours on its
+          # spindle bearings: it starts degraded and wears into advanced wear; preventive
+          # maintenance every 15 operating hours brings it back to degraded. OP20, both robots,
+          # the press and the chiller are on maintenance plans too: in a 10-day simulation at this seed no asset reached its critical stage
+          # or latched a terminal failure, and the line kept producing.
+          - { model: cnc-spindle, id: cnc-op10, protocol_scope: [opcua], starting_hours: 66, maintenance: { interval_hours: 15, restores_to: degraded } }
+          - { model: cnc-spindle, id: cnc-op20, protocol_scope: [opcua], starting_hours: 12, variation: 0.05, maintenance: { interval_hours: 55 } }
+          # Transfer arm between machining and assembly. Its vacuum gripper runs on shop air.
+          - { model: industrial-robot, id: robot-transfer, protocol_scope: [opcua], maintenance: { interval_hours: 80 }, parameters: { nominal_cycle_s: 18 }, inputs: { supply_air_pressure: { asset: compressor-001, member: header_pressure } } }
+          # Press-fit station from a European press builder, run by a Siemens S7-1500. It clamps with
+          # shop air, so a compressor fault stops the line here.
+          - { model: hydraulic-press, id: press-op40, protocol_scope: [s7], starting_hours: 30, maintenance: { interval_hours: 40 }, inputs: { supply_air_pressure: { asset: compressor-001, member: header_pressure } } }
+          # Inspection conveyor: an older belt retrofitted with an MQTT vibration/temperature sensor.
+          - { model: belt-conveyor, id: conveyor-inspect, protocol_scope: [mqtt], starting_hours: 2400 }
+          # Packing arm: lighter and faster, on the same shop air.
+          - { model: industrial-robot, id: robot-pack, protocol_scope: [opcua], maintenance: { interval_hours: 80 }, parameters: { payload_kg: 8, reach_m: 1.1, rated_power_kw: 2 }, inputs: { supply_air_pressure: { asset: compressor-001, member: header_pressure } } }
+        flow:
+          source: unlimited
+          stations:
+            # Short stops (chip jams, misfeeds, sensor resets) are the everyday OEE loss.
+            - { asset: cnc-op10, ideal_cycle_s: 45, scrap_rate: 0.01, cycle_cv: 0.05, minor_stops: { rate_per_hour: 4, mean_s: 40 }, buffer_after: { capacity: 10, initial: 3 } }
+            - { asset: cnc-op20, ideal_cycle_s: 40, scrap_rate: 0.008, minor_stops: { rate_per_hour: 3, mean_s: 40 }, buffer_after: { capacity: 10, initial: 3 } }
+            - { asset: robot-transfer, ideal_cycle_s: 18, scrap_rate: 0.002, buffer_after: { capacity: 5, initial: 2 } }
+            - { asset: press-op40, ideal_cycle_s: 35, scrap_rate: 0.005, minor_stops: { rate_per_hour: 2, mean_s: 60 }, buffer_after: { capacity: 5, initial: 2 } }
+            - { asset: conveyor-inspect, ideal_cycle_s: 25, scrap_rate: 0.01, minor_stops: { rate_per_hour: 3, mean_s: 30 }, buffer_after: { capacity: 5, initial: 2 } }
+            - { asset: robot-pack, ideal_cycle_s: 12, scrap_rate: 0.001 }
+
+  # Utilities: the services production depends on.
+  - name: Utilities
+    lines:
+      - name: Compressed-Air
+        assets:
+          # Shop air for the press and both robots, on a Modbus utility PLC. Mid-life.
+          - { model: air-compressor, id: compressor-001, protocol_scope: [modbus], starting_hours: 4500, parameters: { rated_cfm: 120, rated_pressure: 8.5 } }
+      - name: Process-Cooling
+        assets:
+          # Machine coolant for both CNCs. A packaged chiller skid run by its own Siemens S7 PLC.
+          - { model: industrial-chiller, id: chiller-001, protocol_scope: [s7], starting_hours: 40, maintenance: { interval_hours: 35 }, parameters: { supply_temp_setpoint_c: 15 } }
+          # Loop circulation pump, speed-controlled by vfd-001. Retrofit MQTT condition sensor.
+          - { model: centrifugal-pump, id: pump-coolant, protocol_scope: [mqtt], starting_hours: 3200, parameters: { rated_flow: 10, rated_head: 30, motor_power_kw: 2.2, drive_follow: 1 }, inputs: { drive_speed_rpm: { asset: vfd-001, member: output_speed_rpm } } }
+          - { model: variable-frequency-drive, id: vfd-001, protocol_scope: [modbus], parameters: { rated_power_kw: 3 }, inputs: { load_current_a: { asset: pump-coolant, member: motor_current } } }
+      - name: Standby-Power
+        assets:
+          - { model: diesel-generator, id: genset-001, protocol_scope: [modbus], parameters: { rated_power_kva: 500 } }
+
+# Continuous operation: three shifts, seven days, with breaks and tool changeovers.
+# The line always has a schedule, so a demo at any hour shows a running plant with
+# real planned stops.
+shifts:
+  start: mon 06:00
+  timezone_offset_h: -4
+  pattern:
+    - days: [mon, tue, wed, thu, fri, sat, sun]
+      start: "06:00"
+      end: "14:00"
+      breaks: [{ start: "10:00", minutes: 15 }]
+    - days: [mon, tue, wed, thu, fri, sat, sun]
+      start: "14:00"
+      end: "22:00"
+      breaks: [{ start: "18:00", minutes: 15 }]
+    - days: [mon, tue, wed, thu, fri, sat, sun]
+      start: "22:00"
+      end: "06:00"
+      breaks: [{ start: "02:00", minutes: 15 }]
+  changeovers:
+    # Tool change: the worn insert comes out, so tool wear starts again from zero.
+    - { station: cnc-op10, every_parts: 400, minutes: 15, resets: [tool_wear_pct] }
+
+settings:
+  seed: 20261015
+  tick_interval_ms: 1000
+  time_multiplier: 1
+
+protocols:
+  opcua: { port: 4840, host: 0.0.0.0 }
+  modbus: { port: 502, host: 0.0.0.0 }
+  s7: { port: 102, host: 0.0.0.0 }
+  # Retrofit sensors publish one bare value per topic, as most IIoT sensors do.
+  mqtt: { embedded: true, port: 1883, host: 0.0.0.0, payload: plain }

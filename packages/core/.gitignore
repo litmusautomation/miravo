@@ -1,0 +1,4 @@
+# Built-in content copied here by prepublishOnly for npm publishing.
+# The source of truth is the repo-root models/ and templates/ directories.
+/models/
+/templates/

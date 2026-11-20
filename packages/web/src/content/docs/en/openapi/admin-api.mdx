@@ -1,0 +1,108 @@
+---
+title: "Admin API"
+description: "Route groups, the authentication boundary, request behavior, and runtime semantics of Miravo's admin HTTP API."
+icon: Webhook
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Miravo runs one admin HTTP server next to the active factory. The CLI and the embedded Console use it for runtime control, catalog inspection, authentication, integration workflows, and streaming in real time.
+
+## Contract sources
+
+| Surface | Path |
+| --- | --- |
+| Route metadata | `packages/shared/src/admin/endpoints.ts` |
+| Schema registry | `packages/shared/src/admin/openapi-registry.ts` |
+| Error envelope | `packages/shared/src/admin/errors.ts` |
+| Generated artifact | `docs/api/openapi.json` |
+| Runtime document | `GET /api/openapi.json` |
+
+After you change the contract, regenerate the checked-in OpenAPI artifact and the Console client:
+
+```bash
+bun run gen:openapi
+```
+
+## Authentication
+
+These routes do not require authentication:
+
+| Route | Purpose |
+| --- | --- |
+| `GET /api/healthz` | Process health |
+| `GET /api/readyz` | Runtime readiness |
+| `GET /api/bootstrap` | Returns `{ "authenticated": false }` without credentials. With credentials, returns the runtime snapshot. |
+| `GET /api/openapi.json` | The generated OpenAPI document |
+| `POST /api/auth/login` | Session login |
+| `POST /api/auth/logout` | Session logout |
+| `GET /api/auth/status` | Auth status |
+
+Every other route accepts either a Console session cookie or HTTP Basic Auth. Basic Auth uses `admin` as the username. The password comes from `MIRAVO_ADMIN_PASSWORD`, then from `~/.miravo/auth.json`, then falls back to the built-in default, `admin`. Starting with `--no-auth` treats every request as authenticated.
+
+```bash
+curl -s -u admin:admin http://127.0.0.1:8080/api/state
+```
+
+The external-view route (`POST /api/view/commands`) uses neither sessions nor Basic Auth. It always requires a loopback bind, peer and `Host`. With `--no-auth`, commands need no token. With auth on, it requires the factory's home-persisted `controlToken` (reused across restarts) as `Authorization: Bearer`. The token authorizes nothing else, and read-only view tokens never authorize this route. See [Security](/docs/cli/security).
+
+## Route groups
+
+| Group | Routes |
+| --- | --- |
+| Health | `GET /api/healthz`, `GET /api/readyz` |
+| Auth | `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/status`, `PUT /api/auth/password` |
+| Engine | `GET /api/bootstrap`, `/api/state`, `/api/metrics`, `/api/manifest`, `/api/events`, `/api/templates`, `/api/assets/{id}`, `/api/models/{name}`; `POST /api/commands`; `POST /api/shutdown` |
+| Catalog | `/api/catalog/templates` and `/api/catalog/models`, with YAML and Litmus Edge export routes for each |
+| Integrations | Litmus Edge targets, plans, apply, cleanup, operation history, and cancellation under `/api/integrations/le` |
+| Stream | WebSocket runtime messages at `GET /api/ws`, and SSE progress for apply and cleanup |
+| External-view commands | `OPTIONS` and `POST /api/view/commands` |
+
+`docs/api/openapi.json` lists every route with its request and response schemas.
+
+## Integration contracts
+
+Litmus Edge routes live under `/api/integrations/le`. They cover targets, plans, apply, cleanup, operation history, cancellation, and SSE streams. A target identifies its integration with `integrationId` (`litmus-edge`).
+
+Apply and cleanup use the scopes `devices`, `models`, and `assets`, with an optional `asset` filter. Plans and progress events use `asset` as the resource type and phase. Audit records store `filters.asset` and `resourceCounts.asset`. The SSE `started` event carries `targetLabel`, the saved target's label.
+
+Targets and operation history are stored in `~/.miravo/integrations/targets.json` and `operations.jsonl`.
+
+## Runtime stream
+
+`GET /api/bootstrap` and the WebSocket `runtime:snapshot` message share the same `RuntimeSnapshot` shape. Its `controlTokenRequired` boolean is false only for loopback `--no-auth` runs, so views can enable controls without a Connection step.
+
+The snapshot carries `assetDetails` (one entry per asset: `id`, `name`, `members[]` with value, quality, unit, kind and dataType, and `inputs[]` bindings). Each entry also carries the resolved `display` (`kind` and `headline`), an optional `range` (`[min, max]`, from the member's `eu_range`) on each member, and an optional `flow` and `medium` on each input. `GET /api/bootstrap` also lists each loaded template's `pipes` (`from`, `to`, `medium`).
+
+`runtime:tick` messages carry member deltas, live core counters, adapter metrics, `lines` (station state, counts and buffer levels) and `timeMultiplier`. On an auth-enabled factory, `/api/ws?token=<viewToken>` opens the read-only stream without a session; the token comes from the authenticated `GET /api/bootstrap` (`viewToken`) and `miravo status --json`, and lasts until the factory stops.
+
+Structural changes emit `runtime:resync-required`. When you receive it, fetch `/api/bootstrap` and treat the returned snapshot as authoritative.
+
+## Errors
+
+Admin routes return one error envelope, `{ code, message, hint? }`:
+
+| Code | HTTP status | Meaning |
+| --- | --- | --- |
+| `UNAUTHORIZED` | 401 | Missing or invalid credentials |
+| `NOT_FOUND` | 404 | Missing route or resource |
+| `INVALID_REQUEST` | 400 | Invalid path params, query params, or body |
+| `INTERNAL_ERROR` | 500 | Unexpected server failure |
+| `VIEW_TOKEN_MISSING` | 401 | Auth-on control command without a control token |
+| `VIEW_TOKEN_INVALID` | 401 | Auth-on control token is wrong, or the home's secret was rotated |
+| `VIEW_PEER_DENIED` | 403 | Non-loopback peer or Host on the view route |
+| `VIEW_LOCAL_ONLY` | 403 | View route on a non-loopback admin bind |
+
+## Consumers
+
+<Cards>
+  <Card title="OpenAPI" href="/docs/openapi">
+    Fetch the live spec or regenerate the checked-in artifact.
+  </Card>
+  <Card title="CLI reference" href="/docs/cli/reference">
+    Admin URL, runtime commands, and integration commands.
+  </Card>
+  <Card title="Console" href="/docs/console">
+    Runtime state, alerts, catalog views, and integration workflows.
+  </Card>
+</Cards>

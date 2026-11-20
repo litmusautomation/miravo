@@ -1,0 +1,627 @@
+schema_version: "2"
+model:
+  name: ac-induction-motor
+  namespace: com.miravo.industrial.motor
+  description: "Standalone induction motor with explicit run state, electrical loading, thermal drift, and surfaced fault health"
+
+display:
+  headline: [speed_feedback, current_phase_a, power_draw]
+
+parameters:
+  rated_rpm:
+    type: float
+    default: 1750
+    min: 500
+    max: 3600
+    unit: rpm
+  rated_power_kw:
+    type: float
+    default: 7.5
+    min: 0.5
+    max: 500
+    unit: kW
+  rated_voltage:
+    type: float
+    default: 400
+    min: 200
+    max: 690
+    unit: V
+  rated_current:
+    type: float
+    default: 15
+    min: 1
+    max: 1000
+    unit: A
+  poles:
+    type: int
+    default: 4
+    min: 2
+    max: 12
+    unit: count
+  # 0 = the motor follows its own speed_setpoint; 1 = it follows the speed a drive commands
+  drive_follow:
+    type: int
+    default: 0
+    min: 0
+    max: 1
+
+inputs:
+  drive_speed_rpm:
+    default: 0
+    unit: rpm
+    flow: in
+    medium: power
+    description: "output_speed_rpm of the variable frequency drive that runs this motor. Only read when drive_follow is 1; the motor then coasts down when the drive trips."
+
+methods:
+  Start:
+    description: "Start the motor."
+    runtime:
+      type: set-members
+      writes:
+        - member: run_command
+          value: true
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the start request is accepted."
+  Stop:
+    description: "Stop the motor."
+    runtime:
+      type: set-members
+      writes:
+        - member: run_command
+          value: false
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the stop request is accepted."
+  ResetFault:
+    description: "Reset the active motor fault."
+    runtime:
+      type: clear-faults
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the reset request is accepted."
+  Maintain:
+    description: "Service the motor: restore the lifecycle to the healthy stage and clear faults."
+    runtime:
+      type: reset-lifecycle
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the maintenance request is accepted."
+  SetSpeed:
+    description: "Set the requested motor speed."
+    input_arguments:
+      speed_rpm:
+        data_type: Double
+        unit: rpm
+        description: "Requested shaft speed."
+    runtime:
+      type: set-members
+      writes:
+        - member: speed_setpoint
+          argument: speed_rpm
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the setpoint request is accepted."
+
+members:
+  # Identity and nameplate
+  serial_number:
+    kind: property
+    data_type: String
+    access: read
+    default: "SN-0000"
+
+  model_number:
+    kind: property
+    data_type: String
+    access: read
+    default: "MTR-7P5"
+
+  manufacturer:
+    kind: property
+    data_type: String
+    access: read
+    default: "Miravo Industrial"
+
+  # Commands and process
+  run_command:
+    kind: variable
+    data_type: Boolean
+    access: readwrite
+    default: true
+
+  speed_setpoint:
+    kind: variable
+    data_type: Double
+    access: readwrite
+    unit: rpm
+    eu_range: [0, 3600]
+    # the nameplate speed on a run/rest duty cycle
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: "$param.rated_rpm"
+          input:
+            generator:
+              type: step
+              values: [1, 1, 1, 0]
+              interval: 900
+
+  speed_reference:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: rpm
+    eu_range: [0, 3600]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          # own setpoint, or with drive_follow the speed the drive commands
+          type: expression
+          expression: "(1 - $param.drive_follow) * speed_setpoint + $param.drive_follow * $port.drive_speed_rpm"
+          min: 0
+
+  speed_feedback:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: rpm
+    eu_range: [0, 3600]
+    generator:
+      type: slew-rate-limiter
+      rate_up: 200
+      rate_down: 320
+      initial_value: "$param.rated_rpm"
+      min: 0
+      max: 3600
+      input:
+        member: speed_reference
+
+  running:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: threshold
+      member: speed_feedback
+      operator: ">"
+      threshold: 50
+    default: false
+
+  load_factor:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1.5]
+    generator:
+      type: gate
+      enabled_member: running
+      disabled_value: 0
+      input:
+        generator:
+          # Shift-based load pattern + MRN overlay for demand variation
+          type: weighted-sum
+          bias: 0
+          terms:
+            - weight: 1.0
+              input:
+                generator:
+                  type: timetable
+                  repeat: true
+                  interpolation: step
+                  points:
+                    - { time: 0, value: 0.72 } # night shift — moderate
+                    - { time: 21600, value: 0.85 } # day shift start (6h) — heavy
+                    - { time: 43200, value: 0.78 } # afternoon — medium
+                    - { time: 64800, value: 0.45 } # evening wind-down (18h)
+                    - { time: 79200, value: 0.72 } # night shift resume (22h)
+                    - { time: 86400, value: 0.72 }
+            - weight: 1.0
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 0
+                  tau: 180
+                  sigma: 0.06
+                  initial_value: 0
+                  min: -0.15
+                  max: 0.15
+          min: 0.2
+          max: 1.1
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+
+  current_phase_a:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: A
+    eu_range: [0, 80]
+    generator:
+      type: gate
+      enabled_member: running
+      disabled_value: 0
+      input:
+        generator:
+          type: weighted-sum
+          bias: 0
+          terms:
+            - weight: 0.002
+              input:
+                member: speed_feedback
+            - weight: "$param.rated_current"
+              input:
+                member: load_factor
+            - weight: 1.0
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 0
+                  tau: 30
+                  sigma: 0.45
+                  initial_value: 0
+                  min: -1.5
+                  max: 1.5
+            - weight: 1.0
+              input:
+                generator:
+                  type: noise
+                  center: 0
+                  stddev: 0.12
+          min: 0
+          max: 80
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+      - type: noise_burst
+        probability: 0.002
+        duration: 3
+        strength: 0.03
+
+  power_draw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 15]
+    generator:
+      type: gate
+      enabled_member: running
+      disabled_value: 0
+      input:
+        generator:
+          type: weighted-sum
+          bias: 0
+          terms:
+            - weight: "$param.rated_power_kw"
+              input:
+                member: load_factor
+            - weight: 0.0003
+              input:
+                member: speed_feedback
+          min: 0
+          max: 15
+    observation_effects:
+      - type: white_noise
+        strength: 0.003
+
+  energy_total:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kWh
+    eu_range: [0, 500000]
+    generator:
+      type: integrator
+      initial_value: 0
+      gain: 0.00027778
+      bias_rate: 0
+      min: 0
+      max: 500000
+      wrap: false
+      wrap_at: null
+      input:
+        member: power_draw
+
+  # Condition and health
+  vibration_velocity:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: mm/s
+    eu_range: [0, 20]
+    generator:
+      type: gate
+      enabled_member: running
+      disabled_value: 0
+      input:
+        generator:
+          # Vibration = health baseline + speed correlation + current correlation
+          type: weighted-sum
+          bias: 0
+          terms:
+            - weight: 1.0
+              input:
+                generator:
+                  type: health-dependent
+                  stages:
+                    healthy:
+                      type: mean-reverting-noise
+                      mean: 1.2
+                      tau: 120
+                      sigma: 0.15
+                      min: 0
+                      max: 6
+                    degraded:
+                      type: mean-reverting-noise
+                      mean: 2.4
+                      tau: 90
+                      sigma: 0.3
+                      min: 0
+                      max: 10
+                    critical:
+                      type: mean-reverting-noise
+                      mean: 4.2
+                      tau: 60
+                      sigma: 0.6
+                      min: 0
+                      max: 18
+            - weight: 0.00015
+              input:
+                member: speed_feedback
+            - weight: 0.02
+              input:
+                member: current_phase_a
+          min: 0
+          max: 20
+    observation_effects:
+      - type: white_noise
+        strength: 0.003
+      - type: drift
+        tau: 600
+        sigma: 0.001
+
+  winding_temp_u:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [0, 200]
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: 1.0
+          input:
+            generator:
+              type: first-order-lag
+              tau: 180
+              initial_value: 64
+              gain: 2.8
+              bias: 22
+              min: 20
+              max: 160
+              input:
+                member: current_phase_a
+        - weight: 1.0
+          input:
+            generator:
+              type: mean-reverting-noise
+              mean: 0
+              tau: 300
+              sigma: 1.2
+              initial_value: 0
+              min: -4
+              max: 4
+      min: 20
+      max: 200
+    observation_effects:
+      - type: white_noise
+        strength: 0.004
+        scale: 100
+      - type: drift
+        tau: 900
+        sigma: 0.002
+        scale: 100
+      - type: quantize
+        bits: 14
+
+  bearing_temp_de:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [0, 150]
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: 1.0
+          input:
+            generator:
+              type: first-order-lag
+              tau: 300
+              initial_value: 46
+              gain: 0.012
+              bias: 22
+              min: 20
+              max: 120
+              input:
+                member: speed_feedback
+        - weight: 1.0
+          input:
+            generator:
+              type: mean-reverting-noise
+              mean: 0
+              tau: 600
+              sigma: 0.8
+              initial_value: 0
+              min: -3
+              max: 3
+      min: 20
+      max: 120
+    observation_effects:
+      - type: white_noise
+        strength: 0.004
+        scale: 75
+      - type: drift
+        tau: 900
+        sigma: 0.002
+        scale: 75
+      - type: quantize
+        bits: 14
+
+  runtime_hours:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: h
+    eu_range: [0, 200000]
+    generator:
+      type: integrator
+      initial_value: 0
+      gain: 0.00000015873
+      bias_rate: 0
+      min: 0
+      max: 200000
+      wrap: false
+      input:
+        member: speed_feedback
+
+  # Explicit state and health surfaces
+  fault_active:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: fault-active
+    default: false
+
+  fault_count:
+    kind: variable
+    data_type: UInt16
+    access: read
+    unit: count
+    binding:
+      type: fault-count
+    default: 0
+
+  active_fault_code:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values:
+      [none, bearing_defect_inner_race, rotor_imbalance, winding_insulation, winding_burnout]
+    binding:
+      type: active-fault-code
+      fallback: none
+    default: "none"
+
+  lifecycle_stage:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [healthy, degraded, critical]
+    binding:
+      type: lifecycle-stage
+    default: "healthy"
+
+  health_state:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [healthy, degraded, critical, faulted]
+    binding:
+      type: health-state
+    default: "healthy"
+
+  availability_state:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [stopped, running, faulted]
+    binding:
+      type: availability-state
+      member: speed_feedback
+      operator: ">"
+      threshold: 50
+    default: "stopped"
+
+lifecycle:
+  running_member: running
+  hours_member: runtime_hours
+  stages:
+    - name: healthy
+      duration_hours: [8000, 12000]
+      effects: {}
+    - name: degraded
+      duration_hours: [1500, 3000]
+      effects:
+        vibration_velocity: { multiplier: 1.3 }
+        bearing_temp_de: { offset: 5 }
+    - name: critical
+      duration_hours: [500, 1200]
+      effects:
+        vibration_velocity: { multiplier: 2.0 }
+        winding_temp_u: { offset: 8 }
+
+faults:
+  - name: bearing_defect_inner_race
+    trigger:
+      lifecycle_stage: degraded
+      rate_per_hour: 1.44
+    # Vibration rises and the drive-end bearing warms for 20 simulated minutes before the defect activates
+    precursor:
+      duration_s: 1200
+      effects:
+        vibration_velocity: { multiplier: 1.25 }
+        bearing_temp_de: { offset: 1.5 }
+    effects:
+      vibration_velocity: { spike: 1.8, duration_s: 400 }
+      bearing_temp_de: { offset: 4, duration_s: 400 }
+
+  - name: rotor_imbalance
+    trigger:
+      lifecycle_stage: degraded
+      condition: "speed_feedback > 50 AND vibration_velocity > 3"
+      rate_per_hour: 0.54
+    effects:
+      vibration_velocity: { offset: 1.2, duration_s: 300 }
+      current_phase_a: { offset: 1.5, duration_s: 300 }
+
+  - name: winding_insulation
+    trigger:
+      lifecycle_stage: critical
+      condition: "winding_temp_u > 120 AND speed_feedback > 100"
+      rate_per_hour: 7.2
+    effects:
+      winding_temp_u: { offset: 10, duration_s: 200 }
+      current_phase_a: { multiplier: 1.2, duration_s: 200 }
+
+  # Terminal failure: a motor left in critical burns a winding and trips. Stays tripped
+  # (no duration_s) until ResetFault / Maintain / inject --clear.
+  - name: winding_burnout
+    production_effect: stop
+    trigger:
+      lifecycle_stage: critical
+      rate_per_hour: 0.01
+    precursor:
+      duration_s: 1200
+      effects:
+        winding_temp_u: { offset: 6 }
+        current_phase_a: { multiplier: 1.1 }
+    effects:
+      speed_feedback: { multiplier: 0, onset_s: 15 }
+      winding_temp_u: { offset: 40 }

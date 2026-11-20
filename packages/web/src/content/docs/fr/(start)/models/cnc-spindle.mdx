@@ -1,0 +1,81 @@
+---
+title: "Broche CNC"
+description: "Testez la surveillance d'une CNC avec des cycles d'usinage, de l'usure et une casse d'outil."
+icon: Drill
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="Illustration du modèle Broche CNC"
+    className="mx-auto block aspect-[3/2] h-auto max-h-[28rem] w-auto max-w-full rounded-[var(--miravo-radius-stadium-sm)] object-contain"
+    src="/maquette/spec-cnc-spindle.webp"
+  />
+</div>
+
+La vitesse de la broche et l'avance varient au fil du cycle d'usinage. Dans l'[Usine intelligente](/fr/docs/templates/smart-factory), la broche usine les pièces au premier poste avant qu'un robot les transfère au lavage.
+
+## Test du modèle
+
+Demandez à votre agent de lancer le test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance la smart factory. Casse l'outil de cnc-001 et montre-moi le pic de vibration, l'arrêt de l'avance et ce qui se passe au poste suivant.
+```
+
+</div>
+
+Pour faire le test vous-même, [installez Miravo](/fr/docs#installer-miravo-vous-même) et lancez ces commandes depuis le terminal quand le simulateur est à l'arrêt.
+
+```bash
+miravo start -t smart-factory -d
+miravo inject cnc-001 tool_breakage
+```
+
+Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `cnc-001`. Pour annuler le défaut, ajoutez `--clear` à la commande `miravo inject`.
+
+## Mesures et états
+
+| Valeur | Unité |
+| --- | --- |
+| Commande et état de marche | Booléen |
+| Consigne, référence et vitesse mesurée de la broche | tr/min |
+| Charge de la broche et usure de l'outil | % |
+| Vitesse d'avance | mm/min |
+| Puissance | kW |
+| Vibrations sur les axes X, Y et Z | mm/s |
+| Températures du roulement et du liquide de coupe | °C |
+| Temps de fonctionnement | h |
+| Nombre et code des défauts, cycle de vie et santé | Booléen, nombre, états |
+
+## Modes de panne
+
+- Usure du roulement. Les vibrations augmentent sur les trois axes, le roulement chauffe et le poste tourne à capacité réduite.
+- Casse de l'outil. Les vibrations sur X et Z et la puissance présentent un pic. L'avance et la production s'arrêtent.
+- Surcharge thermique. La puissance et la charge de la broche baissent.
+- Panne du capteur de température du liquide de coupe. La mesure tombe à zéro et signale une mauvaise qualité.
+- Grippage de la broche. La vitesse tombe à zéro en 10 secondes, l'avance s'arrête et le roulement chauffe. Effacez le défaut pour lever l'arrêt.
+
+## Raccordements et réglages
+
+Réglez la vitesse et la puissance nominales ainsi que la durée nominale du cycle pour adapter le modèle à une autre machine. Les valeurs par défaut sont de 9000 tr/min, 22 kW et 300 secondes par cycle nominal.
+
+## Pages liées
+
+<Cards>
+  <Card title="Modèles" href="/fr/docs/models">
+    Choisissez un autre équipement pour votre usine.
+  </Card>
+  <Card title="Tags" href="/fr/docs/console/tags">
+    Trouvez l'adresse que votre client doit lire.
+  </Card>
+  <Card title="Inspecter le modèle" href="/fr/docs/cli/reference#miravo-models-inspect">
+    Vérifiez les noms des tags, les valeurs par défaut et les défauts avec `miravo models inspect cnc-spindle`.
+  </Card>
+  <Card title="Modèles personnalisés" href="/fr/docs/core/custom-content">
+    Copiez ce modèle dans un template et adaptez son comportement.
+  </Card>
+</Cards>

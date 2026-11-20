@@ -1,0 +1,55 @@
+---
+title: "Templates et modèles"
+description: "Ajoutez une usine complète à partir d'un template ou des machines autonomes à partir d'un modèle."
+icon: Layers
+---
+
+import { Figure } from "@/components/docs/mdx-primitives";
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Dites à votre agent quels équipements ajouter à l'usine en marche.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Ajoute deux pompes centrifuges autonomes à mon usine en marche avec le préfixe test-pump. Donne-moi leurs identifiants.
+```
+
+</div>
+
+## Templates
+
+Dans la barre latérale de la Console, ouvrez **Templates**. Cliquez sur **Launch** sur une carte et confirmez avec **Launch**. Le template rejoint l'usine en marche. Chaque template ne peut être chargé qu'une fois à la fois. S'il affiche **Loaded**, utilisez **Open** pour retrouver sa carte dans **Factory**.
+
+Utilisez **Inspect** pour voir les assets que le template ajoute dans **Overview**, parcourir leur hiérarchie dans **UNS** ou télécharger le YAML ou un fichier de template Litmus Edge dans **Export**.
+
+<Figure caption="Examinez un template avant d'ajouter ses machines à l'usine.">
+  <img
+    alt="Catalogue des templates dans la Console Miravo"
+    className="w-full rounded-[var(--miravo-radius-stadium-sm)]"
+    src="/screenshots/console/catalog.png"
+  />
+</Figure>
+
+## Modèles
+
+Ouvrez **Models** dans la barre latérale. Utilisez **Inspect** pour consulter les tags et les défauts d'un modèle, ou **Export** pour télécharger son YAML ou son modèle Digital Twins pour Litmus Edge.
+
+Cliquez sur **Spawn** pour ajouter des machines autonomes. Dans **ID or prefix**, saisissez un identifiant complet comme `pump-001` pour une machine ou un préfixe comme `test-pump` pour générer les identifiants d'un lot. L'aperçu affiche les identifiants prévus. Vérifiez ceux que Miravo a créés dans la confirmation. Si vous sélectionnez un protocole désactivé, l'ajout active aussi ce protocole et ouvre son port.
+
+## Pour aller plus loin
+
+<Cards>
+  <Card title="Templates intégrés" href="/fr/docs/templates">
+    Choisissez une usine selon le procédé à tester.
+  </Card>
+  <Card title="Modèles intégrés" href="/fr/docs/models">
+    Trouvez une machine avec les valeurs et les défauts dont vous avez besoin.
+  </Card>
+  <Card title="Factory" href="/fr/docs/console/factory#latelier">
+    Ouvrez l'atelier en direct d'un template intégré.
+  </Card>
+  <Card title="Référence CLI" href="/fr/docs/cli/reference#miravo-load">
+    Chargez ou déchargez des templates et ajoutez des machines depuis le terminal.
+  </Card>
+</Cards>

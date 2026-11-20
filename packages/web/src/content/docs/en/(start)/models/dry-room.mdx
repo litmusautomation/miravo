@@ -1,0 +1,87 @@
+---
+title: "Dry room"
+description: "Test dew point control in a dry room with a desiccant wheel."
+icon: Droplets
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="Dry room model illustration"
+    className="mx-auto block aspect-[3/2] h-auto max-h-[28rem] w-auto max-w-full rounded-[var(--miravo-radius-stadium-sm)] object-contain"
+    src="/maquette/spec-dry-room.webp"
+  />
+</div>
+
+A rotating desiccant wheel dries the supply air. The regeneration heater dries the wheel to maintain the room's dew point. Staff, door openings and air leakage add moisture.
+
+## Model test
+
+Ask your agent to test the model on its own.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Run a standalone dry room as dry-001. Fail the regeneration heater and show me heater output, room dew point and room moisture before and after the fault.
+```
+
+</div>
+
+To run the test yourself, [install Miravo](/docs#install-miravo-yourself) and run these commands in a terminal when the simulator is stopped.
+
+```bash
+miravo start -t none -d
+miravo spawn dry-room --id dry-001
+miravo inject dry-001 regen_heater_failure
+```
+
+In the Console, open [**Assets**](/docs/console/assets) and select `dry-001`. To clear the fault, add `--clear` to the `miravo inject` command.
+
+## Readings and states
+
+| Value | Unit |
+| --- | --- |
+| Run command, running, staffing, door and alarm states | Boolean |
+| Staff in the room, door openings and dew point excursions | count |
+| Shift activity, door and airflow signals | pu |
+| Fan speed, heater demand and heater output | % |
+| Supply airflow and air changes per hour | m³/h, ACH |
+| Room pressure, pressure target and filter drop | Pa |
+| Room and regeneration air temperatures, regeneration target | °C |
+| Make-up, supply and room dew points and dew point deviation | °C |
+| Make-up, wheel inlet, supply and room moisture by volume | ppm |
+| Moisture from staff, doors and leakage | kg/h |
+| Wheel speed | rpm |
+| Wheel rotation, regeneration, media dryness and condition | pu |
+| Heater power, cooling load, total power and energy | kW, kWh |
+| Serial number, model number and manufacturer | Text |
+| Fault flag, count and code, lifecycle, health and availability | Boolean, count, states |
+
+## Failure modes
+
+- Filter loading. Filter pressure drop rises and supply airflow falls.
+- Regeneration heater failure. Heater output goes to zero and the wheel dries less air.
+- Airlock breach. The door stays open and moisture ingress rises.
+- Wheel stall. Wheel speed drops to zero and drying weakens.
+
+## Connections and settings
+
+The default target is -50 °C with three people and 9000 m³/h of design airflow. If the heater reaches its limit before the room meets a lower target, reduce occupancy or increase airflow and heater capacity. Connect site inputs for make-up air dew point, occupancy, airlock activity and chilled-water availability.
+
+## Related pages
+
+<Cards>
+  <Card title="Models" href="/docs/models">
+    Find another piece of equipment for your plant.
+  </Card>
+  <Card title="Tags" href="/docs/console/tags">
+    Find the address your client needs to read.
+  </Card>
+  <Card title="Inspect the model" href="/docs/cli/reference#miravo-models-inspect">
+    Look up exact tag names, defaults and faults with `miravo models inspect dry-room`.
+  </Card>
+  <Card title="Custom models" href="/docs/core/custom-content">
+    Copy this model into a template and adapt its behavior.
+  </Card>
+</Cards>

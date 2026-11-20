@@ -1,0 +1,68 @@
+---
+title: "Integrations"
+description: "Connect your simulated plant to Litmus Edge and create devices, tags and Digital Twins from the running factory."
+icon: Plug
+---
+
+import { Callout, Figure } from "@/components/docs/mdx-primitives";
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Ask your agent to preview the changes on a saved Litmus Edge target.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Preview applying the running smart factory to my saved Litmus Edge target named demo. Show me which devices, tags and Digital Twins would change. Wait for my approval before applying.
+```
+
+</div>
+
+## Save a target
+
+In the Console sidebar, open **Integrations**, then **Targets**. Click **Add Target** and fill in:
+
+- **Label**: a name to recognize the target, such as `demo`.
+- **Hostname**: the address of Litmus Edge.
+- **Source host (Miravo)**: the address Litmus Edge uses to reach Miravo. Check that the protocol ports are reachable from Litmus Edge. See [Security](/docs/cli/security) before opening ports.
+- **API token**: the Litmus Edge token.
+
+Click **Test connection**, then **Add Target**. For a preview from the shell, run `miravo le apply --target demo -t smart-factory --dry-run`.
+
+## Send to Litmus Edge
+
+1. Open **Factory**, then its **Integrations** tab. Select **Litmus Edge**.
+2. Under **Deployments**, find the template or standalone machine on the target's card. Click **Apply** or **Retry** after a failure.
+3. Review the changes. Expand the affected groups to see what would change or be skipped. Use **Advanced** if you need to narrow the scope or change the ports Litmus Edge dials.
+4. Confirm with the button showing the number of changes, such as **Apply 23 changes**. If the preview shows no changes, the button reads **Re-apply anyway**. Follow the progress until the row shows **Applied**.
+
+<Figure caption="Check the status of each deployment on its target card.">
+  <img
+    alt="Miravo Console Factory Integrations tab with Litmus Edge deployments"
+    className="w-full rounded-[var(--miravo-radius-stadium-sm)]"
+    src="/screenshots/console/factory-integrations.png"
+  />
+</Figure>
+
+Miravo connects the devices and tags and links them to the Digital Twins. Use those live readings in Litmus Edge to analyze the line and deliver results to your dashboards. If you prefer a file import, use [**Export** in **Tags**](/docs/console/tags#tag-exports).
+
+## Remove a deployment
+
+Use **Clean up** in the row's **⋯** menu, or on the entry under **No longer running** if you already unloaded the template. Review the proposed deletions before confirming. To check the result or investigate a failed run, open **Integrations** in the sidebar and expand the run in **Activity**.
+
+<Callout type="warn" title="Cleanup scope on shared targets">
+  Cleanup defaults to the resources this Miravo instance created for the selected template or machine. **All Miravo instances** under **Advanced** also removes resources other Miravo instances created for it. Both options leave resources created outside Miravo untouched.
+</Callout>
+
+## Where to go next
+
+<Cards>
+  <Card title="Litmus Edge demo" href="/docs/integrations/litmus-edge">
+    Connect a machining line, analyze downtime and deliver plant events to dashboards.
+  </Card>
+  <Card title="CLI: Litmus Edge" href="/docs/cli/integrations/litmus-edge">
+    Preview, apply and clean up a deployment from the shell.
+  </Card>
+  <Card title="Tags" href="/docs/console/tags">
+    Export a filtered CSV for a Litmus Edge device.
+  </Card>
+</Cards>

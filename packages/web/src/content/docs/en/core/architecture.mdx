@@ -1,0 +1,46 @@
+---
+title: "Architecture"
+description: "How a running factory shares live values and where to check for warnings or errors."
+icon: Cpu
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+## Live factory values
+
+A template places assets in a factory. Each model defines how its assets behave. The Console and your protocol clients read from the same simulation. Each client sees the assets covered by its protocol. Check that coverage if an asset appears in the Console but is missing from a client.
+
+## Factory diagnostics
+
+Ask your agent to check engine warnings and errors:
+
+<div className="miravo-prompt-blocks">
+
+```text
+Check the running factory for slow ticks and engine errors. Show me the latest engine error and recent engine logs if there are errors.
+```
+
+</div>
+
+To check from the shell, run `miravo status` for live state. Run `miravo logs --tail 100 --no-follow --channels engine` for recent engine events and errors. Slow tick warnings appear in the [process log](/docs/cli/logging).
+
+A slow tick is a timing warning. It still advances the same amount of simulated time. If these warnings recur, reduce the number of assets, raise `--tick` or lower `--speed`.
+
+For event payloads or API diagnostics, see the developer references for [engine events](https://github.com/litmusautomation/miravo/blob/main/packages/core/src/event-bus.ts), the [tick pipeline](https://github.com/litmusautomation/miravo/blob/main/docs/wiki/01-core-engine.md#tick-pipeline) and [admin API and Console sync](https://github.com/litmusautomation/miravo/blob/main/docs/wiki/06-admin-http-server.md#behavior).
+
+## Related pages
+
+<Cards>
+  <Card title="Protocol coverage" href="/docs/core/templates#choose-protocols-and-their-scope">
+    Check which assets a protocol exposes.
+  </Card>
+  <Card title="Persistence" href="/docs/core/persistence">
+    Check what the factory restores after a restart.
+  </Card>
+  <Card title="miravo status" href="/docs/cli/reference#miravo-status">
+    Inspect a running factory and its endpoints.
+  </Card>
+  <Card title="miravo logs" href="/docs/cli/reference#miravo-logs">
+    Filter recent factory events or follow them live.
+  </Card>
+</Cards>

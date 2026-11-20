@@ -1,0 +1,80 @@
+---
+title: "Industrial robot"
+description: "Simulate a vacuum-gripper robot or a battery-powered mobile robot."
+icon: Bot
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="Industrial robot model illustration"
+    className="mx-auto block aspect-[3/2] h-auto max-h-[28rem] w-auto max-w-full rounded-[var(--miravo-radius-stadium-sm)] object-contain"
+    src="/maquette/spec-industrial-robot.webp"
+  />
+</div>
+
+In the [Smart Factory](/docs/templates/smart-factory), two fixed robots move parts between stations with vacuum grippers. A battery-powered mobile robot moves finished parts out of the line and stops to recharge.
+
+## Model test
+
+Ask your agent to run the test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Start the smart factory. Trigger joint overheating gradually on robot-001 and show me which reading changes first and how long a pick takes once the fault is active.
+```
+
+</div>
+
+To run the test yourself, [install Miravo](/docs#install-miravo-yourself) and run these commands in a terminal when the simulator is stopped.
+
+```bash
+miravo start -t smart-factory -d
+miravo inject robot-001 joint_overtemp --gradual
+```
+
+In the Console, open [**Assets**](/docs/console/assets) and select `robot-001`. To clear the fault, add `--clear` to the `miravo inject` command and remove `--gradual`.
+
+## Readings and states
+
+| Value | Unit |
+| --- | --- |
+| Run command and running state | Boolean |
+| Axis load and gripper vacuum | % |
+| Cycle time | s |
+| Power | kW |
+| Joint temperature | °C |
+| Charging state and battery charge | pu, % |
+| Pick count and operating time | count, h |
+| Fault count, active fault code, lifecycle and health | Boolean, count, states |
+
+## Failure modes
+
+- Gripper misgrip. Axis load drops to zero and the station stops.
+- Collision stop. Axis load drops to zero and power falls. Clear the fault to release the stop.
+- Joint overheating. Joint temperature rises for 10 simulated minutes before the fault. The joint then heats further, cycle time grows and the station slows.
+- Low battery. The mobile robot stops work and charges.
+- Blocked navigation. The mobile robot stops work while the path is blocked.
+
+## Connections and settings
+
+The default model is a fixed arm. Feed it compressor header pressure so loss of shop air affects the grip. Choose the mobile variant for battery discharge and recharge instead. Use `Maintain` to reset wear and clear faults.
+
+## Related pages
+
+<Cards>
+  <Card title="Models" href="/docs/models">
+    Find another piece of equipment for your plant.
+  </Card>
+  <Card title="Tags" href="/docs/console/tags">
+    Find the address your client needs to read.
+  </Card>
+  <Card title="Inspect the model" href="/docs/cli/reference#miravo-models-inspect">
+    Look up exact tag names, defaults and faults with `miravo models inspect industrial-robot`.
+  </Card>
+  <Card title="Custom models" href="/docs/core/custom-content">
+    Copy this model into a template and adapt its behavior.
+  </Card>
+</Cards>

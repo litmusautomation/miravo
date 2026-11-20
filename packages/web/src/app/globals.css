@@ -1,0 +1,293 @@
+@import "../../../shared/src/brand.css";
+@import "tailwindcss";
+@import "fumadocs-ui/css/neutral.css";
+@import "fumadocs-ui/css/preset.css";
+@import "fumadocs-openapi/css/preset.css";
+
+:root {
+  color-scheme: dark;
+
+  --color-fd-primary: var(--miravo-primary);
+  --color-fd-primary-foreground: var(--miravo-primary-foreground);
+
+  --fd-banner-height: 0px;
+  --fd-nav-height: 4rem;
+
+  --start-color: oklch(0.6 0.16 77);
+  --core-color: hsl(210 70% 36%);
+  --console-color: hsl(280 55% 42%);
+  --cli-color: hsl(160 45% 32%);
+  --openapi-color: hsl(190 75% 30%);
+}
+
+.dark {
+  color-scheme: dark;
+
+  --start-color: var(--miravo-primary);
+  --core-color: hsl(210 85% 72%);
+  --console-color: hsl(280 70% 78%);
+  --cli-color: hsl(160 55% 62%);
+  --openapi-color: hsl(190 80% 62%);
+}
+
+:root.light {
+  --miravo-background: oklch(0.982 0.004 240);
+  --miravo-chrome: oklch(0.968 0.006 240);
+  --miravo-sidebar: var(--miravo-chrome);
+  --miravo-card: oklch(0.962 0.006 240);
+  --miravo-secondary: oklch(0.944 0.008 240);
+  --miravo-foreground: oklch(0.25 0.012 240);
+  --miravo-muted-foreground: oklch(0.5 0.01 240);
+  --miravo-ring: oklch(0.74 0.16 77);
+  --miravo-primary: oklch(0.74 0.16 77);
+  --miravo-primary-foreground: oklch(0.22 0.01 240);
+  --miravo-destructive: oklch(0.63 0.2 24);
+  --miravo-inset-highlight: rgba(21, 31, 49, 0.06);
+
+  --color-fd-background: var(--miravo-background);
+  --color-fd-foreground: var(--miravo-foreground);
+  --color-fd-muted: oklch(0.956 0.006 240);
+  --color-fd-muted-foreground: var(--miravo-muted-foreground);
+  --color-fd-popover: oklch(0.99 0.003 240);
+  --color-fd-popover-foreground: var(--miravo-foreground);
+  --color-fd-card: var(--miravo-card);
+  --color-fd-card-foreground: var(--miravo-foreground);
+  --color-fd-border: oklch(0.84 0.008 240 / 0.75);
+  --color-fd-primary: var(--miravo-primary);
+  --color-fd-primary-foreground: var(--miravo-primary-foreground);
+  --color-fd-secondary: var(--miravo-secondary);
+  --color-fd-secondary-foreground: var(--miravo-foreground);
+  --color-fd-accent: oklch(0.928 0.01 240);
+  --color-fd-accent-foreground: var(--miravo-foreground);
+  --color-fd-ring: var(--miravo-ring);
+  --color-fd-overlay: rgba(12, 18, 31, 0.14);
+
+  color: var(--color-fd-foreground);
+  background-color: var(--color-fd-background);
+  color-scheme: light;
+}
+
+:root.dark {
+  --miravo-background: oklch(0.14 0.006 240);
+  --miravo-chrome: oklch(0.148 0.006 240);
+  --miravo-sidebar: var(--miravo-chrome);
+  --miravo-card: oklch(0.18 0.007 240);
+  --miravo-secondary: oklch(0.2 0.008 240);
+  --miravo-foreground: oklch(0.97 0.003 240);
+  --miravo-muted-foreground: oklch(0.7 0.008 240);
+  --miravo-ring: oklch(0.78 0.14 77);
+  --miravo-primary: oklch(0.74 0.16 77);
+  --miravo-primary-foreground: oklch(0.18 0.006 240);
+  --miravo-destructive: oklch(0.7 0.18 20);
+  --miravo-inset-highlight: rgba(255, 255, 255, 0.06);
+
+  --color-fd-background: var(--miravo-background);
+  --color-fd-foreground: var(--miravo-foreground);
+  --color-fd-muted: var(--miravo-secondary);
+  --color-fd-muted-foreground: var(--miravo-muted-foreground);
+  --color-fd-popover: oklch(0.16 0.006 240);
+  --color-fd-popover-foreground: var(--miravo-foreground);
+  --color-fd-card: var(--miravo-card);
+  --color-fd-card-foreground: var(--miravo-foreground);
+  --color-fd-border: oklch(0.42 0.008 240 / 0.28);
+  --color-fd-primary: var(--miravo-primary);
+  --color-fd-primary-foreground: var(--miravo-primary-foreground);
+  --color-fd-secondary: var(--miravo-secondary);
+  --color-fd-secondary-foreground: var(--miravo-foreground);
+  --color-fd-accent: oklch(0.24 0.008 240);
+  --color-fd-accent-foreground: var(--miravo-foreground);
+  --color-fd-ring: var(--miravo-ring);
+  --color-fd-overlay: rgba(0, 0, 0, 0.2);
+
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-padding-top: calc(var(--fd-nav-height, 4rem) + 1rem);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: var(--miravo-font-body);
+  font-weight: var(--miravo-weight-body);
+  line-height: 1.5;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+@layer base {
+  a {
+    color: inherit;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: var(--miravo-font-heading);
+}
+
+code,
+pre,
+kbd,
+samp {
+  font-family: var(--miravo-font-mono);
+}
+
+/* Scroll-driven reveals for marketing sections.
+   Fires on viewport entry via animation-timeline: view().
+   Falls back to instant visibility on browsers without support. */
+@supports (animation-timeline: view()) {
+  .maquette-reveal-image {
+    animation: maquette-image-reveal linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 80%;
+    will-change: transform, opacity;
+  }
+
+  .maquette-reveal-text > * {
+    animation: maquette-text-reveal linear both;
+    animation-timeline: view();
+    animation-range: entry 10% entry 70%;
+    opacity: 0;
+    transform: translateY(28px);
+    will-change: transform, opacity;
+  }
+
+  .maquette-reveal-text > *:nth-child(1) {
+    animation-delay: calc(var(--maquette-stagger, 0ms) + 0ms);
+    animation-range: entry 0% entry 60%;
+  }
+  .maquette-reveal-text > *:nth-child(2) {
+    animation-delay: calc(var(--maquette-stagger, 0ms) + 60ms);
+    animation-range: entry 5% entry 65%;
+  }
+  .maquette-reveal-text > *:nth-child(3) {
+    animation-delay: calc(var(--maquette-stagger, 0ms) + 120ms);
+    animation-range: entry 10% entry 70%;
+  }
+  .maquette-reveal-text > *:nth-child(4) {
+    animation-delay: calc(var(--maquette-stagger, 0ms) + 180ms);
+    animation-range: entry 15% entry 75%;
+  }
+  .maquette-reveal-text > *:nth-child(5) {
+    animation-delay: calc(var(--maquette-stagger, 0ms) + 240ms);
+    animation-range: entry 20% entry 80%;
+  }
+  .maquette-reveal-text > *:nth-child(6) {
+    animation-delay: calc(var(--maquette-stagger, 0ms) + 300ms);
+    animation-range: entry 25% entry 85%;
+  }
+  .maquette-reveal-text > *:nth-child(n + 7) {
+    animation-delay: calc(var(--maquette-stagger, 0ms) + 360ms);
+    animation-range: entry 30% entry 90%;
+  }
+
+  .maquette-reveal-tile {
+    animation: maquette-tile-reveal linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 70%;
+    will-change: transform, opacity;
+  }
+}
+
+.miravo-prompt-blocks pre {
+  width: auto;
+}
+
+.miravo-prompt-blocks pre .line {
+  white-space: pre-wrap;
+}
+
+@keyframes maquette-image-reveal {
+  0% {
+    opacity: 0;
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes maquette-text-reveal {
+  0% {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes maquette-tile-reveal {
+  0% {
+    opacity: 0;
+    transform: translateY(40px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .maquette-reveal-image,
+  .maquette-reveal-tile,
+  .maquette-reveal-text > * {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ::details-content and interpolate-size need Chromium 131+; other browsers toggle instantly. */
+@supports (interpolate-size: allow-keywords) {
+  :root {
+    interpolate-size: allow-keywords;
+  }
+
+  .miravo-faq-item::details-content {
+    block-size: 0;
+    opacity: 0;
+    overflow-y: clip;
+    transform: translateY(10px);
+    transition:
+      block-size 360ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 220ms cubic-bezier(0.22, 1, 0.36, 1) 60ms,
+      transform 360ms cubic-bezier(0.22, 1, 0.36, 1),
+      content-visibility 360ms allow-discrete;
+  }
+
+  .miravo-faq-item[open]::details-content {
+    block-size: auto;
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .miravo-faq-item::details-content {
+    transition: none;
+  }
+}

@@ -1,0 +1,76 @@
+# dependencies (bun install)
+node_modules
+
+# output
+out
+dist
+*.tgz
+
+# generated into each artifact by scripts/build-notices.ts
+THIRD_PARTY_LICENSES.txt
+
+# generated at build time by scripts/build-standalone.ts
+_embedded-manifest.ts
+
+# generated at publish time — console SPA shipped inside CLI package
+packages/cli/console-dist
+
+# code coverage
+coverage
+*.lcov
+
+# logs
+logs
+_.log
+report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
+
+# dotenv environment variable files
+.env
+.env.development.local
+.env.test.local
+.env.production.local
+.env.local
+
+# caches
+.eslintcache
+.cache
+*.tsbuildinfo
+
+# astro
+.astro
+
+# jscpd
+jscpd-report
+
+# IntelliJ based IDEs
+.idea
+
+# Finder (MacOS) folder config
+.DS_Store
+
+# local git worktrees
+.worktrees
+.playwright-cli
+
+# agent dirs stay local, except the shared repo-internal skills
+/.agents/*
+!/.agents/skills/
+/.agents/skills/*
+!/.agents/skills/factory-visuals/
+/.claude/*
+!/.claude/skills/
+/.claude/skills/*
+!/.claude/skills/factory-visuals
+.codex
+.cursor
+skills-lock.json
+.cloudflare/
+
+# model validation pipeline output
+validation-output
+
+PRODUCT.md
+# generated S7 native sources and libraries
+packages/protocols/s7/native/.cache/
+packages/protocols/s7/native/lib/
+prebuilt/

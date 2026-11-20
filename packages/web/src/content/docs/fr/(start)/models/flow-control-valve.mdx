@@ -1,0 +1,86 @@
+---
+title: "Vanne de régulation"
+description: "Testez la course, le débit, le collage et la perte d'air d'actionnement d'une vanne de régulation."
+icon: SlidersHorizontal
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="Illustration du modèle Vanne de régulation"
+    className="mx-auto block aspect-[3/2] h-auto max-h-[28rem] w-auto max-w-full rounded-[var(--miravo-radius-stadium-sm)] object-contain"
+    src="/maquette/spec-flow-control-valve.webp"
+  />
+</div>
+
+Cette vanne à soupape pneumatique détermine le débit du liquide selon la course de la tige et l'écart de pression à ses bornes. La tige peut rester collée jusqu'à ce que la commande varie suffisamment. Une variante à trois voies répartit le débit entre la sortie directe et la dérivation.
+
+## Test du modèle
+
+Demandez à votre agent de tester le modèle seul.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance une vanne de régulation seule sous l'identifiant valve-001. Attends qu'elle s'ouvre, coupe l'air d'actionnement et montre-moi comment la tige se déplace vers sa position de sécurité et comment le débit réagit.
+```
+
+</div>
+
+Pour faire le test vous-même, [installez Miravo](/fr/docs#installer-miravo-vous-même) et lancez ces commandes depuis le terminal quand le simulateur est à l'arrêt.
+
+```bash
+miravo start -t none -d
+miravo spawn flow-control-valve --id valve-001
+miravo inject valve-001 actuator_air_loss
+```
+
+Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `valve-001`. Pour annuler le défaut, ajoutez `--clear` à la commande `miravo inject`.
+
+## Mesures et états
+
+| Valeur | Unité |
+| --- | --- |
+| Consigne, commande, cible, demande, course réelle et retour de position | % |
+| Bande de collage, pas de course et fuite au siège | % |
+| Pressions d'air, d'actionneur, d'entrée, de sortie et différentielle | bar |
+| Disponibilité de l'air, course normalisée, coefficient de débit et part directe | pu |
+| Débits total, direct et dérivé | m³/h |
+| États de passage et de dérivation | Booléen |
+| Indice et intensité de cavitation | pu |
+| Vitesse de vibration | mm/s |
+| Cycles | Nombre |
+| Numéro de série, numéro de modèle et fabricant | Texte |
+| Défaut actif, nombre et code des défauts, cycle de vie, santé et disponibilité | Booléen, nombre, états |
+
+## Modes de panne
+
+- Collage. La tige attend un plus grand écart de commande avant de bouger.
+- Fuite au siège. Le siège laisse passer plus de liquide lorsque la vanne devrait être fermée.
+- Dérive du positionneur. La position mesurée est trop élevée.
+- Perte d'air d'actionnement. Le ressort déplace la tige vers la position de sécurité configurée. Par défaut, la vanne se ferme.
+- Cavitation. La vibration augmente et le débit baisse.
+
+## Raccordements et réglages
+
+Raccordez les pressions amont et aval pour que le débit suive le procédé. Sans ces raccordements, la vanne utilise ses pressions nominales d'entrée et de sortie, de 4 et 2 bar par défaut. Quand la vanne suit la pression de refoulement d'une pompe, sa fermeture ne change pas le débit mesuré par la pompe.
+
+Pour dériver le débit, activez la variante à trois voies. La course fixe la part qui passe par la sortie directe. Le reste part en dérivation. Utilisez `SetPosition` pour demander une ouverture ou `Maintain` pour remettre l'usure à zéro et effacer les défauts.
+
+## Pages liées
+
+<Cards>
+  <Card title="Modèles" href="/fr/docs/models">
+    Choisissez un autre équipement pour votre usine.
+  </Card>
+  <Card title="Tags" href="/fr/docs/console/tags">
+    Trouvez l'adresse que votre client doit lire.
+  </Card>
+  <Card title="Inspecter le modèle" href="/fr/docs/cli/reference#miravo-models-inspect">
+    Vérifiez les noms des tags, les valeurs par défaut et les défauts avec `miravo models inspect flow-control-valve`.
+  </Card>
+  <Card title="Modèles personnalisés" href="/fr/docs/core/custom-content">
+    Copiez ce modèle dans un template et adaptez son comportement.
+  </Card>
+</Cards>

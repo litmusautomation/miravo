@@ -1,0 +1,809 @@
+schema_version: "2"
+model:
+  name: heat-substation
+  namespace: com.miravo.industrial.districtheating
+  description: "District heating customer substation with a plate heat exchanger, pipe transport delay from a bound plant supply, seasonal outdoor temperature and weather-driven heat demand, energy-balance primary flow, and surfaced fault health"
+
+display:
+  headline: [heat_delivered_kw, primary_flow, delta_t]
+
+parameters:
+  design_load_kw:
+    type: float
+    default: 500
+    min: 20
+    max: 5000
+    unit: kW
+  pipe_delay_min:
+    type: float
+    default: 6
+    min: 0.5
+    max: 60
+    unit: min
+  design_outdoor_temp_c:
+    type: float
+    default: -12
+    min: -30
+    max: 5
+    unit: degC
+  # 0 = this substation generates its own weather (seasonal swing, daily swing, slow wander);
+  # 1 = it reads the outdoor temperature of another substation (weather_outdoor_temp), so every
+  # customer of one network sees the same weather
+  shared_weather:
+    type: int
+    default: 0
+    min: 0
+    max: 1
+
+inputs:
+  weather_outdoor_temp:
+    default: 0
+    unit: degC
+    description: "outdoor_temperature of the substation whose weather this one shares. Only read when shared_weather is 1."
+  network_supply_temp:
+    default: 92
+    unit: degC
+    description: "Supply temperature leaving the plant. Bind it per template to a boiler supply member; unbound it holds the default."
+
+methods:
+  Start:
+    description: "Open the substation and start the secondary circulation pump."
+    runtime:
+      type: set-members
+      writes:
+        - member: run_command
+          value: true
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the start request is accepted."
+  Stop:
+    description: "Close the primary valve and stop the secondary circulation pump."
+    runtime:
+      type: set-members
+      writes:
+        - member: run_command
+          value: false
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the stop request is accepted."
+  ResetFault:
+    description: "Reset the active substation fault."
+    runtime:
+      type: clear-faults
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the reset request is accepted."
+
+members:
+  # Identity and nameplate
+  serial_number:
+    kind: property
+    data_type: String
+    access: read
+    default: "SN-0000"
+
+  model_number:
+    kind: property
+    data_type: String
+    access: read
+    default: "HSS-500"
+
+  manufacturer:
+    kind: property
+    data_type: String
+    access: read
+    default: "Miravo Industrial"
+
+  run_command:
+    kind: variable
+    data_type: Boolean
+    access: readwrite
+    default: true
+
+  # Building occupancy profile (DHW draw and warm-up). t=0 is 00:00.
+  occupancy_pu:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1.2]
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: 1.0
+          input:
+            generator:
+              type: timetable
+              repeat: true
+              interpolation: step
+              points:
+                - { time: 0, value: 0.3 } # night setback
+                - { time: 18000, value: 0.6 } # pre-heat
+                - { time: 25200, value: 1.0 } # morning peak
+                - { time: 32400, value: 0.75 }
+                - { time: 61200, value: 0.9 } # evening peak
+                - { time: 79200, value: 0.45 }
+                - { time: 86400, value: 0.3 }
+        - weight: 1.0
+          input:
+            generator:
+              type: mean-reverting-noise
+              mean: 0
+              tau: 1800
+              sigma: 0.05
+              initial_value: 0
+              min: -0.12
+              max: 0.12
+      min: 0
+      max: 1.2
+
+  # t=0 is 1 January 00:00. The site climate is set by design_outdoor_temp_c:
+  # monthly mean = design temperature + seasonal offset, so the coldest month
+  # sits 12.5 K above the design day and July peaks at design + 31.5 K.
+  outdoor_temperature:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [-40, 50]
+    default: -3
+    generator:
+      type: first-order-lag
+      tau: 600
+      initial_value: -3
+      gain: 1
+      bias: 0
+      min: -40
+      max: 45
+      input:
+        generator:
+          type: weighted-sum
+          bias: "$param.design_outdoor_temp_c * (1 - $param.shared_weather)"
+          terms:
+            - weight: "1 - $param.shared_weather"
+              input:
+                generator:
+                  type: timetable
+                  repeat: true
+                  interpolation: linear
+                  points: # monthly offset above the design temperature, K
+                    - { time: 0, value: 12.5 }
+                    - { time: 2628000, value: 13.5 }
+                    - { time: 5256000, value: 17 }
+                    - { time: 7884000, value: 21.5 }
+                    - { time: 10512000, value: 26 }
+                    - { time: 13140000, value: 29.5 }
+                    - { time: 15768000, value: 31.5 }
+                    - { time: 18396000, value: 31 }
+                    - { time: 21024000, value: 27 }
+                    - { time: 23652000, value: 22 }
+                    - { time: 26280000, value: 17 }
+                    - { time: 28908000, value: 13.5 }
+                    - { time: 31536000, value: 12.5 }
+            - weight: "1 - $param.shared_weather"
+              input:
+                generator:
+                  type: timetable
+                  repeat: true
+                  interpolation: linear
+                  points: # daily swing, K
+                    - { time: 0, value: -3.5 }
+                    - { time: 18000, value: -4.5 }
+                    - { time: 54000, value: 4.5 }
+                    - { time: 86400, value: -3.5 }
+            - weight: "1 - $param.shared_weather"
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 0
+                  tau: 21600
+                  sigma: 2.5
+                  initial_value: 0
+                  min: -7
+                  max: 7
+            - weight: "$param.shared_weather"
+              input:
+                port: weather_outdoor_temp
+          min: -45
+          max: 45
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+      - type: drift
+        tau: 900
+        sigma: 0.001
+      - type: quantize
+        bits: 14
+      - type: deadband
+        absolute: 0.2
+
+  # Weather-compensated secondary supply setpoint: 25 degC at 18 degC outdoor,
+  # 60 degC at the -12 degC design day.
+  secondary_supply_setpoint:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [20, 70]
+    generator:
+      type: weighted-sum
+      bias: 46
+      terms:
+        - weight: -1.167
+          input:
+            member: outdoor_temperature
+      min: 25
+      max: 65
+
+  # Space heating by degree-days: design_load_kw at the design day, falling
+  # linearly to zero at the 18 degC balance point (no heating at or above it).
+  space_heating_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 6000]
+    generator:
+      type: expression
+      expression: "max(0, $param.design_load_kw * (18 - outdoor_temperature) / (18 - $param.design_outdoor_temp_c))"
+      min: 0
+      max: 6000
+
+  # Building demand: space heating plus domestic hot water (4-12 % of design
+  # load by occupancy), smoothed by building thermal mass.
+  heat_demand_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 6000]
+    generator:
+      type: first-order-lag
+      tau: 900
+      initial_value: 390
+      gain: 1
+      bias: 0
+      min: 0
+      max: 6000
+      input:
+        generator:
+          type: weighted-sum
+          bias: 0
+          terms:
+            - weight: 1.0
+              input:
+                member: space_heating_kw
+            - weight: 0.04
+              input:
+                param: design_load_kw
+            - weight: "$param.design_load_kw * 0.08"
+              input:
+                member: occupancy_pu
+          min: 0
+          max: 6000
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+        scale: 500
+
+  # --- Primary side ---
+  # Plant supply as seen at the network head: the bound network_supply_temp
+  # input (one substep behind its source), or its default when unbound.
+  plant_supply_temp:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [0, 150]
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: 1.0
+          input:
+            port: network_supply_temp
+      min: 50
+      max: 130
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+        scale: 60
+      - type: quantize
+        bits: 14
+
+  # Pipe transport delay from the plant (pipe_delay_min), with 1 K line loss and
+  # a 60 s pipe wall response.
+  primary_supply_temp:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [0, 150]
+    default: 91
+    generator:
+      type: first-order-lag
+      tau: 60
+      initial_value: 91
+      gain: 1
+      bias: -1
+      min: 50
+      max: 130
+      input:
+        generator:
+          type: transport-delay
+          delay: "$param.pipe_delay_min * 60"
+          interpolation: linear
+          input:
+            member: plant_supply_temp
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+        scale: 60
+      - type: quantize
+        bits: 14
+
+  # Delivered heat is the demand, capped by what the primary supply can transfer:
+  # capacity scales with the available temperature head (primary supply minus the
+  # secondary setpoint and a 5 K approach), 1.5x design load at the 26 K design-day head.
+  # A cold primary supply (plant stopped) therefore leaves a real shortfall.
+  heat_delivered_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 6000]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: expression
+          expression: "min(heat_demand_kw, $param.design_load_kw * 1.5 * max(0, primary_supply_temp - secondary_supply_setpoint - 5) / 26)"
+          min: 0
+          max: 6000
+
+  hx_approach_temp:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [0, 40]
+    generator:
+      type: first-order-lag
+      tau: 300
+      initial_value: 5
+      gain: 1
+      bias: 0
+      min: 0
+      max: 40
+      input:
+        generator:
+          type: weighted-sum
+          bias: 2.5
+          terms:
+            - weight: "3.5 / $param.design_load_kw"
+              input:
+                member: heat_delivered_kw
+            - weight: 1.0
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 0
+                  tau: 900
+                  sigma: 0.15
+                  initial_value: 0
+                  min: -0.4
+                  max: 0.4
+          min: 0
+          max: 40
+
+  # --- Primary valve (feedforward on demand + feedback on secondary supply) ---
+  # 70 % open at design load; the valve holds the secondary supply on its setpoint.
+  valve_feedforward:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 150]
+    generator:
+      type: correlated
+      source: heat_demand_kw
+      factor: "70 / $param.design_load_kw"
+      offset: 0
+
+  valve_reference:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 100]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: weighted-sum
+          bias: 0
+          terms:
+            - weight: 1.0
+              input:
+                member: valve_feedforward
+            - weight: 8
+              input:
+                member: secondary_supply_setpoint
+            - weight: -8
+              input:
+                previous_member: secondary_supply_temp
+          min: 0
+          max: 100
+
+  control_valve_position:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 100]
+    generator:
+      type: slew-rate-limiter
+      rate_up: 1.5
+      rate_down: 2.5
+      initial_value: 58
+      min: 0
+      max: 100
+      input:
+        member: valve_reference
+
+  circulation_pump_speed:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 110]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: weighted-sum
+          bias: 30
+          terms:
+            - weight: "60 / $param.design_load_kw"
+              input:
+                member: heat_delivered_kw
+            - weight: 1.0
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 0
+                  tau: 300
+                  sigma: 1
+                  initial_value: 0
+                  min: -3
+                  max: 3
+          min: 0
+          max: 100
+
+  # --- Secondary side ---
+  # Delivered temperature tracks the setpoint while the valve follows demand;
+  # each % of valve position away from feedforward moves it 0.35 K, and an unmet
+  # demand pulls it down 40 K per design load of shortfall (the open valve offsets about half).
+  secondary_supply_temp:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [10, 90]
+    default: 50
+    generator:
+      type: first-order-lag
+      tau: 150
+      initial_value: 50
+      gain: 1
+      bias: 0
+      min: 15
+      max: 80
+      input:
+        generator:
+          type: gate
+          enabled_member: run_command
+          disabled_value: 22
+          input:
+            generator:
+              type: weighted-sum
+              bias: 0
+              terms:
+                - weight: 1.0
+                  input:
+                    member: secondary_supply_setpoint
+                - weight: "40 / $param.design_load_kw"
+                  input:
+                    member: heat_delivered_kw
+                - weight: "-40 / $param.design_load_kw"
+                  input:
+                    member: heat_demand_kw
+                - weight: 0.35
+                  input:
+                    member: control_valve_position
+                - weight: -0.35
+                  input:
+                    member: valve_feedforward
+                - weight: 1.0
+                  input:
+                    generator:
+                      type: mean-reverting-noise
+                      mean: 0
+                      tau: 600
+                      sigma: 0.25
+                      initial_value: 0
+                      min: -0.7
+                      max: 0.7
+              min: 15
+              max: 80
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+      - type: drift
+        tau: 900
+        sigma: 0.001
+      - type: quantize
+        bits: 14
+
+  secondary_return_temp:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [10, 90]
+    generator:
+      type: first-order-lag
+      tau: 120
+      initial_value: 36
+      gain: 1
+      bias: 0
+      min: 15
+      max: 80
+      input:
+        generator:
+          type: weighted-sum
+          bias: 0
+          terms:
+            - weight: 1.0
+              input:
+                member: secondary_supply_temp
+            - weight: "-20 / $param.design_load_kw"
+              input:
+                member: heat_delivered_kw
+          min: 15
+          max: 80
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+      - type: drift
+        tau: 900
+        sigma: 0.001
+      - type: quantize
+        bits: 14
+
+  primary_return_temp:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [0, 150]
+    generator:
+      type: first-order-lag
+      tau: 300
+      initial_value: 41
+      gain: 1
+      bias: 0
+      min: 15
+      max: 110
+      input:
+        generator:
+          type: weighted-sum
+          bias: 0
+          terms:
+            - weight: 1.0
+              input:
+                member: secondary_return_temp
+            - weight: 1.0
+              input:
+                member: hx_approach_temp
+          min: 15
+          max: 110
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+        scale: 60
+      - type: quantize
+        bits: 14
+
+  # Energy balance: Q = 1.163 kWh/(m3.K) * flow * delta-T, so flow = Q / (1.163 * dT).
+  # dT is floored at 1 K so a stopped substation reads ~0 flow instead of dividing by 0.
+  primary_flow:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: m3/h
+    eu_range: [0, 600]
+    generator:
+      type: expression
+      expression: "heat_delivered_kw / (1.163 * max(primary_supply_temp - primary_return_temp, 1))"
+      min: 0
+      max: 600
+    observation_effects:
+      - type: white_noise
+        strength: 0.003
+        scale: 15
+      - type: quantize
+        bits: 12
+
+  delta_t:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [0, 100]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: weighted-sum
+          bias: 0
+          terms:
+            - weight: 1.0
+              input:
+                member: primary_supply_temp
+            - weight: -1.0
+              input:
+                member: primary_return_temp
+          min: -5
+          max: 100
+
+  heat_energy_total:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kWh
+    eu_range: [0, 100000000]
+    generator:
+      type: integrator
+      initial_value: 0
+      gain: 0.00027778
+      bias_rate: 0
+      min: 0
+      max: 100000000
+      wrap: false
+      wrap_at: null
+      input:
+        member: heat_delivered_kw
+
+  # Explicit state and health surfaces
+  running:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: threshold
+      member: circulation_pump_speed
+      operator: ">"
+      threshold: 5
+    default: true
+
+  fault_active:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: fault-active
+    default: false
+
+  fault_count:
+    kind: variable
+    data_type: UInt16
+    access: read
+    unit: count
+    binding:
+      type: fault-count
+    default: 0
+
+  active_fault_code:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [none, hx_fouling, valve_stuck, low_delta_t]
+    binding:
+      type: active-fault-code
+      fallback: none
+    default: "none"
+
+  lifecycle_stage:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [healthy, early_wear, degraded, advanced_wear, critical]
+    binding:
+      type: lifecycle-stage
+    default: "healthy"
+
+  health_state:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [healthy, early_wear, degraded, advanced_wear, critical, faulted]
+    binding:
+      type: health-state
+    default: "healthy"
+
+  availability_state:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [stopped, running, faulted]
+    binding:
+      type: availability-state
+      member: circulation_pump_speed
+      operator: ">"
+      threshold: 5
+    default: "running"
+
+faults:
+  - name: hx_fouling
+    trigger:
+      lifecycle_stage: early_wear
+      condition: "circulation_pump_speed > 20 AND primary_flow > 1"
+      rate_per_hour: 1.4
+    effects:
+      hx_approach_temp: { offset: 9, onset_s: 1800, recovery_s: 1800, duration_s: 14400 }
+      secondary_supply_temp: { offset: -2.5, onset_s: 1800, recovery_s: 1800, duration_s: 14400 }
+
+  - name: valve_stuck
+    trigger:
+      lifecycle_stage: degraded
+      condition: "circulation_pump_speed > 20 AND control_valve_position > 5"
+      rate_per_hour: 1.0
+    effects:
+      control_valve_position:
+        { multiplier: 0, offset: 40, onset_s: 20, recovery_s: 120, duration_s: 3600 }
+
+  - name: low_delta_t
+    trigger:
+      lifecycle_stage: advanced_wear
+      condition: "circulation_pump_speed > 20 AND delta_t > 30"
+      rate_per_hour: 0.9
+    effects:
+      primary_return_temp: { offset: 15, onset_s: 120, recovery_s: 300, duration_s: 3600 }
+
+lifecycle:
+  running_member: running
+  stages:
+    - name: healthy
+      duration_hours: [7000, 11000]
+      effects: {}
+    - name: early_wear
+      duration_hours: [1500, 2500]
+      effects:
+        hx_approach_temp: { offset: 1.0 }
+    - name: degraded
+      duration_hours: [1000, 1800]
+      effects:
+        hx_approach_temp: { offset: 2.5 }
+    - name: advanced_wear
+      duration_hours: [400, 800]
+      effects:
+        hx_approach_temp: { offset: 4 }
+        secondary_supply_temp: { offset: -1 }
+    - name: critical
+      duration_hours: [200, 600]
+      effects:
+        hx_approach_temp: { offset: 6 }
+        secondary_supply_temp: { offset: -2 }

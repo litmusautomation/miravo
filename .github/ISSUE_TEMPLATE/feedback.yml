@@ -1,0 +1,10 @@
+name: Feedback
+description: Docs, naming, UX, onboarding — anything that isn't a bug or feature request.
+labels: ['feedback']
+body:
+  - type: textarea
+    attributes:
+      label: Your feedback
+      description: What's confusing, missing, or worth changing? A link or screenshot helps.
+    validations:
+      required: true

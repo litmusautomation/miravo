@@ -1,0 +1,94 @@
+---
+title: "Sécurité"
+description: "Gardez Miravo sur un réseau de test et contrôlez l'accès à ses ports et à ses identifiants."
+icon: Shield
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Lancez Miravo sur votre machine, en CI ou sur un réseau de laboratoire isolé. Évitez toute exposition à Internet ou à un réseau industriel de production. Demandez à votre agent de vérifier les accès avant de connecter une autre machine.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Vérifie les ports utilisés par mon usine Miravo et dis-moi lesquels écoutent au-delà de localhost. Ne change aucun réglage.
+```
+
+</div>
+
+## Adresses d'écoute par défaut
+
+| Service | Adresse par défaut | Réglage de l'accès distant |
+| --- | --- | --- |
+| API admin et Console | `127.0.0.1:8080` | `--admin-host` ou `MIRAVO_ADMIN_HOST` |
+| Broker MQTT intégré | `127.0.0.1:1883` | `--mqtt-host`, `MIRAVO_MQTT_HOST` ou `protocols.mqtt.host` dans le template |
+| OPC UA | `127.0.0.1:4840` | `--opcua-host`, `MIRAVO_OPCUA_HOST` ou `protocols.opcua.host` dans le template |
+| Modbus TCP | `127.0.0.1:1502` | `--modbus-host`, `MIRAVO_MODBUS_HOST` ou `protocols.modbus.host` dans le template |
+| Siemens S7 | `127.0.0.1:1102` | `--s7-host`, `MIRAVO_S7_HOST` ou `protocols.s7.host` dans le template |
+| Broker Sparkplug B intégré | `127.0.0.1:1884` | `--sparkplug-host` ou `MIRAVO_SPARKPLUG_HOST` |
+
+Gardez les adresses locales par défaut sauf si un client distant doit se connecter. Indiquer l'adresse d'une interface limite l'écoute à cette interface. Avec `0.0.0.0`, le service écoute sur toutes les interfaces. Utilisez un réseau isolé ou un pare-feu qui limite les clients autorisés.
+
+## Accès aux endpoints
+
+- OPC UA accepte les sessions anonymes. La signature et le chiffrement avec le certificat autosigné du serveur n'empêchent pas les connexions anonymes.
+- Modbus TCP accepte les connexions sans authentification. Siemens S7 ne fournit ni authentification ni chiffrement. Sur OPC UA, Modbus et S7, les clients peuvent modifier les consignes et les états en accès `readwrite` si le protocole prend en charge leur type.
+- Tout client qui peut joindre le broker MQTT intégré peut s'abonner et publier sans authentification ni TLS. MQTT JSON publie les valeurs de l'usine. Il ne les écrit pas dans la simulation.
+- L'API admin utilise l'authentification Basic. Avant de l'ouvrir à une autre machine, définissez `MIRAVO_ADMIN_PASSWORD` pour remplacer le mot de passe par défaut `admin`. L'authentification admin ne protège pas les ports des protocoles.
+
+## Contrôles des vues externes
+
+Gardez l'authentification admin activée si vous consultez des sites non fiables pendant que l'usine tourne. Les vues locales peuvent contrôler une usine lancée en boucle locale avec `--no-auth` sans demander d'identifiants. Les vérifications de l'origine web ne suffisent pas à isoler l'usine.
+
+Avec l'authentification activée, utilisez `miravo status --json` pour copier les informations de connexion directement dans le presse-papiers et les coller dans **Connection**. Traitez cette sortie comme un secret. Le token de lecture ouvre le flux `/api/ws?token=<token>` et expire au redémarrage de l'usine. Un client qui a accès à l'API admin peut obtenir les informations de connexion via `GET /api/bootstrap`. Le token de contrôle distinct permet de modifier des membres et des paramètres, d'appeler des méthodes et de gérer les défauts via `POST /api/view/commands`, uniquement en boucle locale. Si l'API admin écoute sur une autre adresse, elle renvoie `VIEW_LOCAL_ONLY`.
+
+**Forget tokens** retire les identifiants enregistrés dans le navigateur. Le token de contrôle reste valide après un redémarrage, même avec `--fresh`. Pour le remplacer, arrêtez l'usine, retirez uniquement `$MIRAVO_HOME/control-token`, puis redémarrez et collez les nouvelles informations de connexion.
+
+## Docker
+
+L'image écoute sur `0.0.0.0` dans le conteneur. `-p 1883:1883` publie le port sur toutes les interfaces de l'hôte. Pour un accès depuis l'hôte uniquement, publiez les ports en boucle locale.
+
+```yaml
+ports:
+  - "127.0.0.1:1883:1883"
+  - "127.0.0.1:8080:8080"
+```
+
+## Secrets
+
+Transmettez les identifiants par variables d'environnement ou par stdin. Les valeurs saisies dans une commande peuvent apparaître dans l'historique du shell et la liste des processus.
+
+- Pour `le apply` et `le cleanup`, définissez `LITMUS_EDGE_API_TOKEN` ou utilisez une cible enregistrée. `le target add` et `le target update` acceptent `--api-token-stdin`. Si vous omettez ce flag dans un terminal, `le target add` affiche une invite masquée.
+- Pour un broker MQTT externe, fournissez de nouveau `MIRAVO_MQTT_PASSWORD` et `MIRAVO_MQTT_USERNAME` au redémarrage. Miravo laisse le MQTT restauré désactivé si des identifiants requis manquent. Un flag `--mqtt-*` explicite sélectionne une nouvelle configuration.
+- `le target inspect` masque le token enregistré. `--show-token` l'affiche en entier.
+
+```bash
+printf %s "$LE_TOKEN" | miravo le target add --label demo --hostname 10.0.0.20 --source-hostname 172.17.0.1 --api-token-stdin
+```
+
+## Trafic sortant
+
+Miravo n'envoie pas de télémétrie. La vérification facultative des mises à jour contacte `registry.npmjs.org` en HTTPS pour obtenir la dernière version de `@litmusio/miravo`. L'agent utilisateur contient `miravo/<version>`.
+
+La vérification s'exécute au plus une fois par période de 24 heures. Elle est ignorée si stdout ou stderr n'est pas relié à un terminal, en CI, avec `--quiet`, en sortie JSON ou avec `completion`. Désactivez-la avec `MIRAVO_NO_UPDATE_CHECK=1`. L'image Docker définit cette valeur par défaut.
+
+## Sparkplug B
+
+Le broker Sparkplug B intégré accepte les clients sans authentification ni TLS. Avec un broker externe sécurisé, Sparkplug B accepte MQTT sur TLS et WebSocket sur TLS. Fournissez les identifiants avec `MIRAVO_SPARKPLUG_USERNAME` et `MIRAVO_SPARKPLUG_PASSWORD`. Utilisez les contrôles d'accès du broker pour limiter la publication sur `NCMD` et `DCMD`. Ces topics peuvent demander un rebirth ou modifier des membres accessibles en écriture. L'authentification admin ne contrôle pas ces commandes.
+
+## Pages liées
+
+<Cards>
+  <Card title="Docker" href="/fr/docs/cli/docker#ports">
+    Publiez uniquement les ports nécessaires à vos clients.
+  </Card>
+  <Card title="Variables d'environnement" href="/fr/docs/cli/environment-variables">
+    Réglez les adresses d'écoute et les identifiants.
+  </Card>
+  <Card title="Sparkplug B" href="/fr/docs/protocols/sparkplug">
+    Connectez un broker externe et vérifiez les données en direct.
+  </Card>
+  <Card title="Cibles Litmus Edge" href="/fr/docs/cli/reference#miravo-le-target">
+    Enregistrez, testez ou mettez à jour une connexion.
+  </Card>
+</Cards>

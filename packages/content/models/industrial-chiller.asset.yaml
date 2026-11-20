@@ -1,0 +1,872 @@
+schema_version: "2"
+model:
+  name: industrial-chiller
+  namespace: com.miravo.industrial.cooling
+  description: "Chilled-water chiller, air-cooled by default (water-cooled by binding condenser_entering_temp_c to a cooling tower), with dual-stage compressor and refrigerant circuit monitoring. Holds its supply setpoint (default 7 degC, ~5.5 K design delta-T) while load is within capacity and drifts warm on overload or faults. Based on 10-ton process chiller specs (SMC, Carrier), R-134a refrigerant characteristics, and ASHRAE 90.1 efficiency standards."
+
+display:
+  headline: [supply_temp, cooling_load_kw, power_draw]
+
+parameters:
+  cooling_capacity_kw:
+    type: float
+    default: 35
+    min: 5
+    max: 200
+    unit: kW
+  supply_temp_setpoint_c:
+    type: float
+    default: 7
+    min: 5
+    max: 25
+    unit: degC
+  # Chilled-water delta-T at 100% of rated cooling load
+  design_delta_t_k:
+    type: float
+    default: 5.5
+    min: 3
+    max: 10
+    unit: degC
+  # Mean cooling demand as a fraction of rated capacity (daily swing is added on top)
+  load_factor:
+    type: float
+    default: 0.5
+    min: 0.1
+    max: 1.5
+    unit: pu
+  # Electrical input per kW of cooling delivered (1 / COP); 0.24 is COP 4.2
+  compressor_kw_per_kw_cooling:
+    type: float
+    default: 0.24
+    min: 0.15
+    max: 0.45
+    unit: pu
+  # Stage 1 hysteresis band on cooling load (fraction of rated capacity)
+  stage1_on_load_pu:
+    type: float
+    default: 0.1
+    min: 0
+    max: 1
+    unit: pu
+  stage1_off_load_pu:
+    type: float
+    default: 0.05
+    min: 0
+    max: 1
+    unit: pu
+  # Stage 2 hysteresis band: each stage carries 55% of rated capacity
+  stage2_on_load_pu:
+    type: float
+    default: 0.55
+    min: 0
+    max: 1.5
+    unit: pu
+  stage2_off_load_pu:
+    type: float
+    default: 0.45
+    min: 0
+    max: 1.5
+    unit: pu
+  # N+1 role: 0 = duty (carries the load), 1 = standby (carries load only while
+  # the unit bound to the duty_compressor_stage input is not delivering cooling)
+  standby_unit:
+    type: int
+    default: 0
+    min: 0
+    max: 1
+
+inputs:
+  duty_compressor_stage:
+    default: 0
+    description: "compressor_stage of the duty chiller this unit backs up. Only read when standby_unit is 1: while the duty compressor stage is 0 (stopped, tripped, faulted) the standby takes the full load; at 1 or more it idles. Unbound, a standby unit carries the load like a duty unit."
+  condenser_entering_temp_c:
+    default: 35
+    unit: degC
+    flow: in
+    medium: water
+    description: "Condenser entering medium temperature. The default 35 degC is the ambient air of the air-cooled design, which the refrigerant pressures and compressor efficiency are rated at. Bind it to a cooling tower's supply_temp to run water-cooled: colder condenser water lowers discharge pressure and compressor power, hotter water raises them."
+
+methods:
+  Start:
+    description: "Start the chiller unit."
+    runtime:
+      type: set-members
+      writes:
+        - member: run_command
+          value: true
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the start request is accepted."
+  Stop:
+    description: "Stop the chiller unit."
+    runtime:
+      type: set-members
+      writes:
+        - member: run_command
+          value: false
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the stop request is accepted."
+  ResetFault:
+    description: "Reset active chiller faults after maintenance."
+    runtime:
+      type: clear-faults
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the reset request is accepted."
+
+members:
+  # --- Identity and nameplate ---
+  serial_number:
+    kind: property
+    data_type: String
+    access: read
+    default: "SN-0000"
+
+  model_number:
+    kind: property
+    data_type: String
+    access: read
+    default: "CH-350"
+
+  manufacturer:
+    kind: property
+    data_type: String
+    access: read
+    default: "Miravo Industrial"
+
+  # --- Commands ---
+  run_command:
+    kind: variable
+    data_type: Boolean
+    access: readwrite
+    default: true
+
+  # --- Return water ---
+  # Return = supply + load-driven delta-T. Stopped: both drift to ambient together.
+  return_temp:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [3, 45]
+    default: 12.5
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: 1.0
+          input:
+            previous_member: supply_temp
+        - weight: 1.0
+          input:
+            previous_member: load_delta_t
+      min: 3
+      max: 45
+    observation_effects:
+      - type: white_noise
+        strength: 0.003
+      - type: drift
+        tau: 900
+        sigma: 0.001
+      - type: quantize
+        bits: 14
+
+  # --- Compressor staging (dual hysteresis-relay summed to 0/1/2) ---
+  # Stages follow cooling load (declared at the end, read one tick late).
+  # Stage 1: ON above stage1_on_load_pu, OFF below stage1_off_load_pu
+  compressor_stage1_demand:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: hysteresis-relay
+      mode: rising
+      on_threshold: "$param.stage1_on_load_pu"
+      off_threshold: "$param.stage1_off_load_pu"
+      output_on: 1
+      output_off: 0
+      initial_state: on
+      input:
+        previous_member: cooling_load_pu
+
+  compressor_stage1_tag:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    default: 0
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        member: compressor_stage1_demand
+
+  # Stage 2: ON above stage2_on_load_pu, OFF below stage2_off_load_pu
+  compressor_stage2_demand:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: hysteresis-relay
+      mode: rising
+      on_threshold: "$param.stage2_on_load_pu"
+      off_threshold: "$param.stage2_off_load_pu"
+      output_on: 1
+      output_off: 0
+      initial_state: off
+      input:
+        previous_member: cooling_load_pu
+
+  compressor_stage2_tag:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    default: 0
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        member: compressor_stage2_demand
+
+  # Combined stage: 0 (off), 1 (stage 1), or 2 (both stages)
+  compressor_stage:
+    kind: variable
+    data_type: Double
+    access: read
+    eu_range: [0, 2]
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: 1.0
+          input:
+            member: compressor_stage1_tag
+        - weight: 1.0
+          input:
+            member: compressor_stage2_tag
+      min: 0
+      max: 2
+
+  compressor_active:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: threshold
+      member: compressor_stage
+      operator: ">"
+      threshold: 0.5
+    default: false
+
+  # --- Cooling loop ---
+  # supply_temp follows supply_target (setpoint while capacity covers the load,
+  # warmer when unmet load builds) with a first-order lag.
+  supply_temp:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [3, 35]
+    default: 8
+    generator:
+      type: first-order-lag
+      tau: 90
+      initial_value: 8
+      gain: 1
+      bias: 0
+      min: 3
+      max: 35
+      input:
+        previous_member: supply_target
+    observation_effects:
+      - type: white_noise
+        strength: 0.003
+      - type: drift
+        tau: 900
+        sigma: 0.001
+      - type: gap
+        probability: 0.0005
+        duration: 3
+      - type: outlier
+        probability: 0.002
+        magnitude: 0.003
+      - type: quantize
+        bits: 14
+
+  # Delta T = return - supply (primary load indicator)
+  delta_t:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [0, 20]
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: 1.0
+          input:
+            member: return_temp
+        - weight: -1.0
+          input:
+            member: supply_temp
+      min: 0
+      max: 20
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+      - type: drift
+        tau: 900
+        sigma: 0.001
+      - type: quantize
+        bits: 14
+
+  # --- Condenser entering temperature ---
+  # Offset from the 35 degC air-cooled design point (exactly 0 at the default input), limited to
+  # -25..+40 K. Drives discharge pressure (+0.35 bar/K) and compressor power (+2.5 %/K).
+  condenser_offset_k:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: K
+    eu_range: [-25, 40]
+    default: 0
+    generator:
+      type: expression
+      expression: "clamp($port.condenser_entering_temp_c - 35, -25, 40)"
+      min: -25
+      max: 40
+
+  # --- Refrigerant circuit (R-134a) ---
+  # Suction pressure: 1.4 + 0.1×supply_temp - 0.15×stage + noise
+  # Sanity: 1.4 + 0.1×7 - 0.15×1.5 = 1.9 bar at 7 degC supply (normal 1.5-3.1)
+  # Diagnostic: both drop together = refrigerant leak; discharge rises alone = dirty condenser
+  refrigerant_pressure_suction:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: bar
+    eu_range: [1.0, 4.0]
+    generator:
+      type: weighted-sum
+      bias: 1.4
+      terms:
+        - weight: 0.1
+          input:
+            member: supply_temp
+        - weight: -0.15
+          input:
+            member: compressor_stage
+        - weight: 1.0
+          input:
+            generator:
+              type: mean-reverting-noise
+              mean: 0
+              tau: 120
+              sigma: 0.05
+              initial_value: 0
+              min: -0.2
+              max: 0.2
+      min: 1.0
+      max: 4.0
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+      - type: drift
+        tau: 600
+        sigma: 0.002
+      - type: drift
+        tau: 600
+        sigma: 0.002
+      - type: quantize
+        bits: 12
+
+  # Discharge pressure: 8 + 2.5×stage + 0.35×condenser offset + noise
+  # Sanity: 10.5 bar at stage1, 13 bar at stage2 (normal 10.3-17.2); a 29.4 degC tower
+  # (offset -5.6 K) lowers it ~2 bar, a 35 degC tower (offset 0) leaves it unchanged
+  refrigerant_pressure_discharge:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: bar
+    eu_range: [5, 20]
+    generator:
+      type: weighted-sum
+      bias: 8
+      terms:
+        - weight: 2.5
+          input:
+            member: compressor_stage
+        - weight: 0.35
+          input:
+            member: condenser_offset_k
+        - weight: 1.0
+          input:
+            generator:
+              type: mean-reverting-noise
+              mean: 0
+              tau: 120
+              sigma: 0.3
+              initial_value: 0
+              min: -1
+              max: 1
+      min: 5
+      max: 20
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+      - type: drift
+        tau: 600
+        sigma: 0.002
+      - type: quantize
+        bits: 12
+
+  # --- Auxiliary systems ---
+  # Condenser fan runs whenever compressor is active
+  condenser_fan_tag:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: gate
+      enabled_member: compressor_active
+      disabled_value: 0
+      input:
+        generator:
+          type: mean-reverting-noise
+          mean: 1
+          tau: 60
+          sigma: 0.02
+          initial_value: 1
+          min: 0.9
+          max: 1.0
+
+  # power_draw = standby 0.5 kW (pump) + kW_per_kW × cooling delivered + fan 0.5 kW + noise
+  # Sanity (35 kW unit, 50% load): 17.5 kW cooling × 0.24 = 4.2 kW compressor, ~5.2 kW total
+  # The compressor term scales 2.5 % per K of condenser offset: 29.4 degC tower water (-5.6 K)
+  # cuts it ~14 % (COP 4.2 -> 4.9), 40 degC water (+5 K) raises it ~12 %
+  power_draw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 90]
+    generator:
+      type: weighted-sum
+      bias: 0.5
+      terms:
+        - weight: "$param.compressor_kw_per_kw_cooling"
+          input:
+            previous_member: cooling_load_kw
+        - weight: "$param.compressor_kw_per_kw_cooling * 0.025"
+          input:
+            generator:
+              type: expression
+              expression: "condenser_offset_k * $prev.cooling_load_kw"
+        - weight: 0.5
+          input:
+            member: condenser_fan_tag
+        - weight: 1.0
+          input:
+            generator:
+              type: mean-reverting-noise
+              mean: 0
+              tau: 60
+              sigma: 0.2
+              initial_value: 0
+              min: -0.5
+              max: 0.5
+      min: 0
+      max: 90
+    observation_effects:
+      - type: white_noise
+        strength: 0.003
+
+  # Evaporator water flow: the design flow of the rating (90 L/min at the 35 kW, 5.5 K defaults,
+  # i.e. capacity / delta-T), through the unit only while a compressor is running (a stopped unit
+  # has none). A standby or tripped unit is isolated and carries no flow.
+  coolant_flow_rate:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: L/min
+    eu_range: [0, 1000]
+    generator:
+      type: gate
+      enabled_member: compressor_active
+      disabled_value: 0
+      input:
+        generator:
+          type: weighted-sum
+          bias: 0
+          terms:
+            - weight: "$param.cooling_capacity_kw / 35 * 5.5 / $param.design_delta_t_k"
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 90
+                  tau: 300
+                  sigma: 3
+                  initial_value: 90
+                  min: 70
+                  max: 100
+          min: 0
+          max: 1000
+    observation_effects:
+      - type: white_noise
+        strength: 0.003
+        scale: 100
+      - type: drift
+        tau: 600
+        sigma: 0.002
+        scale: 100
+      - type: quantize
+        bits: 14
+
+  # --- Runtime accumulation ---
+  # Compressor run hours: gain = 1/3600 converts seconds to hours
+  # When stage=2, accumulates 2× — intentional (higher load = faster wear)
+  compressor_run_hours:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: h
+    eu_range: [0, 4294967295]
+    generator:
+      type: integrator
+      initial_value: 0
+      gain: 0.00027778
+      bias_rate: 0
+      min: 0
+      max: 4294967295
+      wrap: false
+      input:
+        member: compressor_stage
+
+  # Counts rising edges of either compressor stage (0 -> 1 between ticks), one per start.
+  compressor_starts:
+    kind: variable
+    data_type: UInt32
+    access: read
+    unit: count
+    eu_range: [0, 4294967295]
+    default: 0
+    generator:
+      type: expression
+      expression: "$prev.compressor_starts + max(0, compressor_stage1_tag - $prev.compressor_stage1_tag) + max(0, compressor_stage2_tag - $prev.compressor_stage2_tag)"
+      min: 0
+      max: 4294967295
+
+  # --- State bindings ---
+  fault_active:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: fault-active
+    default: false
+
+  fault_count:
+    kind: variable
+    data_type: UInt16
+    access: read
+    unit: count
+    binding:
+      type: fault-count
+    default: 0
+
+  active_fault_code:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [none, refrigerant_leak, compressor_failure, dirty_condenser, compressor_seizure]
+    binding:
+      type: active-fault-code
+      fallback: none
+    default: "none"
+
+  lifecycle_stage:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [healthy, early_wear, degraded, advanced_wear, critical]
+    binding:
+      type: lifecycle-stage
+    default: "healthy"
+
+  health_state:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [healthy, early_wear, degraded, advanced_wear, critical, faulted]
+    binding:
+      type: health-state
+    default: "healthy"
+
+  availability_state:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [stopped, running, faulted]
+    binding:
+      type: availability-state
+      member: compressor_stage
+      operator: ">"
+      threshold: 0.5
+    default: "stopped"
+
+  # --- Cooling load and regulation (declared last; read one tick late) ---
+  # Load this unit carries, as a fraction of rated capacity: the loop demand
+  # (base_load_pu, declared last) times the N+1 share. A duty unit takes it all;
+  # a standby unit takes none while the duty compressor stage is >= 1.
+  cooling_load_pu:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 2]
+    default: 0.5
+    generator:
+      type: expression
+      expression: "$prev.base_load_pu * (1 - $param.standby_unit * min(1, $port.duty_compressor_stage))"
+      min: 0
+      max: 2
+
+  # Load the running stages cannot carry (each stage = 55% of capacity)
+  unmet_load_pu:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 2]
+    default: 0
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: 1.0
+          input:
+            member: cooling_load_pu
+        - weight: -0.55
+          input:
+            member: compressor_stage1_tag
+        - weight: -0.55
+          input:
+            member: compressor_stage2_tag
+      min: 0
+      max: 2
+
+  delivered_load_pu:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 2]
+    default: 0.5
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: 1.0
+          input:
+            member: cooling_load_pu
+        - weight: -1.0
+          input:
+            member: unmet_load_pu
+      min: 0
+      max: 2
+
+  cooling_load_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 400]
+    default: 17.5
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: "$param.cooling_capacity_kw"
+          input:
+            member: delivered_load_pu
+      min: 0
+      max: 400
+
+  # Delta-T follows delivered load (constant flow); zero when stopped
+  load_delta_t:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [0, 15]
+    default: 2.75
+    generator:
+      type: first-order-lag
+      tau: 30
+      initial_value: 2.75
+      gain: 1
+      bias: 0
+      min: 0
+      max: 15
+      input:
+        generator:
+          type: weighted-sum
+          bias: 0
+          terms:
+            - weight: "$param.design_delta_t_k"
+              input:
+                member: delivered_load_pu
+
+  # Regulated target: setpoint plus a small control error and stage-cycling
+  # ripple, rising with unmet load (15 K per 100% unmet). Ambient when stopped.
+  supply_target:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [0, 60]
+    default: 7
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 25
+      input:
+        generator:
+          type: weighted-sum
+          bias: "$param.supply_temp_setpoint_c"
+          terms:
+            - weight: 15.0
+              input:
+                member: unmet_load_pu
+            - weight: -0.2
+              input:
+                member: compressor_stage2_tag
+            - weight: 1.0
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 0
+                  tau: 150
+                  sigma: 0.25
+                  initial_value: 0
+                  min: -0.8
+                  max: 0.8
+
+  # Loop cooling demand as a fraction of rated capacity: daily swing + slow
+  # wander. Read one tick late by cooling_load_pu.
+  base_load_pu:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 2]
+    default: 0.5
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: 1.0
+          input:
+            generator:
+              type: mean-reverting-noise
+              mean: "$param.load_factor"
+              tau: 300
+              sigma: 0.04
+              initial_value: 0.5
+              min: 0
+              max: 2
+        - weight: 1.0
+          input:
+            generator:
+              type: sine
+              center: 0
+              amplitude: 0.08
+              period: 86400
+      min: 0
+      max: 2
+
+lifecycle:
+  running_member: run_command
+  hours_member: compressor_run_hours
+  stages:
+    - name: healthy
+      duration_hours: [55, 65]
+      effects: {}
+    - name: early_wear
+      duration_hours: [6, 10]
+      effects:
+        power_draw: { multiplier: 1.05 }
+        supply_temp: { offset: 0.7 }
+    - name: degraded
+      duration_hours: [6, 10]
+      effects:
+        power_draw: { multiplier: 1.1 }
+        supply_temp: { offset: 1.5 }
+    - name: advanced_wear
+      duration_hours: [3, 5]
+      effects:
+        power_draw: { multiplier: 1.15 }
+        supply_temp: { offset: 2.2 }
+        refrigerant_pressure_discharge: { multiplier: 1.08 }
+    - name: critical
+      duration_hours: [2, 4]
+      effects:
+        power_draw: { multiplier: 1.2 }
+        supply_temp: { offset: 3 }
+        refrigerant_pressure_discharge: { multiplier: 1.15 }
+
+faults:
+  - name: refrigerant_leak
+    trigger:
+      lifecycle_stage: early_wear
+      rate_per_hour: 0.72
+    effects:
+      refrigerant_pressure_suction: { multiplier: 0.75, onset_s: 200, duration_s: 800 }
+      refrigerant_pressure_discharge: { multiplier: 0.85, onset_s: 200, duration_s: 800 }
+      supply_temp: { offset: 3, onset_s: 200, duration_s: 800 }
+
+  - name: compressor_failure
+    trigger:
+      lifecycle_stage: critical
+      condition: "compressor_stage > 1.5"
+      rate_per_hour: 1.8
+    effects:
+      power_draw: { multiplier: 0.1, duration_s: 300 }
+      compressor_stage1_tag: { multiplier: 0, duration_s: 300 }
+      compressor_stage2_tag: { multiplier: 0, duration_s: 300 }
+
+  - name: dirty_condenser
+    trigger:
+      lifecycle_stage: degraded
+      condition: "refrigerant_pressure_discharge > 12 AND compressor_stage > 0.5"
+      rate_per_hour: 1.44
+    effects:
+      refrigerant_pressure_discharge: { multiplier: 1.25, onset_s: 150, duration_s: 600 }
+      power_draw: { multiplier: 1.2, onset_s: 150, duration_s: 600 }
+
+  # Terminal failure: a chiller left in critical seizes its compressor. Stays tripped
+  # (no duration_s) until ResetFault / Maintain / inject --clear.
+  - name: compressor_seizure
+    trigger:
+      lifecycle_stage: critical
+      rate_per_hour: 2.4
+    effects:
+      power_draw: { multiplier: 0.1 }
+      compressor_stage1_tag: { multiplier: 0 }
+      compressor_stage2_tag: { multiplier: 0 }

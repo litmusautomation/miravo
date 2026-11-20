@@ -1,0 +1,86 @@
+---
+title: "Flow control valve"
+description: "Test valve travel, flow, stiction and loss of actuator air."
+icon: SlidersHorizontal
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="Flow control valve model illustration"
+    className="mx-auto block aspect-[3/2] h-auto max-h-[28rem] w-auto max-w-full rounded-[var(--miravo-radius-stadium-sm)] object-contain"
+    src="/maquette/spec-flow-control-valve.webp"
+  />
+</div>
+
+This pneumatic globe valve sets liquid flow from stem travel and the pressure difference across the valve. The stem can stick until the command changes enough to move it. A three-way variant steers flow between the forward and divert outlets.
+
+## Model test
+
+Ask your agent to test the model on its own.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Run a standalone flow control valve as valve-001. Wait until it is open, cut its actuator air and show me how the stem moves toward the fail position and what happens to flow.
+```
+
+</div>
+
+To run the test yourself, [install Miravo](/docs#install-miravo-yourself) and run these commands in a terminal when the simulator is stopped.
+
+```bash
+miravo start -t none -d
+miravo spawn flow-control-valve --id valve-001
+miravo inject valve-001 actuator_air_loss
+```
+
+In the Console, open [**Assets**](/docs/console/assets) and select `valve-001`. To clear the fault, add `--clear` to the `miravo inject` command.
+
+## Readings and states
+
+| Value | Unit |
+| --- | --- |
+| Position setpoint, command, target, demand, actual travel and feedback | % |
+| Stiction band, travel step and seat leakage | % |
+| Supply air, actuator, inlet, outlet and differential pressures | bar |
+| Air availability, normalized travel, flow coefficient and forward share | pu |
+| Total, forward and diversion flow | m³/h |
+| Flow and diversion states | Boolean |
+| Cavitation index and intensity | pu |
+| Vibration velocity | mm/s |
+| Cycles | count |
+| Serial number, model number and manufacturer | Text |
+| Fault flag, count and code, lifecycle, health and availability | Boolean, count, states |
+
+## Failure modes
+
+- Stiction. The stem waits for a larger change in command before moving.
+- Seat leakage. More liquid passes the seat when the valve should be shut.
+- Positioner drift. The reported position reads high.
+- Actuator air loss. The spring moves the stem toward the configured fail position. The default is closed.
+- Cavitation. Vibration rises and flow falls.
+
+## Connections and settings
+
+Connect upstream and downstream pressures to make flow respond to the process. Without those connections, the valve uses its nominal inlet and outlet pressures, 4 and 2 bar by default. When the valve follows a pump's discharge pressure, closing the valve does not change the pump's own flow reading.
+
+For flow diversion, enable three-way operation. Travel sets the share that goes forward. The rest goes to the divert outlet. Use `SetPosition` to request an opening or `Maintain` to reset wear and clear faults.
+
+## Related pages
+
+<Cards>
+  <Card title="Models" href="/docs/models">
+    Find another piece of equipment for your plant.
+  </Card>
+  <Card title="Tags" href="/docs/console/tags">
+    Find the address your client needs to read.
+  </Card>
+  <Card title="Inspect the model" href="/docs/cli/reference#miravo-models-inspect">
+    Look up exact tag names, defaults and faults with `miravo models inspect flow-control-valve`.
+  </Card>
+  <Card title="Custom models" href="/docs/core/custom-content">
+    Copy this model into a template and adapt its behavior.
+  </Card>
+</Cards>

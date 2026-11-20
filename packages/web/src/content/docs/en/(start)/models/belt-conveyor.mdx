@@ -1,0 +1,80 @@
+---
+title: "Belt conveyor"
+description: "Simulate belt speed, product detection and conveyor wear on a production line."
+icon: MoveHorizontal
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="Belt conveyor model illustration"
+    className="mx-auto block aspect-[3/2] h-auto max-h-[28rem] w-auto max-w-full rounded-[var(--miravo-radius-stadium-sm)] object-contain"
+    src="/maquette/spec-belt-conveyor.webp"
+  />
+</div>
+
+The belt ramps to speed and carries product between entry and exit sensors. The [Smart Factory](/docs/templates/smart-factory) uses it at the wash and inspection stations.
+
+## Model test
+
+Ask your agent to run the test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Start the smart factory. Trigger belt misalignment gradually on wash-001 and show me how belt tension and motor current change before the fault activates.
+```
+
+</div>
+
+To run the test yourself, [install Miravo](/docs#install-miravo-yourself) and run these commands in a terminal when the simulator is stopped.
+
+```bash
+miravo start -t smart-factory -d
+miravo inject wash-001 belt_misalignment --gradual
+```
+
+In the Console, open [**Assets**](/docs/console/assets) and select `wash-001`. To clear the fault, add `--clear` to the `miravo inject` command and remove `--gradual`.
+
+## Readings and states
+
+| Value | Unit |
+| --- | --- |
+| Speed setpoint, reference and feedback | m/s |
+| Run command, running state and product presence at both ends | Boolean |
+| Product detection and transfer signals | pu |
+| Motor current | A |
+| Head pulley temperature | °C |
+| Belt tension | N |
+| Bearing vibration | mm/s |
+| Operating time | h |
+| Fault count, active fault code, lifecycle and health | Boolean, count, states |
+
+## Failure modes
+
+- Belt misalignment. Current and tension rise for 15 simulated minutes before the fault. Tension then spikes and the motor draws more current.
+- Belt slip. The belt slows and motor current spikes.
+- Bearing failure. The head pulley heats up, tension rises and production stops.
+- Drive failure. Current and pulley temperature rise first. The belt then loses speed over 10 seconds and production stops until the fault is cleared.
+
+## Connections and settings
+
+The default belt is 20 m long and runs at a design speed of 1.5 m/s. Use `SetSpeed` to change the request and `Maintain` to reset wear and clear faults.
+
+## Related pages
+
+<Cards>
+  <Card title="Models" href="/docs/models">
+    Find another piece of equipment for your plant.
+  </Card>
+  <Card title="Tags" href="/docs/console/tags">
+    Find the address your client needs to read.
+  </Card>
+  <Card title="Inspect the model" href="/docs/cli/reference#miravo-models-inspect">
+    Look up exact tag names, defaults and faults with `miravo models inspect belt-conveyor`.
+  </Card>
+  <Card title="Custom models" href="/docs/core/custom-content">
+    Copy this model into a template and adapt its behavior.
+  </Card>
+</Cards>

@@ -1,0 +1,83 @@
+---
+title: "Groupe froid industriel"
+description: "Suivez le refroidissement de l'eau par un groupe à deux étages et le passage sur le groupe de secours."
+icon: Snowflake
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="Illustration du modèle Groupe froid industriel"
+    className="mx-auto block aspect-[3/2] h-auto max-h-[28rem] w-auto max-w-full rounded-[var(--miravo-radius-stadium-sm)] object-contain"
+    src="/maquette/spec-industrial-chiller.webp"
+  />
+</div>
+
+Le groupe froid enclenche les étages du compresseur selon la demande. Si la demande dépasse la capacité, l'eau de départ se réchauffe au-delà de sa consigne. Dans la [Salle blanche pharmaceutique](/fr/docs/templates/pharma-cleanroom), le groupe de secours prend le relais quand le compresseur de service s'arrête. L'[Installation d'alimentation de secours](/fr/docs/templates/backup-power), l'[Usine intelligente](/fr/docs/templates/smart-factory) et le [Bâtiment commercial](/fr/docs/templates/commercial-building) utilisent aussi ce modèle.
+
+## Test du modèle
+
+Demandez à votre agent de lancer le test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance la salle blanche pharmaceutique. Déclenche une panne du compresseur sur chiller-001 et montre-moi quand chiller-002 prend le relais et comment les deux températures de départ réagissent.
+```
+
+</div>
+
+Pour faire le test vous-même, [installez Miravo](/fr/docs#installer-miravo-vous-même) et lancez ces commandes depuis le terminal quand le simulateur est à l'arrêt.
+
+```bash
+miravo start -t pharma-cleanroom -d
+miravo inject chiller-001 compressor_failure
+```
+
+Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `chiller-001` ou `chiller-002`. Pour annuler le défaut, ajoutez `--clear` à la commande `miravo inject`.
+
+## Mesures et états
+
+| Valeur | Unité |
+| --- | --- |
+| Commande de marche et état du compresseur | Booléen |
+| Demande et sortie du compresseur par étage, signal du ventilateur du condenseur | pu |
+| Étage actif du compresseur | 0 à 2 |
+| Températures de départ et de retour, consigne de départ et écarts de température | °C |
+| Écart de température au condenseur | K |
+| Pressions d'aspiration et de refoulement du réfrigérant | bar |
+| Débit du liquide de refroidissement | L/min |
+| Charges frigorifiques de base, demandée, fournie et non couverte | pu |
+| Charge frigorifique et puissance électrique | kW |
+| Temps de fonctionnement et démarrages du compresseur | h, nombre |
+| Numéro de série, numéro de modèle et fabricant | Texte |
+| Défaut actif, nombre et code des défauts, cycle de vie, santé et disponibilité | Booléen, nombre, états |
+
+## Modes de panne
+
+- Fuite de réfrigérant. Les deux pressions de réfrigérant baissent et l'eau de départ se réchauffe.
+- Panne du compresseur. Les deux étages s'arrêtent temporairement et la puissance baisse.
+- Condenseur encrassé. La pression de refoulement et la puissance augmentent.
+- Grippage du compresseur. Les deux étages s'arrêtent jusqu'à l'effacement du défaut.
+
+## Raccordements et réglages
+
+Pour une paire service-secours, transmettez l'étage du compresseur de service au groupe de secours. Le groupe seul suppose un refroidissement par air à 35 °C à l'entrée du condenseur. Pour un refroidissement par eau, raccordez la température de départ de la [tour de refroidissement](/fr/docs/models/cooling-tower) au condenseur. Une eau plus froide réduit la pression de refoulement et la puissance du compresseur.
+
+## Pages liées
+
+<Cards>
+  <Card title="Modèles" href="/fr/docs/models">
+    Choisissez un autre équipement pour votre usine.
+  </Card>
+  <Card title="Tags" href="/fr/docs/console/tags">
+    Trouvez l'adresse que votre client doit lire.
+  </Card>
+  <Card title="Inspecter le modèle" href="/fr/docs/cli/reference#miravo-models-inspect">
+    Vérifiez les noms des tags, les valeurs par défaut et les défauts avec `miravo models inspect industrial-chiller`.
+  </Card>
+  <Card title="Modèles personnalisés" href="/fr/docs/core/custom-content">
+    Copiez ce modèle dans un template et adaptez son comportement.
+  </Card>
+</Cards>

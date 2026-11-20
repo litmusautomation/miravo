@@ -1,0 +1,47 @@
+{
+  "$schema": "https://unpkg.com/knip@latest/schema.json",
+  "exclude": ["duplicates"],
+  "ignore": ["examples/**", "skills/miravo/kit/**", ".claude/**"],
+  "workspaces": {
+    ".": {
+      "entry": [
+        "tests/**/*.test.ts",
+        ".agents/skills/*/scripts/{probe,inventory,simulate,media}.{mjs,ts}"
+      ],
+      "ignoreDependencies": ["lefthook", "@playwright/test"]
+    },
+    "packages/shared": {
+      "project": ["src/**/*.ts"],
+      "ignoreDependencies": [
+        "@fontsource-variable/fira-code",
+        "@fontsource-variable/schibsted-grotesk"
+      ]
+    },
+    "packages/core": {
+      "project": ["src/**/*.ts"]
+    },
+    "packages/protocols/mqtt": {
+      "project": ["src/**/*.ts"]
+    },
+    "packages/cli": {
+      "entry": ["src/**/*.integration.ts", "src/__tests__/**/*.ts"],
+      "project": ["src/**/*.ts"]
+    },
+    "packages/cli-launcher": {
+      "entry": ["tests/**/*.test.ts"],
+      "project": ["bin/**/*.js", "tests/**/*.ts"]
+    },
+    "packages/console": {
+      "entry": ["tests/**/*.spec.ts"],
+      "project": ["src/**/*.{ts,tsx}"],
+      "ignore": ["src/components/ui/**"],
+      "ignoreDependencies": ["axe-core", "tailwindcss", "tw-animate-css", "shadcn"]
+    },
+    "packages/web": {
+      "entry": ["source.config.ts"],
+      "project": ["src/**/*.{ts,tsx}"],
+      "ignore": ["src/components/ui/**"],
+      "ignoreDependencies": ["tailwindcss", "collections"]
+    }
+  }
+}

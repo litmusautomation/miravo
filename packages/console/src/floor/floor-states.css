@@ -1,0 +1,93 @@
+.floor-scene .sf-alarm {
+  fill: var(--error);
+  stroke: none;
+  filter: blur(10px);
+  opacity: 0;
+  transition: opacity 320ms var(--ease);
+}
+.floor-scene .sf-alarm[data-on] {
+  animation: floor-alarm 1200ms var(--ease) infinite;
+}
+@keyframes floor-alarm {
+  0%,
+  100% {
+    opacity: 0.18;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+.floor-scene .sf-lamp[data-c="r"][data-on] {
+  animation: floor-blink 900ms steps(1, end) infinite;
+}
+@keyframes floor-blink {
+  50% {
+    filter: none;
+    opacity: 0.55;
+  }
+}
+.floor-scene .sf-drop:not([data-on]) {
+  display: none;
+}
+.floor-scene [data-plinth],
+.floor-scene [data-pipes] {
+  animation: floor-rise 700ms var(--ease) both;
+}
+.floor-scene [data-pipes] {
+  animation-delay: 300ms;
+}
+@keyframes floor-rise {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.floor-scene .tb-body {
+  fill: var(--anatomy-shade-2);
+}
+.floor-scene [data-asset] {
+  transition: filter 200ms var(--ease);
+}
+.floor-scene [data-asset][data-hover] {
+  filter: drop-shadow(0 0 1.2px color-mix(in srgb, var(--primary) 70%, transparent))
+    drop-shadow(0 0 8px color-mix(in srgb, var(--primary) 22%, transparent));
+}
+.floor-scene [data-asset] {
+  cursor: pointer;
+}
+.floor-scene [data-asset][data-selected] {
+  filter: drop-shadow(0 0 1.4px var(--primary))
+    drop-shadow(0 0 10px color-mix(in srgb, var(--primary) 30%, transparent));
+}
+@media (prefers-reduced-motion: reduce) {
+  .floor-scene [data-plinth],
+  .floor-scene [data-pipes],
+  .floor-scene .sf-lamp,
+  .floor-scene .sf-alarm[data-on] {
+    animation: none;
+  }
+  .floor-scene .sf-alarm[data-on] {
+    opacity: 0.4;
+  }
+}
+
+.floor-scene .floor-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+.floor-scene[data-zoomed] .floor-svg {
+  cursor: grab;
+}
+.floor-scene[data-panning] .floor-svg {
+  cursor: grabbing;
+}
+
+/* An effect path with no geometry yet (d="") would still sit at its layer origin and stretch bounds. */
+.floor-scene path[d=""] {
+  display: none;
+}

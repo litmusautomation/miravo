@@ -1,0 +1,73 @@
+---
+title: "Control"
+description: "Réglez la vitesse de simulation, configurez les connexions et déclenchez des pannes dans l'usine en marche."
+icon: SlidersHorizontal
+---
+
+import { Callout } from "@/components/docs/mdx-primitives";
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Demandez à votre agent de modifier la simulation en cours.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Fais tourner la smart factory à 60x. Déclenche valve_leak sur compressor-001 et montre-moi ce qui arrive à press-001 quand la pression d'air baisse.
+```
+
+```text
+Désactive MQTT dans la smart factory en marche. Laisse les autres protocoles actifs.
+```
+
+</div>
+
+## Vitesse de simulation et protocoles
+
+Dans la Console, ouvrez **Control**, puis **Monitor**. Utilisez **Pause** pour arrêter le temps simulé et **Resume** pour le relancer. Saisissez un multiplicateur sous **Speed** et cliquez sur **Set**. À `60`, une minute réelle correspond à une heure simulée. Le multiplicateur peut atteindre `1000`.
+
+Pour désactiver un protocole, dépliez sa carte et cliquez sur le bouton de désactivation, par exemple **Disable MQTT**. Les connexions actives sur ce protocole sont coupées.
+
+Pour modifier les réglages d'un protocole, dépliez sa carte et sélectionnez **Edit settings**. Choisissez **Apply & restart** si le protocole est actif ou **Apply & enable** s'il est désactivé. L'application interrompt les connexions de ce protocole. En cas d'échec, le protocole reste désactivé. Corrigez les réglages et réessayez. Si Miravo signale que l'ancienne connexion ne s'est pas arrêtée, redémarrez Miravo avant de réessayer.
+
+Renseignez `127.0.0.1` dans **Bind address** pour les clients locaux. Lisez la page [Sécurité](/fr/docs/cli/security) avant d'utiliser une adresse réseau. Pour MQTT, Sparkplug B, OPC UA et Modbus TCP, la valeur `0` dans **Port** laisse Miravo choisir un port libre. Siemens S7 exige un port compris entre `1` et `65535`. Copiez l'endpoint affiché sur la carte après l'application. Consultez [`miravo adapter`](/fr/docs/cli/reference#miravo-adapter) pour les options des protocoles.
+
+### Connexions MQTT et Sparkplug
+
+Configurez **MQTT** et **Sparkplug B** séparément. Choisissez **Embedded broker** ou **External broker**. Pour un broker externe, renseignez **Broker URL** et saisissez les identifiants dans les champs prévus. Si l'URL change alors que des identifiants sont déjà définis, choisissez **Replace credentials** ou **No credentials**. Utilisez **Keep existing credentials** pour le broker actuel.
+
+Si la sauvegarde de l'état est activée, fournissez l'URL du broker externe et les identifiants requis au démarrage pour rétablir les réglages enregistrés. Consultez les options de démarrage de [MQTT](/fr/docs/protocols/mqtt) et de [Sparkplug B](/fr/docs/protocols/sparkplug).
+
+Pour Sparkplug B, renseignez **Group ID** et **Edge Node ID**. Si vous renseignez **Primary Host ID**, **Waiting for primary host** indique que le broker est connecté et que la publication attend que cet hôte soit en ligne. **Preparing session** indique que Sparkplug B prépare la session. Un changement d'identité ouvre une nouvelle session et publie de nouveaux messages de naissance.
+
+## Commandes de défaut
+
+<span id="operate" />
+
+Dans **Control**, ouvrez **Operate**. Dans **Fault Lab**, sélectionnez `compressor-001` et `valve_leak`, puis cliquez sur **Trigger**. Ouvrez **Events** pour suivre la panne et ses effets éventuels en aval. Pour arrêter la panne plus tôt, retournez dans **Fault Lab** et cliquez sur **Clear**.
+
+## Réinitialisation de l'usine
+
+<span id="réinitialiser" />
+
+<Callout type="warn" title="La réinitialisation retire tous les équipements en marche">
+  La réinitialisation décharge tous les templates et retire toutes les machines, y compris les assets autonomes. Si la sauvegarde de l'état est activée, l'usine reste vide après le redémarrage. Une simulation lancée avec `--template none` laisse intact tout état déjà sauvegardé. Pour retirer un seul template, utilisez **Unload** sur sa carte dans **Factory**.
+</Callout>
+
+Pour vider l'usine, ouvrez **Operate**. Dans **Danger Zone**, cliquez sur **Reset**, puis sur **Confirm Reset**. Consultez [`miravo reset`](/fr/docs/cli/reference#miravo-reset) pour la commande à lancer depuis le terminal.
+
+## Pour aller plus loin
+
+<Cards>
+  <Card title="Events" href="/fr/docs/console/events">
+    Retrouvez le début d'une panne et les machines qui ont repris.
+  </Card>
+  <Card title="Tags" href="/fr/docs/console/tags">
+    Vérifiez les adresses disponibles après l'activation d'un protocole.
+  </Card>
+  <Card title="Référence CLI" href="/fr/docs/cli/reference#miravo-inject">
+    Automatisez un test avec le même défaut à chaque exécution.
+  </Card>
+  <Card title="Dépannage" href="/fr/docs/troubleshooting">
+    Résolvez les conflits de ports et rétablissez la connexion.
+  </Card>
+</Cards>

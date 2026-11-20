@@ -1,0 +1,71 @@
+---
+title: "Templates"
+description: "Ask your agent to start one of six built-in plants, from a machining line to a pharma cleanroom."
+icon: Factory
+---
+
+import { Callout } from "@/components/docs/mdx-primitives";
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Ask your agent to start a built-in template and open its live floor in the Console. Each template serves data over MQTT, OPC UA and Modbus TCP.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Start the smart-factory template, open its live floor and give me the endpoints.
+```
+
+</div>
+
+To start a template yourself, run `miravo start -t <name>` with a name from the table. The command prints the Console URL and the endpoints. On the **Factory** page, select **Open floor** on the template's card.
+
+<Cards>
+  <Card title="Smart Factory" href="/docs/templates/smart-factory">
+    Follow parts from machining to packing and see how a stoppage changes line output.
+  </Card>
+  <Card title="Water Treatment" href="/docs/templates/water-treatment">
+    Test pump redundancy and track tank levels from intake to distribution.
+  </Card>
+  <Card title="Commercial Building" href="/docs/templates/commercial-building">
+    Compare HVAC performance and power draw across three office floors.
+  </Card>
+  <Card title="Backup Power" href="/docs/templates/backup-power">
+    Check standby diesel readiness alongside fuel levels and cooling load.
+  </Card>
+  <Card title="District Heating" href="/docs/templates/district-heating">
+    Follow seasonal heat demand and see how long a supply change takes to reach each customer.
+  </Card>
+  <Card title="Pharma Cleanroom" href="/docs/templates/pharma-cleanroom">
+    Test alarms for room pressure and particle counts when a door stays open.
+  </Card>
+</Cards>
+
+## Template comparison
+
+| Template | Machines | What to try |
+| --- | --- | --- |
+| `smart-factory` | 10 | Leak in the shop air supply |
+| `water-treatment` | 11 | Intake pump failover at 30x |
+| `commercial-building` | 10 | New and worn rooftop units |
+| `backup-power` | 11 | Start a standby generator |
+| `district-heating` | 12 | Boiler fault at two substations |
+| `pharma-cleanroom` | 12 | Grade B pressure alarm |
+
+<Callout>
+  `smart-factory` is the default. To switch without restarting, use **Unload** on
+  **Factory**, then **Launch** in the [Console Catalog](/docs/console/catalog).
+</Callout>
+
+## Related pages
+
+<Cards>
+  <Card title="Agents" href="/docs/agents">
+    Ask your agent to adapt a plant or test a fault.
+  </Card>
+  <Card title="Models" href="/docs/models">
+    Find a machine and see the values it publishes.
+  </Card>
+  <Card title="CLI reference" href="/docs/cli/reference#miravo-start">
+    Start a plant from the shell and set its speed and ports.
+  </Card>
+</Cards>

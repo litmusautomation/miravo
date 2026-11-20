@@ -1,0 +1,71 @@
+---
+title: "Templates"
+description: "Demandez à votre agent de lancer l'une des six installations intégrées, de la ligne d'usinage à la salle blanche pharmaceutique."
+icon: Factory
+---
+
+import { Callout } from "@/components/docs/mdx-primitives";
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Demandez à votre agent de lancer un template intégré et d'ouvrir son atelier en direct dans la Console. Chaque template publie des données en MQTT, OPC UA et Modbus TCP.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance le template smart-factory, ouvre son atelier en direct et donne-moi les endpoints.
+```
+
+</div>
+
+Pour lancer vous-même un template, exécutez `miravo start -t <name>` avec un nom du tableau. La commande affiche l'URL de la Console et les endpoints. Sur la page **Factory**, sélectionnez **Open floor** sur la carte du template.
+
+<Cards>
+  <Card title="Smart Factory" href="/fr/docs/templates/smart-factory">
+    Suivez les pièces de l'usinage à l'emballage et observez l'effet d'un arrêt sur la production.
+  </Card>
+  <Card title="Water Treatment" href="/fr/docs/templates/water-treatment">
+    Testez le relais des pompes de secours et suivez le niveau des cuves de la prise d'eau à la distribution.
+  </Card>
+  <Card title="Commercial Building" href="/fr/docs/templates/commercial-building">
+    Comparez les performances du CVC et la puissance appelée sur trois étages de bureaux.
+  </Card>
+  <Card title="Backup Power" href="/fr/docs/templates/backup-power">
+    Vérifiez la disponibilité des groupes diesel de secours en suivant le carburant et la charge de refroidissement.
+  </Card>
+  <Card title="District Heating" href="/fr/docs/templates/district-heating">
+    Suivez la demande de chaleur au fil des saisons et mesurez le délai de propagation jusqu'à chaque client.
+  </Card>
+  <Card title="Pharma Cleanroom" href="/fr/docs/templates/pharma-cleanroom">
+    Testez les alarmes de pression et de particules quand une porte reste ouverte.
+  </Card>
+</Cards>
+
+## Comparaison des templates
+
+| Template | Machines | Essai |
+| --- | --- | --- |
+| `smart-factory` | 10 | Fuite d'air comprimé |
+| `water-treatment` | 11 | Relais d'une pompe à 30x |
+| `commercial-building` | 10 | Unités de toiture neuves et usées |
+| `backup-power` | 11 | Démarrage d'un groupe de secours |
+| `district-heating` | 12 | Panne de chaudière suivie sur deux sous-stations |
+| `pharma-cleanroom` | 12 | Alarme de pression en grade B |
+
+<Callout>
+  `smart-factory` est le template par défaut. Pour en changer sans redémarrer, utilisez **Unload** sur
+  **Factory**, puis **Launch** dans le [catalogue de la Console](/fr/docs/console/catalog).
+</Callout>
+
+## Pages liées
+
+<Cards>
+  <Card title="Agents" href="/fr/docs/agents">
+    Demandez à votre agent d'adapter une installation ou de tester une panne.
+  </Card>
+  <Card title="Modèles" href="/fr/docs/models">
+    Trouvez une machine et consultez les valeurs qu'elle publie.
+  </Card>
+  <Card title="Référence CLI" href="/fr/docs/cli/reference#miravo-start">
+    Lancez une installation depuis le terminal et réglez sa vitesse et ses ports.
+  </Card>
+</Cards>

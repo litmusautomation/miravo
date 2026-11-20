@@ -1,0 +1,74 @@
+---
+title: "Commercial Building"
+description: "Compare rooftop HVAC across three office floors and connect a building management system to the live data."
+icon: Building2
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="Commercial Building template illustration"
+    className="mx-auto block aspect-[3/2] h-auto max-h-[28rem] w-auto max-w-full rounded-[var(--miravo-radius-stadium-sm)] object-contain"
+    src="/maquette/commercial-building-hero.webp"
+  />
+</div>
+
+## Start the office building
+
+<div className="miravo-prompt-blocks">
+
+```text
+Start the commercial-building template and open its live floor. Compare supply air temperature and power draw for the first- and third-floor rooftop units.
+```
+
+</div>
+
+To start the building yourself, run:
+
+```bash
+miravo start -t commercial-building
+```
+
+If Miravo is already running, find `commercial-building` in the Console **Template Catalog** and select **Launch**.
+
+## The live floor
+
+On **Factory**, select **Open floor** on the template's card. The building has one rooftop unit per floor, a central chiller and a hot-water heating loop. Two supply fans and a standby diesel generator round out the equipment.
+
+<Figure caption="The three-floor office tower and its central plant in the Console.">
+  <img
+    alt="Commercial Building floor in the Miravo Console"
+    className="w-full rounded-[var(--miravo-radius-stadium-sm)]"
+    src="/floors/commercial-building.webp"
+  />
+</Figure>
+
+The first-floor rooftop unit is new. The third-floor unit starts with 12,000 operating hours. In **Inspector**, compare `supply_air_temp` and `power_draw` as the units respond to occupancy and load.
+
+## Data connections
+
+Ask your agent for tag addresses or look them up in [**Tags**](/docs/console/tags). The machines publish on different protocols:
+
+| Protocol | Equipment |
+| --- | --- |
+| OPC UA | Rooftop units, chiller, chilled-water pump and boiler |
+| Modbus TCP | Supply fan motors |
+| MQTT | Heating-loop pump and standby generator |
+
+For example, subscribe to the heating-loop pump flow in MQTT:
+
+```text
+miravo-facilities/tower-a/heating/boiler-room/commercial-building-pump-002/flow_rate
+```
+
+## Related pages
+
+<Cards>
+  <Card title="Protocol connections" href="/docs/protocols">
+    Find the endpoint and check that your client reads live values.
+  </Card>
+  <Card title="Litmus Edge" href="/docs/integrations/litmus-edge">
+    Connect the building, model the equipment by floor and analyze power draw at the edge.
+  </Card>
+</Cards>

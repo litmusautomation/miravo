@@ -1,0 +1,58 @@
+---
+title: "Protocols"
+description: "Connect your software to one running Miravo factory over OPC UA, Modbus TCP, MQTT, Sparkplug B or Siemens S7."
+icon: Network
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+## A factory for your client
+
+Ask your [agent](/docs/agents) to start the factory and check the protocol your software uses.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Start the smart factory for my Modbus TCP client. Read the CNC spindle speed setpoint and give me the endpoint, register address and byte order.
+```
+
+</div>
+
+To start it yourself, run `miravo start -t smart-factory`. The startup summary lists the endpoints. One factory serves all its enabled protocols at once. [Set protocol coverage](/docs/core/templates#choose-protocols-and-their-scope) when a client needs only part of the plant. Sparkplug B always includes every asset.
+
+## Connection guides
+
+<Cards>
+  <Card title="OPC UA" href="/docs/protocols/opcua">
+    Browse assets, subscribe to values and call methods from an OPC UA client.
+  </Card>
+  <Card title="Modbus TCP" href="/docs/protocols/modbus">
+    Poll holding registers and decode a spindle speed setpoint.
+  </Card>
+  <Card title="MQTT" href="/docs/protocols/mqtt">
+    Subscribe to live values on topics that follow the plant hierarchy.
+  </Card>
+  <Card title="Sparkplug B" href="/docs/protocols/sparkplug">
+    Connect a Sparkplug Host Application and verify that Devices publish data.
+  </Card>
+  <Card title="Siemens S7" href="/docs/protocols/s7">
+    Read and write values with a classic S7 client using absolute DB addresses.
+  </Card>
+</Cards>
+
+## Related pages
+
+<Cards>
+  <Card title="CLI reference" href="/docs/cli/reference#miravo-start">
+    Choose which protocols to start and set their ports.
+  </Card>
+  <Card title="Environment variables" href="/docs/cli/environment-variables#runtime-variables">
+    Look up default ports and set bind addresses.
+  </Card>
+  <Card title="Console Tags" href="/docs/console/tags">
+    Find the address of a live value and export a tag list.
+  </Card>
+  <Card title="Litmus Edge" href="/docs/integrations/litmus-edge">
+    Connect simulated machines, model them in context, analyze their data at the edge and deliver the results.
+  </Card>
+</Cards>

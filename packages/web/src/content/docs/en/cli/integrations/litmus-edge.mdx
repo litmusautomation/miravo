@@ -1,0 +1,148 @@
+---
+title: "Litmus Edge"
+description: "Connect simulated machines and create Digital Twins in Litmus Edge from scripts or CI."
+icon: /litmus-logo.svg
+---
+
+import { Callout } from "@/components/docs/mdx-primitives";
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="Litmus Edge logo"
+    className="h-32 w-auto object-contain"
+    src="/litmus-edge-logo.svg"
+  />
+</div>
+
+Ask your agent to plan the connection to Litmus Edge. Once applied, the machine tags and Digital Twins give you live data in context for edge analysis.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Use my saved Litmus Edge target demo to preview the Smart Factory deployment. Show me what would change and wait before applying it.
+```
+
+</div>
+
+## Deployment preview
+
+From the shell, save a target before previewing the deployment.
+
+```bash
+# Save a target (token from stdin)
+printf %s "$LE_TOKEN" | miravo le target add \
+  --label demo \
+  --hostname 10.0.0.20 \
+  --source-hostname 172.17.0.1 \
+  --api-token-stdin
+```
+
+Without `--api-token-stdin`, a terminal gets a hidden prompt. To connect without saving a target, set `LITMUS_EDGE_API_TOKEN` and pass `--le-hostname`. See [setting precedence](/docs/cli/environment-variables#resolution-order).
+
+After saving `demo`, run [`miravo le target test demo`](/docs/cli/reference#miravo-le-target-test) to check the connection and see the detected version. Miravo supports Litmus Edge 4.0.10 and later, and has been tested through 4.4.2. The command warns if the version is older than 4.0.10.
+
+```bash
+# Preview changes
+miravo le apply --target demo -t smart-factory --dry-run
+```
+
+<Callout type="warn" title="Protocol access from Litmus Edge">
+  Miravo listens on `127.0.0.1` by default. If Litmus Edge runs on another machine, make only the required protocols reachable on an isolated network. For example, `miravo start --opcua-host 0.0.0.0` listens on all interfaces when the template enables OPC UA. See [Security](/docs/cli/security).
+</Callout>
+
+## Resource updates
+
+Run the same command to apply or update the template. Miravo marks unchanged resources `NOOP`. If everything matches, the command reports `Applied 0 resources.` A Digital Twins model with the same name counts as unchanged, even if its schema changed. To replace it, preview cleanup first, then clean up and apply again.
+
+```bash
+# Apply or sync resources
+miravo le apply --target demo -t smart-factory
+```
+
+```bash
+# Limit resource types
+miravo le apply --target demo -t smart-factory --scope devices,models
+```
+
+```bash
+# Target one asset
+miravo le apply --target demo -t smart-factory --asset smart-factory-pump-001
+```
+
+Apply and export use the same asset IDs as `miravo load -t`, including generated IDs of the form `<template-id>-<model>-NNN`. Apply blocks when a same-named device or Digital Twins instance belongs to another Miravo installation. `--if-unmanaged` controls what happens when a same-named resource is unmanaged. See [`miravo le apply`](/docs/cli/reference#miravo-le-apply) for flags and defaults.
+
+## Resource cleanup
+
+`-t` limits cleanup to what this `MIRAVO_HOME` applied for the template, whether from the CLI or the Console. `--all-instances` includes other Miravo installations for the same template. `--all-managed` includes all templates. Resources outside Miravo's management stay in place.
+
+```bash
+# Preview removal
+miravo le cleanup --target demo -t smart-factory --dry-run
+```
+
+```bash
+# Remove managed resources
+miravo le cleanup --target demo -t smart-factory -y
+```
+
+If Miravo cannot check who owns a model or instance, cleanup reports it as a blocker. Retry once Litmus Edge responds. If a model is still in use and `--scope` includes `models` without `assets`, cleanup exits `1` before deleting anything. Add `assets` to `--scope` or omit `--scope` to remove instances, then models, then devices. See [`miravo le cleanup`](/docs/cli/reference#miravo-le-cleanup).
+
+## Import files
+
+Export when Miravo cannot reach Litmus Edge directly or when you need import files.
+
+```bash
+# Export template bundle
+miravo le export template -t smart-factory
+```
+
+```bash
+# Override the host Litmus Edge connects to
+miravo le export template -t smart-factory --source-hostname 192.168.1.100 --protocol opcua -o ./out/sf
+```
+
+The command writes `<prefix>.le-template.json` and `<prefix>-tags.csv` and reports asset counts by protocol. With `--protocol`, it warns about assets it skips. Omit the flag to include all protocols. In Litmus Edge, choose **Template Store**, then **Import**, and select the JSON file.
+
+```bash
+# Export tag CSV from the running factory
+miravo le export tags --device smart_factory_cnc_001 --protocol opcua
+```
+
+```bash
+# Write tag CSV to a file
+miravo le export tags --device smart_factory_cnc_001 --protocol mqtt -o tags.csv
+```
+
+```bash
+# Export a Digital Twins model without starting a factory
+miravo le export dt centrifugal-pump
+```
+
+## Created resources
+
+- One device per asset per protocol, with tags for published members, their units and their access levels.
+- One Digital Twins model per asset model and one Digital Twins instance per asset, linked to its device and tags.
+
+Modbus tags hold numbers or Boolean states. OPC UA and Siemens S7 tags can also hold text. Siemens S7 tags use the DB number and byte offset. Apply S7 from the running factory so the addresses match. MQTT tags are strings containing the full Miravo message (`value`, `timestamp`, `quality`). With `protocols.mqtt.payload: plain`, the tag contains the value as text. Use OPC UA, Modbus or Siemens S7 when you need numeric tags.
+
+## Source hostname
+
+Use `--source-hostname '{asset}.plant.internal'` to give each asset its own address. Litmus Edge then connects to `cnc-001.plant.internal` for `cnc-001`, or to the shared `mqtt.plant.internal` broker for MQTT devices. Configure DNS or Docker aliases so those names resolve to Miravo. Each part of the hostname can use letters, digits and internal hyphens, up to 63 characters.
+
+## Related pages
+
+<Cards>
+  <Card title="Litmus Edge setup" href="/docs/integrations/litmus-edge">
+    Connect a running factory and check tags in Litmus Edge.
+  </Card>
+  <Card title="Saved targets" href="/docs/cli/reference#miravo-le-target">
+    List, save, inspect, update, remove or test a target.
+  </Card>
+  <Card title="Export commands" href="/docs/cli/reference#miravo-le-export">
+    Look up flags and defaults for template, tag and model files.
+  </Card>
+  <Card title="Console integrations" href="/docs/console/integrations">
+    Apply or clean up resources from the browser.
+  </Card>
+</Cards>

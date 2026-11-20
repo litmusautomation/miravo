@@ -1,0 +1,51 @@
+# Showing the factory
+
+Choose one of two ways to show a running factory:
+
+- **Built-in templates** (`smart-factory`, `water-treatment`, `district-heating`, `pharma-cleanroom`, `backup-power`, `commercial-building`) have a hand-drawn live floor in the console: `http://127.0.0.1:<admin-port>/floor/<templateId>`. Give that link.
+- **Every other template** gets a plant-kit view only when the user asks to see or watch it.
+
+Keep the factory running while anyone watches (SKILL.md step 8). For a non-built-in template, “can I see it / show me” means build and open the kit in this turn; Console alone or a follow-up offer does not fulfill the request.
+
+## The kit
+
+[kit/plant-kit.js](../kit/plant-kit.js) and [kit/plant-kit.css](../kit/plant-kit.css) draw any running factory as a live 2D process schematic: areas as bands, equipment in flow order with symbols, pipes colored by medium with headers for shared lines, a KPI strip, and a Details drawer (closed by default, badge counts active alarms, opens when equipment is selected) with alarms and an inspector of live values, trends since the page opened, and controls. Fit centers the visible drawing on both axes, enlarges small plants up to 1.75×, and repacks areas across wide canvases or down narrow ones on resize. Labels stay readable; the kit includes the Miravo mark, reconnects, truthful connection states and authoritative command results. Numeric readouts show the latest value at most once a second; states, alarms and trend samples stay immediate. Do not read or edit them; copy them.
+
+1. Create `$MIRAVO_HOME/templates/<name>/miravo-view` beside the template, not in the working directory, and copy both kit files into it.
+2. Write `miravo-view/view.html` from the closest example: [examples/water-treatment.html](../examples/water-treatment.html) (continuous process) or [examples/smart-factory.html](../examples/smart-factory.html) (discrete line). Keep the page to the mount call and its config.
+3. Set `port: <admin-port>` in the mount config from the first start's `adminUrl`. Build one absolute `file:///.../miravo-view/view.html` link from `realpath` output and open it once: in your own browser if you have one, and then nowhere else; only without one, use `open` (macOS), `xdg-open` (Linux) or `start` (Windows). A bare file URL connects; `?port=` is only an optional override, not the handoff.
+4. Local loopback `--no-auth` controls work immediately: no token, paste or Connection step. With auth on, copy `miravo status --json` directly to the clipboard (`| pbcopy`, `| xclip -selection clipboard`, or `| clip`) for one paste in Connection. The kit remembers tokens per admin URL; **Forget tokens** removes them. The control token survives restarts in the same home; the view token rotates, so paste again when read access expires. Omit `controlToken` for read-only with auth on. Never put tokens in files, URLs or chat.
+
+After adding or changing faults or methods, update the existing view's inspector controls to match their declared names. After runtime loads, update a filtered view to include the new equipment or omit `template`. Observe the new equipment in authoritative state before suggesting refresh. With no config the kit shows all loaded templates and engine-reported facts only. Your judgment goes into the config:
+
+| Field | What to decide |
+|---|---|
+| `port` | Admin port from the first ready start JSON; always set it so opening the file without a query works. Neither config nor query set: fallback 8080 with connection help. |
+| `title` | The plant's name as the user says it. |
+| `template` | Optional id or name to filter one template. Omit to show all loaded templates, including runtime loads and unloads after snapshot/resync. |
+| `kpis` | The 3 to 6 numbers that tell this plant's story: `{kind: "member", label, asset, member}` (with a sparkline), `{kind: "line", label, line, metric: "good" \| "scrap"}`, `{kind: "running"}`, `{kind: "faults"}`. Default: running, faults, and good and scrap for the first two lines. |
+| `labels` | Display names per asset id ("Raw water pump A", not `pump-001`). |
+| `symbols` | Per model id or asset id: a library name (`MiravoPlant.symbols` lists them: pump, tank, valve, heat-exchanger, mixer, filter, compressor, chiller, boiler, fan, conveyor, station, robot, cnc, press, oven, packer, sensor, motor, generator, generic), or `{svg}` drawn on the 48-unit grid with the kit's classes (`mp-s` body, `mp-l` line, `mp-k` solid; stroke 2, round joins, keep inside 2..46). Unmapped models match by name, then `generic`. |
+| `inspector` | Per model id or asset id: `members` listed first, `trends` (up to 3), `controls` by name (member, parameter, method or fault). Pick what an operator needs for the task. |
+| `layout` | Optional `areaOrder: [area, ...]` in reading order (across, then down). Areas pack to fit the canvas; parallel lines keep separate rows at the same step and shared downstream equipment follows to their right. |
+| `theme` | `auto` (default, follows the system; dark when unknown), `dark` or `light`. |
+
+## What the view shows comes from the plant model
+
+Miravo owns the data; the view never computes or fakes plant values, states, counts or faults. Connections are what the template declares: input bindings with physical `flow` ports, and `pipes:` entries (drawn dotted, not simulated). When adding a parallel machine, declare `pipes:` from its shared upstream to it and from it to shared downstream equipment. Engine lines are serial only: the split is declared, not simulated. These are dotted, labeled “declared, not simulated”; they do not add engine material flow. Equipment with neither has no pipe in the view. When a real pipe is missing, fix the template (declare the port or the pipe), not the view. Moving flow appears only where the meter on that connection reads above zero, or, between a production line's stations (taken from the engine's line order), while the upstream station runs. Stopped equipment and declared pipes stay still.
+
+## Other tools
+
+When the user wants the view in their own tool (Grafana over MQTT, their app), use the same data: `ws://<admin-host>:<admin-port>/api/ws` (`?token=<viewToken>` with auth) sends `runtime:snapshot` on connect (templates with areas and `connections` `{from, to, medium, kind}`, `assetDetails` with members, controls and input ports, `state.assets`, `state.lines`), then `runtime:tick` deltas and `runtime:event` faults; reconnect on `runtime:resync-required` and on close. The snapshot's `controlTokenRequired` is false for loopback `--no-auth` runs. Commands go to `POST /api/view/commands` (loopback only), with `Authorization: Bearer <controlToken>` only when auth is on, as `{type, assetId, ...}` for `setMember`, `setParameter`, `invokeMethod`, `triggerFault`, `clearFault`. A hosted tool usually cannot reach `ws://127.0.0.1`; never expose a factory publicly to make one work.
+
+## Sharing
+
+The view reads data from a running factory. A teammate needs network reach to your admin port (it binds 127.0.0.1 until you expose it with the user's consent, see [run-and-observe.md](run-and-observe.md)) or runs the same template. Delete views you abandon.
+
+## Faults while someone watches
+
+For the lean check, accelerate your test fault, observe cause → effect, clear it and restore the user's speed. Leave user-requested failures and drifts active until recovery is requested; for a live demonstration, use the user's viewing speed. Give the `--clear` command without running it.
+
+## Final answer
+
+Follow SKILL.md's final-answer format. Cover outcome, one absolute file link, checks and limits. Say you opened it only if you did. Local `--no-auth` controls need no setup. With auth on, say you copied Connection JSON only if you did and ask for one paste (remembered afterward). End with exactly three goal-specific follow-up prompts in the user's voice, without a lead-in label.

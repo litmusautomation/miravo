@@ -1,0 +1,86 @@
+---
+title: "Environment variables"
+description: "Defaults and precedence for the MIRAVO_* and LITMUS_EDGE_* environment variables."
+icon: Settings
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Ask your agent to set the startup defaults for your container, service or CI job. To configure them yourself, set the variables in the process that launches Miravo.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Configure my Miravo container to run water-treatment and serve the Console on port 9090. Show me the environment settings.
+```
+
+</div>
+
+<h2 id="runtime-variables">Variables</h2>
+
+| Name | Default | Purpose |
+| --- | --- | --- |
+| `MIRAVO_NAME` | The home's default factory (`$MIRAVO_HOME/factory-name`) | Factory name for `start` |
+| `MIRAVO_TEMPLATE` | Auto-detected | Template id, name, path, or comma-separated list |
+| `MIRAVO_HOME` | `~/.miravo` | Directory for saved state, custom templates, sign-in settings and integration targets. Use one per factory |
+| `MIRAVO_MQTT_PORT` | `1883` | MQTT broker port |
+| `MIRAVO_MQTT_HOST` | `127.0.0.1` | MQTT bind host |
+| `MIRAVO_MQTT_MODE` | `embedded` | MQTT mode: `embedded` or `external` |
+| `MIRAVO_MQTT_URL` | Unset | External broker URL, for `external` mode. Its credentials, query, and fragment are never saved: set it on every start |
+| `MIRAVO_MQTT_USERNAME` | Unset | External broker username. Never saved: set it on every start |
+| `MIRAVO_MQTT_PASSWORD` | Unset | External broker password. Env only: there is no flag. Never saved: set it on every start |
+| `MIRAVO_MQTT_DRAIN_BUDGET` | `16384` | Max messages per publish cycle for embedded MQTT |
+| `MIRAVO_MQTT_BATCH_SIZE` | `2048` | Embedded MQTT publish batch size |
+| `MIRAVO_MQTT_BROKER_CONCURRENCY` | `500` | Concurrent work limit for embedded MQTT |
+| `MIRAVO_SPARKPLUG_PORT` | `1884` | Sparkplug embedded broker port |
+| `MIRAVO_SPARKPLUG_HOST` | `127.0.0.1` | Sparkplug embedded bind host |
+| `MIRAVO_SPARKPLUG_URL` | Unset | External Sparkplug broker URL; supply on each restart |
+| `MIRAVO_SPARKPLUG_GROUP` | `Miravo` | Sparkplug Group ID |
+| `MIRAVO_SPARKPLUG_NODE` | Factory name | Sparkplug Edge Node ID |
+| `MIRAVO_SPARKPLUG_PRIMARY_HOST` | Unset | Primary Host ID; births wait for online STATE |
+| `MIRAVO_SPARKPLUG_USERNAME` | Unset | External Sparkplug username; never saved |
+| `MIRAVO_SPARKPLUG_PASSWORD` | Unset | External Sparkplug password; env only, never saved |
+| `MIRAVO_OPCUA_PORT` | `4840` | OPC UA server port |
+| `MIRAVO_OPCUA_HOST` | `127.0.0.1` | OPC UA bind host |
+| `MIRAVO_OPCUA_WRITE_BUDGET` | `8192` | Max OPC UA client writes applied per cycle |
+| `MIRAVO_S7_PORT` | `1102` | Classic S7 server port; `0` selects an automatic port. An explicit value overrides `--auto-ports` |
+| `MIRAVO_S7_HOST` | `127.0.0.1` | Classic S7 bind host |
+| `MIRAVO_MODBUS_PORT` | `1502` | Modbus TCP server port |
+| `MIRAVO_MODBUS_HOST` | `127.0.0.1` | Modbus TCP bind host |
+| `MIRAVO_ADMIN_HOST` | `127.0.0.1` | Address the admin API listens on. Affects `start` only |
+| `MIRAVO_ADMIN_PORT` | `8080` | Admin bind port for `start`. Client commands ignore it |
+| `MIRAVO_ADMIN_URL` | Unset | Full admin URL for client commands. Overrides the active factory for `MIRAVO_HOME` |
+| `MIRAVO_ADMIN_PASSWORD` | Unset (the password is `admin`) | Admin password for CLI Basic Auth and Console login |
+| `MIRAVO_ANONYMOUS_LOGIN` | Unset | Set to `true` to disable admin auth, like `--no-auth` |
+| `MIRAVO_SOURCE_HOSTNAME` | Unset | Hostname an integration uses to reach Miravo's protocol endpoints |
+| `LITMUS_EDGE_HOSTNAME` | Unset | Litmus Edge hostname or IP for `le apply` and `le cleanup` |
+| `LITMUS_EDGE_API_TOKEN` | Unset | Litmus Edge API token for `le apply` and `le cleanup`. Env only: there is no flag. A saved target can hold it instead |
+| `MIRAVO_DEBUG` | Unset | Set to `1` to print stack traces |
+| `MIRAVO_NO_UPDATE_CHECK` | Unset (`1` in the Docker image) | Set to `1` to turn off the update check, which runs at most once every 24 hours. Miravo sends no telemetry. See [Security](/docs/cli/security#outbound-traffic) |
+| `NO_COLOR` | Unset | Any non-empty value turns off ANSI color |
+
+The [Docker image](/docs/cli/docker#ports) sets all six listen addresses to `0.0.0.0` and sets `MIRAVO_HOME` to `/data/miravo`.
+
+<h2 id="resolution-order">Setting precedence</h2>
+
+- **Startup.** An explicit flag takes precedence over its environment variable. Without either, Miravo uses the template or built-in default. A restart can also restore saved settings. See [`miravo start`](/docs/cli/reference#miravo-start).
+- **Running factory.** Miravo uses `--admin-url`, then `MIRAVO_ADMIN_URL`, then the active factory for `MIRAVO_HOME`. It returns an error if none are available. There is no fallback to port `8080`.
+- **Litmus Edge connection.** `--target` supplies the hostname and token. With it, `--le-hostname` can override the hostname. Without `--target`, the hostname comes from `--le-hostname`, `LITMUS_EDGE_HOSTNAME` or the most recently used saved target, in that order. The token comes from `LITMUS_EDGE_API_TOKEN` or that saved target.
+- **Miravo address for Litmus Edge.** Miravo checks `--source-hostname`, `MIRAVO_SOURCE_HOSTNAME`, the named target and then the most recently used saved target.
+
+## Next
+
+<Cards>
+  <Card title="miravo start" href="/docs/cli/reference#miravo-start">
+    Look up startup flags and their defaults.
+  </Card>
+  <Card title="Docker" href="/docs/cli/docker">
+    Pass settings through Compose or `docker run`.
+  </Card>
+  <Card title="Logging" href="/docs/cli/logging">
+    Show stack traces or turn off color in logs.
+  </Card>
+  <Card title="Security" href="/docs/cli/security">
+    Keep ports local and pass credentials safely.
+  </Card>
+</Cards>

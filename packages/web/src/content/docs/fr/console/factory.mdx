@@ -1,0 +1,61 @@
+---
+title: "Factory"
+description: "Voyez ce qui tourne, copiez les endpoints et observez les machines dans l'atelier en direct."
+icon: Factory
+---
+
+import { Figure } from "@/components/docs/mdx-primitives";
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Demandez à votre agent de vous montrer la ligne en marche et de vous donner l'adresse dont votre logiciel a besoin.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Montre-moi l'atelier de la smart factory en direct et donne-moi l'URL de son broker MQTT.
+```
+
+</div>
+
+## Vue d'ensemble
+
+Dans la Console, ouvrez **Factory** et sélectionnez **Overview**. Copiez un endpoint dans **Connect** ou utilisez **Configure protocols** pour modifier les protocoles disponibles.
+
+- **Load template** ouvre le catalogue des templates. **Spawn asset**, dans **Standalone assets**, ouvre [**Models**](/fr/docs/console/catalog#modèles).
+- **Inspect** ouvre l'onglet **Live** d'un template en marche pour afficher son état et ses valeurs. Choisissez **View assets** pour ouvrir **Assets** avec le filtre sur ce template.
+- **Unload** retire ce template et ses machines après confirmation. Les assets autonomes restent dans l'usine.
+
+## L'atelier
+
+Choisissez **Open floor** sur l'un des six templates intégrés. Pour un template personnalisé, demandez à votre agent de dessiner une vue en direct ou ouvrez ses machines dans **Assets**.
+
+<Figure caption="L'atelier de la smart factory montre la ligne et ses utilités en fonctionnement.">
+  <img
+    alt="Atelier de la smart factory dans la Console Miravo"
+    className="w-full rounded-[var(--miravo-radius-stadium-sm)]"
+    src="/floors/smart-factory.webp"
+  />
+</Figure>
+
+Sélectionnez une machine pour suivre ses valeurs et tester des pannes dans **Inspector**. **Open asset page** ouvre la fiche avec toutes les commandes. **Activity** affiche les événements récents du template. Copiez l'URL de la page pour partager un lien vers la machine sélectionnée.
+
+Faites glisser la vue pour la déplacer. Pincez ou faites défiler en maintenant Ctrl ou Commande pour zoomer. Lorsque la vue a le focus, utilisez les flèches pour la déplacer et `+` ou `-` pour zoomer. Appuyez sur Tab pour atteindre les machines, utilisez les flèches pour passer de l'une à l'autre et appuyez sur Entrée pour en sélectionner une. Échap annule la sélection.
+
+**Pause**, **Resume** et les changements de vitesse depuis l'atelier s'appliquent à toute l'usine.
+
+## Pour aller plus loin
+
+<Cards>
+  <Card title="Assets" href="/fr/docs/console/assets">
+    Suivez les valeurs en direct et modifiez les consignes d'une machine.
+  </Card>
+  <Card title="Templates et modèles" href="/fr/docs/console/catalog">
+    Ajoutez une usine ou une machine autonome à la simulation.
+  </Card>
+  <Card title="Control" href="/fr/docs/console/control">
+    Réglez la vitesse et testez ce qui se passe quand une machine tombe en panne.
+  </Card>
+  <Card title="Integrations" href="/fr/docs/console/integrations">
+    Utilisez l'onglet **Integrations** dans **Factory** pour envoyer l'usine en marche vers Litmus Edge.
+  </Card>
+</Cards>

@@ -1,0 +1,17 @@
+{
+  "root": true,
+  "title": "Miravo Console",
+  "description": "Tour the Console, run tasks, and troubleshoot visually.",
+  "icon": "PanelsTopLeft",
+  "pages": [
+    "index",
+    "tasks",
+    "factory",
+    "assets",
+    "events",
+    "tags",
+    "integrations",
+    "control",
+    "catalog"
+  ]
+}

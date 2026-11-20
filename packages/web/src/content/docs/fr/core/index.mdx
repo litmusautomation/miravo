@@ -1,0 +1,50 @@
+---
+title: "Miravo Core"
+description: "La référence pour construire des usines, modéliser des équipements et savoir ce qu'une usine en marche publie et sauvegarde."
+icon: Boxes
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+## Démarrage d'une usine
+
+Demandez à votre agent de lancer une usine avant de modifier ses fichiers. Le [démarrage rapide](/fr/docs) explique comment configurer l'agent.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance la Smart Factory et donne-moi le lien de la Console et les endpoints des protocoles.
+```
+
+</div>
+
+Pour la lancer vous-même, utilisez [`miravo start -t smart-factory`](/fr/docs/cli/reference#miravo-start). Pour une autre usine, consultez les [templates intégrés](/fr/docs/templates). La CLI permet d'inspecter [un modèle](/fr/docs/cli/reference#miravo-models-inspect) ou [un template](/fr/docs/cli/reference#miravo-templates-inspect) et de [copier un template pour le modifier](/fr/docs/cli/reference#miravo-init).
+
+## Référence du runtime
+
+- [Concepts](/fr/docs/core/concepts) définit les termes employés dans la référence des schémas.
+- [Architecture](/fr/docs/core/architecture) décrit le trajet des valeurs du runtime aux clients et à la Console.
+- [Persistance](/fr/docs/core/persistence) indique ce que Miravo restaure au redémarrage.
+
+## Référence des modèles et des templates
+
+<Cards>
+  <Card title="Créer votre propre template" href="/fr/docs/core/custom-content">
+    Copiez une usine, ajoutez des modèles et vérifiez les fichiers avant de la lancer.
+  </Card>
+  <Card title="Modèles d'asset" href="/fr/docs/core/asset-models">
+    Définissez les mesures, les commandes et les entrées d'une machine.
+  </Card>
+  <Card title="Schéma des templates" href="/fr/docs/core/templates">
+    Placez les machines dans l'usine, reliez-les et choisissez ce que chaque protocole publie.
+  </Card>
+  <Card title="Lignes de production" href="/fr/docs/core/production-lines">
+    Réglez les temps de cycle et les horaires, puis calculez le TRS à partir des valeurs publiées.
+  </Card>
+  <Card title="Générateurs" href="/fr/docs/core/generators">
+    Définissez la source d'une mesure et son évolution dans le temps.
+  </Card>
+  <Card title="Cycle de vie et défauts" href="/fr/docs/core/lifecycle-and-faults">
+    Modélisez l'usure, planifiez l'entretien et testez une panne.
+  </Card>
+</Cards>

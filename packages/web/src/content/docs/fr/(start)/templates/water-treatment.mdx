@@ -1,0 +1,74 @@
+---
+title: "Water Treatment"
+description: "Lancez une station municipale et regardez les pompes de secours prendre le relais quand une pompe s'arrête sur défaut."
+icon: Droplets
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="Illustration du template Water Treatment"
+    className="mx-auto block aspect-[3/2] h-auto max-h-[28rem] w-auto max-w-full rounded-[var(--miravo-radius-stadium-sm)] object-contain"
+    src="/maquette/water-treatment-hero.webp"
+  />
+</div>
+
+## Démarrage de la station d'eau
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance le template water-treatment et ouvre son atelier en direct. Dans la simulation, provoque l'arrêt sur défaut de la pompe de prise d'eau en service et montre-moi quand la pompe de secours prend le relais.
+```
+
+</div>
+
+Pour lancer vous-même la station, exécutez cette commande.
+
+```bash
+miravo start -t water-treatment
+```
+
+Si Miravo tourne déjà, cherchez `water-treatment` dans **Template Catalog** dans la Console et sélectionnez **Launch**.
+
+## L'atelier en direct
+
+Sur **Factory**, sélectionnez **Open floor** sur la carte du template. Les pompes de distribution puisent dans le réservoir d'eau claire. Quand la demande varie, suivez les niveaux d'eau en remontant du clarificateur jusqu'à la cuve d'eau brute.
+
+<Figure caption="La station de la prise d'eau brute à la distribution d'eau traitée.">
+  <img
+    alt="Atelier Water Treatment dans la Console Miravo"
+    className="w-full rounded-[var(--miravo-radius-stadium-sm)]"
+    src="/floors/water-treatment.webp"
+  />
+</Figure>
+
+Le template tourne à 30x quand vous le lancez depuis le terminal. Pour tester le relais, exécutez `miravo inject water-treatment-pump-001 bearing_seizure` et suivez `flow_rate` sur la pompe de secours `water-treatment-pump-002`. Supprimez le défaut avec `miravo inject water-treatment-pump-001 bearing_seizure --clear`.
+
+## Connexion aux données
+
+Demandez les adresses des tags à votre agent ou retrouvez-les dans [**Tags**](/fr/docs/console/tags). Les machines publient sur différents protocoles.
+
+| Protocole | Équipements |
+| --- | --- |
+| OPC UA | Prise d'eau, aération et mélange |
+| Modbus TCP | Clarificateur et pompes de distribution |
+| MQTT | Pompe de dosage et réservoir d'eau claire |
+
+Par exemple, abonnez-vous au niveau du réservoir d'eau claire en MQTT.
+
+```text
+municipal-water/north-plant/distribution/clear-well/water-treatment-tank-003/level_percent
+```
+
+## Pages liées
+
+<Cards>
+  <Card title="Protocoles de connexion" href="/fr/docs/protocols">
+    Trouvez l'endpoint et vérifiez que votre client lit les valeurs en direct.
+  </Card>
+  <Card title="Litmus Edge" href="/fr/docs/integrations/litmus-edge">
+    Connectez la station, modélisez les pompes et les cuves dans leur contexte et analysez les débits en périphérie.
+  </Card>
+</Cards>

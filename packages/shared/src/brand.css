@@ -1,0 +1,73 @@
+@import "@fontsource-variable/schibsted-grotesk";
+@import "@fontsource-variable/fira-code";
+
+:root {
+  color-scheme: dark;
+
+  --miravo-font-heading: "Schibsted Grotesk Variable", system-ui, sans-serif;
+  --miravo-font-body: "Schibsted Grotesk Variable", system-ui, sans-serif;
+  --miravo-font-mono: "Fira Code Variable", ui-monospace, "SFMono-Regular", monospace;
+
+  --miravo-weight-body: 450;
+  --miravo-weight-medium: 500;
+  --miravo-weight-display: 650;
+  --miravo-weight-strong: 700;
+
+  --miravo-tracking-display: -0.035em;
+  --miravo-tracking-heading: -0.02em;
+  --miravo-tracking-eyebrow: 0.04em;
+
+  --miravo-radius-tight: 4px;
+  --miravo-radius-stadium-sm: 12px;
+  --miravo-radius-stadium-lg: 28px;
+  --miravo-radius-pill: 9999px;
+
+  --miravo-primary: oklch(0.74 0.16 77);
+  --miravo-primary-foreground: oklch(
+    0.18 0.006 240
+  ); /* cool ink — amber needs dark text for WCAG */
+  --miravo-ring: oklch(0.78 0.14 77);
+
+  --miravo-background: oklch(0.14 0.006 240);
+  --miravo-chrome: oklch(0.148 0.006 240);
+  --miravo-sidebar: var(--miravo-chrome);
+  --miravo-card: oklch(0.18 0.007 240);
+  --miravo-secondary: oklch(0.2 0.008 240);
+
+  --miravo-foreground: oklch(0.97 0.003 240);
+  --miravo-muted-foreground: oklch(0.7 0.008 240);
+
+  --miravo-gray-2: oklch(0.82 0.006 240);
+  --miravo-gray-3: oklch(0.65 0.008 240);
+  --miravo-gray-4: oklch(0.4 0.008 240);
+  --miravo-gray-6: oklch(0.18 0.007 240);
+  --miravo-gray-7: oklch(0.14 0.006 240);
+
+  --miravo-destructive: oklch(0.7 0.18 20);
+  --miravo-success: oklch(0.65 0.12 155);
+  --miravo-warning: oklch(0.78 0.14 70);
+  --miravo-info: oklch(0.75 0.13 230);
+
+  --miravo-chart-1: oklch(0.74 0.16 77);
+  --miravo-chart-2: oklch(0.67 0.16 45);
+  --miravo-chart-3: oklch(0.7 0.14 200);
+  --miravo-chart-4: oklch(0.62 0.18 270);
+  --miravo-chart-5: oklch(0.65 0.19 320);
+
+  --miravo-ghost: oklch(0.22 0.012 240);
+
+  --miravo-inset-highlight: rgba(255, 255, 255, 0.06);
+
+  --miravo-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --miravo-duration-fast: 120ms;
+  --miravo-duration-base: 200ms;
+  --miravo-duration-slow: 320ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --miravo-duration-fast: 0ms;
+    --miravo-duration-base: 0ms;
+    --miravo-duration-slow: 0ms;
+  }
+}

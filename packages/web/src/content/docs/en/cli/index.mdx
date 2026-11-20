@@ -1,0 +1,41 @@
+---
+title: "Miravo CLI"
+description: "Start a factory, inspect live data and script Miravo from a terminal or CI."
+icon: Terminal
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Your coding agent can run Miravo and hand you the Console link and protocol endpoints. If Miravo is not installed, start with the [Quick Start](/docs).
+
+<div className="miravo-prompt-blocks">
+
+```text
+Start the smart factory and give me the Console link and the protocol endpoints.
+```
+
+</div>
+
+## Factory commands
+
+From a terminal, [`miravo start`](/docs/cli/reference#miravo-start) starts a factory. [`miravo status`](/docs/cli/reference#miravo-status) shows its assets and connections. Use [`miravo models inspect`](/docs/cli/reference#miravo-models-inspect) to read a model and [`miravo templates inspect`](/docs/cli/reference#miravo-templates-inspect) to review a template before starting it. See [Custom templates](/docs/core/custom-content) to write your own.
+
+## Related pages
+
+<Cards>
+  <Card title="CLI reference" href="/docs/cli/reference">
+    Look up commands, flags and exit codes.
+  </Card>
+  <Card title="Docker" href="/docs/cli/docker#run-in-a-container">
+    Run a container and publish the ports your clients use.
+  </Card>
+  <Card title="Environment variables" href="/docs/cli/environment-variables#runtime-variables">
+    Set defaults for startup and connections.
+  </Card>
+  <Card title="Logging" href="/docs/cli/logging">
+    Read process logs and follow factory events.
+  </Card>
+  <Card title="CLI integrations" href="/docs/cli/integrations">
+    Connect simulated machines to Litmus Edge and create Digital Twins for edge analysis.
+  </Card>
+</Cards>

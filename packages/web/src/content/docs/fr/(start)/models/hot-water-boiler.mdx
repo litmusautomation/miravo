@@ -1,0 +1,80 @@
+---
+title: "Chaudière eau chaude"
+description: "Testez la température d'eau, la consommation de gaz et les pannes de chaudière dans une boucle de chauffage."
+icon: Flame
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="Illustration du modèle Chaudière eau chaude"
+    className="mx-auto block aspect-[3/2] h-auto max-h-[28rem] w-auto max-w-full rounded-[var(--miravo-radius-stadium-sm)] object-contain"
+    src="/maquette/spec-hot-water-boiler.webp"
+  />
+</div>
+
+La chaudière module l'allure de chauffe pour fournir de l'eau chaude. Une chaudière en marche démarre à la consigne de départ. Après un arrêt, l'eau refroidit vers 22 °C. Le template de [Chauffage urbain](/fr/docs/templates/district-heating) utilise une chaudière de tête et deux chaudières d'appoint.
+
+## Test du modèle
+
+Demandez à votre agent de lancer le test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance le template de chauffage urbain. Simule un entartrage sur boiler-001 et montre-moi la température de départ, le débit de gaz et le moment où le changement atteint la sous-station de l'hôpital.
+```
+
+</div>
+
+Pour faire le test vous-même, [installez Miravo](/fr/docs#installer-miravo-vous-même) et lancez ces commandes depuis le terminal quand le simulateur est à l'arrêt.
+
+```bash
+miravo start -t district-heating -d
+miravo inject boiler-001 scale_buildup
+```
+
+Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `boiler-001`. Pour annuler le défaut, ajoutez `--clear` à la commande `miravo inject`.
+
+## Mesures et états
+
+| Valeur | Unité |
+| --- | --- |
+| Commande et état de marche, état de la pompe de circulation | Booléen |
+| Programme, référence et allure de chauffe réelle | % |
+| Signal de la pompe de circulation | pu |
+| Consigne et température de départ, températures de retour et des fumées | °C |
+| Pression du circuit | bar |
+| Débit et total de combustible consommé | m³/h, m³ |
+| Temps de fonctionnement | h |
+| Teneur en monoxyde de carbone | ppm |
+| Numéro de série, numéro de modèle et fabricant | Texte |
+| Défaut actif, nombre et code des défauts, cycle de vie, santé et disponibilité | Booléen, nombre, états |
+
+## Modes de panne
+
+- Entartrage. L'eau de départ refroidit et la consommation de combustible augmente.
+- Instabilité de la flamme. La température des fumées présente un pic et la teneur en monoxyde de carbone augmente.
+- Panne de la pompe de circulation. La pompe s'arrête et la pression du circuit baisse.
+
+## Raccordements et réglages
+
+Le modèle est réglé par défaut à 500 kW avec une consigne de départ de 80 °C. Pour suivre la demande, reliez les charges des clients et la température de retour du réseau. Avec des chaudières de même puissance, configurez la chaudière de tête pour démarrer en premier. Les chaudières d'appoint couvrent la demande au-delà de la capacité des chaudières déjà sollicitées.
+
+## Pages liées
+
+<Cards>
+  <Card title="Modèles" href="/fr/docs/models">
+    Choisissez un autre équipement pour votre usine.
+  </Card>
+  <Card title="Tags" href="/fr/docs/console/tags">
+    Trouvez l'adresse que votre client doit lire.
+  </Card>
+  <Card title="Inspecter le modèle" href="/fr/docs/cli/reference#miravo-models-inspect">
+    Vérifiez les noms des tags, les valeurs par défaut et les défauts avec `miravo models inspect hot-water-boiler`.
+  </Card>
+  <Card title="Modèles personnalisés" href="/fr/docs/core/custom-content">
+    Copiez ce modèle dans un template et adaptez son comportement.
+  </Card>
+</Cards>

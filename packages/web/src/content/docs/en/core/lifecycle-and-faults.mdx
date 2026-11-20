@@ -1,0 +1,219 @@
+---
+title: "Lifecycle and faults"
+description: "Model wear over operating hours and named failure modes that change runtime values, then see the health change in tags and protocol output."
+icon: Activity
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+import { Tab, Tabs } from "fumadocs-ui/components/tabs";
+
+Lifecycle stages describe wear over operating hours. Faults describe failures and the changes they cause. Automatic triggers can use a lifecycle stage, a process condition, or a rate alone. You can also trigger a fault manually.
+
+## Wear and failure behavior
+
+### Lifecycle stages
+
+```yaml
+lifecycle:
+  stages:
+    - name: healthy
+      duration_hours: [4000, 7000]
+      effects: {}
+    - name: degraded
+      duration_hours: [1000, 2000]
+      effects:
+        vibration_baseline: { multiplier: 1.4 }
+        bearing_temperature: { offset: 8 }
+    - name: critical
+      duration_hours: [300, 700]
+      effects:
+        vibration_baseline: { multiplier: 2.0 }
+        bearing_temperature: { offset: 18 }
+```
+
+Stages are an ordered list. The model author picks the names and the count. `duration_hours` is a `[min, max]` range, and each asset gets its own random length within it. Effects blend over 60 simulated seconds at each transition.
+
+`lifecycle.running_member` is optional. It must name a Boolean member of the same model, and operating hours advance only while that member's previous-step process value is true. Without it, operating hours always accumulate. Every built-in model sets it except `storage-tank`, a passive vessel with no running state, so a machine on a production line stops wearing while its station is off shift, on break, down or starved. Assets created with `starting_hours` start at that age regardless. `lifecycle.hours_member` is optional and names an integrator member that counts operating hours (such as `runtime_hours`); it starts at `starting_hours` plus its `initial_value`, which must be a number, and resumes from the saved operating hours after a restart, so a worn asset reports a realistic counter.
+
+### Maintenance and wear
+
+Maintenance preserves operating hours. It restores a lifecycle stage, restarts the stage clock, keeps the asset's randomized stage durations, and ramps effects back over 60 simulated seconds. By default it also clears active faults and cancels pending precursors. Every maintenance action emits an `asset:maintenance` event (`reason: manual` or `scheduled`), which appears in the event log.
+
+To schedule preventive maintenance in the model, set `lifecycle.maintenance`. The first service happens one interval after spawn, even for assets created with `starting_hours`.
+
+```yaml
+lifecycle:
+  maintenance:
+    interval_hours: 2000      # operating hours between services
+    restores_to: healthy      # optional, defaults to the first stage
+  stages:
+    # ...
+```
+
+A template can set or override the plan per asset with `maintenance` on the assignment. It takes the same fields and replaces the model's `lifecycle.maintenance` for those assets. Miravo refuses to spawn an asset whose `restores_to` is not a stage of its model, or whose model has no lifecycle.
+
+```yaml
+- { model: cnc-spindle, id: cnc-op10, starting_hours: 66, maintenance: { interval_hours: 15, restores_to: degraded } }
+```
+
+To allow manual maintenance, expose it as a method with the `reset-lifecycle` runtime. Both fields are optional: `stage` (default: `restores_to`, else the first stage) and `clear_faults` (default `true`).
+
+```yaml
+methods:
+  Maintain:
+    description: "Service the pump: restore the healthy stage."
+    runtime:
+      type: reset-lifecycle
+    output_arguments:
+      accepted: { data_type: Boolean }
+```
+
+OPC UA clients call it as a method. Over the admin API, send a command. The admin API needs credentials unless Miravo runs with `--no-auth`, so the examples below use the default `admin:admin`.
+
+```bash
+curl -s -u admin:admin http://127.0.0.1:8080/api/commands \
+  -H 'content-type: application/json' \
+  -d '{"type":"invokeMethod","assetId":"pump-001","method":"Maintain"}'
+```
+
+The built-in pump, motor, compressor and conveyor models include `Maintain`. The CLI can invoke it with [`miravo call`](/docs/cli/reference#miravo-call).
+
+### Faults
+
+```yaml
+faults:
+  - name: cavitation
+    trigger:
+      condition: "discharge_pressure < 2.5"
+      rate_per_hour: 36
+    effects:
+      vibration_radial: { spike: 1.8, duration_s: 180 }
+      flow_rate: { multiplier: 0.75, duration_s: 180 }
+
+  - name: bearing_wear
+    trigger:
+      lifecycle_stage: degraded
+      rate_per_hour: 14.4
+    effects:
+      bearing_temperature: { offset: 6, duration_s: 600 }
+```
+
+A fault condition reads previous-step process values, before observation effects. Substeps let faults cascade within an accelerated tick.
+
+`rate_per_hour` is a Poisson rate. Each simulated step of `dt` seconds triggers the fault with `p = 1 - exp(-rate_per_hour * dt / 3600)`.
+
+`trigger.lifecycle_stage` matches exactly one stage. Miravo checks it at each substep. A `bearing_wear` fault with `lifecycle_stage: early_wear` can trigger during `early_wear`. Once the asset reaches `degraded` or a later stage, an active fault still runs for its configured duration, but the trigger no longer matches. To cover several stages, add one fault per stage or replace `lifecycle_stage` with a `condition`. For an end-of-life failure, use `lifecycle_stage: critical` and omit `duration_s` so the fault holds until cleared. Choose a rate that makes the fault likely within the minimum `duration_hours` of the stage. The built-in CNC spindle has a critical-stage failure.
+
+`duration_s`, `onset_s`, and `recovery_s` are simulated seconds. The longest effect duration sets when the fault clears on its own. Leave out the duration for manual clearing, and leave out `onset_s` or `recovery_s` for an instant change. Ramps follow simulated time, not tick count.
+
+On an object-form effect, `quality: bad` or `quality: uncertain` degrades the member's reported quality while the fault is active (the worse of this and the observation quality). The quality reaches the MQTT `quality` field and the OPC UA StatusCode. Modbus has no quality channel. Sparkplug uses the standard Int32 `Quality` property: good=192, uncertain/bad=0 (Sparkplug has no UNCERTAIN code). For example, `liquid_temperature: { multiplier: 0, quality: bad, duration_s: 900 }` models an open-circuit RTD.
+
+### Fault precursors
+
+A `precursor` changes readings before a fault becomes active. When the trigger fires, the `multiplier` and `offset` effects ramp linearly from neutral to their configured strength over `duration_s`. Miravo activates the fault and emits `fault:triggered` at the end of the ramp.
+
+```yaml
+faults:
+  - name: bearing_wear
+    trigger:
+      lifecycle_stage: degraded
+      rate_per_hour: 14.4
+    precursor:
+      duration_s: 1800
+      effects:
+        vibration_axial: { multiplier: 1.15 }
+        bearing_temperature: { offset: 2 }
+    effects:
+      vibration_axial: { multiplier: 1.4, duration_s: 600 }
+      bearing_temperature: { offset: 6, duration_s: 600 }
+```
+
+During the precursor there is no event, the `fault-active` and `fault-count` bindings do not change, and the drift shows up only in member values. Persisted state resumes the precursor after a restart. The precursor phase draws no random numbers.
+
+List each precursor member in the fault's `effects` too. The precursor ends at activation, or fades out as that effect's `onset_s` ramps in. Keep precursor magnitudes below the fault's. By default, `miravo inject` and `triggerFault` skip the precursor and activate the fault at once. Use `miravo inject pump-001 bearing_wear --gradual` to run the declared precursor first. The admin command accepts `gradual: true` on `triggerFault` through both `POST /api/commands` and `POST /api/view/commands`. Without a declared `precursor`, gradual injection fails with a hint to add one to the model. Repeating a gradual trigger during the ramp leaves its timer unchanged. `inject --clear`, a `clear-faults` method such as `ResetFault`, and maintenance cancel it.
+
+For a visible gradual failure, raise the speed with `miravo speed 15`: the example's 1800 simulated seconds take two minutes before activation. The fault's own `duration_s` starts at activation, not at the beginning of the precursor.
+
+### Fault injection and clearing
+
+Ask your agent to test a fault on a running pump:
+
+<div className="miravo-prompt-blocks">
+
+```text
+Trigger cavitation on pump-001. Show me which readings change, then clear it and check that the pump recovers.
+```
+
+</div>
+
+To trigger or clear it yourself, use the CLI or admin API.
+
+<Tabs items={["CLI", "Admin API"]}>
+  <Tab value="CLI">
+
+Inject a fault.
+
+```bash
+miravo inject pump-001 cavitation
+```
+
+Clear the same fault.
+
+```bash
+miravo inject pump-001 cavitation --clear
+```
+
+  </Tab>
+  <Tab value="Admin API">
+
+Trigger a fault.
+
+```bash
+curl -s -u admin:admin http://127.0.0.1:8080/api/commands \
+  -H 'content-type: application/json' \
+  -d '{"type":"triggerFault","assetId":"pump-001","fault":"cavitation"}'
+```
+
+Clear the same fault.
+
+```bash
+curl -s -u admin:admin http://127.0.0.1:8080/api/commands \
+  -H 'content-type: application/json' \
+  -d '{"type":"clearFault","assetId":"pump-001","fault":"cavitation"}'
+```
+
+  </Tab>
+</Tabs>
+
+## Reference
+
+| Field or binding | Notes |
+| --- | --- |
+| `duration_hours` | `[min, max]` range for the stage length, randomized per asset |
+| Lifecycle effect fields | `multiplier`, `offset` |
+| Lifecycle stage extras | `scrap_rate_add` (see [Production lines](/docs/core/production-lines)) |
+| Fault trigger fields | `lifecycle_stage`, `condition`, `rate_per_hour` |
+| Fault effect fields | `spike`, `multiplier`, `offset`, `quality`, `duration_s`, `onset_s`, `recovery_s` |
+| Fault precursor fields | `duration_s`, `effects` (per member `multiplier` and `offset`) |
+| Fault production effect | `production_effect`: `stop`, `{ derate }`, or `{ scrap }` |
+| Lifecycle maintenance | `interval_hours`, `restores_to` |
+| Maintenance method | `runtime.type: reset-lifecycle`, optional `stage` and `clear_faults` |
+| Fault state bindings | `fault-active`, `fault-count`, `active-fault-code`, `health-state` |
+| Lifecycle binding | `lifecycle-stage` |
+
+## Related pages
+
+<Cards>
+  <Card title="Asset models" href="/docs/core/asset-models">
+    Add lifecycle stages and fault definitions to an asset model.
+  </Card>
+  <Card title="Generators" href="/docs/core/generators">
+    Set the process values a fault can change.
+  </Card>
+  <Card title="miravo inject" href="/docs/cli/reference#miravo-inject">
+    Trigger and clear faults on a running asset.
+  </Card>
+  <Card title="AC induction motor" href="/docs/models/ac-induction-motor">
+    Look up the built-in motor's failure modes and maintenance method.
+  </Card>
+</Cards>

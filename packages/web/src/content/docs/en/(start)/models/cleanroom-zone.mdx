@@ -1,0 +1,88 @@
+---
+title: "Cleanroom zone"
+description: "Test cleanroom pressure, particle monitoring and environmental alarms."
+icon: AirVent
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="Cleanroom zone model illustration"
+    className="mx-auto block aspect-[3/2] h-auto max-h-[28rem] w-auto max-w-full rounded-[var(--miravo-radius-stadium-sm)] object-contain"
+    src="/maquette/spec-cleanroom-zone.webp"
+  />
+</div>
+
+The zone models a cleanroom and its air handler. Shifts and door openings change the pressure and airborne particle counts. The [Pharma Cleanroom](/docs/templates/pharma-cleanroom) template includes Grade B, C and D zones and a gowning room.
+
+## Model test
+
+Ask your agent to run the test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Start the pharma cleanroom. Trigger HEPA filter loading on zone-b-001 and show me pressure across the filter, supply airflow and whether any room alarms come on.
+```
+
+</div>
+
+To run the test yourself, [install Miravo](/docs#install-miravo-yourself) and run these commands in a terminal when the simulator is stopped.
+
+```bash
+miravo start -t pharma-cleanroom -d
+miravo inject zone-b-001 hepa_filter_loading
+```
+
+In the Console, open [**Assets**](/docs/console/assets) and select `zone-b-001`. To clear the fault, add `--clear` to the `miravo inject` command.
+
+## Readings and states
+
+| Value | Unit |
+| --- | --- |
+| Run command, running, staffing and door state | Boolean |
+| Shift activity, door signal, airflow fraction and ratio, corridor ingress | pu |
+| Fan and humidifier demand and output | % |
+| Supply airflow and air changes per hour | m³/h, ACH |
+| Room pressure target, differential pressure and HEPA pressure drop | Pa |
+| Room temperature, temperature deviation and supply dew point | °C |
+| Relative humidity and deviation | % |
+| Particle targets, counts and action limits at ≥ 0.5 µm and ≥ 5 µm | count/m³ |
+| Particle utilization and in-operation signal | pu |
+| Pressure, temperature and humidity alarms, particle alerts and actions | Boolean |
+| Excursion state and counts, including counts by cause | Boolean, count |
+| Power and energy | kW, kWh |
+| Serial number, model number and manufacturer | Text |
+| Fault flag, count and code, lifecycle, health and availability | Boolean, count, states |
+
+## Failure modes
+
+- HEPA filter loading. Filter pressure drop rises and supply airflow falls.
+- Pressure cascade loss. The room's differential pressure target falls.
+- Humidifier failure. Humidification stops and recovers after the fault.
+- Door left open. Corridor air can enter as room pressure drops.
+- Supply fan degradation. Fan speed and supply airflow fall.
+- Humidifier trip. Humidification stops for a shorter period than in the failure scenario.
+- Cooling loss. Room air warms.
+
+## Connections and settings
+
+Connect make-up air temperature from the air handler. The [cleanroom settings reference](/docs/models/settings#cleanroom-alarms-and-particle-limits) lists the particle limits by grade and explains when the alarms come on and clear.
+
+## Related pages
+
+<Cards>
+  <Card title="Models" href="/docs/models">
+    Find another piece of equipment for your plant.
+  </Card>
+  <Card title="Tags" href="/docs/console/tags">
+    Find the address your client needs to read.
+  </Card>
+  <Card title="Inspect the model" href="/docs/cli/reference#miravo-models-inspect">
+    Look up exact tag names, defaults and faults with `miravo models inspect cleanroom-zone`.
+  </Card>
+  <Card title="Custom models" href="/docs/core/custom-content">
+    Copy this model into a template and adapt its behavior.
+  </Card>
+</Cards>

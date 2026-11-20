@@ -1,0 +1,7 @@
+{
+  "root": true,
+  "title": "Miravo OpenAPI",
+  "description": "Référence de l'API d'administration et pages OpenAPI générées.",
+  "icon": "Code",
+  "pages": ["index", "admin-api"]
+}

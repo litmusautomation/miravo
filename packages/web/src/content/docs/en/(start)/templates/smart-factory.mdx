@@ -1,0 +1,81 @@
+---
+title: "Smart Factory"
+description: "Run a six-station machining line and see what a stoppage does to throughput and OEE."
+icon: Cog
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="Smart Factory template illustration"
+    className="mx-auto block aspect-[3/2] h-auto max-h-[28rem] w-auto max-w-full rounded-[var(--miravo-radius-stadium-sm)] object-contain"
+    src="/maquette/smart-factory-hero.webp"
+  />
+</div>
+
+## Start the machining line
+
+<div className="miravo-prompt-blocks">
+
+```text
+Start the smart-factory template and open its live floor. Show me the good and scrap counts at the packing station.
+```
+
+</div>
+
+To start the line yourself, run:
+
+```bash
+miravo start --template smart-factory
+```
+
+Check the running line from another terminal with [`miravo status --json`](/docs/cli/reference#miravo-status). If Miravo is already running, find `smart-factory` in the Console **Template Catalog** and select **Launch**.
+
+## The live floor
+
+On **Factory**, select **Open floor** on the template's card. Follow parts from the CNC through unloading, washing, pressing, inspection and packing. A mobile robot shuttles totes alongside the line.
+
+Conveyors represent the wash and inspection stations. The wash conveyor models part transfer only. Inspection uses a scrap rate to assign pass or fail without simulating a measuring instrument.
+
+<Figure caption="The six-station machining line and its utilities in the Console.">
+  <img
+    alt="Smart Factory floor in the Miravo Console"
+    className="w-full rounded-[var(--miravo-radius-stadium-sm)]"
+    src="/floors/smart-factory.webp"
+  />
+</Figure>
+
+The line starts at 06:00 on Monday and runs two weekday shifts. After every 500 CNC parts, a changeover stops production for 20 simulated minutes. Use the fixed seed (`20261004`) and the same settings for repeatable tests on the same Miravo build and models.
+
+## Stoppages and output
+
+<div className="miravo-prompt-blocks">
+
+```text
+Inject valve_leak on compressor-001 in the simulation. Show me what happens to the press and both robot arms when the air pressure drops.
+```
+
+</div>
+
+To trigger the same leak from the shell, run `miravo inject compressor-001 valve_leak`. Watch `header_pressure` drop and the press stop. Both robot arms can lose their grip on parts until the air supply recovers. Clear the leak with `miravo inject compressor-001 valve_leak --clear`.
+
+To test a blocked buffer, run `miravo inject robot-001 collision_stop`. The wash conveyor runs out of parts and the CNC stops when its buffer fills. Use `ResetFault` on the robot to resume. For OEE, keep counts from each run separate. [The OEE reference](/docs/core/production-lines#oee-reference) shows how to calculate it from the published values.
+
+## Data connections
+
+Every machine publishes over MQTT, OPC UA and Modbus TCP. Ask your agent for the addresses or look them up in [**Tags**](/docs/console/tags). For example, read `spindle_speed_feedback` at `MiravoWorks/smart-factory/production/machining/cnc-001` in OPC UA.
+
+## Related pages
+
+<Cards>
+  <Card title="Production lines" href="/docs/core/production-lines">
+    Read station states and calculate OEE from the line's counts.
+  </Card>
+  <Card title="Protocol connections" href="/docs/protocols">
+    Find the endpoint and check that your client reads live values.
+  </Card>
+  <Card title="Litmus Edge" href="/docs/integrations/litmus-edge">
+    Connect the line, model its machines in context and analyze production at the edge.
+  </Card>
+</Cards>

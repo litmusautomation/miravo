@@ -1,0 +1,230 @@
+# WATER TREATMENT — Municipal Treatment Plant
+#
+# Simulates a small municipal water treatment facility processing
+# raw source water through intake, treatment, and distribution.
+#
+# Intake: redundant raw water pumps (duty + standby) feed a 60,000 L
+# holding tank. Pump A has 6000 hours — its vibration and bearing
+# temperature show degradation. Pump B only starts if pump A trips.
+#
+# Treatment: aeration blower dissolves oxygen into the basin, a
+# chemical dosing pump adds coagulant, a mixer motor drives flash
+# mixing, and settled water flows into a 40,000 L clarifier basin.
+#
+# Distribution: 80,000 L clear well with redundant high-head
+# distribution pumps (recently replaced — low hours).
+#
+# The plant is one connected water balance. Distribution pump A draws the
+# clear well; the clear well's level-controlled inlet pulls from the
+# clarifier, which pulls from the raw tank; the raw pump slows as the raw
+# tank fills. Levels breathe with the daily demand curve (nothing drains
+# or overflows). Pumps B are standbys wired to their duty pumps.
+#
+# Runs at 30x time multiplier for accelerated lifecycle.
+#
+# 11 assets · 4 unique models · ~140 tags
+
+kind: MiravoTemplate
+version: "1"
+name: "Water Treatment Plant"
+description: "Municipal water treatment with redundant intake pumps, aeration blower, chemical dosing, clarification, and clean-water distribution. Intake pumps are high-hours, distribution pumps recently replaced."
+
+namespace:
+  enterprise: municipal-water
+  site: north-plant
+
+protocols:
+  opcua:
+    port: 4840
+  mqtt:
+    port: 1883
+  modbus:
+    port: 1502
+
+areas:
+  # ── INTAKE ───────────────────────────────────────────────────
+  # Duty + standby raw water pumps lift source water into the
+  # holding tank. Pump A (6000 hours) is the workhorse — expect
+  # elevated vibration and bearing temperature. Pump B (2000
+  # hours) is the standby, recently overhauled: it starts only when
+  # pump A has an active fault and has stopped. Both pumps slow as the
+  # raw tank fills and stop when it is full (destination_level_pct).
+  - name: intake
+    protocol_scope: [opcua] # SCADA-connected raw water pumps + level
+    lines:
+      - name: raw-inlet
+        assets:
+          - model: centrifugal-pump # Pump A — duty (aged)
+            id: water-treatment-pump-001
+            variation: 0.03
+            starting_hours: 6000
+            parameters:
+              rated_flow: 200
+              rated_head: 18
+              motor_power_kw: 15
+              destination_low_pct: 25
+              destination_high_pct: 90
+            inputs:
+              destination_level_pct: { asset: water-treatment-tank-001, member: level_percent }
+          - model: centrifugal-pump # Pump B — standby (overhauled)
+            id: water-treatment-pump-002
+            variation: 0.03
+            starting_hours: 2000
+            parameters:
+              rated_flow: 200
+              rated_head: 18
+              motor_power_kw: 15
+              destination_low_pct: 25
+              destination_high_pct: 90
+              standby_unit: 1
+            inputs:
+              destination_level_pct: { asset: water-treatment-tank-001, member: level_percent }
+              duty_speed_rpm: { asset: water-treatment-pump-001, member: speed_feedback }
+              duty_fault_count: { asset: water-treatment-pump-001, member: fault_count }
+          - model: storage-tank # 60,000 L raw water holding, filled by the raw pumps
+            id: water-treatment-tank-001
+            variation: 0.02
+            parameters:
+              nameplate_volume_l: 60000
+              nameplate_height_m: 4.0
+              nameplate_diameter_m: 4.37
+              max_outflow_lps: 0 # outlet is the clarifier's inlet draw
+              level_low_pct: 25
+              level_high_pct: 90
+            inputs:
+              supply_a_m3h: { asset: water-treatment-pump-001, member: flow_rate }
+              supply_b_m3h: { asset: water-treatment-pump-002, member: flow_rate }
+              draw_lps: { asset: water-treatment-tank-002, member: inflow_rate }
+
+  # ── TREATMENT ────────────────────────────────────────────────
+  # Four process stages:
+  #   1. Aeration — low-pressure blower (2 bar) dissolves O₂
+  #   2. Chemical dosing — small metering pump adds coagulant
+  #   3. Flash mixing — motor-driven impeller for rapid mix
+  #   4. Clarification — sludge pump + settling basin (40,000 L)
+  #
+  # The aeration blower (4500 hours) and mixer motor (5000 hours)
+  # are the most-run assets in the treatment area. The clarifier
+  # takes what the clear well asks of it and gives up the sludge
+  # pump's flow as well.
+  - name: treatment
+    protocol_scope: [opcua] # Process PLCs (aeration, mixing)
+    lines:
+      - name: aeration
+        assets:
+          - model: air-compressor # Aeration blower (low pressure)
+            id: water-treatment-compressor-001
+            variation: 0.03
+            starting_hours: 4500
+            parameters:
+              rated_cfm: 200
+              rated_pressure: 2
+              load_pressure: 1.6 # loads below 1.6 bar, unloads above 2.0 bar
+              unload_pressure: 2.0
+              motor_power_kw: 15
+      - name: chemical-dosing
+        protocol_scope: [mqtt] # Standalone IoT dosing controller
+        assets:
+          - model: centrifugal-pump # Dosing pump approximation (minimum supported 10 m³/h, 1 kW)
+            id: water-treatment-pump-003
+            variation: 0.03
+            parameters:
+              rated_flow: 10
+              rated_head: 8
+              motor_power_kw: 1
+      - name: mixing
+        assets:
+          - model: ac-induction-motor # Flash mixer drive (aged)
+            id: water-treatment-motor-001
+            variation: 0.03
+            starting_hours: 5000
+            parameters:
+              rated_power_kw: 3
+              rated_rpm: 1450
+              rated_current: 6.3
+      - name: clarifier
+        protocol_scope: [modbus] # Sludge pump VFD + basin level via Modbus
+        assets:
+          - model: centrifugal-pump # Sludge return pump (3000 hrs)
+            id: water-treatment-pump-004
+            variation: 0.03
+            starting_hours: 3000
+            parameters:
+              rated_flow: 10
+              rated_head: 12
+              motor_power_kw: 2.2
+            inputs:
+              source_level_pct: { asset: water-treatment-tank-002, member: level_percent }
+          - model: storage-tank # 40,000 L clarifier basin, gravity-fed from the raw tank
+            id: water-treatment-tank-002
+            variation: 0.02
+            parameters:
+              nameplate_volume_l: 40000
+              nameplate_height_m: 4.0
+              nameplate_diameter_m: 3.57
+              max_inflow_lps: 60
+              max_outflow_lps: 0 # outlet is the clear well's inlet draw plus the sludge pump
+              inlet_control: 1
+            inputs:
+              draw_a_m3h: { asset: water-treatment-pump-004, member: flow_rate }
+              draw_lps: { asset: water-treatment-tank-003, member: inflow_rate }
+
+  # ── DISTRIBUTION ─────────────────────────────────────────────
+  # Treated water is stored in an 80,000 L clear well, then
+  # pumped to the distribution network by two redundant high-
+  # head pumps. Both pumps were recently replaced (low hours);
+  # pump B is the standby of pump A. The pumps slow as the clear
+  # well empties and stop when it is dry (source_level_pct).
+  - name: distribution
+    protocol_scope: [modbus] # Distribution pump VFDs via Modbus TCP
+    lines:
+      - name: clear-well
+        protocol_scope: [mqtt] # Wireless level transmitter
+        assets:
+          - model: storage-tank # 80,000 L clear water storage, drawn by the distribution pumps
+            id: water-treatment-tank-003
+            variation: 0.02
+            parameters:
+              nameplate_volume_l: 80000
+              nameplate_height_m: 4.0
+              nameplate_diameter_m: 5.05
+              max_inflow_lps: 60
+              max_outflow_lps: 0 # outlet is the distribution pumps
+              inlet_control: 1
+            inputs:
+              draw_a_m3h: { asset: water-treatment-pump-005, member: flow_rate }
+              draw_b_m3h: { asset: water-treatment-pump-006, member: flow_rate }
+      - name: distribution-pumps
+        assets:
+          - model: centrifugal-pump # Distribution pump A (new) — duty
+            id: water-treatment-pump-005
+            variation: 0.03
+            parameters:
+              rated_flow: 120
+              rated_head: 25
+              motor_power_kw: 22
+            inputs:
+              source_level_pct: { asset: water-treatment-tank-003, member: level_percent }
+          - model: centrifugal-pump # Distribution pump B (new) — standby
+            id: water-treatment-pump-006
+            variation: 0.03
+            parameters:
+              rated_flow: 120
+              rated_head: 25
+              motor_power_kw: 22
+              standby_unit: 1
+            inputs:
+              source_level_pct: { asset: water-treatment-tank-003, member: level_percent }
+              duty_speed_rpm: { asset: water-treatment-pump-005, member: speed_feedback }
+              duty_fault_count: { asset: water-treatment-pump-005, member: fault_count }
+
+# Pipework the simulation does not bind: the blower aerates the raw water tank (a clarifier settles
+# still water, so no air goes there), and the dosing pump adds coagulant at the clarifier inlet.
+# The flash mixer is shaft-driven: no pipe.
+pipes:
+  - { from: water-treatment-compressor-001, to: water-treatment-tank-001, medium: air }
+  - { from: water-treatment-pump-003, to: water-treatment-tank-002, medium: water }
+
+settings:
+  tick_interval_ms: 1000
+  time_multiplier: 30 # 30× acceleration for lifecycle demo

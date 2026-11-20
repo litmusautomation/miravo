@@ -1,0 +1,159 @@
+---
+title: "Créer votre propre template"
+description: "Créez un dossier de bundle de template, ajoutez ou remplacez des modèles d'asset et validez la structure."
+icon: Wrench
+---
+
+import { Callout } from "@/components/docs/mdx-primitives";
+import { Card, Cards } from "fumadocs-ui/components/card";
+import { File, Files, Folder } from "fumadocs-ui/components/files";
+import { Tab, Tabs } from "fumadocs-ui/components/tabs";
+
+Regroupez les templates et modèles personnalisés dans un bundle local. Pour choisir un modèle, vérifiez comment ses mesures réagissent, quels assets il peut lire et quelles plages et constantes de temps il utilise. Consultez la [référence des modèles d'asset](/fr/docs/core/asset-models) pour modifier ce comportement.
+
+## Bundle de template
+
+### Un dossier par bundle de template
+
+<Files>
+  <Folder name="packaging-line" defaultOpen>
+    <File name="packaging-line.miravo.yaml" />
+    <File name="centrifugal-pump.asset.yaml" />
+    <File name="belt-conveyor.asset.yaml" />
+  </Folder>
+  <Folder name="~/.miravo/templates" defaultOpen>
+    <Folder name="backup-power">
+      <File name="backup-power.miravo.yaml" />
+      <File name="diesel-generator.asset.yaml" />
+    </Folder>
+    <Folder name="acme-corp">
+      <Folder name="cnc-line">
+        <File name="cnc-line.miravo.yaml" />
+        <File name="cnc-spindle.asset.yaml" />
+      </Folder>
+    </Folder>
+  </Folder>
+</Files>
+
+Un dossier de bundle de template contient exactement un fichier d'entrée `.miravo.yaml` à la racine, et autant de fichiers `.asset.yaml` voisins que vous voulez pour remplacer des modèles. Une référence de modèle se résout d'abord vers un modèle voisin, puis vers le modèle intégré partagé.
+
+Miravo découvre les bundles de template dans cet ordre : le répertoire courant, vos bundles de template personnels, vos bundles personnels rangés dans un namespace, puis les templates intégrés.
+
+### Création du bundle
+
+Demandez à votre agent de copier un template, d'ajouter un modèle et de vérifier le résultat :
+
+<div className="miravo-prompt-blocks">
+
+```text
+Copie la Smart Factory dans un template modifiable nommé packaging-line. Ajoute un modèle coolant-pump à partir de la pompe centrifuge intégrée. Passe le bundle dans la validation et le lint sans le lancer.
+```
+
+</div>
+
+Pour créer ou copier un bundle vous-même, utilisez `miravo init`. La commande crée un dossier sous `~/.miravo/templates/` (ou `$MIRAVO_HOME/templates/`). Vous pouvez ensuite désigner le bundle par son nom.
+
+<Tabs items={["Créer", "Dériver", "Ajouter un modèle"]}>
+  <Tab value="Créer">
+
+```bash
+miravo init packaging-line
+```
+
+Validez-le avant de l'exécuter.
+
+```bash
+miravo validate packaging-line
+```
+
+  </Tab>
+  <Tab value="Dériver">
+
+Copiez un template intégré dans un nouveau dossier modifiable. Les références aux modèles intégrés restent partagées tant que vous n'ajoutez pas de fichiers voisins. Dériver un bundle local ou rangé dans un namespace copie aussi ses fichiers `.asset.yaml` voisins.
+
+```bash
+miravo init packaging-line --from smart-factory
+```
+
+Copiez depuis un bundle de template rangé dans un namespace.
+
+```bash
+miravo init packaging-line --from acme-corp/cnc-line
+```
+
+  </Tab>
+  <Tab value="Ajouter un modèle">
+
+Créez un modèle vide dans un bundle de template.
+
+```bash
+miravo models add coolant-pump --in packaging-line
+```
+
+Copiez un modèle intégré dans le bundle sous forme de fichier voisin.
+
+```bash
+miravo models add coolant-pump --in packaging-line --from centrifugal-pump
+```
+
+  </Tab>
+</Tabs>
+
+`miravo models add` enregistre aussi le nouveau modèle dans le template d'entrée du bundle, sous la forme d'une affectation avec `count: 1`. Supprimez cette affectation si vous ne voulez que le fichier.
+
+<Callout>
+  Les références aux modèles intégrés restent partagées par défaut. Pour remplacer un modèle intégré, copiez-le sous son propre nom, par exemple `miravo models add centrifugal-pump --in packaging-line --from centrifugal-pump`, puis modifiez la copie.
+</Callout>
+
+### Validation du bundle
+
+Lancez la validation après avoir déplacé, renommé ou ajouté des fichiers.
+
+```bash
+miravo validate packaging-line
+```
+
+La validation échoue quand :
+
+- le dossier contient zéro ou plusieurs fichiers `.miravo.yaml` à la racine,
+- une référence de modèle n'a ni `.asset.yaml` voisin ni modèle intégré correspondant, ou
+- le nom d'un fichier d'asset ne correspond pas à son `model.name`, comme `centrifugal-pump.asset.yaml` avec `model.name: centrifugal-pump`.
+
+Une fois la validation réussie, lancez le lint pour détecter les erreurs et obtenir des conseils de réalisme.
+
+```bash
+miravo lint packaging-line
+```
+
+Corrigez les erreurs avant de lancer le template. Pour un avertissement de réalisme, vérifiez le comportement observé et notez pourquoi vous conservez l'avertissement. Modifiez la dynamique du modèle uniquement si le comportement le justifie. Avec `--strict`, les avertissements provoquent un échec au même titre que les erreurs.
+
+## Référence
+
+| Chemin ou commande | Notes |
+| --- | --- |
+| `~/.miravo/templates/<bundle>/` | Un dossier de bundle de template personnel |
+| `~/.miravo/templates/<namespace>/<bundle>/` | Un dossier de bundle de template dans un namespace |
+| `miravo init <name>` | Crée un dossier de bundle de template |
+| `miravo init <name> --from <src>` | Copie un bundle depuis un template intégré, un namespace ou un dossier absolu |
+| `miravo models add <model> [--in <id>]` | Ajoute un fichier de modèle d'asset vide et l'enregistre dans le template d'entrée |
+| `miravo models add <model> --from <src>` | Copie un modèle depuis un modèle intégré, un namespace ou un fichier absolu |
+| `miravo validate [<id>]` | Vérifie le schéma, les références et la structure des fichiers |
+| `miravo lint [<id>] [--strict]` | Vérifie les règles de correction et de réalisme |
+| `MIRAVO_HOME` | Déplace les bundles de template personnels, l'état persisté, l'authentification et les cibles d'intégration vers un autre répertoire de base |
+
+## Pages liées
+
+<Cards>
+  <Card title="Modèles d'asset" href="/fr/docs/core/asset-models">
+    Définissez les mesures, les commandes et les entrées d'une machine.
+  </Card>
+  <Card title="Templates" href="/fr/docs/core/templates">
+    Placez les machines dans l'usine et choisissez ce que chaque protocole publie.
+  </Card>
+  <Card title="Référence CLI" href="/fr/docs/cli/reference">
+    Retrouvez les flags de création et de validation des bundles.
+  </Card>
+  <Card title="Règles de lint" href="/fr/docs/cli/reference#miravo-lint">
+    Repérez les erreurs et les avertissements de réalisme dans un modèle ou un template.
+  </Card>
+</Cards>

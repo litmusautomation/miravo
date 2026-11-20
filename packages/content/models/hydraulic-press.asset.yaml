@@ -1,0 +1,663 @@
+schema_version: "2"
+model:
+  name: hydraulic-press
+  namespace: com.miravo.industrial.assembly
+  description: "Discrete-cycle hydraulic press for press-fit assembly operations. Deterministic 7-phase cycle (idle-clamping-approach-pressing-dwell-return-unclamp) with pneumatic clamping, force monitoring, and hydraulic oil health tracking. Based on 50-100 ton assembly press specifications (Beckwood, Greenerd)."
+
+display:
+  headline: [press_force, system_pressure, ram_position]
+
+parameters:
+  rated_force_kn:
+    type: float
+    default: 150
+    min: 50
+    max: 500
+    unit: kN
+  stroke_mm:
+    type: float
+    default: 300
+    min: 100
+    max: 600
+    unit: mm
+  cycle_period_s:
+    type: float
+    default: 12
+    min: 8
+    max: 30
+    unit: s
+  motor_power_kw:
+    type: float
+    default: 7.5
+    min: 2
+    max: 30
+    unit: kW
+
+inputs:
+  supply_air_pressure:
+    default: 8
+    unit: bar
+    flow: in
+    medium: air
+    description: "Shop air header pressure feeding the clamp regulator. Bind it per template to a compressor header_pressure; unbound it holds a healthy 8 bar header."
+
+methods:
+  Start:
+    description: "Start the press cycle."
+    runtime:
+      type: set-members
+      writes:
+        - member: run_command
+          value: true
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the start request is accepted."
+  Stop:
+    description: "Stop the press cycle."
+    runtime:
+      type: set-members
+      writes:
+        - member: run_command
+          value: false
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the stop request is accepted."
+  ResetFault:
+    description: "Reset active press faults after maintenance."
+    runtime:
+      type: clear-faults
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the reset request is accepted."
+
+members:
+  # --- Identity and nameplate ---
+  serial_number:
+    kind: property
+    data_type: String
+    access: read
+    default: "SN-0000"
+
+  model_number:
+    kind: property
+    data_type: String
+    access: read
+    default: "HP-150"
+
+  manufacturer:
+    kind: property
+    data_type: String
+    access: read
+    default: "Miravo Industrial"
+
+  # --- Commands ---
+  run_command:
+    kind: variable
+    data_type: Boolean
+    access: readwrite
+    default: true
+
+  # --- Press cycle (10.7s repeating timetable) ---
+  # Phase codes: 0=idle, 1=clamping, 2=approach, 3=pressing, 4=dwell, 5=return, 6=unclamp
+  # Durations: idle 3s, clamping 1.5s, approach 0.8s, pressing 2s, dwell 1.5s, return 0.9s, unclamp 1s
+  press_phase:
+    kind: variable
+    data_type: Double
+    access: read
+    eu_range: [0, 6]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: timetable
+          repeat: true
+          interpolation: step
+          points:
+            - { time: 0, value: 0 }
+            - { time: 3, value: 1 }
+            - { time: 4.5, value: 2 }
+            - { time: 5.3, value: 3 }
+            - { time: 7.3, value: 4 }
+            - { time: 8.8, value: 5 }
+            - { time: 9.7, value: 6 }
+            - { time: 10.7, value: 0 }
+
+  # Clamping demand: 1 during clamping through dwell (phases 1-4), 0 during return/unclamp/idle
+  clamping_demand:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: timetable
+          repeat: true
+          interpolation: step
+          points:
+            - { time: 0, value: 0 }
+            - { time: 3, value: 1 }
+            - { time: 8.8, value: 0 }
+            - { time: 10.7, value: 0 }
+
+  clamp_active:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: threshold
+      member: clamping_demand
+      operator: ">"
+      threshold: 0.5
+    default: false
+
+  # Pneumatic clamp pressure while clamping, zero otherwise. The regulator holds
+  # 5.5 bar until the shop air header sags below 7 bar (1.5 bar regulator drop),
+  # then clamp pressure follows the header down.
+  clamp_pressure:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: bar
+    eu_range: [0, 7]
+    generator:
+      type: gate
+      enabled_member: clamp_active
+      disabled_value: 0
+      input:
+        generator:
+          type: weighted-sum
+          bias: 0
+          terms:
+            - weight: 1.0
+              input:
+                generator:
+                  type: weighted-sum
+                  bias: -1.5
+                  terms:
+                    - weight: 1.0
+                      input:
+                        port: supply_air_pressure
+                  min: 0
+                  max: 5.5
+            - weight: 1.0
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 0
+                  tau: 30
+                  sigma: 0.3
+                  initial_value: 0
+                  min: -1.5
+                  max: 1.5
+          min: 0
+          max: 7
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+      - type: quantize
+        bits: 12
+
+  # Ram position: ramps during approach, reaches max during pressing, retracts during return
+  ram_position:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: mm
+    eu_range: [0, 300]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: weighted-sum
+          bias: 0
+          terms:
+            - weight: 1.0
+              input:
+                generator:
+                  type: timetable
+                  repeat: true
+                  interpolation: linear
+                  points:
+                    - { time: 0, value: 0 }
+                    - { time: 3, value: 0 }
+                    - { time: 4.5, value: 0 }
+                    - { time: 5.3, value: 150 }
+                    - { time: 5.8, value: 280 }
+                    - { time: 7.3, value: 280 }
+                    - { time: 8.8, value: 280 }
+                    - { time: 9.7, value: 0 }
+                    - { time: 10.7, value: 0 }
+            # Stroke repeatability: a few tenths of a millimetre cycle to cycle
+            - weight: 1.0
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 0
+                  tau: 30
+                  sigma: 0.5
+                  initial_value: 0
+                  min: -2
+                  max: 2
+          min: 0
+          max: 300
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+        scale: 150
+
+  # Ram speed per phase: approach 188mm/s, pressing 10mm/s (slow), return 311mm/s
+  # MRN overlay simulates hydraulic warm-up and oil viscosity variation
+  ram_speed:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: mm/s
+    eu_range: [0, 500]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: weighted-sum
+          bias: 0
+          terms:
+            - weight: 1.0
+              input:
+                generator:
+                  type: timetable
+                  repeat: true
+                  interpolation: step
+                  points:
+                    - { time: 0, value: 0 }
+                    - { time: 3, value: 0 }
+                    - { time: 4.5, value: 188 }
+                    - { time: 5.3, value: 10 }
+                    - { time: 7.3, value: 0 }
+                    - { time: 8.8, value: 311 }
+                    - { time: 9.7, value: 0 }
+                    - { time: 10.7, value: 0 }
+            - weight: 1.0
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 0
+                  tau: 15
+                  sigma: 8
+                  initial_value: 0
+                  min: -20
+                  max: 20
+          min: 0
+          max: 500
+
+  # Press force: high during pressing/dwell, low approach, zero idle/return
+  # MRN overlay adds ±5% per-cycle material/alignment variation
+  press_force:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kN
+    eu_range: [0, 200]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: weighted-sum
+          bias: 0
+          terms:
+            - weight: 1.0
+              input:
+                generator:
+                  type: timetable
+                  repeat: true
+                  interpolation: step
+                  points:
+                    - { time: 0, value: 0 }
+                    - { time: 3, value: 0 }
+                    - { time: 4.5, value: 5 }
+                    - { time: 5.3, value: 120 }
+                    - { time: 7.3, value: 120 }
+                    - { time: 8.8, value: 0 }
+                    - { time: 9.7, value: 0 }
+                    - { time: 10.7, value: 0 }
+            - weight: 1.0
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 0
+                  tau: 20
+                  sigma: 6
+                  initial_value: 0
+                  min: -15
+                  max: 15
+          min: 0
+          max: 200
+    observation_effects:
+      - type: white_noise
+        strength: 0.004
+        scale: 100
+      - type: drift
+        tau: 1200
+        sigma: 0.002
+        scale: 100
+
+  # --- Hydraulic system ---
+  # system_pressure = first-order-lag on force demand (tau=3s hydraulic response) + noise
+  # Sanity: 1.5 × 120 kN + 20 bias = 200 bar during pressing (under 315 max)
+  system_pressure:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: bar
+    eu_range: [0, 315]
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: 1.0
+          input:
+            generator:
+              type: first-order-lag
+              tau: 3
+              initial_value: 20
+              gain: 1.5
+              bias: 20
+              min: 0
+              max: 315
+              input:
+                member: press_force
+        - weight: 1.0
+          input:
+            generator:
+              type: mean-reverting-noise
+              mean: 0
+              tau: 60
+              sigma: 2
+              initial_value: 0
+              min: -5
+              max: 5
+      min: 0
+      max: 315
+    observation_effects:
+      - type: white_noise
+        strength: 0.004
+        scale: 157.5
+      - type: drift
+        tau: 600
+        sigma: 0.002
+        scale: 157.5
+      - type: gap
+        probability: 0.0005
+        duration: 3
+      - type: outlier
+        probability: 0.002
+        magnitude: 0.006
+        scale: 157.5
+      - type: quantize
+        bits: 12
+
+  # oil_temperature = first-order-lag on system_pressure (tau=300s reservoir thermal mass) + noise
+  # Sanity: 0.13 × 200 bar + 35 bias = 61°C during pressing (lagged) — normal 40-55°C
+  oil_temperature:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [20, 110]
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: 1.0
+          input:
+            generator:
+              type: first-order-lag
+              tau: 300
+              initial_value: 35
+              gain: 0.13
+              bias: 35
+              min: 20
+              max: 95
+              input:
+                member: system_pressure
+        - weight: 1.0
+          input:
+            generator:
+              type: mean-reverting-noise
+              mean: 0
+              tau: 240
+              sigma: 0.8
+              initial_value: 0
+              min: -3
+              max: 3
+      min: 20
+      max: 95
+    observation_effects:
+      - type: white_noise
+        strength: 0.003
+      - type: drift
+        tau: 900
+        sigma: 0.002
+      - type: quantize
+        bits: 14
+
+  # power_draw = standby + pressure-driven + noise
+  # Sanity: 0.5 + 0.03 × 200 = 6.5 kW during pressing, 0.5 + 0.03 × 20 = 1.1 kW idle
+  power_draw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 7.5]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: weighted-sum
+          bias: 0.5
+          terms:
+            - weight: 0.03
+              input:
+                member: system_pressure
+            - weight: 1
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 0
+                  tau: 60
+                  sigma: 0.15
+                  initial_value: 0
+                  min: -0.5
+                  max: 0.5
+          min: 0
+          max: 7.5
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+      - type: drift
+        tau: 600
+        sigma: 0.001
+
+  oil_level:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 100]
+    generator:
+      type: mean-reverting-noise
+      mean: 90
+      tau: 600
+      sigma: 1.5
+      initial_value: 92
+      min: 75
+      max: 100
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+      - type: quantize
+        bits: 12
+      - type: deadband
+        absolute: 0.5
+
+  # --- Runtime accumulation ---
+  runtime_hours:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: h
+    eu_range: [0, 200000]
+    generator:
+      type: integrator
+      initial_value: 0
+      gain: 0.00027778
+      bias_rate: 0
+      min: 0
+      max: 200000
+      wrap: false
+      input:
+        member: clamping_demand
+
+  # --- State bindings ---
+  fault_active:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: fault-active
+    default: false
+
+  fault_count:
+    kind: variable
+    data_type: UInt16
+    access: read
+    unit: count
+    binding:
+      type: fault-count
+    default: 0
+
+  active_fault_code:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [none, seal_leak, valve_stuck, overpressure, air_pressure_loss, pump_failure]
+    binding:
+      type: active-fault-code
+      fallback: none
+    default: "none"
+
+  lifecycle_stage:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [healthy, early_wear, degraded, advanced_wear, critical]
+    binding:
+      type: lifecycle-stage
+    default: "healthy"
+
+  health_state:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [healthy, early_wear, degraded, advanced_wear, critical, faulted]
+    binding:
+      type: health-state
+    default: "healthy"
+
+lifecycle:
+  running_member: run_command
+  hours_member: runtime_hours
+  stages:
+    - name: healthy
+      duration_hours: [55, 65]
+      effects: {}
+    - name: early_wear
+      duration_hours: [6, 10]
+      effects:
+        oil_temperature: { offset: 2 }
+        system_pressure: { multiplier: 0.98 }
+    - name: degraded
+      duration_hours: [6, 10]
+      effects:
+        oil_temperature: { offset: 5 }
+        system_pressure: { multiplier: 0.95 }
+    - name: advanced_wear
+      duration_hours: [3, 5]
+      effects:
+        oil_temperature: { offset: 9 }
+        system_pressure: { multiplier: 0.91 }
+        power_draw: { multiplier: 1.08 }
+    - name: critical
+      duration_hours: [2, 4]
+      effects:
+        oil_temperature: { offset: 12 }
+        system_pressure: { multiplier: 0.88 }
+        power_draw: { multiplier: 1.15 }
+
+faults:
+  - name: seal_leak
+    production_effect: { derate: 0.85 }
+    trigger:
+      lifecycle_stage: degraded
+      condition: "oil_temperature > 55 AND power_draw > 0.3"
+      rate_per_hour: 0.72
+    effects:
+      system_pressure: { multiplier: 0.85, onset_s: 100, duration_s: 600 }
+      oil_temperature: { offset: 8, onset_s: 100, duration_s: 600 }
+
+  - name: valve_stuck
+    production_effect: stop
+    trigger:
+      lifecycle_stage: critical
+      condition: "system_pressure > 50 AND power_draw > 0.3"
+      rate_per_hour: 2.88
+    effects:
+      ram_speed: { multiplier: 0, duration_s: 600 }
+      press_force: { multiplier: 0, duration_s: 600 }
+
+  - name: overpressure
+    trigger:
+      condition: "system_pressure > 290 AND oil_temperature > 60 AND power_draw > 0.3"
+      rate_per_hour: 18
+    effects:
+      system_pressure: { spike: 1.2, duration_s: 10 }
+      power_draw: { spike: 1.5, duration_s: 10 }
+
+  # Shop air sags below what the clamp needs: the press cannot clamp, so the
+  # station stops and the ram and force are inhibited until the air returns.
+  - name: air_pressure_loss
+    production_effect: stop
+    trigger:
+      condition: "clamping_demand > 0.5 AND clamp_pressure < 3.0"
+      rate_per_hour: 360000
+    effects:
+      ram_speed: { multiplier: 0, duration_s: 60 }
+      press_force: { multiplier: 0, duration_s: 60 }
+
+  # Terminal failure: a press left in critical loses its hydraulic pump. Stays down
+  # (no duration_s) until ResetFault / Maintain / inject --clear.
+  - name: pump_failure
+    production_effect: stop
+    trigger:
+      lifecycle_stage: critical
+      rate_per_hour: 2.4
+    effects:
+      ram_speed: { multiplier: 0 }
+      press_force: { multiplier: 0 }
+      power_draw: { multiplier: 0.1 }

@@ -1,0 +1,109 @@
+---
+title: "Sparkplug B"
+description: "Connect a Sparkplug Host Application to an Edge Node where each simulated asset appears as a Device."
+icon: Radio
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+## Sparkplug B connection
+
+<div className="miravo-prompt-blocks">
+
+```text
+Start the smart factory on Sparkplug B with Group ID Demo and Edge Node ID Factory. Check a CNC metric and give me the broker URL and subscription filter for my Host Application.
+```
+
+</div>
+
+To start the Edge Node yourself on the dedicated broker at `mqtt://127.0.0.1:1884`, run:
+
+```bash
+miravo start -t smart-factory --sparkplug \
+  --sparkplug-group Demo --sparkplug-node Factory
+```
+
+[JSON MQTT](/docs/protocols/mqtt) can keep running on `1883`. The dedicated Sparkplug broker listens locally by default and has no authentication or TLS. Use a broker with access controls if clients need to connect remotely. To use your own broker, run:
+
+```bash
+miravo start -t smart-factory --sparkplug \
+  --sparkplug-url mqtt://broker.example:1883 \
+  --sparkplug-group Demo --sparkplug-node Factory
+```
+
+Use `mqtts://` or `wss://` if the broker requires TLS. Miravo also accepts `mqtt://` and `ws://`. Set `MIRAVO_SPARKPLUG_USERNAME` and `MIRAVO_SPARKPLUG_PASSWORD` for a broker that requires credentials. Supply them again on restart. In the Console, use [**Control** > **Monitor**](/docs/console/control#mqtt-and-sparkplug-connections) to change the Sparkplug connection settings independently of MQTT.
+
+## Template configuration
+
+```yaml
+protocols:
+  sparkplug:
+    groupId: Demo
+    edgeNodeId: Factory
+    embedded: true
+    host: 127.0.0.1
+    port: 1884
+```
+
+For an external broker, set `embedded: false` and `external: mqtt://broker.example:1883`. Pass `--no-sparkplug` to disable Sparkplug B. For the other flags, see [miravo start](/docs/cli/reference#miravo-start).
+
+One factory appears as one Edge Node. Each asset appears as a Device, regardless of [protocol coverage](/docs/core/templates#choose-protocols-and-their-scope) for the other protocols. Group ID defaults to `Miravo`. The CLI defaults the Edge Node ID to the factory name. Use nonempty IDs without `/`, `+`, `#` or NUL. Device IDs match asset IDs. The full topic must fit in 65,535 UTF-8 bytes.
+
+## Topics and metrics
+
+These example topics use Group `Demo`, Edge Node `Factory` and Device `pump-001`. In the Smart Factory example, look for `cnc-001` in the Device topics. Device metric names match the asset's tag names. Timestamps use UTC wall-clock milliseconds, even if you speed up or pause the simulation.
+
+| Topic | Purpose |
+| --- | --- |
+| `spBv1.0/Demo/NBIRTH/Factory` | Node definitions and values |
+| `spBv1.0/Demo/NDEATH/Factory` | Node session ends |
+| `spBv1.0/Demo/NDATA/Factory` | Changed node values |
+| `spBv1.0/Demo/DBIRTH/Factory/pump-001` | Device definitions and values |
+| `spBv1.0/Demo/DDATA/Factory/pump-001` | Changed Device values or quality |
+| `spBv1.0/Demo/DDEATH/Factory/pump-001` | Device removed |
+| `spBv1.0/Demo/NCMD/Factory` | Node commands, including rebirth |
+| `spBv1.0/Demo/DCMD/Factory/pump-001` | Writes to writable tags |
+
+Miravo uses named scalar metrics. Metric aliases, DataSets and Sparkplug Templates are unsupported. Each Edge Node connects to one broker. Miravo does not support broker failover or historical store-and-forward.
+
+Sparkplug encodes good quality as `192` and both uncertain and bad quality as `0`. To write a value, send a compatible Protobuf metric on DCMD with the name from DBIRTH. Look for changes in DDATA. Restrict NCMD and DCMD publication with [broker access controls](/docs/cli/security#sparkplug-b).
+
+## Optional Primary Host
+
+Set `primaryHostId` or `--sparkplug-primary-host <id>` to wait for a Primary Host Application. The host publishes its current session state to `spBv1.0/STATE/<id>`:
+
+```json
+{"online": true, "timestamp": 1792368000000}
+```
+
+Use the host's session timestamp. Miravo ignores stale timestamps. A current offline state ends the session. Birth messages resume when the Primary Host comes online. Clear **Primary Host ID** if your use case does not need this wait.
+
+## Connection checks
+
+Connect a Sparkplug Host Application or Protobuf decoder to the broker. Subscribe to `spBv1.0/Demo/#` before starting Miravo. Check for NBIRTH followed by DBIRTH for your Devices. Then watch for DDATA on a changing metric. If you subscribed late and your Host Application is authorized to send commands, request a rebirth with `Node Control/Rebirth = true` on NCMD.
+
+```bash
+miravo adapter inspect sparkplug --json
+miravo status --json
+```
+
+In the Console, **Broker connected** confirms the MQTT connection. **Publishing** confirms the Edge Node has sent its births. If you see **Waiting for primary host**, check the host's online state. **Preparing session** means the births are still pending.
+
+Keep `$MIRAVO_HOME/protocol-state/sparkplug.sqlite` (default `~/.miravo/protocol-state/sparkplug.sqlite`) when you restart or replace a container. If Miravo cannot read or update it, fix its permissions before retrying. Before restoring a backup, stop publishers with the same Group ID and Edge Node ID. Confirm the broker has closed those sessions and handled any pending Last Wills.
+
+## Next steps
+
+<Cards>
+  <Card title="Console Control" href="/docs/console/control">
+    Change broker settings and check the Edge Node's publishing state.
+  </Card>
+  <Card title="CLI probe" href="/docs/cli/reference#miravo-probe">
+    Check observed births and live metrics on a local broker.
+  </Card>
+  <Card title="Environment variables" href="/docs/cli/environment-variables">
+    Set the broker endpoint, credentials and Sparkplug identity.
+  </Card>
+  <Card title="Edge Node validation report" href="/reports/sparkplug-b-validation.html">
+    Review the assertions run with a patched Sparkplug TCK 3.0.1 snapshot. The report is partial and does not certify compliance.
+  </Card>
+</Cards>

@@ -1,0 +1,123 @@
+---
+title: "Troubleshooting"
+description: "Fix startup, sign-in and connection problems. Find the fix for stale assets, Modbus exceptions and retained MQTT topics."
+icon: LifeBuoy
+---
+
+import { Callout } from "@/components/docs/mdx-primitives";
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Show your agent the command and the error you see. If you want to check it yourself, go to the matching symptom below.
+
+<div className="miravo-prompt-blocks">
+
+```text title="Startup failure"
+Miravo won't start. Check the startup log and tell me which flag, port or template setting I need to change.
+```
+
+```text title="Connection failure"
+My client can't read values from Miravo. Check which endpoints are up and tell me what address and port my client should use.
+```
+
+```text title="Old assets"
+Miravo started with assets I didn't expect. Check whether it restored saved state and show me how to start fresh without changing anything yet.
+```
+
+</div>
+
+## Port already in use
+
+If Miravo reports that `1883` is already in use, find the process on that port with `lsof -i :1883` on macOS or Linux, or `netstat -ano | findstr :1883` on Windows. Check `4840`, `1502` or `8080` the same way.
+
+If a detached Miravo owns the port, run `miravo stop` first. To leave the other process running, start Miravo on free ports:
+
+```bash
+miravo start --mqtt-port 1884 --opcua-port 4841 --modbus-port 1503 --admin-port 8081
+```
+
+## Admin password
+
+Sign in to the Console with username `admin` and password `admin` on a default first run. The Console asks you to set a new password. If `miravo status` or another CLI command reports that the default credentials were rejected, set the password you chose:
+
+```bash
+export MIRAVO_ADMIN_PASSWORD='your-password'
+```
+
+`MIRAVO_ADMIN_PASSWORD` takes precedence over the saved password for both the server and CLI commands. For a local run without a login, use `--no-auth --admin-host 127.0.0.1`.
+
+## Access from another machine
+
+Miravo listens on `127.0.0.1` by default, so clients on another machine, including Litmus Edge, can't connect. Use a reachable address for the protocol your client needs. `0.0.0.0` listens on all interfaces.
+
+<Callout type="warn" title="Network exposure">
+  Use an isolated network and change the admin password before exposing Miravo. By default, OPC UA uses security mode `None`, Modbus TCP accepts connections without authentication and the embedded MQTT broker uses neither authentication nor TLS. See [Security](/docs/cli/security).
+</Callout>
+
+```bash
+miravo start -t smart-factory --opcua-host 0.0.0.0 --modbus-host 0.0.0.0 --mqtt-host 0.0.0.0
+```
+
+Keep only the host flags you need. For remote Console and admin API access, add `--admin-host 0.0.0.0`. The Docker image already listens on all interfaces inside the container. See [Docker port publishing](/docs/cli/docker#ports).
+
+## OPC UA or Modbus is not running
+
+The built-in templates enable both. For a custom template, declare the protocol in the [template's protocol settings](/docs/core/templates) or enable it at startup:
+
+```bash
+miravo start --opcua --modbus
+```
+
+MQTT starts by default unless you pass `--no-mqtt`. Check the startup summary for the active endpoints. If the factory is already running, `miravo adapter enable opcua` enables OPC UA without a restart.
+
+## OPC UA nodeset missing
+
+For `OPC UA standard nodeset not found`, reinstall Miravo or put the `nodesets/` folder from the release archive back beside the executable. If you only need other protocols, use a template that leaves OPC UA off and omit `--opcua`.
+
+## Background startup failure
+
+If `miravo start -d` fails, check `~/.miravo/detached.log` or `$MIRAVO_HOME/detached.log` if you set `MIRAVO_HOME`. If the process exits early or times out, the error includes the log path and a short excerpt. Rerun without `-d` to see the error live. Check for busy ports and template errors first.
+
+## Rejected speed multiplier
+
+Use a number greater than `0` and at most `1000` for `--speed`. `1` runs in real time and `10` runs ten times faster. Use `miravo speed <multiplier>` to change the speed while the factory runs.
+
+## Old assets after restart
+
+Miravo reloads saved templates and restores their assets and settings if the template file is unchanged. If the file changed, Miravo loads that template fresh and reports `Saved state discarded for template`.
+
+To discard the saved state and start with just Smart Factory:
+
+```bash
+miravo start -t smart-factory --fresh
+```
+
+To remove all assets and templates from the running factory and save it empty instead, run `miravo reset --yes`. See [Persistence](/docs/core/persistence) for what is saved and restored.
+
+## Modbus returns an exception
+
+| Code | Fix |
+| --- | --- |
+| `01` Illegal Function | Use FC03 or FC04 for reads and FC06 or FC16 for writes. Miravo serves registers; coils and discrete inputs are unsupported. |
+| `02` Illegal Data Address | Check the map with `miravo adapter inspect modbus`. Read within the map. Write the whole value of a writable tag and skip padding. |
+| `03` Illegal Data Value | Request 1 to 125 registers per read or 1 to 123 per multi-register write. Write a finite value within the tag's allowed range. |
+| `04` Server Device Failure | Report the error with the output of `miravo logs`. |
+
+If a 32-bit float looks wrong, set your client to big-endian word order (`AB CD`). See [Modbus TCP](/docs/protocols/modbus).
+
+## MQTT topics remain after you stop
+
+Retained values disappear when the embedded broker stops. With `--mqtt-mode external`, remove the assets while Miravo is connected or publish an empty retained message to each stale topic. To stop retaining new values, set `protocols.mqtt.retain: false` in your template.
+
+## Related guides
+
+<Cards>
+  <Card title="Start flags" href="/docs/cli/reference#miravo-start">
+    Check the flags and defaults for your next start.
+  </Card>
+  <Card title="Security" href="/docs/cli/security">
+    Choose which endpoints to expose and check their protections.
+  </Card>
+  <Card title="Environment variables" href="/docs/cli/environment-variables">
+    Set the ports, bind addresses or Miravo home.
+  </Card>
+</Cards>

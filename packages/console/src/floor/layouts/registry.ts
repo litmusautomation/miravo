@@ -1,0 +1,36 @@
+import type { AnyFloorEntry } from "./layout";
+
+const FLOORS: ReadonlyMap<string, () => Promise<AnyFloorEntry>> = new Map([
+  ["smart-factory", () => import("./smart-factory").then((m) => m.smartFactoryFloor)],
+  ["water-treatment", () => import("./water-treatment").then((m) => m.waterFloor)],
+  ["district-heating", () => import("./district-heating").then((m) => m.heatingFloor)],
+  ["pharma-cleanroom", () => import("./pharma-cleanroom").then((m) => m.pharmaFloor)],
+  ["commercial-building", () => import("./commercial-building").then((m) => m.buildingFloor)],
+  ["backup-power", () => import("./backup-power").then((m) => m.backupFloor)],
+]);
+
+function hasFloor(templateId: string): boolean {
+  return FLOORS.has(templateId);
+}
+
+function floorHref(templateId: string): string {
+  return `/floor/${encodeURIComponent(templateId)}`;
+}
+
+const loading = new Map<string, Promise<AnyFloorEntry>>();
+
+function loadFloor(templateId: string): Promise<AnyFloorEntry> {
+  let entry = loading.get(templateId);
+  if (!entry) {
+    const load = FLOORS.get(templateId);
+    if (!load)
+      throw new Error(
+        `No floor for template '${templateId}'. Add it to FLOORS in layouts/registry.ts.`,
+      );
+    entry = load();
+    loading.set(templateId, entry);
+  }
+  return entry;
+}
+
+export { floorHref, hasFloor, loadFloor };

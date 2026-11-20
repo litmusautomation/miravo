@@ -1,0 +1,74 @@
+---
+title: "Backup Power"
+description: "Lancez la centrale de secours d'un centre de données et vérifiez la disponibilité des groupes diesel, le carburant et le refroidissement."
+icon: Zap
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="Illustration du template Backup Power"
+    className="mx-auto block aspect-[3/2] h-auto max-h-[28rem] w-auto max-w-full rounded-[var(--miravo-radius-stadium-sm)] object-contain"
+    src="/maquette/backup-power-hero.webp"
+  />
+</div>
+
+## Démarrage de la centrale de secours
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance le template backup-power et ouvre son atelier en direct. Démarre le groupe électrogène A dans la simulation et montre-moi sa fréquence et la température du liquide de refroidissement.
+```
+
+</div>
+
+Pour lancer vous-même la centrale, exécutez cette commande.
+
+```bash
+miravo start -t backup-power
+```
+
+Si Miravo tourne déjà, cherchez `backup-power` dans **Template Catalog** dans la Console et sélectionnez **Launch**.
+
+## L'atelier en direct
+
+Sur **Factory**, sélectionnez **Open floor** sur la carte du template. Les trois groupes diesel sont à l'arrêt au départ. L'atelier montre aussi la cuve principale et la nourrice de carburant, la centrale d'eau glacée, le compresseur d'air de démarrage et le ventilateur.
+
+<Figure caption="Les groupes électrogènes de secours et leurs équipements auxiliaires dans la Console.">
+  <img
+    alt="Atelier Backup Power dans la Console Miravo"
+    className="w-full rounded-[var(--miravo-radius-stadium-sm)]"
+    src="/floors/backup-power.webp"
+  />
+</Figure>
+
+Sélectionnez le groupe A (`backup-power-generator-001`) et utilisez sa commande **Start**. Suivez `frequency` à la mise en service. Sélectionnez **Open asset page** pour voir `coolant_temperature`. Comparez le groupe A, qui démarre avec 14 000 heures de service, avec le groupe C, neuf.
+
+## Connexion aux données
+
+Demandez les adresses des tags à votre agent ou retrouvez-les dans [**Tags**](/fr/docs/console/tags). Les machines publient sur différents protocoles.
+
+| Protocole | Équipements |
+| --- | --- |
+| OPC UA | Groupes froids, pompes, compresseur d'air de démarrage et ventilateur |
+| Modbus TCP | Groupes électrogènes diesel |
+| MQTT | Cuve principale et nourrice de carburant |
+
+Par exemple, abonnez-vous au niveau de la nourrice en MQTT.
+
+```text
+resilience-campus/data-center-1/fuel/storage/backup-power-tank-002/level_percent
+```
+
+## Pages liées
+
+<Cards>
+  <Card title="Protocoles de connexion" href="/fr/docs/protocols">
+    Trouvez l'endpoint et vérifiez que votre client lit les valeurs en direct.
+  </Card>
+  <Card title="Litmus Edge" href="/fr/docs/integrations/litmus-edge">
+    Connectez la centrale, modélisez ses équipements dans leur contexte et analysez la disponibilité des groupes en périphérie.
+  </Card>
+</Cards>

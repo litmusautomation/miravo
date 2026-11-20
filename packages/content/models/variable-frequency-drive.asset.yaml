@@ -1,0 +1,591 @@
+schema_version: "2"
+model:
+  name: variable-frequency-drive
+  namespace: com.miravo.industrial.drive
+  description: "Variable frequency drive that ramps a motor or pump speed and reports drive-side electrical and thermal data, with DC bus, heatsink and trip faults"
+
+display:
+  headline: [output_speed_rpm, output_current, output_power]
+
+parameters:
+  rated_power_kw:
+    type: float
+    default: 7.5
+    min: 0.37
+    max: 500
+    unit: kW
+  rated_voltage:
+    type: float
+    default: 400
+    min: 200
+    max: 690
+    unit: V
+  rated_current:
+    type: float
+    default: 15
+    min: 1
+    max: 1000
+    unit: A
+  base_frequency_hz:
+    type: float
+    default: 50
+    min: 40
+    max: 100
+    unit: Hz
+  max_frequency_hz:
+    type: float
+    default: 60
+    min: 40
+    max: 120
+    unit: Hz
+  # Shaft speed of the driven machine at base_frequency_hz (synchronous speed less slip)
+  motor_rated_rpm:
+    type: float
+    default: 1450
+    min: 500
+    max: 3600
+    unit: rpm
+  ambient_temp_c:
+    type: float
+    default: 30
+    min: 0
+    max: 50
+    unit: degC
+
+inputs:
+  load_current_a:
+    default: 0
+    unit: A
+    flow: out
+    medium: power
+    description: "Phase current of the machine this drive runs: the motor's current_phase_a or the pump's motor_current. Unbound (0) the drive estimates its own load from the output frequency."
+  # The load prefix reverses the pipe, so the power cable runs drive -> machine.
+
+methods:
+  Start:
+    description: "Enable the drive output and ramp to the frequency setpoint."
+    runtime:
+      type: set-members
+      writes:
+        - member: run_command
+          value: true
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the start request is accepted."
+  Stop:
+    description: "Ramp the output down to zero and disable it."
+    runtime:
+      type: set-members
+      writes:
+        - member: run_command
+          value: false
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the stop request is accepted."
+  SetFrequency:
+    description: "Set the requested output frequency."
+    input_arguments:
+      frequency_hz:
+        data_type: Double
+        unit: Hz
+        description: "Requested output frequency."
+    runtime:
+      type: set-members
+      writes:
+        - member: frequency_setpoint
+          argument: frequency_hz
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the setpoint request is accepted."
+  ResetFault:
+    description: "Reset the active drive trip."
+    runtime:
+      type: clear-faults
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the reset request is accepted."
+  Maintain:
+    description: "Service the drive: replace fan and capacitors, restore the lifecycle to the healthy stage and clear faults."
+    runtime:
+      type: reset-lifecycle
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the maintenance request is accepted."
+
+members:
+  # Identity and nameplate
+  serial_number:
+    kind: property
+    data_type: String
+    access: read
+    default: "SN-0000"
+
+  model_number:
+    kind: property
+    data_type: String
+    access: read
+    default: "VFD-7P5"
+
+  manufacturer:
+    kind: property
+    data_type: String
+    access: read
+    default: "Miravo Industrial"
+
+  # Commands and output ramp
+  run_command:
+    kind: variable
+    data_type: Boolean
+    access: readwrite
+    default: true
+
+  frequency_setpoint:
+    kind: variable
+    data_type: Double
+    access: readwrite
+    unit: Hz
+    eu_range: [0, 120]
+    generator:
+      # Fraction of base frequency on a day schedule (rest at night) + slow MRN for demand variation
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: "$param.base_frequency_hz"
+          input:
+            generator:
+              type: timetable
+              repeat: true
+              interpolation: step
+              points:
+                - { time: 0, value: 0.9 }
+                - { time: 21600, value: 1.0 }
+                - { time: 64800, value: 0.8 }
+                - { time: 79200, value: 0 }
+                - { time: 86400, value: 0 }
+        - weight: 1.0
+          input:
+            generator:
+              type: mean-reverting-noise
+              mean: 0
+              tau: 1800
+              sigma: 0.6
+              initial_value: 0
+              min: -2
+              max: 2
+      min: 0
+      max: "$param.max_frequency_hz"
+
+  # A trip also drops the reference, so after ResetFault the output ramps up from rest
+  frequency_reference:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: Hz
+    eu_range: [0, 120]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: expression
+          expression: "min(frequency_setpoint, $param.max_frequency_hz) * (1 - $prev.fault_active)"
+          min: 0
+
+  # Acceleration 10 Hz/s (5 s to 50 Hz) and deceleration 12 Hz/s: slew rates are plain numbers, not parameters
+  output_frequency:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: Hz
+    eu_range: [0, 120]
+    default: 45
+    generator:
+      type: slew-rate-limiter
+      rate_up: 10
+      rate_down: 12
+      initial_value: "0.9 * $param.base_frequency_hz"
+      min: 0
+      max: 120
+      input:
+        member: frequency_reference
+
+  # Speed the driven machine is told to run at: bind it to the motor's or pump's drive_speed_rpm input
+  output_speed_rpm:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: rpm
+    eu_range: [0, 3600]
+    generator:
+      type: expression
+      expression: "output_frequency / max($param.base_frequency_hz, 1) * $param.motor_rated_rpm"
+      min: 0
+      max: 3600
+
+  running:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: threshold
+      member: output_frequency
+      operator: ">"
+      threshold: 0.5
+    default: false
+
+  # Constant volts per hertz up to base frequency, then field weakening at rated voltage
+  output_voltage:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: V
+    eu_range: [0, 800]
+    generator:
+      type: expression
+      expression: "min(output_frequency / max($param.base_frequency_hz, 1), 1) * $param.rated_voltage"
+      min: 0
+      max: 800
+
+  # The driven machine's current when its input is bound; otherwise a load estimate: magnetizing
+  # current (30 % of rated) plus a load part that rises with the cube of frequency (fan and pump law).
+  # Acceleration adds current (torque to spin up the inertia).
+  output_current:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: A
+    eu_range: [0, 80]
+    generator:
+      type: gate
+      enabled_member: running
+      disabled_value: 0
+      input:
+        generator:
+          type: expression
+          expression: "clamp($port.load_current_a * 10, 0, 1) * $port.load_current_a + (1 - clamp($port.load_current_a * 10, 0, 1)) * $param.rated_current * (0.3 + 0.55 * pow(clamp(output_frequency / max($param.base_frequency_hz, 1), 0, 1.5), 3)) + 0.02 * $param.rated_current * max(output_frequency - $prev.output_frequency, 0)"
+          min: 0
+          max: "3 * $param.rated_current"
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+
+  current_pu:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 3]
+    generator:
+      type: expression
+      expression: "output_current / max($param.rated_current, 0.1)"
+      min: 0
+      max: 3
+
+  # P = sqrt(3) x V x I x PF, PF about 0.85 on an induction motor
+  output_power:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 30]
+    generator:
+      type: expression
+      expression: "1.732 * output_voltage * output_current * 0.85 / 1000"
+      min: 0
+      max: "3 * $param.rated_power_kw"
+    observation_effects:
+      - type: white_noise
+        strength: 0.003
+
+  # Rectified supply, 1.35 x line voltage. A decelerating motor regenerates into the bus: the
+  # excess of output over reference frequency (the drive is braking) lifts it through a short lag.
+  dc_bus_voltage:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: V
+    eu_range: [0, 1000]
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: 1.0
+          input:
+            generator:
+              type: first-order-lag
+              tau: 2
+              initial_value: "1.35 * $param.rated_voltage"
+              gain: 1.0
+              bias: 0
+              min: 0
+              max: 1000
+              input:
+                generator:
+                  type: expression
+                  expression: "1.35 * $param.rated_voltage + min(2 * max(output_frequency - frequency_reference, 0), 120)"
+        - weight: 1.0
+          input:
+            generator:
+              # Supply voltage wander (grid sag and surge)
+              type: mean-reverting-noise
+              mean: 0
+              tau: 600
+              sigma: 8
+              initial_value: 0
+              min: -25
+              max: 25
+      min: 0
+      max: 1000
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+        scale: 1000
+      - type: quantize
+        bits: 12
+
+  dc_bus_ripple_v:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: V
+    eu_range: [0, 100]
+    generator:
+      type: gate
+      enabled_member: running
+      disabled_value: 0
+      input:
+        generator:
+          # Capacitor ripple grows with load current
+          type: weighted-sum
+          bias: 3
+          terms:
+            - weight: 14
+              input:
+                member: current_pu
+            - weight: 1.0
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 0
+                  tau: 30
+                  sigma: 0.4
+                  initial_value: 0
+                  min: -1.2
+                  max: 1.2
+          min: 0
+          max: 100
+    observation_effects:
+      - type: white_noise
+        strength: 0.004
+
+  # Heatsink = ambient + thermal resistance x losses. Losses are about 3 % of rated power, so
+  # 30 K rise at full output power. Fan wear (lifecycle) raises it toward the trip.
+  heatsink_temp:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [0, 150]
+    generator:
+      type: first-order-lag
+      tau: 240
+      initial_value: "$param.ambient_temp_c + 25"
+      gain: 1.0
+      bias: 0
+      min: 0
+      max: 150
+      input:
+        generator:
+          type: expression
+          expression: "$param.ambient_temp_c + 30 * output_power / max($param.rated_power_kw, 0.1)"
+    observation_effects:
+      - type: white_noise
+        strength: 0.004
+        scale: 100
+      - type: drift
+        tau: 900
+        sigma: 0.002
+        scale: 100
+      - type: quantize
+        bits: 14
+
+  # 6-pulse rectifier without a line reactor: about 35-45 % at full load, worse at light load
+  input_current_thd:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 120]
+    generator:
+      type: gate
+      enabled_member: running
+      disabled_value: 0
+      input:
+        generator:
+          type: expression
+          expression: "36 + 40 * (1 - clamp(current_pu, 0, 1))"
+          min: 0
+          max: 120
+    observation_effects:
+      - type: white_noise
+        strength: 0.004
+        scale: 100
+
+  energy_total:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kWh
+    eu_range: [0, 500000]
+    generator:
+      type: integrator
+      initial_value: 0
+      gain: 0.00027778
+      bias_rate: 0
+      min: 0
+      max: 500000
+      wrap: false
+      wrap_at: null
+      input:
+        member: output_power
+
+  runtime_hours:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: h
+    eu_range: [0, 200000]
+    generator:
+      type: integrator
+      initial_value: 0
+      gain: 0.00027778
+      bias_rate: 0
+      min: 0
+      max: 200000
+      wrap: false
+      input:
+        generator:
+          type: expression
+          expression: "running"
+
+  # Explicit state and health surfaces
+  fault_active:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: fault-active
+    default: false
+
+  fault_count:
+    kind: variable
+    data_type: UInt16
+    access: read
+    unit: count
+    binding:
+      type: fault-count
+    default: 0
+
+  active_fault_code:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [none, overcurrent, dc_overvoltage, heatsink_overtemp, input_phase_loss]
+    binding:
+      type: active-fault-code
+      fallback: none
+    default: "none"
+
+  lifecycle_stage:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [healthy, degraded, critical]
+    binding:
+      type: lifecycle-stage
+    default: "healthy"
+
+  health_state:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [healthy, degraded, critical, faulted]
+    binding:
+      type: health-state
+    default: "healthy"
+
+  availability_state:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [stopped, running, faulted]
+    binding:
+      type: availability-state
+      member: output_frequency
+      operator: ">"
+      threshold: 0.5
+    default: "stopped"
+
+lifecycle:
+  running_member: running
+  hours_member: runtime_hours
+  stages:
+    - name: healthy
+      duration_hours: [8000, 12000]
+      effects: {}
+    # Cooling fan bearings and bus capacitors wear
+    - name: degraded
+      duration_hours: [1500, 3000]
+      effects:
+        heatsink_temp: { offset: 10 }
+        dc_bus_ripple_v: { multiplier: 1.4 }
+    - name: critical
+      duration_hours: [500, 1200]
+      effects:
+        heatsink_temp: { offset: 28 }
+        dc_bus_ripple_v: { multiplier: 2.2 }
+
+# Every trip cuts the output (output_frequency 0, so the speed, voltage, current and power that
+# follow read 0) and holds until ResetFault / Maintain / inject --clear.
+faults:
+  - name: overcurrent
+    trigger:
+      condition: "current_pu > 1.3 AND output_frequency > 5"
+      rate_per_hour: 360
+    effects:
+      output_frequency: { multiplier: 0 }
+
+  - name: dc_overvoltage
+    trigger:
+      condition: "dc_bus_voltage > 640 AND output_speed_rpm > 30"
+      rate_per_hour: 30
+    effects:
+      output_frequency: { multiplier: 0 }
+
+  - name: heatsink_overtemp
+    trigger:
+      condition: "heatsink_temp > 85 AND output_speed_rpm > 100"
+      rate_per_hour: 120
+    effects:
+      output_frequency: { multiplier: 0 }
+
+  - name: input_phase_loss
+    trigger:
+      condition: "output_speed_rpm > 100"
+      rate_per_hour: 0.02
+    # Bus ripple and line harmonics climb for 5 simulated minutes before the drive trips
+    precursor:
+      duration_s: 300
+      effects:
+        dc_bus_ripple_v: { multiplier: 2.0 }
+        input_current_thd: { multiplier: 1.3 }
+    effects:
+      output_frequency: { multiplier: 0 }
+      dc_bus_ripple_v: { multiplier: 3.0 }
+      input_current_thd: { multiplier: 1.3 }

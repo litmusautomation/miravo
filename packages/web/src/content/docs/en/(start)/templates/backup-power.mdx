@@ -1,0 +1,74 @@
+---
+title: "Backup Power"
+description: "Run a data center backup plant and check diesel readiness, fuel levels and cooling."
+icon: Zap
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="Backup Power template illustration"
+    className="mx-auto block aspect-[3/2] h-auto max-h-[28rem] w-auto max-w-full rounded-[var(--miravo-radius-stadium-sm)] object-contain"
+    src="/maquette/backup-power-hero.webp"
+  />
+</div>
+
+## Start the backup plant
+
+<div className="miravo-prompt-blocks">
+
+```text
+Start the backup-power template and open its live floor. Start Genset A in the simulation and show me its frequency and coolant temperature.
+```
+
+</div>
+
+To start the plant yourself, run:
+
+```bash
+miravo start -t backup-power
+```
+
+If Miravo is already running, find `backup-power` in the Console **Template Catalog** and select **Launch**.
+
+## The live floor
+
+On **Factory**, select **Open floor** on the template's card. All three diesel generators start in standby. The floor also shows the bulk and day fuel tanks, the chilled-water plant, the start-air compressor and the ventilation fan.
+
+<Figure caption="The standby generators and their support equipment in the Console.">
+  <img
+    alt="Backup Power floor in the Miravo Console"
+    className="w-full rounded-[var(--miravo-radius-stadium-sm)]"
+    src="/floors/backup-power.webp"
+  />
+</Figure>
+
+Select Genset A (`backup-power-generator-001`) and use its **Start** command. Watch `frequency` as it comes online. Select **Open asset page** to see `coolant_temperature`. Compare Genset A, which starts with 14,000 operating hours, with the new Genset C.
+
+## Data connections
+
+Ask your agent for tag addresses or look them up in [**Tags**](/docs/console/tags). The machines publish on different protocols:
+
+| Protocol | Equipment |
+| --- | --- |
+| OPC UA | Chillers, pumps, start-air compressor and ventilation fan |
+| Modbus TCP | Diesel generators |
+| MQTT | Bulk fuel tank and day tank |
+
+For example, subscribe to the day tank level in MQTT:
+
+```text
+resilience-campus/data-center-1/fuel/storage/backup-power-tank-002/level_percent
+```
+
+## Related pages
+
+<Cards>
+  <Card title="Protocol connections" href="/docs/protocols">
+    Find the endpoint and check that your client reads live values.
+  </Card>
+  <Card title="Litmus Edge" href="/docs/integrations/litmus-edge">
+    Connect the plant, model its equipment in context and analyze generator readiness at the edge.
+  </Card>
+</Cards>

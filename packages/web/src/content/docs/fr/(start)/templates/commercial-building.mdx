@@ -1,0 +1,74 @@
+---
+title: "Commercial Building"
+description: "Comparez le CVC de trois étages de bureaux et connectez une gestion technique du bâtiment aux données en direct."
+icon: Building2
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="Illustration du template Commercial Building"
+    className="mx-auto block aspect-[3/2] h-auto max-h-[28rem] w-auto max-w-full rounded-[var(--miravo-radius-stadium-sm)] object-contain"
+    src="/maquette/commercial-building-hero.webp"
+  />
+</div>
+
+## Démarrage de l'immeuble de bureaux
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance le template commercial-building et ouvre son atelier en direct. Compare la température de soufflage et la puissance appelée des unités de toiture qui desservent le premier et le troisième étage.
+```
+
+</div>
+
+Pour lancer vous-même le bâtiment, exécutez cette commande.
+
+```bash
+miravo start -t commercial-building
+```
+
+Si Miravo tourne déjà, cherchez `commercial-building` dans **Template Catalog** dans la Console et sélectionnez **Launch**.
+
+## L'atelier en direct
+
+Sur **Factory**, sélectionnez **Open floor** sur la carte du template. Le bâtiment a une unité de toiture par étage, un groupe froid central et une boucle de chauffage à eau chaude. Deux ventilateurs de soufflage et un groupe diesel de secours complètent l'installation.
+
+<Figure caption="La tour de bureaux de trois étages et sa centrale technique dans la Console.">
+  <img
+    alt="Atelier Commercial Building dans la Console Miravo"
+    className="w-full rounded-[var(--miravo-radius-stadium-sm)]"
+    src="/floors/commercial-building.webp"
+  />
+</Figure>
+
+L'unité qui dessert le premier étage est neuve. Celle du troisième démarre avec 12 000 heures de service. Dans **Inspector**, comparez `supply_air_temp` et `power_draw` quand l'occupation et la charge varient.
+
+## Connexion aux données
+
+Demandez les adresses des tags à votre agent ou retrouvez-les dans [**Tags**](/fr/docs/console/tags). Les machines publient sur différents protocoles.
+
+| Protocole | Équipements |
+| --- | --- |
+| OPC UA | Unités de toiture, groupe froid, pompe d'eau glacée et chaudière |
+| Modbus TCP | Moteurs des ventilateurs de soufflage |
+| MQTT | Pompe de chauffage et groupe de secours |
+
+Par exemple, abonnez-vous au débit de la pompe de chauffage en MQTT.
+
+```text
+miravo-facilities/tower-a/heating/boiler-room/commercial-building-pump-002/flow_rate
+```
+
+## Pages liées
+
+<Cards>
+  <Card title="Protocoles de connexion" href="/fr/docs/protocols">
+    Trouvez l'endpoint et vérifiez que votre client lit les valeurs en direct.
+  </Card>
+  <Card title="Litmus Edge" href="/fr/docs/integrations/litmus-edge">
+    Connectez le bâtiment, modélisez les équipements par étage et analysez leur puissance appelée en périphérie.
+  </Card>
+</Cards>

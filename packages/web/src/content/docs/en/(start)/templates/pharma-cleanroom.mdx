@@ -1,0 +1,90 @@
+---
+title: "Pharma Cleanroom"
+description: "Run a simulated sterile suite and test pressure and particle alarms against door, filter and fan faults."
+icon: FlaskConical
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="Pharma Cleanroom template illustration"
+    className="mx-auto block aspect-[3/2] h-auto max-h-[28rem] w-auto max-w-full rounded-[var(--miravo-radius-stadium-sm)] object-contain"
+    src="/maquette/pharma-cleanroom-thumb.webp"
+  />
+</div>
+
+## Start the cleanroom suite
+
+<div className="miravo-prompt-blocks">
+
+```text
+Start the pharma-cleanroom template and open its live floor. In the simulation, inject pressure_cascade_loss in Grade B and show me the pressure reading and alarm.
+```
+
+</div>
+
+To start the suite yourself, run:
+
+```bash
+miravo start -t pharma-cleanroom
+```
+
+If Miravo is already running, find `pharma-cleanroom` in the Console **Template Catalog** and select **Launch**.
+
+## The live floor
+
+On **Factory**, select **Open floor** on the template's card. Watch pressure step down from Grade B through Grades C and D to the gowning room. The suite runs two production shifts followed by overnight cleaning.
+
+<Figure caption="The four cleanroom zones and their air and cooling equipment in the Console.">
+  <img
+    alt="Pharma Cleanroom floor in the Miravo Console"
+    className="w-full rounded-[var(--miravo-radius-stadium-sm)]"
+    src="/floors/pharma-cleanroom.webp"
+  />
+</Figure>
+
+Read `differential_pressure` against each room's target pressure relative to the corridor. The clean steam stand-in (`clean-steam-001`) models a hot-water loop.
+
+| Room | Asset | Pressure target |
+| --- | --- | --- |
+| Grade B | `zone-b-001` | 40 Pa |
+| Grade C | `zone-c-001` | 30 Pa |
+| Grade D | `zone-d-001` | 20 Pa |
+| Gowning | `gowning-001` | 10 Pa |
+
+## Faults and recovery
+
+Ask your agent to trigger a fault or use [miravo inject](/docs/cli/reference#miravo-inject) in the running simulation. Try these one at a time.
+
+- `miravo inject zone-b-001 pressure_cascade_loss` lowers the pressure target by 20 Pa. Watch `differential_pressure` and `dp_alarm`.
+- `miravo inject zone-b-001 hepa_filter_loading` raises `hepa_filter_dp` and reduces `supply_airflow`.
+- `miravo inject zone-d-001 humidifier_failure` shuts off the humidifier. Watch `relative_humidity` fall.
+- `miravo inject zone-c-001 door_left_open` holds the door open for four simulated minutes. Watch `door_open` and `particle_count_0_5um`.
+- `miravo inject zone-b-001 supply_fan_degraded` cuts airflow. Watch pressure and `particle_count_5um`.
+- `miravo inject chiller-001 compressor_failure` tests chiller failover. Watch `compressor_stage` on `chiller-002`.
+- `miravo inject chw-pump-001 bearing_seizure` tests pump failover. Watch `flow_rate` on `chw-pump-002`.
+
+Add `--clear` to the same command to clear a fault, for example `miravo inject zone-b-001 pressure_cascade_loss --clear`.
+
+## Data connections
+
+Every machine publishes over MQTT, OPC UA and Modbus TCP. Ask your agent for tag addresses or look them up in [**Tags**](/docs/console/tags). For example, subscribe to the Grade B room pressure in MQTT:
+
+```text
+pharmaco/sterile-plant/cleanrooms/grade-b/zone-b-001/differential_pressure
+```
+
+## Related pages
+
+<Cards>
+  <Card title="Cleanroom zone model" href="/docs/models/cleanroom-zone">
+    Find the tags for room pressure, particles and excursions.
+  </Card>
+  <Card title="Protocol connections" href="/docs/protocols">
+    Find the endpoint and check that your client reads live values.
+  </Card>
+  <Card title="Litmus Edge" href="/docs/integrations/litmus-edge">
+    Connect the suite, model the rooms in context and analyze pressure and particle alarms at the edge.
+  </Card>
+</Cards>

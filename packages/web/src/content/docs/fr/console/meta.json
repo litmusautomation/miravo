@@ -1,0 +1,17 @@
+{
+  "root": true,
+  "title": "Miravo Console",
+  "description": "Visite de la Console, tâches courantes et dépannage visuel.",
+  "icon": "PanelsTopLeft",
+  "pages": [
+    "index",
+    "tasks",
+    "factory",
+    "assets",
+    "events",
+    "tags",
+    "integrations",
+    "control",
+    "catalog"
+  ]
+}

@@ -1,0 +1,237 @@
+---
+title: "Generators"
+description: "Pick the generator that matches how a member behaves: a source signal, a transform of another value, or a lifecycle-dependent response."
+icon: Waves
+---
+
+import { Callout } from "@/components/docs/mdx-primitives";
+import { Card, Cards } from "fumadocs-ui/components/card";
+import { Tab, Tabs } from "fumadocs-ui/components/tabs";
+
+A generator changes a member's value as the simulation runs. For a Boolean member, use `gate`, a `threshold` binding on a numeric member, or a fixed `default`. The schema rejects other generators on Boolean members.
+
+To draft a generator chain, ask your agent:
+
+<div className="miravo-prompt-blocks">
+
+```text
+Model a motor whose speed follows a daily schedule and changes gradually. Show me the YAML for the setpoint and the speed feedback.
+```
+
+</div>
+
+The examples below show how to write the YAML yourself.
+
+## Generator inputs
+
+### Input sources
+
+<Tabs items={["Current tick", "Previous tick", "Parameter", "Another asset", "Inline generator"]}>
+  <Tab value="Current tick">
+
+```yaml
+generator:
+  type: first-order-lag
+  tau: 30
+  input: { member: "speed_feedback" }
+```
+
+  </Tab>
+  <Tab value="Previous tick">
+
+```yaml
+generator:
+  type: transport-delay
+  delay: 15
+  initial_value: 0
+  input: { previous_member: "entry_signal" }
+```
+
+  </Tab>
+  <Tab value="Parameter">
+
+```yaml
+generator:
+  type: noise
+  center: "$param.rated_rpm"
+  stddev: 5
+```
+
+  </Tab>
+  <Tab value="Another asset">
+
+```yaml
+inputs:
+  network_supply_temp: { default: 92, unit: degC }
+# ...
+generator:
+  type: transport-delay
+  delay: "$param.pipe_delay_min * 60"
+  input: { port: "network_supply_temp" }
+```
+
+An input port reads a member of another asset. The template wires it with `inputs:` on the asset assignment. See [Asset models](/docs/core/asset-models#input-ports).
+
+  </Tab>
+  <Tab value="Inline generator">
+
+```yaml
+generator:
+  type: weighted-sum
+  terms:
+    - input:
+        generator:
+          type: noise
+          center: 0
+          stddev: 0.2
+      weight: 1
+```
+
+  </Tab>
+</Tabs>
+
+### Expressions
+
+An `expression` can combine values in one formula when a `weighted-sum` would need nested terms. Miravo parses the formula at load time and evaluates it on each substep. The language supports numbers, `+ - * /`, unary minus, parentheses, `min(a, b, ...)`, `max(a, b, ...)`, `clamp(x, lo, hi)`, `sqrt(x)`, and `pow(base, exponent)`.
+
+```yaml
+generator:
+  type: expression
+  expression: "max(0, $param.design_load_kw * (18 - outdoor_temperature) / (18 - $param.design_outdoor_temp_c))"
+  min: 0
+  max: 6000
+```
+
+| Reference | Reads |
+| --- | --- |
+| `name` | A member's value from the current tick. Declare that member earlier, as with `input.member`. |
+| `$prev.name` | A member's process value from the previous substep, like `previous_member`. Before the first evaluation, reads the initialized member value, including on line stations. Self-references are supported. |
+| `$param.name` | A numeric parameter. |
+| `$port.name` | A declared input port. |
+
+Names use letters, digits, and underscores, so `a-b` is a subtraction. Booleans read as 0 and 1. A result that is not finite, such as a division by zero, raises an error. Guard denominators with `max(..., 0.001)`. The `min` and `max` fields clamp the result and accept numbers or `$param` expressions. Load-time validation checks syntax, that members, parameters, and ports exist, and member order.
+
+### Generator chain
+
+```yaml
+speed_setpoint:
+  kind: variable
+  data_type: Double
+  access: readwrite
+  unit: rpm
+  generator:
+    type: timetable
+    repeat: true
+    interpolation: step
+    points:
+      - { time: 0, value: 0 }
+      - { time: 21600, value: 1200 }
+      - { time: 64800, value: 900 }
+
+speed_feedback:
+  kind: variable
+  data_type: Double
+  access: read
+  unit: rpm
+  generator:
+    type: slew-rate-limiter
+    input: { member: "speed_setpoint" }
+    rate_up: 220
+    rate_down: 320
+    min: 0
+    max: 1850
+```
+
+<Callout>
+  A generator that reads a current value needs its source member to appear earlier in the model.
+</Callout>
+
+### Rates and durations
+
+- `state-machine` transitions take an optional `rate_per_hour`. Without a rate, the transition fires when its `from` state matches and any `on: fault` condition is met. That condition requires an active fault.
+- `impulse` takes either `rate_per_hour` or `interval` (simulated seconds), plus `duration_s` and a `decay` factor per simulated second.
+- Rates use `p = 1 - exp(-rate_per_hour * dt / 3600)` per step.
+- `random-walk` increments scale by `sqrt(dt)`, so variance follows simulated time.
+- `noise` draws an independent sample on every evaluation. It is not an event rate. For time-correlated variation, use `mean-reverting-noise`.
+- With substeps, `previous_member` inputs read the previous substep.
+
+### Initial values from parameters
+
+The `initial_value` of `first-order-lag`, `second-order`, `integrator`, and `slew-rate-limiter` accepts a number or a `$param` expression, resolved on the first tick. A lag with `initial_value: "$param.supply_temp_setpoint_c"` starts at its setpoint instead of climbing to it, so a plant that is already running starts in steady state.
+
+## Reference
+
+| Role | Generator types |
+| --- | --- |
+| Source (standalone value) | `sine`, `noise`, `random-walk`, `step`, `ramp`, `mean-reverting-noise`, `timetable`, `state-machine`, `waveform`, `chirp`, `impulse` |
+| Transformer (another value as input) | `first-order-lag`, `integrator`, `transport-delay`, `slew-rate-limiter`, `second-order`, `hysteresis-relay`, `weighted-sum`, `expression`, `gate` |
+| Signal- or stage-dependent | `correlated`, `health-dependent` |
+
+### Parameters by generator
+
+`first-order-lag`, `integrator`, `transport-delay`, `slew-rate-limiter`, `second-order`, `hysteresis-relay` and `gate` take an `input`. Each `weighted-sum` term has its own `input`. `expression` reads the references in its formula.
+
+| Generator | Key parameters | Produces |
+| --- | --- | --- |
+| `sine` | `center`, `amplitude`, `period` | Smooth oscillation |
+| `noise` | `center`, `stddev` | Independent Gaussian samples each evaluation |
+| `random-walk` | `min`, `max`, `step` | A bounded, drifting value |
+| `step` | `values[]`, `interval` | Cycles through fixed values |
+| `ramp` | `start_value`, `rate`, `duration`, `start_time`, `min`, `max` | Linear change over time, then a hold |
+| `mean-reverting-noise` | `mean`, `tau`, `sigma`, `initial_value`, `min`, `max` | Correlated wander around a mean |
+| `timetable` | `points[{time, value}]`, `repeat`, `interpolation` (`linear` or `step`) | A scheduled profile |
+| `state-machine` | `states[]`, `initial`, `transitions[{from, to, rate_per_hour, on}]` | Discrete state labels |
+| `waveform` | `shape` (`sawtooth`, `triangle`, `square`, `pulse`), `center`, `amplitude`, `period`, `duty_cycle` | A periodic non-sine signal |
+| `chirp` | `center`, `amplitude`, `start_freq_hz`, `end_freq_hz`, `sweep_duration`, `sweep` (`linear` or `exponential`), `repeat` | A frequency sweep |
+| `impulse` | `baseline`, `amplitude`, `rate_per_hour` or `interval`, `duration_s`, `decay` | Random or periodic spikes |
+| `first-order-lag` | `tau`, `initial_value`, `gain`, `bias`, `min`, `max` | A smoothed input with thermal or mechanical inertia |
+| `integrator` | `gain`, `bias_rate`, `initial_value`, `min`, `max`, `wrap`, `wrap_at` | A running total of a rate |
+| `transport-delay` | `delay`, `initial_value`, `interpolation` (`linear` or `zoh`) | The input shifted in time |
+| `slew-rate-limiter` | `rate_up`, `rate_down` (defaults to `rate_up`), `initial_value`, `min`, `max` | An input with a limited rate of change |
+| `second-order` | `natural_freq_hz`, `damping_ratio`, `initial_velocity`, `initial_value`, `gain`, `bias`, `min`, `max` | An oscillating response with overshoot |
+| `hysteresis-relay` | `on_threshold`, `off_threshold`, `output_on`, `output_off`, `initial_state` (`on` or `off`), `mode` (`rising` or `falling`) | On and off with a dead zone |
+| `weighted-sum` | `terms[{weight, input}]`, `bias`, `min`, `max` | A blend of several inputs |
+| `expression` | `expression`, `min`, `max` | A formula over members, `$prev`, `$param`, and `$port` |
+| `gate` | `enabled_member`, `input`, `disabled_value` | The input while a Boolean member is true, otherwise a fallback |
+| `correlated` | `source`, `factor`, `offset`, `power` | `factor * source^power + offset`, with `power` a positive integer |
+| `health-dependent` | `stages{stage: generator}` | A different source generator per lifecycle stage |
+
+### `$param` coefficients
+
+These fields accept a `$param` expression instead of a number: `center` (`sine`, `noise`, `waveform`, `chirp`), `mean` (`mean-reverting-noise`), `factor` and `offset` (`correlated`), `initial_value`, `gain`, and `bias` (`first-order-lag` and `second-order`), `initial_value` and `gain` (`integrator`), `initial_value` (`slew-rate-limiter`), `delay` (`transport-delay`), the thresholds of `hysteresis-relay`, the `bias`, weights, `min`, and `max` of `weighted-sum`, and the `min` and `max` of `expression`.
+
+A `$param` field is an expression over numbers and `$param.X` only. It supports `+ - * /`, parentheses, `min`, `max`, and `clamp`. Examples: `factor: "$param.rated_voltage_v / $param.rated_frequency_hz"` or `max: "($param.rated_frequency_hz + 2) * 1.01"`. Miravo resolves the coefficients against each asset's parameters. Load-time validation rejects member, `$prev` and `$port` references in these fields. Use an `expression` generator for those.
+
+## Observation effects
+
+Observation effects change the reported reading after Miravo calculates the process value. They belong in `observation_effects` on a numeric `read` variable. Relative noise and drift effects use the member's `eu_range` span unless the effect sets a `scale`.
+
+| Effect | Parameters | Quality | Purpose |
+| --- | --- | --- | --- |
+| `white_noise` | `strength` (0 to 1, of scale) | `good` | Measurement noise floor |
+| `drift` | `tau` (seconds), `sigma` (0 to 1, of scale) | `good` | Slow sensor drift |
+| `outlier` | `probability`, `magnitude` (multiple of scale) | `uncertain` | Occasional spikes |
+| `gap` | `probability`, `duration` (ticks, default 10) | `bad` | Sensor dropout. Value and timestamp freeze. |
+| `noise_burst` | `probability`, `duration` (ticks, default 5), `strength` | `uncertain` | Intermittent interference |
+| `quantize` | `resolution`, or `bits` (8 to 24, needs `eu_range`) | `good` | ADC or display resolution |
+| `deadband` | `absolute`, or `percent` of the `eu_range` span | `good` | Holds the reported value until the change exceeds the band |
+| `stuck` | `probability`, `duration_s` (number or `[min, max]`), `quality` | `good` or `uncertain` | A frozen transmitter. The timestamp keeps moving. |
+
+Declare `white_noise`, `drift`, `outlier`, and `noise_burst` first, in any order. Then `quantize`, then `deadband` and `stuck`. `gap` can appear anywhere in this order. The schema rejects other orders. `miravo lint` warns when a quantize step exceeds 1% of the `eu_range` span or a deadband exceeds 5%. See [Asset models](/docs/core/asset-models#observation-effects) for a full member example.
+
+## Related pages
+
+<Cards>
+  <Card title="Asset models" href="/docs/core/asset-models">
+    Where generators sit in an `.asset.yaml` file.
+  </Card>
+  <Card title="Lifecycle and faults" href="/docs/core/lifecycle-and-faults">
+    Add wear and failure effects to a process value.
+  </Card>
+  <Card title="Model catalog" href="/docs/models">
+    Find examples of generator chains in built-in models.
+  </Card>
+  <Card title="miravo models inspect" href="/docs/cli/reference#miravo-models-inspect">
+    Inspect one model definition from the shell.
+  </Card>
+</Cards>

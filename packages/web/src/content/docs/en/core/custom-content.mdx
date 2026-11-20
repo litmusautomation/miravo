@@ -1,0 +1,159 @@
+---
+title: "Build your own template"
+description: "Create a template bundle folder, add or override asset models, and validate the layout."
+icon: Wrench
+---
+
+import { Callout } from "@/components/docs/mdx-primitives";
+import { Card, Cards } from "fumadocs-ui/components/card";
+import { File, Files, Folder } from "fumadocs-ui/components/files";
+import { Tab, Tabs } from "fumadocs-ui/components/tabs";
+
+Keep custom templates and models together in a local bundle. When choosing a model, check how its readings respond, which assets it can read, and what ranges and time constants it uses. Use the [asset model reference](/docs/core/asset-models) if you need to change that behavior.
+
+## Template bundle
+
+### One folder per template bundle
+
+<Files>
+  <Folder name="packaging-line" defaultOpen>
+    <File name="packaging-line.miravo.yaml" />
+    <File name="centrifugal-pump.asset.yaml" />
+    <File name="belt-conveyor.asset.yaml" />
+  </Folder>
+  <Folder name="~/.miravo/templates" defaultOpen>
+    <Folder name="backup-power">
+      <File name="backup-power.miravo.yaml" />
+      <File name="diesel-generator.asset.yaml" />
+    </Folder>
+    <Folder name="acme-corp">
+      <Folder name="cnc-line">
+        <File name="cnc-line.miravo.yaml" />
+        <File name="cnc-spindle.asset.yaml" />
+      </Folder>
+    </Folder>
+  </Folder>
+</Files>
+
+A template bundle folder holds exactly one root `.miravo.yaml` entry file and any number of sibling `.asset.yaml` override files. A model reference resolves to a sibling model first, then to the shared built-in model.
+
+Miravo discovers template bundles in this order: the current working directory, your personal template bundles, your namespaced personal template bundles, then the built-in templates.
+
+### Bundle creation
+
+Ask your agent to copy a template, add a model and check the result:
+
+<div className="miravo-prompt-blocks">
+
+```text
+Copy Smart Factory into an editable template named packaging-line. Add a model named coolant-pump based on the built-in centrifugal pump. Validate and lint the bundle without starting it.
+```
+
+</div>
+
+To create or copy a bundle yourself, use `miravo init`. It creates a folder under `~/.miravo/templates/` (or `$MIRAVO_HOME/templates/`). You can then refer to the bundle by name.
+
+<Tabs items={["Create", "Fork", "Add model"]}>
+  <Tab value="Create">
+
+```bash
+miravo init packaging-line
+```
+
+Validate it before you run it.
+
+```bash
+miravo validate packaging-line
+```
+
+  </Tab>
+  <Tab value="Fork">
+
+Copy a built-in template into a new editable folder. Built-in model references stay shared until you add sibling overrides. Forking a local or namespaced bundle also copies its sibling `.asset.yaml` files.
+
+```bash
+miravo init packaging-line --from smart-factory
+```
+
+Copy from a namespaced template bundle.
+
+```bash
+miravo init packaging-line --from acme-corp/cnc-line
+```
+
+  </Tab>
+  <Tab value="Add model">
+
+Create a blank model in a template bundle.
+
+```bash
+miravo models add coolant-pump --in packaging-line
+```
+
+Copy a built-in model into the bundle as a sibling file.
+
+```bash
+miravo models add coolant-pump --in packaging-line --from centrifugal-pump
+```
+
+  </Tab>
+</Tabs>
+
+`miravo models add` also registers the new model in the bundle's entry template as an assignment with `count: 1`. Delete that assignment if you only want the file.
+
+<Callout>
+  Built-in model references stay shared by default. To override a built-in model, copy it under its own name, for example `miravo models add centrifugal-pump --in packaging-line --from centrifugal-pump`, then edit the copy.
+</Callout>
+
+### Bundle validation
+
+Run validation after moving, renaming, or adding files.
+
+```bash
+miravo validate packaging-line
+```
+
+Validation fails when:
+
+- the folder has zero or several root `.miravo.yaml` files,
+- a model reference has no sibling or built-in `.asset.yaml`, or
+- an asset file's name does not match its `model.name`, as in `centrifugal-pump.asset.yaml` with `model.name: centrifugal-pump`.
+
+After validation passes, run lint for correctness diagnostics and realism advice.
+
+```bash
+miravo lint packaging-line
+```
+
+Fix correctness errors before running the template. For a realism warning, check the observed behavior and record why you keep it. Change the model's dynamics only when the behavior warrants it. `--strict` fails on warnings as well as errors.
+
+## Reference
+
+| Path or command | Notes |
+| --- | --- |
+| `~/.miravo/templates/<bundle>/` | A personal template bundle folder |
+| `~/.miravo/templates/<namespace>/<bundle>/` | A namespaced template bundle folder |
+| `miravo init <name>` | Create a template bundle folder |
+| `miravo init <name> --from <src>` | Copy a template bundle from a built-in, a namespace, or an absolute folder |
+| `miravo models add <model> [--in <id>]` | Add a blank asset model file and register it in the entry template |
+| `miravo models add <model> --from <src>` | Copy one model from a built-in, a namespace, or an absolute file |
+| `miravo validate [<id>]` | Check schema, references, and file layout |
+| `miravo lint [<id>] [--strict]` | Check correctness and realism rules |
+| `MIRAVO_HOME` | Moves personal template bundles, persisted state, auth, and integration targets to another base directory |
+
+## Related pages
+
+<Cards>
+  <Card title="Asset models" href="/docs/core/asset-models">
+    Define readings, controls and inputs for a machine.
+  </Card>
+  <Card title="Templates" href="/docs/core/templates">
+    Place machines in the plant and set protocol coverage.
+  </Card>
+  <Card title="CLI reference" href="/docs/cli/reference">
+    Look up flags for creating and validating bundles.
+  </Card>
+  <Card title="Lint rules" href="/docs/cli/reference#miravo-lint">
+    Check a model or template for errors and realism warnings.
+  </Card>
+</Cards>

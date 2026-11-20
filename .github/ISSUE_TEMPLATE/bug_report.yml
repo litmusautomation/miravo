@@ -1,0 +1,24 @@
+name: Bug Report
+description: Something isn't working.
+labels: ['bug']
+body:
+  - type: textarea
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, what you got. A repro (steps, repo, or model file) helps a lot.
+      placeholder: |
+        Ran `miravo run plant.miravo.yaml`, expected MQTT messages on `plant/+/temp`, got silence.
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Miravo version
+      placeholder: 'output of `miravo --version`'
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Anything else?
+      description: Logs, screenshots, OS, related issues — optional.
+    validations:
+      required: false

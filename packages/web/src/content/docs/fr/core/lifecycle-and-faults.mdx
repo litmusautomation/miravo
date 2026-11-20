@@ -1,0 +1,219 @@
+---
+title: "Cycle de vie et défauts"
+description: "Modélisez l'usure au fil des heures de fonctionnement et des modes de panne nommés qui modifient les valeurs d'exécution, puis observez l'évolution de la santé dans les tags et la sortie protocole."
+icon: Activity
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+import { Tab, Tabs } from "fumadocs-ui/components/tabs";
+
+Les étapes du cycle de vie décrivent l'usure au fil des heures de fonctionnement. Les défauts décrivent les pannes et leurs effets. Un déclencheur automatique peut s'appuyer sur une étape du cycle de vie, une condition de procédé ou un taux seul. Vous pouvez aussi déclencher un défaut manuellement.
+
+## Usure et pannes
+
+### Étapes de cycle de vie
+
+```yaml
+lifecycle:
+  stages:
+    - name: healthy
+      duration_hours: [4000, 7000]
+      effects: {}
+    - name: degraded
+      duration_hours: [1000, 2000]
+      effects:
+        vibration_baseline: { multiplier: 1.4 }
+        bearing_temperature: { offset: 8 }
+    - name: critical
+      duration_hours: [300, 700]
+      effects:
+        vibration_baseline: { multiplier: 2.0 }
+        bearing_temperature: { offset: 18 }
+```
+
+Les étapes forment une liste ordonnée. L'auteur du modèle choisit les noms et le nombre. `duration_hours` est une plage `[min, max]` : chaque asset reçoit sa propre durée aléatoire dans cette plage. Les effets se fondent sur 60 secondes simulées à chaque transition.
+
+`lifecycle.running_member` est facultatif. Il doit désigner un membre Boolean du même modèle, et les heures de fonctionnement n'avancent que tant que la valeur de process de ce membre au pas précédent est vraie. Sans lui, les heures de fonctionnement s'accumulent toujours. Tous les modèles intégrés le définissent, sauf `storage-tank`, un réservoir passif sans état de marche : une machine d'une ligne de production cesse donc de s'user quand son poste est hors équipe, en pause, arrêté ou affamé. Les assets créés avec `starting_hours` démarrent à cet âge dans tous les cas. `lifecycle.hours_member` est facultatif et désigne un membre intégrateur qui compte les heures de fonctionnement (comme `runtime_hours`) ; il démarre à `starting_hours` plus son `initial_value`, qui doit être un nombre, et reprend les heures de fonctionnement sauvegardées après un redémarrage, de sorte qu'un asset usé affiche un compteur réaliste.
+
+### Maintenance et usure
+
+La maintenance conserve les heures de fonctionnement. Elle rétablit une étape de cycle de vie, relance l'horloge de l'étape, conserve les durées d'étape aléatoires de l'asset et ramène les effets en 60 secondes simulées. Par défaut, elle efface aussi les défauts actifs et annule les précurseurs en attente. Chaque maintenance émet un événement `asset:maintenance` (`reason: manual` ou `scheduled`), visible dans le journal d'événements.
+
+Pour planifier une maintenance préventive dans le modèle, renseignez `lifecycle.maintenance`. La première intervention a lieu un intervalle après la création, même pour les assets créés avec `starting_hours`.
+
+```yaml
+lifecycle:
+  maintenance:
+    interval_hours: 2000      # heures de fonctionnement entre deux interventions
+    restores_to: healthy      # facultatif, première étape par défaut
+  stages:
+    # ...
+```
+
+Un template peut définir ou remplacer le plan par asset avec `maintenance` sur l'affectation. Elle prend les mêmes champs et remplace `lifecycle.maintenance` du modèle pour ces assets. Miravo refuse de créer un asset dont `restores_to` n'est pas une étape de son modèle, ou dont le modèle n'a pas de cycle de vie.
+
+```yaml
+- { model: cnc-spindle, id: cnc-op10, starting_hours: 66, maintenance: { interval_hours: 15, restores_to: degraded } }
+```
+
+Pour autoriser la maintenance manuelle, exposez-la comme une méthode avec le runtime `reset-lifecycle`. Les deux champs sont facultatifs : `stage` (par défaut `restores_to`, sinon la première étape) et `clear_faults` (`true` par défaut).
+
+```yaml
+methods:
+  Maintain:
+    description: "Service the pump: restore the healthy stage."
+    runtime:
+      type: reset-lifecycle
+    output_arguments:
+      accepted: { data_type: Boolean }
+```
+
+Les clients OPC UA l'appellent comme une méthode. Via l'API admin, envoyez une commande. L'API admin exige des identifiants sauf si Miravo tourne avec `--no-auth` ; les exemples ci-dessous utilisent donc `admin:admin`, la valeur par défaut.
+
+```bash
+curl -s -u admin:admin http://127.0.0.1:8080/api/commands \
+  -H 'content-type: application/json' \
+  -d '{"type":"invokeMethod","assetId":"pump-001","method":"Maintain"}'
+```
+
+Les modèles intégrés de pompe, de moteur, de compresseur et de convoyeur incluent `Maintain`. La CLI peut appeler cette méthode avec [`miravo call`](/fr/docs/cli/reference#miravo-call).
+
+### Défauts
+
+```yaml
+faults:
+  - name: cavitation
+    trigger:
+      condition: "discharge_pressure < 2.5"
+      rate_per_hour: 36
+    effects:
+      vibration_radial: { spike: 1.8, duration_s: 180 }
+      flow_rate: { multiplier: 0.75, duration_s: 180 }
+
+  - name: bearing_wear
+    trigger:
+      lifecycle_stage: degraded
+      rate_per_hour: 14.4
+    effects:
+      bearing_temperature: { offset: 6, duration_s: 600 }
+```
+
+Une condition de défaut lit les valeurs de process du pas précédent, avant les effets d'observation. Les sous-pas permettent aux défauts de s'enchaîner au sein d'un tick accéléré.
+
+`rate_per_hour` est un taux de Poisson. À chaque pas simulé de `dt` secondes, le défaut se déclenche avec `p = 1 - exp(-rate_per_hour * dt / 3600)`.
+
+`trigger.lifecycle_stage` correspond à une seule étape. Miravo vérifie cette condition à chaque sous-pas. Un défaut `bearing_wear` avec `lifecycle_stage: early_wear` peut se déclencher pendant `early_wear`. Quand l'asset atteint `degraded` ou une étape ultérieure, un défaut actif suit encore sa durée prévue, mais le déclencheur ne correspond plus. Pour couvrir plusieurs étapes, ajoutez un défaut par étape ou remplacez `lifecycle_stage` par une `condition`. Pour une panne de fin de vie, utilisez `lifecycle_stage: critical` et omettez `duration_s` pour que le défaut reste actif jusqu'à son effacement. Choisissez un taux qui rend la panne probable pendant la durée minimale `duration_hours` de l'étape. Le modèle intégré de broche CNC comporte une panne au stade critique.
+
+`duration_s`, `onset_s` et `recovery_s` sont des secondes simulées. L'effet le plus long fixe le moment où le défaut s'efface seul. Omettez la durée pour un effacement manuel, et omettez `onset_s` ou `recovery_s` pour un changement instantané. Les rampes suivent le temps simulé, pas le nombre de ticks.
+
+Sur un effet en forme d'objet, `quality: bad` ou `quality: uncertain` dégrade la qualité rapportée du membre tant que le défaut est actif (la pire des deux entre ce réglage et la qualité d'observation). La qualité atteint le champ MQTT `quality` et le StatusCode OPC UA. Modbus n'a pas de canal de qualité. Sparkplug utilise la propriété Int32 standard `Quality` : good=192, uncertain/bad=0 (Sparkplug ne définit pas de code UNCERTAIN). Par exemple, `liquid_temperature: { multiplier: 0, quality: bad, duration_s: 900 }` modélise une sonde RTD en circuit ouvert.
+
+### Précurseurs de défauts
+
+Un `precursor` modifie les mesures avant l'activation d'un défaut. Lorsque le déclencheur se produit, les effets `multiplier` et `offset` passent linéairement de leur valeur neutre à leur amplitude configurée pendant `duration_s`. Miravo active le défaut et émet `fault:triggered` à la fin de la rampe.
+
+```yaml
+faults:
+  - name: bearing_wear
+    trigger:
+      lifecycle_stage: degraded
+      rate_per_hour: 14.4
+    precursor:
+      duration_s: 1800
+      effects:
+        vibration_axial: { multiplier: 1.15 }
+        bearing_temperature: { offset: 2 }
+    effects:
+      vibration_axial: { multiplier: 1.4, duration_s: 600 }
+      bearing_temperature: { offset: 6, duration_s: 600 }
+```
+
+Pendant le précurseur, il n'y a aucun événement, les bindings `fault-active` et `fault-count` ne changent pas, et la dérive n'apparaît que dans les valeurs des membres. L'état persisté reprend le précurseur après un redémarrage. La phase de précurseur ne tire aucun nombre aléatoire.
+
+Listez aussi chaque membre du précurseur dans les `effects` du défaut. Le précurseur prend fin à l'activation, ou s'estompe pendant que le `onset_s` de cet effet monte. Gardez des amplitudes de précurseur inférieures à celles du défaut. Par défaut, `miravo inject` et `triggerFault` sautent le précurseur et activent le défaut immédiatement. Utilisez `miravo inject pump-001 bearing_wear --gradual` pour exécuter d'abord le précurseur déclaré. La commande admin accepte `gradual: true` sur `triggerFault` via `POST /api/commands` et `POST /api/view/commands`. Sans `precursor` déclaré, l'injection progressive échoue avec une indication pour en ajouter un au modèle. Répéter un déclenchement progressif pendant la rampe laisse son compteur inchangé. `inject --clear`, une méthode `clear-faults` comme `ResetFault` et la maintenance l'annulent.
+
+Pour rendre la panne progressive visible, augmentez la vitesse avec `miravo speed 15` : les 1800 secondes simulées de l'exemple prennent deux minutes avant l'activation. Le `duration_s` du défaut lui-même commence à l'activation, pas au début du précurseur.
+
+### Injection et effacement des défauts
+
+Demandez à votre agent de tester un défaut sur une pompe en marche :
+
+<div className="miravo-prompt-blocks">
+
+```text
+Déclenche une cavitation sur pump-001. Montre-moi quelles mesures changent, puis efface le défaut et vérifie que la pompe reprend son fonctionnement.
+```
+
+</div>
+
+Pour déclencher ou effacer le défaut vous-même, utilisez la CLI ou l'API admin.
+
+<Tabs items={["CLI", "API admin"]}>
+  <Tab value="CLI">
+
+Injectez un défaut.
+
+```bash
+miravo inject pump-001 cavitation
+```
+
+Effacez le même défaut.
+
+```bash
+miravo inject pump-001 cavitation --clear
+```
+
+  </Tab>
+  <Tab value="API admin">
+
+Déclenchez un défaut.
+
+```bash
+curl -s -u admin:admin http://127.0.0.1:8080/api/commands \
+  -H 'content-type: application/json' \
+  -d '{"type":"triggerFault","assetId":"pump-001","fault":"cavitation"}'
+```
+
+Effacez le même défaut.
+
+```bash
+curl -s -u admin:admin http://127.0.0.1:8080/api/commands \
+  -H 'content-type: application/json' \
+  -d '{"type":"clearFault","assetId":"pump-001","fault":"cavitation"}'
+```
+
+  </Tab>
+</Tabs>
+
+## Référence
+
+| Champ ou binding | Notes |
+| --- | --- |
+| `duration_hours` | Plage `[min, max]` de la durée d'étape, tirée au hasard par asset |
+| Champs d'effet de cycle de vie | `multiplier`, `offset` |
+| Compléments d'étape de cycle de vie | `scrap_rate_add` (voir [Lignes de production](/fr/docs/core/production-lines)) |
+| Champs de déclencheur de défaut | `lifecycle_stage`, `condition`, `rate_per_hour` |
+| Champs d'effet de défaut | `spike`, `multiplier`, `offset`, `quality`, `duration_s`, `onset_s`, `recovery_s` |
+| Champs de précurseur de défaut | `duration_s`, `effects` (par membre `multiplier` et `offset`) |
+| Effet de production d'un défaut | `production_effect` : `stop`, `{ derate }` ou `{ scrap }` |
+| Maintenance du cycle de vie | `interval_hours`, `restores_to` |
+| Méthode de maintenance | `runtime.type: reset-lifecycle`, `stage` et `clear_faults` en option |
+| Bindings d'état de défaut | `fault-active`, `fault-count`, `active-fault-code`, `health-state` |
+| Binding de cycle de vie | `lifecycle-stage` |
+
+## Pages liées
+
+<Cards>
+  <Card title="Modèles d'asset" href="/fr/docs/core/asset-models">
+    Ajoutez les étapes de cycle de vie et les défauts à un modèle d'asset.
+  </Card>
+  <Card title="Générateurs" href="/fr/docs/core/generators">
+    Définissez les valeurs de procédé qu'un défaut peut modifier.
+  </Card>
+  <Card title="miravo inject" href="/fr/docs/cli/reference#miravo-inject">
+    Déclenchez et effacez des défauts sur un asset en marche.
+  </Card>
+  <Card title="Moteur à induction AC" href="/fr/docs/models/ac-induction-motor">
+    Consultez les pannes et la méthode de maintenance du moteur intégré.
+  </Card>
+</Cards>

@@ -1,0 +1,58 @@
+---
+title: "Protocoles"
+description: "Connectez votre logiciel à une usine Miravo en marche via OPC UA, Modbus TCP, MQTT, Sparkplug B ou Siemens S7."
+icon: Network
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+## Une usine pour votre client
+
+Demandez à votre [agent](/fr/docs/agents) de lancer l'usine et de vérifier le protocole utilisé par votre logiciel.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance la smart factory pour mon client Modbus TCP. Lis la consigne de vitesse de la broche CNC et donne-moi l'endpoint, l'adresse du registre et l'ordre des octets.
+```
+
+</div>
+
+Pour lancer l'usine vous-même, exécutez `miravo start -t smart-factory`. Le résumé de démarrage indique les endpoints. Une même usine alimente tous ses protocoles actifs en même temps. [Limitez la portée des protocoles](/fr/docs/core/templates#choisir-les-protocoles-et-leur-périmètre) si un client n'a besoin que d'une partie de l'usine. Sparkplug B inclut toujours tous les équipements.
+
+## Guides de connexion
+
+<Cards>
+  <Card title="OPC UA" href="/fr/docs/protocols/opcua">
+    Parcourez les équipements, abonnez-vous à leurs valeurs et appelez leurs méthodes depuis un client OPC UA.
+  </Card>
+  <Card title="Modbus TCP" href="/fr/docs/protocols/modbus">
+    Interrogez les registres holding et décodez une consigne de vitesse de broche.
+  </Card>
+  <Card title="MQTT" href="/fr/docs/protocols/mqtt">
+    Abonnez-vous aux valeurs en direct sur des topics qui suivent la hiérarchie de l'usine.
+  </Card>
+  <Card title="Sparkplug B" href="/fr/docs/protocols/sparkplug">
+    Connectez une application hôte Sparkplug et vérifiez que les Devices publient leurs données.
+  </Card>
+  <Card title="Siemens S7" href="/fr/docs/protocols/s7">
+    Lisez et écrivez des valeurs avec un client S7 classique et des adresses DB absolues.
+  </Card>
+</Cards>
+
+## Pages liées
+
+<Cards>
+  <Card title="Référence CLI" href="/fr/docs/cli/reference#miravo-start">
+    Choisissez les protocoles à démarrer et définissez leurs ports.
+  </Card>
+  <Card title="Variables d'environnement" href="/fr/docs/cli/environment-variables#runtime-variables">
+    Consultez les ports par défaut et définissez les adresses d'écoute.
+  </Card>
+  <Card title="Tags dans la Console" href="/fr/docs/console/tags">
+    Trouvez l'adresse d'une valeur en direct et exportez une liste de tags.
+  </Card>
+  <Card title="Litmus Edge" href="/fr/docs/integrations/litmus-edge">
+    Connectez les machines simulées, modélisez-les dans leur contexte, analysez leurs données en périphérie et transmettez les résultats.
+  </Card>
+</Cards>

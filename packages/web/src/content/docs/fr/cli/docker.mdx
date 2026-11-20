@@ -1,0 +1,163 @@
+---
+title: "Docker"
+description: "Lancez Miravo dans Docker et configurez les ports, le stockage et les sondes de santé."
+icon: Container
+---
+
+import { Callout } from "@/components/docs/mdx-primitives";
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Demandez à votre agent de lancer l'usine dans Docker et de publier les ports dont vous avez besoin.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance la smart factory dans Docker. Publie MQTT et la Console sur localhost et donne-moi les deux adresses.
+```
+
+</div>
+
+Miravo publie l'image `ghcr.io/litmusautomation/miravo:latest` dans le GitHub Container Registry. Choisissez un tag de version pour garder une version fixe.
+
+<h2 id="run-in-a-container">Démarrage du conteneur</h2>
+
+L'image exécute `start` par défaut. Le premier exemple publie MQTT et la Console. Le second publie aussi OPC UA et choisit un template. Ces commandes publient les ports sur toutes les interfaces de l'hôte. Pour un accès local, utilisez les [mappages de ports en boucle locale](#ports).
+
+```bash
+# Publier MQTT et la Console du template par défaut
+docker run --rm -p 1883:1883 -p 8080:8080 ghcr.io/litmusautomation/miravo:latest
+```
+
+```bash
+# Démarrer un autre template avec OPC UA
+docker run --rm -p 1883:1883 -p 4840:4840 -p 8080:8080 \
+  -e MIRAVO_TEMPLATE=water-treatment \
+  -e MIRAVO_NAME=plant-a \
+  ghcr.io/litmusautomation/miravo:latest start --opcua
+```
+
+<Callout type="warn" title="Ports de l'hôte">
+  Si un port de l'hôte est déjà utilisé, par exemple `1883`, `4840`, `1502` ou `8080`, changez la partie gauche de `-p` ou de `ports:`.
+</Callout>
+
+## Sparkplug B
+
+```bash
+docker run --rm -p 127.0.0.1:1884:1884 -p 127.0.0.1:8080:8080 \
+  ghcr.io/litmusautomation/miravo:latest start --sparkplug --sparkplug-host 0.0.0.0
+```
+
+Le broker Sparkplug B intégré écoute déjà sur `0.0.0.0` dans le conteneur. Le flag `--sparkplug-host` fixe cette adresse explicitement. Le préfixe `127.0.0.1:` côté hôte limite l'accès à la machine locale. Pour un broker externe, utilisez `--sparkplug --sparkplug-url mqtt://broker:1883` et omettez la publication du port Sparkplug B. Voir [Sparkplug B](/fr/docs/protocols/sparkplug) pour les identifiants, le Primary Host et le cycle de vie.
+
+<h2 id="docker-compose">Docker Compose</h2>
+
+```yaml
+services:
+  miravo:
+    image: ghcr.io/litmusautomation/miravo:latest
+    init: true
+    command: ["start", "--log-format", "json"]
+    environment:
+      MIRAVO_ADMIN_PORT: 8080
+      MIRAVO_HOME: /data/miravo
+    ports:
+      - "1883:1883"
+      - "8080:8080"
+    volumes:
+      - ./miravo-data:/data/miravo
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    stop_grace_period: 30s
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget -qO- http://127.0.0.1:8080/api/healthz > /dev/null || exit 1",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    restart: "on-failure:5"
+```
+
+## Ports
+
+| Port | Service | Rôle |
+| --- | --- | --- |
+| `1883` | MQTT | Broker intégré par défaut. `--no-mqtt` désactive MQTT. |
+| `1884` | Sparkplug B | Broker dédié si activé avec `--sparkplug` |
+| `4840` | OPC UA | Serveur OPC UA, activé par `--opcua` ou par le template |
+| `1502` | Modbus TCP | Serveur Modbus, activé par `--modbus` ou par le template |
+| `1102` | Siemens S7 | Serveur S7 classique, activé par `--s7` ou par le template |
+| `8080` | HTTP | API admin, Console intégrée, `/api/healthz`, `/api/readyz` |
+
+La Console, l'API admin et les protocoles activés écoutent sur `0.0.0.0` dans le conteneur. Le port admin est `8080` par défaut. Pour limiter l'accès à l'hôte, ajoutez le préfixe `127.0.0.1:`, comme dans `-p 127.0.0.1:1883:1883`. Pour utiliser le port standard `502` de Modbus TCP, redirigez-le vers `1502` ou configurez Modbus pour écouter sur `502`. Voir [Sécurité](/fr/docs/cli/security).
+
+## Volumes et état
+
+Montez un répertoire accessible en écriture à l'emplacement `MIRAVO_HOME` pour conserver l'état de l'usine et les templates personnalisés. L'image utilise l'UID et le GID `10001`. Cet utilisateur doit pouvoir écrire dans le répertoire de l'hôte. Si le système de fichiers du conteneur est en lecture seule, rendez `/tmp` et `MIRAVO_HOME` accessibles en écriture.
+
+Pour lancer votre propre template, montez son dossier et indiquez le chemin du fichier `.miravo.yaml` avec `--template` ou `MIRAVO_TEMPLATE`.
+
+```yaml
+volumes:
+  - ./miravo-data:/data/miravo
+  - ./packaging-line:/envs/packaging-line:ro
+environment:
+  MIRAVO_HOME: /data/miravo
+  MIRAVO_TEMPLATE: /envs/packaging-line/packaging-line.miravo.yaml
+```
+
+<h2 id="health-probes">Sondes de santé</h2>
+
+| Endpoint | Rôle | Sain quand |
+| --- | --- | --- |
+| `GET /api/healthz` | Vivacité | L'usine est en pause ou ses ticks avancent |
+| `GET /api/readyz` | Disponibilité | Les ticks avancent et les adaptateurs activés se déclarent connectés |
+
+```yaml
+livenessProbe:
+  httpGet:
+    path: /api/healthz
+    port: 8080
+readinessProbe:
+  httpGet:
+    path: /api/readyz
+    port: 8080
+```
+
+## Variables du conteneur
+
+Définissez les variables `MIRAVO_*` et `LITMUS_EDGE_*` dans `environment:` avec Compose ou avec `docker run -e`. Cet exemple change les ports MQTT et admin.
+
+```bash
+docker run --rm \
+  -e MIRAVO_ADMIN_PORT=9090 \
+  -e MIRAVO_MQTT_PORT=1884 \
+  -e MIRAVO_NAME=demo \
+  -p 1884:1884 -p 9090:9090 \
+  ghcr.io/litmusautomation/miravo:latest
+```
+
+## Suite
+
+<Cards>
+  <Card title="miravo start" href="/fr/docs/cli/reference#miravo-start">
+    Choisissez un template et réglez les ports des protocoles.
+  </Card>
+  <Card title="Variables d'environnement" href="/fr/docs/cli/environment-variables">
+    Retrouvez les valeurs par défaut de `MIRAVO_*` et `LITMUS_EDGE_*`.
+  </Card>
+  <Card title="Journalisation" href="/fr/docs/cli/logging">
+    Choisissez le texte brut ou le JSON pour les journaux du conteneur.
+  </Card>
+  <Card title="Admin API" href="/fr/docs/openapi/admin-api">
+    Retrouvez les endpoints de santé et de contrôle sur le port `8080`.
+  </Card>
+</Cards>

@@ -1,0 +1,83 @@
+---
+title: "Pompe centrifuge"
+description: "Suivez le débit, la pression et l'usure du roulement d'une pompe à vitesse variable."
+icon: Droplets
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="Illustration du modèle Pompe centrifuge"
+    className="mx-auto block aspect-[3/2] h-auto max-h-[28rem] w-auto max-w-full rounded-[var(--miravo-radius-stadium-sm)] object-contain"
+    src="/maquette/spec-centrifugal-pump.webp"
+  />
+</div>
+
+La pompe simule le débit et la hauteur manométrique à plusieurs vitesses. Elle mesure séparément les vibrations axiale et radiale. Dans la [Station de traitement de l'eau](/fr/docs/templates/water-treatment), des pompes de service et de secours assurent le captage et la distribution. Les cinq autres templates intégrés utilisent aussi ce modèle.
+
+## Test du modèle
+
+Demandez à votre agent de lancer le test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance la station de traitement de l'eau. Déclenche progressivement l'usure du roulement sur water-treatment-pump-001 et montre-moi les vibrations axiale et radiale et la température du roulement avant et après l'apparition du défaut.
+```
+
+</div>
+
+Pour faire le test vous-même, [installez Miravo](/fr/docs#installer-miravo-vous-même) et lancez ces commandes depuis le terminal quand le simulateur est à l'arrêt.
+
+```bash
+miravo start -t water-treatment -d
+miravo inject water-treatment-pump-001 bearing_wear --gradual
+```
+
+Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `water-treatment-pump-001`. Pour annuler le défaut, ajoutez `--clear` à la commande `miravo inject` et retirez `--gradual`.
+
+## Mesures et états
+
+| Valeur | Unité |
+| --- | --- |
+| Commandes de marche et d'amorçage, état de marche | Booléen |
+| Commande, référence et vitesse mesurée | tr/min |
+| Pression de refoulement et hauteur manométrique différentielle | bar, m |
+| Débit | m³/h |
+| Courant moteur | A |
+| Vibrations de base, axiale et radiale | mm/s |
+| Température du roulement | °C |
+| Temps de fonctionnement | h |
+| Numéro de série, numéro de modèle et fabricant | Texte |
+| Défaut actif, nombre et code des défauts, cycle de vie, santé et disponibilité | Booléen, nombre, états |
+
+## Modes de panne
+
+- Usure du roulement. Les vibrations axiale et radiale et la température du roulement augmentent pendant 30 minutes simulées, puis montent davantage.
+- Cavitation. La vibration radiale présente un pic. Le débit, la pression de refoulement et la hauteur manométrique baissent tandis que le courant augmente.
+- Déséquilibre de la roue. Les vibrations axiale et radiale et le courant moteur augmentent.
+- Grippage du roulement. La vibration radiale et la température du roulement augmentent d'abord. La vitesse tombe ensuite à zéro en 20 secondes et la production reste arrêtée jusqu'à l'effacement du défaut.
+
+## Raccordements et réglages
+
+La pompe de secours commence à prendre le relais si la pompe de service présente un défaut actif et passe sous 100 tr/min. Quand les niveaux sont raccordés, la pompe de remplissage ralentit à mesure que le niveau du réservoir de destination monte de 15 % à 85 % par défaut. La pompe de soutirage s'arrête quand le niveau du réservoir source atteint 5 % ou moins par défaut.
+
+La pompe peut suivre une demande de débit ou un [variateur de fréquence](/fr/docs/models/variable-frequency-drive) à la place de son propre programme. Consultez les [réglages et raccordements des pompes](/fr/docs/models/settings#secours-et-débit-des-pompes) pour le secours, les niveaux et le débit. L'[exemple de raccordement du variateur](/fr/docs/models/settings#raccordement-du-moteur-et-du-variateur) couvre aussi les pompes.
+
+## Pages liées
+
+<Cards>
+  <Card title="Modèles" href="/fr/docs/models">
+    Choisissez un autre équipement pour votre usine.
+  </Card>
+  <Card title="Tags" href="/fr/docs/console/tags">
+    Trouvez l'adresse que votre client doit lire.
+  </Card>
+  <Card title="Inspecter le modèle" href="/fr/docs/cli/reference#miravo-models-inspect">
+    Vérifiez les noms des tags, les valeurs par défaut et les défauts avec `miravo models inspect centrifugal-pump`.
+  </Card>
+  <Card title="Modèles personnalisés" href="/fr/docs/core/custom-content">
+    Copiez ce modèle dans un template et adaptez son comportement.
+  </Card>
+</Cards>

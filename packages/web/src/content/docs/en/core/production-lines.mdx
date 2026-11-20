@@ -1,0 +1,163 @@
+---
+title: Production lines
+description: Serial material flow, station states, production signals, and OEE inputs for assets in a template line.
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+## Line layout
+
+Ask your agent to draft a line and check the template:
+
+<div className="miravo-prompt-blocks">
+
+```text
+Build a machining line with a CNC spindle followed by a wash conveyor. Give the CNC a 45-second cycle and a 10-part buffer, then validate the template.
+```
+
+</div>
+
+To define the line yourself, use a `flow` block. Parts move one-to-one through a fixed series of stations from an unlimited source to a sink. The flow tracks finished parts and scrap. Routing, joining, bills of materials and component consumption are outside its scope. Each station references a unique explicit assignment `id` in the same line. That assignment must have `count: 1`. Other assets stay independent of the material flow.
+
+```yaml
+areas:
+  - name: production
+    lines:
+      - name: machining
+        assets:
+          - { model: cnc-spindle, id: cnc-001 }
+          - { model: belt-conveyor, id: wash-001 }
+        flow:
+          source: unlimited
+          stations:
+            - asset: cnc-001
+              ideal_cycle_s: 45
+              scrap_rate: 0.01
+              buffer_after: { capacity: 10, initial: 2 }
+            - { asset: wash-001, ideal_cycle_s: 30 }
+```
+
+Every station except the last needs a `buffer_after` with a positive capacity. The initial level must be between zero and the capacity. Scrap leaves the line immediately. Good parts enter the next buffer, and the final station feeds the sink. Interrupted work keeps its progress.
+
+## Scheduling and precedence
+
+In each simulated substep, the line resolves events after the assets are evaluated, then commits one consistent snapshot. Completions that happen at the same instant resolve upstream first, so asset declaration order does not affect flow.
+
+A station is in exactly one state. When several apply, the first in this list wins:
+
+`off_shift`, `down_planned`, `down_unplanned`, `blocked`, `starved`, `running`.
+
+`idle` is reserved for scheduled stations with nothing to do. A serial line with an unlimited source normally always has work. A full outgoing buffer blocks a station. An empty incoming buffer starves it only when the upstream station is not running, unless it already holds an interrupted part. While the upstream station runs, a station with an empty buffer is `running`: it waits for the next part at the feed's pace. Its waiting time counts as running time, so a station faster than its feed shows performance below 100% in OEE, not lost availability. While the input buffer is at or below half its capacity, a station behind a running upstream also paces itself to that upstream's current cycle time, and above half it runs at its own speed. Buffers therefore settle around half full: they fill while a downstream station is stopped and drain back to half after it recovers. A stopped upstream is never paced, so the station drains its buffer at its own speed and then starves.
+
+### Shifts
+
+The optional top-level `shifts` block sets a weekly local-time pattern. Simulated time zero equals `shifts.start` (default `mon 06:00`). `timezone_offset_h` describes the local calendar and does not shift a start time that is already local. Overnight shifts work. Without `shifts`, stations are always scheduled.
+
+```yaml
+shifts:
+  start: mon 06:00
+  timezone_offset_h: 0
+  pattern:
+    - days: [mon, tue, wed, thu, fri]
+      start: "06:00"
+      end: "14:00"
+      breaks: [{ start: "10:00", minutes: 15 }]
+  changeovers:
+    - { station: cnc-001, every_parts: 500, minutes: 20 }
+```
+
+Changeovers count every completed part, good and scrap. Their durations run in simulated time, including through breaks and off-shift time. Breaks and changeovers are `down_planned`.
+
+A changeover can also reset members of the station's model with `resets`, for example tool wear on a tool change. Each listed member restarts from its initial value when the changeover starts. Every name must be a generated member of that model other than the lifecycle hour meter, or the template fails validation.
+
+```yaml
+    - { station: cnc-001, every_parts: 400, minutes: 15, resets: [tool_wear_pct] }
+```
+
+### Manual station stops
+
+A user-written `run_command: false` puts the station in `down_planned` with reason `manual_stop`. Only explicit line membership enables this gating. When the station stops or runs, Miravo also writes the writable Boolean `run_command` itself (false when stopped, true when running) without creating a user override. Physics settles through the model's own generators over the following substeps.
+
+### Fault effects
+
+A fault can declare `production_effect: stop`, `{ derate: 0.5 }`, or `{ scrap: 0.3 }`. Active derates multiply, and the effective cycle time is the ideal time divided by that product.
+
+The scrap probability is the station `scrap_rate` plus the lifecycle stage `scrap_rate_add` plus any active fault scrap, clamped to [0, 1]. A scrap probability of zero consumes no random draws. Each station's random stream derives from the seed and the asset identity, so it does not depend on spawn order. Production uses that same stream.
+
+### Minor stops
+
+Real stations lose time to short stops: jams, misfeeds, sensor trips. Add `minor_stops` to a station to model them:
+
+```yaml
+- { asset: cnc-001, ideal_cycle_s: 45, minor_stops: { rate_per_hour: 4, mean_s: 40 } }
+```
+
+Stops start mid-part at `rate_per_hour` of processing time (a Poisson process). Their durations follow an exponential distribution with mean `mean_s`. The station is `down_unplanned` with `stop_reason: minor_stop` and counts as lost availability. The draws come from the station's own stream, so they are deterministic per seed and independent of time acceleration. Without `minor_stops` there are none.
+
+### Cycle-time spread
+
+With `cycle_cv` above zero, each part gets a cycle time when it starts: the effective cycle time multiplied by 1 + |N(0, `cycle_cv`)|. This can only lengthen a cycle. For an uninterrupted station that runs at its own pace with no derating, the spread alone gives about 98.4% performance at the default `cycle_cv: 0.02` and about 96% at 0.05. Set `cycle_cv: 0` for an exact cycle. The draws come from a stream of their own, derived from the station's, so they are deterministic per seed and leave the asset's signal noise unchanged. A station paced to its feed follows the feed's mean cycle.
+
+## Published members
+
+Miravo appends these read-only members to each station after the model's own members. Non-station assets do not get them.
+
+| Members | Type and meaning |
+| --- | --- |
+| `state` | UInt16: running=0, idle=1, starved=2, blocked=3, down_planned=4, down_unplanned=5, off_shift=6 |
+| `state_label`, `stop_reason` | Strings. `stop_reason` is a fault name, `minor_stop`, `break`, `changeover`, `manual_stop`, `blocked`, `starved`, `off_shift`, or empty. |
+| `good_count`, `scrap_count` | UInt32 counters that wrap at 2³² |
+| `ideal_cycle_time`, `actual_cycle_time` | Double seconds. Actual is the elapsed time of the last completed cycle, including interruptions. |
+| `time_<state>_s` | Seven Double cumulative durations, one per state |
+| `scheduled_time_s` | Double seconds of planned production time: everything except `off_shift` and shift `break`. Changeover, manual stop, faults, blocked and starved time stay in. Starved time is time with an empty buffer behind a stopped feed. `time_down_planned_s` still counts breaks. |
+| `run_id` | String UUID per line. It changes on start, reset, and line recreation or reload. |
+
+A restart is a fresh run. Counters do not persist. The CNC, press, and conveyor models carry no production counters or `availability_state` of their own, so use the injected members.
+
+MQTT and OPC UA publish every injected member. Modbus appends the numeric ones inside the asset block and skips Strings. `miravo status --json` includes `state.lines` summaries with stations and buffer levels, and `/api/state` includes each station's `production` signals.
+
+### Line loading and removal
+
+A station loaded at runtime publishes a complete initial snapshot, with zero counters and timers, in the next tick delta. Writing Start to a stopped station is corrected in the actual `run_command` and in the published delta.
+
+To remove a line, unload its template with `miravo unload <template>` or from the Console. `miravo remove` rejects individual stations. A runtime load checks for explicit-ID collisions and injected-member conflicts first, and a failed load rolls back without reserving station IDs. Reloading one line leaves the `run_id` of other lines unchanged. Litmus Edge exports use the same generated names as the runtime, so explicit IDs do not advance the prefix counters.
+
+## OEE reference
+
+`examples/oee-reference/` reads published signals only:
+
+- availability = running / scheduled (planned production time: shift breaks excluded, changeovers and manual stops included)
+- performance = total × ideal / running
+- quality = good / total
+- OEE = the product of the three
+
+Ask your agent to measure a shift:
+
+<div className="miravo-prompt-blocks">
+
+```text
+Run the Smart Factory for eight simulated hours at 1000x with seed 42. When it pauses, calculate OEE from the published station values.
+```
+
+</div>
+
+To measure one shift yourself, start with `miravo start --seed 42 --speed 1000 --run-for 8h`. The engine pauses at exactly 28,800 simulated seconds while the signals stay readable. Compute the ratios, then run `miravo stop`.
+
+Zero denominators give zero, and ratios are not clipped. Do not mix different `run_id` values, and do not use wrapped lifetime counters across a wrap. The deterministic fault example stops station two for 30 seconds. It shows blocking, starvation, and an exact three-part deficit at the sink over two hours.
+
+## Related pages
+
+<Cards>
+  <Card title="Smart Factory" href="/docs/templates/smart-factory">
+    Test a stop on a built-in machining line.
+  </Card>
+  <Card title="Template schema" href="/docs/core/templates">
+    Place stations in a template and set protocol coverage.
+  </Card>
+  <Card title="Lifecycle and faults" href="/docs/core/lifecycle-and-faults">
+    Set how a failure stops a station, slows it down or increases scrap.
+  </Card>
+  <Card title="Litmus Edge" href="/docs/integrations/litmus-edge">
+    Connect a simulated line and analyze OEE and downtime at the edge.
+  </Card>
+</Cards>

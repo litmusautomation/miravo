@@ -1,0 +1,65 @@
+---
+title: "MQTT"
+description: "Subscribe to live Miravo values on MQTT topics that follow the plant hierarchy."
+icon: Radio
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+## MQTT connection
+
+<div className="miravo-prompt-blocks">
+
+```text
+Start the smart factory on MQTT. Read the CNC spindle speed feedback and give me the broker URL, topic and a sample message for my dashboard.
+```
+
+</div>
+
+To start it yourself, run `miravo start -t smart-factory`. MQTT is on by default. The embedded broker listens at `mqtt://127.0.0.1:1883`. Use `--mqtt-port` and `--mqtt-host` to change the endpoint or `--no-mqtt` to turn it off.
+
+For a client on another machine, read [Security](/docs/cli/security) first. Any client that reaches the embedded broker can subscribe and publish without authentication or TLS. To control a machine, use the [Console](/docs/console/control#operate) or the admin API. On an isolated network, pass `--mqtt-host 0.0.0.0` or set `MIRAVO_MQTT_HOST` or `protocols.mqtt.host` to a reachable bind address. Use [**Control** in the Console](/docs/console/control#mqtt-and-sparkplug-connections) to change broker settings or connect Miravo to an external broker.
+
+## Smart Factory topics
+
+Connect [MQTT Explorer](http://mqtt-explorer.com/) to `localhost:1883` and subscribe to `#` for the full plant. To see only CNC tags, subscribe to `MiravoWorks/smart-factory/production/machining/cnc-001/#`. Topics follow `enterprise/site/area/line/asset/member`.
+
+To subscribe from a shell with Node.js installed, run:
+
+```bash
+npx mqtt sub -h 127.0.0.1 -p 1883 -t 'MiravoWorks/smart-factory/#' -v
+```
+
+With Mosquitto installed, run `mosquitto_sub -h 127.0.0.1 -p 1883 -t '#' -v`. Each line shows a topic and its payload. Here is a sample topic and JSON message:
+
+```text
+MiravoWorks/smart-factory/production/machining/cnc-001/spindle_speed_feedback
+{"value":7999.6368005619,"timestamp":1791170002313,"quality":"good","unit":"rpm","assetId":"cnc-001","model":"cnc-spindle","dataType":"Double"}
+```
+
+`timestamp` is in milliseconds since the Unix epoch. `quality` is `good`, `uncertain` or `bad`. `unit` appears when the tag has one. Find the full topic list with `miravo adapter inspect mqtt` or in **Tags** in the Console.
+
+<h2 id="verify-data-is-flowing">Live and retained values</h2>
+
+A new subscriber gets the last retained value for each matching topic right away, even for tags that stay constant. Keep the subscription open to see live spindle speed feedback. With the embedded broker, `miravo status` shows how many MQTT clients are connected. With an external broker, it shows whether Miravo is connected to that broker. For scripts, use `GET /api/metrics`.
+
+Set `protocols.mqtt.payload: plain` to publish bare UTF-8 values such as `7999.6368005619`, `true` or `running`. Use the default `envelope` when your client needs timestamps, quality or units.
+
+Set `protocols.mqtt.retain: false` to stop retaining new values. When you remove an asset with retain enabled, Miravo automatically clears its retained topics on the connected broker. If you run with `--mqtt-mode external`, the broker keeps retained messages after Miravo stops. [Clear old MQTT topics](/docs/troubleshooting#mqtt-topics-remain-after-you-stop) if they still appear in your client.
+
+## Next steps
+
+<Cards>
+  <Card title="Console Tags" href="/docs/console/tags">
+    Filter by MQTT and download the topic list as CSV.
+  </Card>
+  <Card title="CLI probe" href="/docs/cli/reference#miravo-probe">
+    Verify MQTT publications from a local broker.
+  </Card>
+  <Card title="Sparkplug B" href="/docs/protocols/sparkplug">
+    Connect a Sparkplug Host Application to Device metrics and lifecycle messages.
+  </Card>
+  <Card title="Litmus Edge" href="/docs/integrations/litmus-edge">
+    Connect simulated MQTT sensors and use their topics in your edge workflow.
+  </Card>
+</Cards>

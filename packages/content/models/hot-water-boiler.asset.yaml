@@ -1,0 +1,708 @@
+schema_version: "2"
+model:
+  name: hot-water-boiler
+  namespace: com.miravo.industrial.boiler
+  description: "Industrial hot water boiler with explicit firing state, thermal lag, pressure response, and surfaced fault health"
+
+display:
+  headline: [supply_temperature, firing_rate, system_pressure]
+
+parameters:
+  rated_output_kw:
+    type: float
+    default: 500
+    min: 50
+    max: 5000
+    unit: kW
+  rated_pressure_bar:
+    type: float
+    default: 3.0
+    min: 1
+    max: 10
+    unit: bar
+  supply_temp_setpoint_c:
+    type: float
+    default: 80
+    min: 40
+    max: 100
+    unit: degC
+  return_temp_design_c:
+    type: float
+    default: 60
+    min: 30
+    max: 80
+    unit: degC
+  min_firing_pct:
+    type: float
+    default: 0
+    min: 0
+    max: 100
+    unit: "%"
+  efficiency:
+    type: float
+    default: 0.92
+    min: 0.5
+    max: 1.0
+    unit: pu
+  # 0 = fire to the daily firing_schedule; 1 = fire to the heat the plant must deliver (the
+  # load_*_kw inputs), as one boiler of an equally rated lead/lag group
+  demand_follow:
+    type: int
+    default: 0
+    min: 0
+    max: 1
+  # Position in the lead/lag sequence: 0 = lead (always fires, at min_firing_pct or more), 1 and 2 =
+  # lag boilers that cut in once the load exceeds what the boilers ahead of them can carry
+  stage:
+    type: int
+    default: 0
+    min: 0
+    max: 5
+
+inputs:
+  load_a_kw:
+    default: 0
+    unit: kW
+    description: "Heat delivered to a customer this plant serves (a substation's heat_delivered_kw). The load_a..d inputs add up to the heat the boiler group must produce. Only read when demand_follow is 1."
+  load_b_kw:
+    default: 0
+    unit: kW
+    description: "Heat delivered to a second customer."
+  load_c_kw:
+    default: 0
+    unit: kW
+    description: "Heat delivered to a third customer."
+  load_d_kw:
+    default: 0
+    unit: kW
+    description: "Heat delivered to a fourth customer."
+  loop_return_temp:
+    default: 60
+    unit: degC
+    description: "Temperature of the water coming back from the network (a substation's primary_return_temp). Only read when demand_follow is 1; otherwise the return is the supply minus 4 K."
+
+methods:
+  Start:
+    description: "Enable the boiler firing sequence."
+    runtime:
+      type: set-members
+      writes:
+        - member: run_command
+          value: true
+        - member: firing_schedule
+          value: 55
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the start request is accepted."
+  Stop:
+    description: "Disable the boiler firing sequence."
+    runtime:
+      type: set-members
+      writes:
+        - member: run_command
+          value: false
+        - member: firing_schedule
+          value: 0
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the stop request is accepted."
+  ResetFault:
+    description: "Reset the active boiler fault."
+    runtime:
+      type: clear-faults
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the reset request is accepted."
+  SetFiringRate:
+    description: "Set the requested firing schedule target."
+    input_arguments:
+      firing_percent:
+        data_type: Double
+        unit: "%"
+        description: "Requested firing demand."
+    runtime:
+      type: set-members
+      writes:
+        - member: firing_schedule
+          argument: firing_percent
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the setpoint request is accepted."
+
+members:
+  # Identity and nameplate
+  serial_number:
+    kind: property
+    data_type: String
+    access: read
+    default: "SN-0000"
+
+  model_number:
+    kind: property
+    data_type: String
+    access: read
+    default: "HWB-500"
+
+  manufacturer:
+    kind: property
+    data_type: String
+    access: read
+    default: "Miravo Industrial"
+
+  # Commands and process
+  run_command:
+    kind: variable
+    data_type: Boolean
+    access: readwrite
+    default: true
+
+  firing_schedule:
+    kind: variable
+    data_type: Double
+    access: readwrite
+    unit: "%"
+    eu_range: [0, 100]
+    generator:
+      # Daily firing schedule + MRN for weather/demand variation (±5%)
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: 1.0
+          input:
+            generator:
+              type: timetable
+              repeat: true
+              interpolation: step
+              points:
+                - { time: 0, value: 55 }
+                - { time: 18000, value: 55 }
+                - { time: 25200, value: 80 }
+                - { time: 61200, value: 65 }
+                - { time: 72000, value: 35 }
+                - { time: 79200, value: 0 }
+                - { time: 86400, value: 0 }
+        - weight: 1.0
+          input:
+            generator:
+              type: mean-reverting-noise
+              mean: 0
+              tau: 3600
+              sigma: 5
+              initial_value: 0
+              min: -12
+              max: 12
+      # Base-load floor while running; 0 keeps the full daily swing (night setback to 0)
+      min: "$param.min_firing_pct"
+      max: 100
+
+  firing_reference:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 100]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          # Lead/lag, sequential loading: this boiler carries the load above the boilers ahead of
+          # it (stage x rating), up to 100 %. The lead never drops below min_firing_pct; a lag
+          # boiler cuts in at min_firing_pct and stays until the load falls 0.02 of a rating below
+          # its cut-in (0.06 of hysteresis).
+          type: expression
+          expression: "(1 - $param.demand_follow) * firing_schedule + $param.demand_follow * max(100 * clamp(($port.load_a_kw + $port.load_b_kw + $port.load_c_kw + $port.load_d_kw) / $param.rated_output_kw - $param.stage, 0, 1), $param.min_firing_pct * max(1 - min(1, $param.stage), clamp((($port.load_a_kw + $port.load_b_kw + $port.load_c_kw + $port.load_d_kw) / $param.rated_output_kw - $param.stage + 0.06 * clamp($prev.firing_rate / 10, 0, 1) - 0.04) * 50, 0, 1)))"
+          min: 0
+          max: 100
+
+  firing_rate:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 100]
+    default: 55
+    generator:
+      type: slew-rate-limiter
+      rate_up: 5
+      rate_down: 10
+      initial_value: 55
+      min: 0
+      max: 100
+      input:
+        member: firing_reference
+
+  running:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: threshold
+      member: firing_rate
+      operator: ">"
+      threshold: 5
+    default: false
+
+  circulation_pump_tag:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: gate
+      enabled_member: running
+      disabled_value: 0
+      input:
+        generator:
+          type: weighted-sum
+          bias: 0
+          terms:
+            - weight: 1.0
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 1.0
+                  tau: 180
+                  sigma: 0.015
+                  initial_value: 1.0
+                  min: 0.94
+                  max: 1.02
+          min: 0
+          max: 1
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+
+  circulation_pump_running:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: threshold
+      member: circulation_pump_tag
+      operator: ">"
+      threshold: 0.5
+    default: false
+
+  # Regulated outlet target: the boiler holds its setpoint (small control error)
+  # while firing, and the water cools toward ambient when it stops.
+  supply_target:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [0, 120]
+    generator:
+      type: gate
+      enabled_member: running
+      disabled_value: 22
+      input:
+        generator:
+          type: weighted-sum
+          bias: "$param.supply_temp_setpoint_c"
+          terms:
+            - weight: 1.0
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 0
+                  tau: 300
+                  sigma: 0.3
+                  initial_value: 0
+                  min: -1
+                  max: 1
+
+  supply_temperature:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [0, 120]
+    generator:
+      type: first-order-lag
+      tau: 90
+      initial_value: "$param.supply_temp_setpoint_c"
+      gain: 1
+      bias: 0
+      min: 20
+      max: 100
+      input:
+        member: supply_target
+    observation_effects:
+      - type: white_noise
+        strength: 0.004
+        scale: 60
+      - type: drift
+        tau: 900
+        sigma: 0.002
+        scale: 60
+      - type: quantize
+        bits: 14
+
+  return_temp_delayed:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [0, 100]
+    generator:
+      type: transport-delay
+      delay: 120
+      interpolation: linear
+      input:
+        member: supply_temperature
+
+  # The supply a full circulation delay ago minus 4 K (a boiler on its own loop), or, with
+  # demand_follow, the water the network really returns
+  circulated_return_reference:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [0, 100]
+    generator:
+      type: expression
+      expression: "$param.demand_follow * $port.loop_return_temp + (1 - $param.demand_follow) * (return_temp_delayed - 4)"
+      min: 0
+      max: 150
+
+  return_temp_reference:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [0, 100]
+    generator:
+      type: gate
+      enabled_member: circulation_pump_running
+      disabled_value: 22
+      input:
+        member: circulated_return_reference
+
+  return_temperature:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [0, 100]
+    default: 58
+    generator:
+      type: first-order-lag
+      tau: 60
+      initial_value: "$param.supply_temp_setpoint_c - 4"
+      gain: 1
+      bias: 0
+      min: 20
+      max: 95
+      input:
+        member: return_temp_reference
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+      - type: drift
+        tau: 900
+        sigma: 0.001
+      - type: quantize
+        bits: 14
+
+  system_pressure:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: bar
+    eu_range: [0, 6]
+    generator:
+      type: second-order
+      natural_freq_hz: 0.005
+      damping_ratio: 0.7
+      initial_value: 3.6
+      initial_velocity: 0
+      gain: 0.008
+      bias: "$param.rated_pressure_bar"
+      min: 1.5
+      max: 4.5
+      input:
+        generator:
+          type: weighted-sum
+          bias: 0
+          terms:
+            - weight: 1.0
+              input:
+                member: firing_rate
+            - weight: 20
+              input:
+                member: circulation_pump_tag
+    observation_effects:
+      - type: white_noise
+        strength: 0.003
+      - type: drift
+        tau: 300
+        sigma: 0.002
+      - type: quantize
+        bits: 12
+
+  flue_gas_temp_reference:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [0, 500]
+    generator:
+      type: gate
+      enabled_member: running
+      disabled_value: 25
+      input:
+        generator:
+          type: correlated
+          source: firing_rate
+          factor: 2.5
+          offset: 85
+
+  flue_gas_temperature:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [0, 500]
+    default: 220
+    generator:
+      type: first-order-lag
+      tau: 25
+      initial_value: 220
+      gain: 1
+      bias: 0
+      min: 25
+      max: 450
+      input:
+        member: flue_gas_temp_reference
+    observation_effects:
+      - type: white_noise
+        strength: 0.004
+        scale: 250
+      - type: drift
+        tau: 900
+        sigma: 0.002
+        scale: 250
+      - type: quantize
+        bits: 14
+
+  fuel_flow:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: m3/h
+    eu_range: [0, 10]
+    generator:
+      type: gate
+      enabled_member: running
+      disabled_value: 0
+      input:
+        generator:
+          type: correlated
+          source: firing_rate
+          factor: 0.03
+          offset: 0.2
+    observation_effects:
+      - type: white_noise
+        strength: 0.003
+      - type: outlier
+        probability: 0.002
+        magnitude: 0.3
+      - type: quantize
+        bits: 12
+
+  fuel_consumed_total:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: m3
+    eu_range: [0, 1000000]
+    generator:
+      type: integrator
+      initial_value: 0
+      gain: 0.00027778
+      bias_rate: 0
+      min: 0
+      max: 1000000
+      wrap: false
+      wrap_at: null
+      input:
+        member: fuel_flow
+
+  runtime_hours:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: h
+    eu_range: [0, 200000]
+    generator:
+      type: integrator
+      initial_value: 0
+      gain: 0.0000027778
+      bias_rate: 0
+      min: 0
+      max: 200000
+      wrap: false
+      wrap_at: null
+      input:
+        member: firing_rate
+
+  # Flue gas CO — only non-zero when firing
+  co_emission:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: ppm
+    eu_range: [0, 200]
+    generator:
+      type: gate
+      enabled_member: running
+      disabled_value: 0
+      input:
+        generator:
+          type: weighted-sum
+          bias: 15
+          terms:
+            - weight: 0.25
+              input:
+                member: firing_rate
+            - weight: 1.0
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 0
+                  tau: 120
+                  sigma: 4
+                  initial_value: 0
+                  min: -15
+                  max: 40
+          min: 5
+          max: 120
+    observation_effects:
+      - type: white_noise
+        strength: 0.004
+        scale: 100
+      - type: drift
+        tau: 600
+        sigma: 0.006
+        scale: 100
+
+  # Explicit state and health surfaces
+  fault_active:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: fault-active
+    default: false
+
+  fault_count:
+    kind: variable
+    data_type: UInt16
+    access: read
+    unit: count
+    binding:
+      type: fault-count
+    default: 0
+
+  active_fault_code:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [none, scale_buildup, flame_instability, circulation_pump_failure]
+    binding:
+      type: active-fault-code
+      fallback: none
+    default: "none"
+
+  lifecycle_stage:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [healthy, early_wear, degraded, advanced_wear, critical]
+    binding:
+      type: lifecycle-stage
+    default: "healthy"
+
+  health_state:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [healthy, early_wear, degraded, advanced_wear, critical, faulted]
+    binding:
+      type: health-state
+    default: "healthy"
+
+  availability_state:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [stopped, running, faulted]
+    binding:
+      type: availability-state
+      member: firing_rate
+      operator: ">"
+      threshold: 5
+    default: "stopped"
+
+faults:
+  - name: scale_buildup
+    trigger:
+      lifecycle_stage: degraded
+      condition: "flue_gas_temperature > 240 AND firing_rate > 5"
+      rate_per_hour: 1.26
+    effects:
+      supply_temperature: { multiplier: 0.93, duration_s: 900 }
+      fuel_flow: { multiplier: 1.08, duration_s: 900 }
+
+  - name: flame_instability
+    trigger:
+      condition: "firing_rate > 5 AND co_emission > 30"
+      rate_per_hour: 0.36
+    effects:
+      flue_gas_temperature: { spike: 1.2, duration_s: 200 }
+      co_emission: { offset: 15, duration_s: 200 }
+
+  - name: circulation_pump_failure
+    trigger:
+      lifecycle_stage: degraded
+      condition: "system_pressure > 3.8 AND firing_rate > 5"
+      rate_per_hour: 0.9
+    effects:
+      circulation_pump_tag: { multiplier: 0, duration_s: 180 }
+      system_pressure: { offset: -0.35, duration_s: 180 }
+
+lifecycle:
+  running_member: running
+  hours_member: runtime_hours
+  stages:
+    - name: healthy
+      duration_hours: [5000, 9000]
+      effects: {}
+    - name: early_wear
+      duration_hours: [1500, 2500]
+      effects:
+        fuel_flow: { multiplier: 1.02 }
+        co_emission: { offset: 2 }
+    - name: degraded
+      duration_hours: [700, 1500]
+      effects:
+        fuel_flow: { multiplier: 1.05 }
+        co_emission: { offset: 4 }
+    - name: advanced_wear
+      duration_hours: [300, 700]
+      effects:
+        fuel_flow: { multiplier: 1.08 }
+        supply_temperature: { multiplier: 0.95 }
+        system_pressure: { offset: 0.12 }
+    - name: critical
+      duration_hours: [200, 500]
+      effects:
+        supply_temperature: { multiplier: 0.9 }
+        system_pressure: { offset: 0.25 }

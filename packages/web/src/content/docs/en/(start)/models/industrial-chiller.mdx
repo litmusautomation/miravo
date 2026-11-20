@@ -1,0 +1,83 @@
+---
+title: "Industrial chiller"
+description: "Watch a two-stage chiller cool water and hand off to a standby unit."
+icon: Snowflake
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="Industrial chiller model illustration"
+    className="mx-auto block aspect-[3/2] h-auto max-h-[28rem] w-auto max-w-full rounded-[var(--miravo-radius-stadium-sm)] object-contain"
+    src="/maquette/spec-industrial-chiller.webp"
+  />
+</div>
+
+The chiller stages its compressor to meet cooling demand. If demand exceeds capacity, supply water warms above its setpoint. In the [Pharma Cleanroom](/docs/templates/pharma-cleanroom), a standby chiller takes over when the duty compressor is off. The [Backup Power Facility](/docs/templates/backup-power), [Smart Factory](/docs/templates/smart-factory) and [Commercial Building](/docs/templates/commercial-building) also use this model.
+
+## Model test
+
+Ask your agent to run the test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Start the pharma cleanroom. Trip the compressor on chiller-001 and show me when chiller-002 takes over and how the two supply temperatures respond.
+```
+
+</div>
+
+To run the test yourself, [install Miravo](/docs#install-miravo-yourself) and run these commands in a terminal when the simulator is stopped.
+
+```bash
+miravo start -t pharma-cleanroom -d
+miravo inject chiller-001 compressor_failure
+```
+
+In the Console, open [**Assets**](/docs/console/assets) and select `chiller-001` or `chiller-002`. To clear the fault, add `--clear` to the `miravo inject` command.
+
+## Readings and states
+
+| Value | Unit |
+| --- | --- |
+| Run command and compressor state | Boolean |
+| Compressor demand and output by stage, condenser fan signal | pu |
+| Active compressor stage | 0 to 2 |
+| Supply and return temperatures, supply target and temperature differences | °C |
+| Condenser temperature offset | K |
+| Refrigerant suction and discharge pressures | bar |
+| Coolant flow | L/min |
+| Base, requested, delivered and unmet cooling load | pu |
+| Cooling load and electrical power | kW |
+| Compressor operating time and starts | h, count |
+| Serial number, model number and manufacturer | Text |
+| Fault flag, count and code, lifecycle, health and availability | Boolean, count, states |
+
+## Failure modes
+
+- Refrigerant leak. Both refrigerant pressures fall and supply water warms.
+- Compressor failure. Both stages drop out temporarily and power falls.
+- Dirty condenser. Discharge pressure and power rise.
+- Compressor seizure. Both stages drop out and stay off until the fault is cleared.
+
+## Connections and settings
+
+For a standby pair, feed the duty compressor stage to the standby. The standalone chiller assumes air cooling with 35 °C entering the condenser. For water cooling, feed the supply temperature from a [cooling tower](/docs/models/cooling-tower) to the condenser. Cooler water lowers discharge pressure and compressor power.
+
+## Related pages
+
+<Cards>
+  <Card title="Models" href="/docs/models">
+    Find another piece of equipment for your plant.
+  </Card>
+  <Card title="Tags" href="/docs/console/tags">
+    Find the address your client needs to read.
+  </Card>
+  <Card title="Inspect the model" href="/docs/cli/reference#miravo-models-inspect">
+    Look up exact tag names, defaults and faults with `miravo models inspect industrial-chiller`.
+  </Card>
+  <Card title="Custom models" href="/docs/core/custom-content">
+    Copy this model into a template and adapt its behavior.
+  </Card>
+</Cards>

@@ -1,0 +1,157 @@
+---
+title: "Démarrage rapide"
+description: "Collez un seul prompt dans votre agent. Il installe Miravo, lance une usine sur votre machine et vous donne le lien de la Console et chaque endpoint."
+icon: Rocket
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+import { Tab, Tabs } from "fumadocs-ui/components/tabs";
+
+## 1. Collez le prompt de configuration
+
+```text
+Set me up with Miravo. Fetch https://miravo.litmus.dev/agent-setup.md and follow it.
+```
+
+Votre agent installe Miravo, puis vous demande comment il peut vous aider, avec quatre points de départ : casser une ligne de production en direct, simuler l'usine que vous exploitez, la faire passer par Litmus Edge, ou alimenter votre propre logiciel. Vous savez déjà ce que vous voulez ? Dites-le dans le même prompt.
+
+Fonctionne avec Claude Code, Codex et tout agent qui charge les Agent Skills. Pas d'agent ? [Lancez un template vous-même](#lancer-un-template-vous-même).
+
+## 2. Décrivez l'usine qu'il vous faut
+
+Répondez en langage naturel, comme pour briefer un collègue. Par exemple :
+
+<div className="miravo-prompt-blocks">
+
+```text title="Simulez l'installation que vous avez vraiment"
+Construis-moi un entrepôt frigorifique avec des compresseurs à ammoniac, des évaporateurs et des portes de quai. Sers-le en Modbus et dessine-le en direct.
+```
+
+```text title="Regardez une panne se propager"
+Lance la smart factory en MQTT, bloque la vanne de la presse et montre-moi tout ce qui a lâché en aval.
+```
+
+```text title="Repérez une panne avant qu'elle arrive"
+Lance le bâtiment commercial à 100x jusqu'à ce qu'un roulement de ventilateur lâche, puis dis-moi quelle valeur a prévenu en premier.
+```
+
+</div>
+
+Votre agent utilise une usine intégrée quand l'une d'elles convient, et écrit les modèles de machines manquants sinon. Continuez ensuite à lui parler : cassez une machine, accélérez l'horloge, ajoutez une ligne ou arrêtez l'usine. Détails : [Agents](/fr/docs/agents).
+
+## 3. Regardez-la dans la Console
+
+Votre agent ouvre la Console dans votre navigateur. Sur une usine intégrée, **Open floor** dessine la ligne en direct : les machines bougent avec les valeurs que lit votre logiciel, et une panne apparaît sur la machine où elle se produit. **Assets** liste chaque valeur en direct.
+
+<img
+  alt="Atelier Smart Factory dans la Console Miravo"
+  className="w-full rounded-[var(--miravo-radius-stadium-sm)]"
+  src="/floors/smart-factory.webp"
+/>
+
+Une usine lancée par votre agent ne demande pas de connexion. Une usine que vous lancez vous-même vous demande de vous identifier, voir [Console](/fr/docs/console).
+
+## Lancer un template vous-même
+
+Pas d'agent ? Installez Miravo, puis lancez l'un des six templates intégrés depuis le shell.
+
+### Installer Miravo vous-même
+
+<span id="1-installer-miravo" />
+
+<Tabs items={["Linux/macOS", "Windows", "npm", "Docker"]}>
+  <Tab value="Linux/macOS">
+
+```bash
+curl -fsSL https://miravo.litmus.dev/install | bash
+```
+
+Sur Alpine et les autres Linux musl, installez d'abord `libstdc++` et `libgcc` : `apk add libstdc++ libgcc`.
+
+  </Tab>
+  <Tab value="Windows">
+
+Dans PowerShell (x64) :
+
+```powershell
+irm https://miravo.litmus.dev/install.ps1 | iex
+```
+
+  </Tab>
+  <Tab value="npm">
+
+```npm
+npm install -g @litmusio/miravo
+```
+
+Node.js 18 ou plus récent est requis. Fonctionne sous macOS, Linux et Windows x64.
+
+  </Tab>
+  <Tab value="Docker">
+
+```bash
+docker run --rm -p 127.0.0.1:8080:8080 -p 127.0.0.1:1883:1883 -p 127.0.0.1:4840:4840 -p 127.0.0.1:1502:1502 ghcr.io/litmusautomation/miravo:latest
+```
+
+Le conteneur lance `smart-factory` et publie la Console, MQTT, OPC UA et Modbus TCP sur cette machine uniquement. Compose, volumes et sondes de santé : [Docker](/fr/docs/cli/docker#run-in-a-container).
+
+  </Tab>
+</Tabs>
+
+### Démarrer une usine
+
+```bash
+miravo start -t smart-factory
+```
+
+`smart-factory` est le template par défaut : une ligne d'usinage avec ses utilités, soit dix assets au total. Pour en lancer un autre, passez son nom, par exemple `-t water-treatment`. La liste est dans [Templates](/fr/docs/templates).
+
+Miravo affiche le lien de la Console et les endpoints : OPC UA sur `4840`, Modbus TCP sur `1502`, MQTT sur `1883` et la Console sur `8080`, tous sur `127.0.0.1`. Ajoutez `-d` pour le lancer en arrière-plan. Tous les flags sont dans [miravo start](/fr/docs/cli/reference#miravo-start), et [Dépannage](/fr/docs/troubleshooting) couvre les ports occupés et les autres échecs.
+
+## Connecter votre logiciel
+
+Votre agent vous donne tous les endpoints. Chaque page de protocole donne l'adresse, un exemple tiré de `smart-factory` et la façon de vérifier que les valeurs circulent.
+
+<Cards>
+  <Card title="OPC UA" href="/fr/docs/protocols/opcua">
+    Un espace d'adresses navigable pour SCADA, HMI et clients OPC UA.
+  </Card>
+  <Card title="Modbus TCP" href="/fr/docs/protocols/modbus">
+    Une carte de registres fixe pour les clients de polling.
+  </Card>
+  <Card title="MQTT" href="/fr/docs/protocols/mqtt">
+    Un arbre de topics pour tout client MQTT.
+  </Card>
+  <Card title="Sparkplug B" href="/fr/docs/protocols/sparkplug">
+    Un Edge Node avec un Device par asset. Activez-le avec `--sparkplug`.
+  </Card>
+  <Card title="Siemens S7" href="/fr/docs/protocols/s7">
+    Des blocs de données S7 classiques par asset. Activez-le dans le template.
+  </Card>
+  <Card title="Litmus Edge" href="/fr/docs/integrations/litmus-edge">
+    Chaque machine connectée, mise en contexte et analysée à la périphérie.
+  </Card>
+</Cards>
+
+## Où aller ensuite
+
+<Cards>
+  <Card title="Agents" href="/fr/docs/agents">
+    Cassez des machines, accélérez le temps et ajoutez des lignes en le demandant.
+  </Card>
+  <Card title="Templates" href="/fr/docs/templates">
+    Six usines intégrées, d'une ligne d'usinage à une salle blanche.
+  </Card>
+  <Card title="Modèles" href="/fr/docs/models">
+    19 machines prêtes à l'emploi, ou décrivez la vôtre.
+  </Card>
+  <Card title="Console" href="/fr/docs/console">
+    Valeurs en direct, pannes et adresses de tags dans votre navigateur.
+  </Card>
+  <Card title="Référence CLI" href="/fr/docs/cli/reference#miravo-start">
+    Démarrez, inspectez et scriptez des usines depuis le shell.
+  </Card>
+  <Card title="Dépannage" href="/fr/docs/troubleshooting">
+    Ports occupés, connexion et état persistant.
+  </Card>
+</Cards>

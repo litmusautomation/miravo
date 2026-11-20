@@ -1,0 +1,7 @@
+interface:
+  display_name: "Miravo"
+  short_description: "Create, run, break, and update simulated factories"
+  default_prompt: "Use $miravo to create, validate, run, inspect, break with injected faults, and update a Miravo factory through the installed CLI."
+
+policy:
+  allow_implicit_invocation: true

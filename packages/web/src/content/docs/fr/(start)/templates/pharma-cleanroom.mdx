@@ -1,0 +1,90 @@
+---
+title: "Pharma Cleanroom"
+description: "Lancez des salles stériles simulées et testez les alarmes de pression et de particules lors de défauts de porte, de filtre et de ventilateur."
+icon: FlaskConical
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="Illustration du template Pharma Cleanroom"
+    className="mx-auto block aspect-[3/2] h-auto max-h-[28rem] w-auto max-w-full rounded-[var(--miravo-radius-stadium-sm)] object-contain"
+    src="/maquette/pharma-cleanroom-thumb.webp"
+  />
+</div>
+
+## Démarrage des salles blanches
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance le template pharma-cleanroom et ouvre son atelier en direct. Dans la simulation, déclenche pressure_cascade_loss en salle de grade B et montre-moi la mesure de pression et l'alarme.
+```
+
+</div>
+
+Pour lancer vous-même les salles blanches, exécutez cette commande.
+
+```bash
+miravo start -t pharma-cleanroom
+```
+
+Si Miravo tourne déjà, cherchez `pharma-cleanroom` dans **Template Catalog** dans la Console et sélectionnez **Launch**.
+
+## L'atelier en direct
+
+Sur **Factory**, sélectionnez **Open floor** sur la carte du template. La pression descend par paliers du grade B au sas d'habillage en passant par les grades C et D. Deux équipes se relaient en production avant le nettoyage de nuit.
+
+<Figure caption="Les quatre zones des salles blanches et leurs équipements de ventilation et de refroidissement dans la Console.">
+  <img
+    alt="Atelier Pharma Cleanroom dans la Console Miravo"
+    className="w-full rounded-[var(--miravo-radius-stadium-sm)]"
+    src="/floors/pharma-cleanroom.webp"
+  />
+</Figure>
+
+Comparez `differential_pressure` à la pression cible de chaque zone par rapport au couloir. L'équipement qui tient lieu de générateur de vapeur propre (`clean-steam-001`) simule une boucle d'eau chaude.
+
+| Zone | Équipement | Pression cible |
+| --- | --- | --- |
+| Grade B | `zone-b-001` | 40 Pa |
+| Grade C | `zone-c-001` | 30 Pa |
+| Grade D | `zone-d-001` | 20 Pa |
+| Sas d'habillage | `gowning-001` | 10 Pa |
+
+## Défauts et reprise
+
+Demandez à votre agent de déclencher un défaut ou utilisez [miravo inject](/fr/docs/cli/reference#miravo-inject) dans la simulation en cours. Essayez les défauts suivants un par un.
+
+- `miravo inject zone-b-001 pressure_cascade_loss` abaisse la consigne de pression de 20 Pa. Suivez `differential_pressure` et `dp_alarm`.
+- `miravo inject zone-b-001 hepa_filter_loading` fait monter `hepa_filter_dp` et réduit `supply_airflow`.
+- `miravo inject zone-d-001 humidifier_failure` arrête l'humidificateur. Suivez la baisse de `relative_humidity`.
+- `miravo inject zone-c-001 door_left_open` maintient la porte ouverte pendant quatre minutes simulées. Suivez `door_open` et `particle_count_0_5um`.
+- `miravo inject zone-b-001 supply_fan_degraded` réduit le débit d'air. Surveillez la pression et `particle_count_5um`.
+- `miravo inject chiller-001 compressor_failure` teste le relais du groupe froid. Suivez `compressor_stage` sur `chiller-002`.
+- `miravo inject chw-pump-001 bearing_seizure` teste le relais de la pompe. Suivez `flow_rate` sur `chw-pump-002`.
+
+Ajoutez `--clear` à la même commande pour supprimer un défaut, par exemple `miravo inject zone-b-001 pressure_cascade_loss --clear`.
+
+## Connexion aux données
+
+Chaque machine publie en MQTT, OPC UA et Modbus TCP. Demandez les adresses des tags à votre agent ou retrouvez-les dans [**Tags**](/fr/docs/console/tags). Par exemple, abonnez-vous à la pression de la salle de grade B en MQTT.
+
+```text
+pharmaco/sterile-plant/cleanrooms/grade-b/zone-b-001/differential_pressure
+```
+
+## Pages liées
+
+<Cards>
+  <Card title="Modèle de salle blanche" href="/fr/docs/models/cleanroom-zone">
+    Trouvez les tags de pression, de comptage de particules et d'écarts aux limites.
+  </Card>
+  <Card title="Protocoles de connexion" href="/fr/docs/protocols">
+    Trouvez l'endpoint et vérifiez que votre client lit les valeurs en direct.
+  </Card>
+  <Card title="Litmus Edge" href="/fr/docs/integrations/litmus-edge">
+    Connectez l'installation, modélisez les salles dans leur contexte et analysez les alarmes de pression et de particules en périphérie.
+  </Card>
+</Cards>

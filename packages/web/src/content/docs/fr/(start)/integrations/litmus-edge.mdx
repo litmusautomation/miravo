@@ -1,0 +1,220 @@
+---
+title: "Litmus Edge"
+description: "Connectez une usine Miravo à Litmus Edge, suivez ses valeurs en direct dans les Digital Twins et analysez-les à la périphérie."
+icon: /litmus-logo.svg
+---
+
+import { Callout, Figure } from "@/components/docs/mdx-primitives";
+import { Accordion, Accordions } from "fumadocs-ui/components/accordion";
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="Logo Litmus Edge"
+    className="h-32 w-auto object-contain"
+    src="/litmus-edge-logo.svg"
+  />
+</div>
+
+Connectez votre usine en marche à [Litmus Edge](https://litmus.io/litmus-edge). Suivez les valeurs des machines en direct dans les Digital Twins et observez l'effet d'une panne sur toute la ligne.
+
+## Des données des machines aux événements de l'usine
+
+<Cards>
+  <Card title="Connexion des machines">
+    Miravo crée les devices et les tags de votre usine. Litmus Edge peut les lire en OPC UA, Modbus TCP, Siemens S7 ou MQTT.
+  </Card>
+  <Card title="Contexte des machines">
+    Chaque machine a un Digital Twin avec ses valeurs en direct et sa place dans l'usine, par exemple `AcmePrecision / Detroit / Production / Line-1`.
+  </Card>
+  <Card title="Analyses à la périphérie">
+    Suivez l'OEE, les arrêts, l'énergie par pièce et l'état des équipements. Reliez les événements des machines pour trouver la cause d'un arrêt de ligne.
+  </Card>
+  <Card title="Événements de l'usine">
+    Envoyez les événements vers des bases de données et des tableaux de bord. La démo utilise PostgreSQL et quatre tableaux de bord Grafana.
+  </Card>
+</Cards>
+
+## Démo AcmePrecision Detroit
+
+La démo AcmePrecision Detroit simule une ligne d'usinage de six postes avec de l'air comprimé, du refroidissement et une alimentation de secours. L'usine compte 11 équipements. Litmus Edge lit les CNC et les robots en OPC UA, la presse et le refroidisseur en Siemens S7, le compresseur, le variateur et le groupe électrogène en Modbus TCP. Les capteurs du convoyeur d'inspection et de la pompe de refroidissement publient en MQTT. Six espaces **Analytics** suivent l'OEE, les arrêts, l'énergie et l'état des équipements pour la maintenance prédictive.
+
+Quand le compresseur fuit, les robots saisissent mal les pièces et la presse perd sa pression de serrage. Litmus Edge ouvre un seul incident qui relie l'arrêt de la ligne au compresseur.
+
+<Figure caption="Grafana montre les vues OEE de ligne, arrêts, état des assets, maintenance prédictive et énergie, calculées par Litmus Edge à partir de l'usine Miravo en cours.">
+  <img
+    alt="Tableau de bord Grafana de la démo Miravo Litmus Edge"
+    className="w-full rounded-[var(--miravo-radius-stadium-sm)]"
+    src="/screenshots/get-started/litmus-edge-grafana-dashboard.png"
+  />
+</Figure>
+
+<Accordions>
+  <Accordion title="Voir l'architecture de la démo">
+    <Figure caption="Miravo simule l'usine de Detroit. Litmus Edge mappe devices et Digital Twins, et Analytics calcule les KPI qui alimentent Grafana et les vues d'événements.">
+      <Mermaid chart={`
+flowchart TB
+  subgraph plant["Miravo · AcmePrecision Detroit"]
+    direction LR
+    prod["Production · Line-1<br/>2 CNC · 2 robots · presse · inspection"]
+    util["Utilités<br/>compresseur · refroidisseur · pompe + VFD · groupe électrogène"]
+  end
+  subgraph le["Litmus Edge"]
+    direction LR
+    dh["DeviceHub<br/>OPC UA · Modbus TCP · MQTT · S7"]
+    dt["Digital Twins<br/>Contexte UNS par équipement"]
+    an["Analytics<br/>6 workspaces"]
+    ts[("Base séries temporelles")]
+    int["Integration<br/>connecteur PostgreSQL"]
+    dh --> dt --> an
+    dh --> ts
+    an --> ts
+    an --> int
+  end
+  plant -- "OPC UA · Modbus · MQTT · S7" --> dh
+  int --> pg[("PostgreSQL<br/>événements usine")]
+  ts --> gf["Grafana<br/>4 tableaux de bord"]
+  pg --> gf
+      `} />
+    </Figure>
+  </Accordion>
+</Accordions>
+
+## Lancer la démo
+
+Demandez à votre agent de la lancer :
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance la démo AcmePrecision Detroit avec Litmus Edge dans Docker Compose et donne-moi les URL de Miravo, de Litmus Edge et de Grafana.
+```
+
+</div>
+
+Pour la lancer vous-même, utilisez Docker Engine 24 ou plus récent et Docker Compose v2. La démo demande environ 6 Go de RAM libre et tourne sur amd64 et arm64 (Apple Silicon).
+
+```bash
+git clone https://github.com/litmusautomation/miravo.git && \
+  cd miravo/examples/miravo-litmus-edge-dfd && \
+  docker compose up
+```
+
+La démo utilise l'image publique `latest` par défaut. Elle a été vérifiée sur Litmus Edge 4.4.2. Consultez le [README de la démo](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd) pour choisir l'image avec `LE_IMAGE`.
+
+Prévoyez 2 à 3 minutes pour le premier démarrage. Grafana s'ouvre sur **Plant Overview** et affiche les indicateurs au fil des premières minutes.
+
+<Accordions>
+  <Accordion title="Cloner uniquement le dossier de l'exemple">
+
+```bash
+git clone --depth=1 --filter=blob:none --sparse https://github.com/litmusautomation/miravo.git && \
+  cd miravo && \
+  git sparse-checkout set examples/miravo-litmus-edge-dfd && \
+  cd examples/miravo-litmus-edge-dfd && \
+  docker compose up
+```
+
+  </Accordion>
+</Accordions>
+
+<Callout type="warn" title="Essai de deux heures">
+  Suivez les instructions de renouvellement dans Litmus Edge à la fin de l'essai. Pour utiliser une clé de licence, définissez `LITMUS_EDGE_LICENSE_KEY` avant de démarrer la démo.
+</Callout>
+
+Connectez-vous à ces trois services avec l'identifiant `admin` et le mot de passe `Miravo@Demo1`.
+
+| Service | URL |
+| --- | --- |
+| Grafana | http://localhost:3000 |
+| Litmus Edge | https://localhost:8443 |
+| Console Miravo | http://localhost:8080 |
+
+Le broker de messages facultatif de Litmus Edge utilise `localhost:4222` en TLS. Consultez le [README de la démo](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd) pour l'activer et vous y connecter.
+
+Si un port est déjà pris sur votre machine, définissez `GRAFANA_PORT`, `LE_UI_PORT`, `LE_BROKER_PORT` ou `MIRAVO_PORT`, par exemple `GRAFANA_PORT=3001 docker compose up`.
+
+<Callout type="success" title="Explorer la démo">
+  Ouvrez **Plant Overview** dans Grafana. Ouvrez ensuite **DeviceHub**,
+  **Digital Twins** et **Analytics** dans Litmus Edge. Déclenchez `valve_leak` sur
+  `compressor-001` dans la Console Miravo. Suivez la chute de pression et l'ouverture de l'incident.
+</Callout>
+
+<Cards>
+  <Card
+    title="Visite complète sur GitHub"
+    href="https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd"
+    external
+  >
+    Script de démo de 5 minutes, modèle d'usine et notes de licence.
+  </Card>
+</Cards>
+
+## Mapper votre propre template
+
+Indiquez à votre agent une cible Litmus Edge enregistrée et demandez-lui de prévisualiser la connexion :
+
+<div className="miravo-prompt-blocks">
+
+```text
+Prévisualise l'envoi de ma smart factory en marche vers la cible Litmus Edge Demo. Montre-moi quels devices et Digital Twins seraient créés avant d'appliquer les changements.
+```
+
+</div>
+
+### Configuration dans la Console
+
+Ouvrez **Integrations** dans la Console Miravo et ajoutez une cible. Indiquez dans **Source host (Miravo)** une adresse que Litmus Edge peut joindre. Dans **Factory**, ouvrez **Integrations** et choisissez **Apply** à côté d'un template en marche ou d'un asset autonome. Vérifiez l'aperçu avant de confirmer. Pour consulter les exécutions passées, ouvrez **Activity** sur la page **Integrations**.
+
+### Configuration en CLI
+
+Enregistrez la cible. Dans cet exemple, `10.0.1.100` est l'adresse de Litmus Edge et `10.0.1.50` est celle que Litmus Edge utilise pour joindre Miravo.
+
+```bash
+miravo le target add --label Demo --hostname 10.0.1.100 --source-hostname 10.0.1.50
+```
+
+Prévisualisez le mapping de la smart factory en marche, puis appliquez-le.
+
+```bash
+miravo le apply --target Demo -t smart-factory --dry-run
+```
+
+```bash
+miravo le apply --target Demo -t smart-factory
+```
+
+Si vous avez changé un port de Miravo, passez `--exposed-port` avec le port que Litmus Edge doit utiliser, par exemple `--exposed-port modbus=5502`. Consultez [miravo le apply](/fr/docs/cli/reference#miravo-le-apply) pour choisir les protocoles et voir les autres flags.
+
+### Templates hors ligne
+
+Si votre machine ne peut pas joindre Litmus Edge, générez un bundle importable en local avec [miravo le export template](/fr/docs/cli/reference#miravo-le-export-template).
+
+```bash
+miravo le export template -t smart-factory
+```
+
+La commande crée `smart-factory.le-template.json` et `smart-factory-tags.csv`. Dans Litmus Edge, choisissez **Template Store**, puis **Import** et sélectionnez le fichier JSON. Utilisez `--source-hostname` si Litmus Edge doit joindre Miravo à une autre adresse que `localhost`.
+
+Litmus Edge reçoit les tags MQTT sous forme de texte. Utilisez OPC UA, Modbus ou Siemens S7 si vous avez besoin de tags numériques. Consultez la [liste des ressources créées](/fr/docs/cli/integrations/litmus-edge#ressources-créées).
+
+## Étapes suivantes
+
+<Cards>
+  <Card title="Choisir un template" href="/fr/docs/templates">
+    Mappez un autre template dans Litmus Edge.
+  </Card>
+  <Card title="Intégrations dans la Console" href="/fr/docs/console/integrations">
+    Enregistrez les cibles, prévisualisez les changements et consultez les exécutions passées.
+  </Card>
+  <Card title="CLI pour Litmus Edge" href="/fr/docs/cli/integrations/litmus-edge">
+    Enregistrez une cible, appliquez un mapping ou retirez-le de Litmus Edge.
+  </Card>
+  <Card
+    title="Documentation Litmus Edge"
+    href="https://docs.litmus.io/litmusedge/developer-edition-2-hour-trial"
+    external
+  >
+    Documentation produit et essai.
+  </Card>
+</Cards>

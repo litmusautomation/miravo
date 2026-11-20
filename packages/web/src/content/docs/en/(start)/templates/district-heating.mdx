@@ -1,0 +1,88 @@
+---
+title: "District Heating"
+description: "Run a city heat network and watch a change in boiler supply reach four customer substations at different times."
+icon: ThermometerSun
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="District Heating template illustration"
+    className="mx-auto block aspect-[3/2] h-auto max-h-[28rem] w-auto max-w-full rounded-[var(--miravo-radius-stadium-sm)] object-contain"
+    src="/maquette/district-heating-thumb.webp"
+  />
+</div>
+
+## Start the heat network
+
+<div className="miravo-prompt-blocks">
+
+```text
+Start the district-heating template at 60x and open its live floor. In the simulation, inject scale_buildup on boiler-001. Tell me when the drop in supply temperature reaches the hospital and the office park.
+```
+
+</div>
+
+To start the network yourself, run:
+
+```bash
+miravo start -t district-heating
+```
+
+Add `--speed 60` to see the day pass faster. If Miravo is already running, find `district-heating` in the Console **Template Catalog** and select **Launch**.
+
+## The live floor
+
+On **Factory**, select **Open floor** on the template's card. Three boilers heat water for four customer substations. Primary pumps refill the accumulator while the network pumps deliver hot water to customers. Heat demand follows the weather through the day and across seasons.
+
+<Figure caption="The heat plant, trunk pumps and four customer substations in the Console.">
+  <img
+    alt="District Heating floor in the Miravo Console"
+    className="w-full rounded-[var(--miravo-radius-stadium-sm)]"
+    src="/floors/district-heating.webp"
+  />
+</Figure>
+
+Compare `supply_temperature` on the lead boiler (`boiler-001`) with `primary_supply_temp` at each substation. The pipe delays are in simulated minutes.
+
+| Customer | Substation | Delay |
+| --- | --- | --- |
+| Hospital | `sub-hospital-001` | 4 min |
+| University | `sub-university-001` | 10 min |
+| Residential | `sub-residential-001` | 18 min |
+| Office park | `sub-office-001` | 28 min |
+
+## Faults and recovery
+
+Ask your agent to trigger a fault or use [miravo inject](/docs/cli/reference#miravo-inject) in the running simulation. Try these one at a time.
+
+- `miravo inject boiler-001 scale_buildup` lowers the boiler supply temperature. Compare how soon the hospital and office park respond.
+- `miravo inject sub-hospital-001 hx_fouling` raises `hx_approach_temp` by about 9 K over 30 simulated minutes. Watch for a drop in secondary supply temperature.
+- `miravo inject sub-residential-001 low_delta_t` raises the primary return temperature. Compare `delta_t` and `primary_flow` before and after.
+- `miravo inject sub-university-001 valve_stuck` pins the control valve at 40%. Compare `secondary_supply_temp` with its setpoint as demand changes.
+- `miravo inject network-pump-001 bearing_seizure` trips the duty pump. Watch for flow on `network-pump-002` as it takes over.
+
+Add `--clear` to the same command to clear a fault, for example `miravo inject sub-hospital-001 hx_fouling --clear`.
+
+## Data connections
+
+Every machine publishes over MQTT, OPC UA and Modbus TCP. Ask your agent for tag addresses or look them up in [**Tags**](/docs/console/tags). For example, subscribe to the hospital's incoming water temperature in MQTT:
+
+```text
+city-energy/north-network/customers/hospital/sub-hospital-001/primary_supply_temp
+```
+
+## Related pages
+
+<Cards>
+  <Card title="Heat substation model" href="/docs/models/heat-substation">
+    Find the tags for demand, supply temperature and flow at a substation.
+  </Card>
+  <Card title="Protocol connections" href="/docs/protocols">
+    Find the endpoint and check that your client reads live values.
+  </Card>
+  <Card title="Litmus Edge" href="/docs/integrations/litmus-edge">
+    Connect the network, model the substations in context and analyze heat delivery at the edge.
+  </Card>
+</Cards>

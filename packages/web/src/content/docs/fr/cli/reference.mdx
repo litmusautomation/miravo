@@ -1,0 +1,1331 @@
+---
+title: "Référence CLI"
+description: "Retrouvez les commandes Miravo, les flags, les valeurs par défaut et les codes de sortie."
+icon: Terminal
+---
+
+import { Accordion, Accordions } from "fumadocs-ui/components/accordion";
+import { Card, Cards } from "fumadocs-ui/components/card";
+import { Tab, Tabs } from "fumadocs-ui/components/tabs";
+
+Demandez à votre agent de code de lancer une usine et de vérifier son état. Pour installer Miravo, consultez le [Démarrage rapide](/fr/docs#installer-miravo-vous-même). Les commandes ci-dessous permettent aussi de piloter Miravo depuis le terminal ou la CI.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance la smart factory, montre-moi son état en direct et donne-moi les commandes que tu as utilisées.
+```
+
+</div>
+
+## Options globales
+
+| Option                  | Rôle                                                  |
+| ----------------------- | ----------------------------------------------------- |
+| `-V, --version`         | Affiche la version                                    |
+| `--debug`               | Affiche les stack traces des échecs inattendus        |
+| `-q, --quiet`           | Supprime toute sortie sauf les erreurs                |
+| `--plain`               | Sortie texte stable, sans style ANSI                  |
+| `--no-input`            | Ne demande jamais de saisie. Valeurs non interactives. Sans effet sur les commandes qui n'ont pas de prompt |
+
+`-v`, `--log-level` et `--log-format` appartiennent à [`start`](#miravo-start), la seule commande avec un flux de logs d'exécution.
+
+## Commandes
+
+| Groupe       | Commandes |
+| ------------ | --------- |
+| Démarrage et suivi | [`start`](#miravo-start) · [`stop`](#miravo-stop) · [`status`](#miravo-status) · [`logs`](#miravo-logs) |
+| Pilotage de l'usine | [`pause`](#miravo-pause) · [`resume`](#miravo-resume) · [`speed`](#miravo-speed) · [`set`](#miravo-set) · [`write`](#miravo-write) · [`call`](#miravo-call) · [`inject`](#miravo-inject) · [`spawn`](#miravo-spawn) · [`remove`](#miravo-remove) · [`load`](#miravo-load) · [`unload`](#miravo-unload) · [`reset`](#miravo-reset) · [`adapter`](#miravo-adapter) |
+| Templates et modèles | [`init`](#miravo-init) · [`validate`](#miravo-validate) · [`lint`](#miravo-lint) · [`templates`](#miravo-templates) · [`models`](#miravo-models) |
+| Intégrations | [`probe`](#miravo-probe) · [`le`](#miravo-le) (Litmus Edge : export, apply, cleanup, cibles enregistrées) · [`skill`](#miravo-skill) |
+| Shell        | [`completion`](#miravo-completion) |
+
+Pour trouver une usine en marche, les commandes vérifient `--admin-url`, puis `MIRAVO_ADMIN_URL`, puis l'usine active dans `MIRAVO_HOME`. `start` et `start -d` enregistrent automatiquement l'usine, donc `miravo speed 10` peut la trouver sans URL explicite. Sans cible, la commande affiche `No Miravo factory found for MIRAVO_HOME=<path>` et propose une solution. Elle ne se rabat pas sur `8080`. `MIRAVO_ADMIN_HOST` et `MIRAVO_ADMIN_PORT` s'appliquent uniquement à `start`.
+
+Utilisez un `MIRAVO_HOME` par usine si plusieurs tournent en même temps. Choisissez l'usine avec son `MIRAVO_HOME` ou `--admin-url`.
+
+## miravo probe
+
+Lisez le trafic d'un asset avec `mqtt`, `sparkplug`, `opcua`, `modbus` ou `s7` :
+
+```bash
+miravo probe mqtt --asset smart-factory-pump-001 --member discharge_pressure --samples 1 --json
+```
+
+`--asset` et `--member` sont obligatoires. Répétez `--member` pour plusieurs membres. `--samples` vaut 2 par membre, `--interval-ms` vaut 1000 entre les lectures et `--timeout-ms` fixe un délai total de 15000 ms. `--admin-url` choisit l'endpoint admin ; sinon la découverte et l'authentification suivent les commandes ci-dessus. `--json` renvoie un résultat versionné avec endpoint assaini, adresses, observations et résultats par membre, y compris les observations partielles en cas d'échec. Chaque observation comprend l'heure de réception, sa source (`read`, `birth`, `data` ou `retained`) et, si disponibles, l'horodatage ou la qualité du protocole.
+
+La sonde prend en charge les endpoints locaux de Miravo : MQTT et Sparkplug B intégrés, OPC UA avec le mode de sécurité None, Modbus et S7 classique. Les brokers externes, les adresses hors boucle locale et les modes de sécurité non pris en charge renvoient `UNSUPPORTED_PROBE_TARGET`. Utilisez un client du protocole pour vérifier ces endpoints.
+
+Les protocoles à lecture sur demande peuvent renvoyer la même valeur à chaque lecture. MQTT compte un message retenu une seule fois. L'heure de réception ne donne pas celle de sa publication. Sparkplug B doit observer un message de naissance correspondant avant de lire les données. Un abonné tardif peut recevoir `BIRTH_NOT_OBSERVED`. Une métrique constante peut entraîner `INSUFFICIENT_OBSERVATIONS`. Utilisez `--samples 1` si un seul message de naissance suffit. La sonde lit les données sans les modifier. Pour observer une nouvelle naissance, consultez [Primary Host facultatif](/fr/docs/protocols/sparkplug#primary-host-facultatif). Changer l'état du Primary Host modifie la publication.
+
+Les codes de sortie sont 0 en cas de succès, 1 pour une utilisation ou une cible non prise en charge, 2 pour une connexion, un délai, une authentification ou des observations insuffisantes, 3 pour un membre ou une couverture invalide et 4 pour une erreur interne. En cas de résultats mixtes, le code applicable le plus élevé prévaut. Les observations réseau ne prouvent ni une relation de cause à effet ni l'intégration de l'application ; testez-les séparément.
+
+## miravo completion
+
+Affiche un script de complétion statique pour Bash, Zsh ou Fish. Le script complète les commandes, les alias, les options et les valeurs fixes d'options. Il ne parcourt pas le système de fichiers et n'appelle pas Miravo.
+
+```bash tab="Bash"
+mkdir -p ~/.local/share/bash-completion/completions
+miravo completion bash > ~/.local/share/bash-completion/completions/miravo
+```
+
+```bash tab="Zsh"
+mkdir -p ~/.zsh/completions
+miravo completion zsh > ~/.zsh/completions/_miravo
+```
+
+```fish tab="Fish"
+mkdir -p ~/.config/fish/completions
+miravo completion fish > ~/.config/fish/completions/miravo.fish
+```
+
+Pour Zsh, gardez `~/.zsh/completions` dans `fpath` avant `compinit` :
+
+```zsh
+fpath=(~/.zsh/completions $fpath)
+```
+
+Ouvrez un nouveau shell après avoir écrit le fichier.
+
+| Argument | Rôle                    |
+| -------- | ----------------------- |
+| `shell`  | `bash`, `zsh` ou `fish` |
+
+Effets de bord : écrit le script sur stdout. Votre redirection crée le fichier.
+
+Codes de sortie : `0` succès, `1` shell non pris en charge.
+
+## miravo start
+
+Démarre une usine depuis un template intégré, un template local ou une liste séparée par des virgules. Avec `-t none`, l'usine démarre vide et ne sauvegarde ni ne restaure son état.
+
+```bash tab="Template intégré"
+miravo start -t smart-factory
+```
+
+```bash tab="Démarrage à vide"
+miravo start -t none
+```
+
+```bash tab="Templates multiples"
+miravo start -t smart-factory,water-treatment
+```
+
+```bash tab="Détaché"
+miravo start -d
+```
+
+Avec une liste, le premier template démarre l'usine. Les autres se chargent ensuite. Utilisez `none` seul. Sans `--name` ni `MIRAVO_NAME`, Miravo génère un nom au premier démarrage et le réutilise pour ce `MIRAVO_HOME`. Utilisez `--name` pour sélectionner une autre usine sauvegardée. `--fresh` efface l'état sauvegardé de l'usine choisie avant de charger le template. Pour une usine vide, utilisez `-t none`.
+
+Les templates intégrés activent OPC UA (`4840`), Modbus TCP (`1502`) et MQTT (`1883`). Activez [Sparkplug B](/fr/docs/protocols/sparkplug) avec `--sparkplug`. Activez [Siemens S7](/fr/docs/protocols/s7) avec `--s7` ou le réglage de protocole `s7` du template.
+
+Pour un démarrage en arrière-plan avec une sortie JSON, lancez `miravo start -d --json --auto-ports`. Miravo écrit un résultat JSON sur stdout et la progression sur stderr. Quand l'usine est prête, le résultat donne les endpoints réels. Miravo attend que les ticks avancent, que les ports activés écoutent et que les brokers externes soient connectés, y compris les messages de naissance Sparkplug B. Un port explicite occupé bloque le démarrage. En cas de délai dépassé ou d'interruption, Miravo arrête le processus qu'il a lancé.
+
+Avec `--auto-ports`, les ports CLI explicites priment, puis les variables de port `MIRAVO_*` explicites. Les autres écouteurs locaux activés reçoivent un port automatique avant la restauration des adaptateurs. Les adaptateurs désactivés restent désactivés sauf remplacement explicite, et les destinations des brokers externes restent inchangées. Les ports locaux réels sont sauvegardés ; l'allocation automatique ne vaut que pour cette invocation, et un prochain `--auto-ports` remplace à nouveau ces ports sauvegardés. Sans ce flag, la priorité normale du démarrage ne change pas. Aucune de ces options ne détruit une usine ; `--fresh` supprime explicitement son état sauvegardé.
+
+Sans `--template` ni `MIRAVO_TEMPLATE`, Miravo utilise le seul template du dossier courant ou le seul template personnalisé qu'il trouve. S'il en trouve plusieurs, indiquez lequel utiliser. En l'absence de template local, le terminal propose une liste avec `smart-factory` par défaut. Avec `--no-input`, `-d`, `--dry-run` ou sans terminal, Miravo sélectionne directement `smart-factory`.
+
+Au redémarrage, Miravo choisit le template de démarrage de la même façon et recharge aussi les templates sauvegardés de l'usine. Cela peut ajouter `smart-factory` à l'usine restaurée. Les templates ajoutés avec `-t a,b` ou `miravo load` sont aussi sauvegardés. `--fresh` et `-t none` ignorent la restauration. Consultez la page [Persistance](/fr/docs/core/persistence).
+
+<Tabs items={["Courants", "Tous les flags"]}>
+  <Tab value="Courants">
+
+| Flag                                  | Rôle |
+| ------------------------------------- | ---- |
+| `-t, --template <id\|name\|path,...>` | Template de démarrage, `none`, ou une liste séparée par des virgules |
+| `-n, --name <name>`                   | Nom de l'usine |
+| `-d, --detach`                        | Lance en arrière-plan et rend la main au shell |
+| `--dry-run`                           | Valide la config et affiche le résumé sans démarrer |
+| `--no-input`                          | Désactive les prompts et utilise les valeurs non interactives |
+| `-s, --speed <multiplier>`            | Multiplicateur de temps |
+| `--run-for <duration>`                | Pause à ce temps simulé (`8h`, `7d`) |
+| `--no-mqtt`                           | Désactive le broker MQTT intégré |
+
+  </Tab>
+  <Tab value="Tous les flags">
+
+| Flag                                  | Défaut | Rôle |
+| ------------------------------------- | ------ | ---- |
+| `-n, --name <name>`                   | L'usine par défaut du répertoire | Nom de l'usine. Env : `MIRAVO_NAME` |
+| `-t, --template <id\|name\|path,...>` | Auto-détecté | Id, nom, chemin de template, `none`, ou liste séparée par des virgules. Env : `MIRAVO_TEMPLATE` |
+| `-s, --speed <multiplier>`            | `1` | Multiplicateur de temps, supérieur à 0 et jusqu'à 1000. Refusé avant le démarrage, y compris avec `--dry-run` |
+| `--seed <number>`                     | `settings.seed` du template, sinon aléatoire | Graine du RNG pour des exécutions reproductibles |
+| `--tick <ms>`                         | `1000` | Intervalle de tick en millisecondes, 10 ou plus. Refusé avant le démarrage, y compris avec `-d` et `--dry-run` |
+| `--run-for <duration>`                | Non défini | Met le moteur en pause à exactement ce temps simulé : `90s`, `15m`, `8h`, `7d`, ou des secondes. Le dernier tick est raccourci pour que l'horloge tombe sur la cible. Les protocoles continuent de servir les valeurs figées, `/api/metrics` affiche `core.state: "paused"` et `core.pauseAtSimulationSeconds`. Lisez l'état, puis `miravo stop`, ou `miravo resume` pour continuer (la cible est effacée). Fonctionne avec `-d` |
+| `-p, --mqtt-port <number>`            | `1883` | Port MQTT. Env : `MIRAVO_MQTT_PORT` |
+| `--mqtt-host <host>`                  | `127.0.0.1` | Hôte de bind MQTT. Env : `MIRAVO_MQTT_HOST` |
+| `--mqtt-mode <mode>`                  | `embedded` | `embedded` ou `external`. Env : `MIRAVO_MQTT_MODE` |
+| `--mqtt-url <url>`                    | Non défini | URL du broker externe. Env : `MIRAVO_MQTT_URL` |
+| `--mqtt-username <username>`          | Non défini | Nom d'utilisateur du broker externe. Jamais sauvegardé : passez-le à chaque démarrage. Env : `MIRAVO_MQTT_USERNAME` |
+| `--no-mqtt`                           | MQTT activé | Désactive MQTT |
+| `--sparkplug` | Désactivé | Active l'Edge Node Sparkplug B (adaptateur MQTT distinct) |
+| `--no-sparkplug` | Non défini | Désactiver Sparkplug B |
+| `--sparkplug-port <number>` | `1884` | Port du broker intégré dédié. Env: `MIRAVO_SPARKPLUG_PORT` |
+| `--sparkplug-host <host>` | `127.0.0.1` | Hôte de bind intégré. Env: `MIRAVO_SPARKPLUG_HOST` |
+| `--sparkplug-url <url>` | Non défini | Broker externe ; active le mode externe. Env: `MIRAVO_SPARKPLUG_URL` |
+| `--sparkplug-group <id>` | `Miravo` | ID du groupe. Env: `MIRAVO_SPARKPLUG_GROUP` |
+| `--sparkplug-node <id>` | Nom de l'usine | ID de l'Edge Node. Env : `MIRAVO_SPARKPLUG_NODE` |
+| `--sparkplug-primary-host <id>` | Non défini | Attendre ce Primary Host. Env: `MIRAVO_SPARKPLUG_PRIMARY_HOST` |
+| `--sparkplug-username <username>` | Non défini | Identifiant du broker externe ; à fournir à chaque démarrage. Env: `MIRAVO_SPARKPLUG_USERNAME` |
+| `--opcua`                             | Désactivé sauf si le template l'active | Active OPC UA |
+| `--opcua-port <number>`               | `4840` | Port OPC UA. Env : `MIRAVO_OPCUA_PORT` |
+| `--opcua-host <host>`                 | `127.0.0.1` | Hôte de bind OPC UA. Env : `MIRAVO_OPCUA_HOST` |
+| `--s7` | Désactivé sauf si le template l'active | Active l'accès aux DB Siemens S7 classiques |
+| `--no-s7` | Non défini | Désactive S7 |
+| `--s7-port <number>` | `1102` | Port TCP S7 ; utilisez `102` si nécessaire. Env : `MIRAVO_S7_PORT` |
+| `--s7-host <host>` | `127.0.0.1` | Hôte de bind S7. Env : `MIRAVO_S7_HOST` |
+| `--modbus`                            | Désactivé sauf si le template l'active | Active Modbus TCP |
+| `--modbus-port <number>`              | `1502` | Port Modbus TCP. Env : `MIRAVO_MODBUS_PORT` |
+| `--modbus-host <host>`                | `127.0.0.1` | Hôte de bind Modbus TCP. Env : `MIRAVO_MODBUS_HOST` |
+| `--admin-host <host>`                 | `127.0.0.1` | Hôte de bind admin. Env : `MIRAVO_ADMIN_HOST` |
+| `--admin-port <number>`               | `8080` | Port de bind admin. Env : `MIRAVO_ADMIN_PORT` |
+| `-d, --detach`                        | Désactivé | Lance en processus détaché en arrière-plan. Si le processus enfant se termine ou ne devient jamais prêt, l'erreur affiche la fin de `~/.miravo/detached.log` et son chemin |
+| `--dry-run`                           | Désactivé | Valide sans démarrer. Si OPC UA est activé, vérifie aussi que le nodeset standard OPC UA est installé |
+| `--no-input`                          | Prompts autorisés | Désactive les prompts |
+| `--no-ui`                             | Console activée | Désactive la Console intégrée |
+| `--no-auth`                           | Auth activée | Désactive l'authentification admin |
+| `--fresh`                       | Désactivé | Supprime l'état sauvegardé, puis repart de zéro |
+| `--summary-interval <seconds>`        | `5` | Secondes entre les lignes de résumé |
+| `--json`                              | Désactivé | Affiche la disponibilité du démarrage détaché ou le résumé de `--dry-run` en JSON. Exige `--detach` ou `--dry-run` |
+| `--auto-ports`                        | Désactivé | Alloue les ports des écouteurs locaux pour cette invocation |
+| `-v, --verbose`                       | Désactivé | Raccourci pour `--log-level debug` |
+| `--log-level <level>`                 | `info` | `debug`, `info`, `warn` ou `error` |
+| `--log-format <format>`               | `pretty` | `pretty` ou `json` |
+
+  </Tab>
+</Tabs>
+
+Le mot de passe du broker externe n'a pas de flag. Définissez `MIRAVO_MQTT_PASSWORD` pour qu'il reste hors de l'historique du shell et de la liste des processus.
+
+L'état sauvegardé ne conserve jamais le nom d'utilisateur, le mot de passe, ni les identifiants, la query et le fragment de l'URL du broker. Repassez `--mqtt-url`, `--mqtt-username` et `MIRAVO_MQTT_PASSWORD` à chaque redémarrage, avec le même schéma, hôte et chemin. Sinon l'adaptateur MQTT restauré reste désactivé et start affiche un avertissement qui nomme ce qui manque.
+
+Utilisez un `MIRAVO_HOME` par hôte ou conteneur. Si une usine y est déjà enregistrée, lancez `miravo stop` ou choisissez un autre `MIRAVO_HOME`. Si `start` signale un fichier `detached.json` illisible ou écrit par un autre hôte, arrêtez l'usine sur son hôte d'origine. Ne retirez `detached.json` qu'après avoir vérifié que l'usine enregistrée n'existe plus. À distance, `miravo stop` attend la fermeture de l'endpoint admin et laisse le fichier sur l'hôte d'origine.
+
+Si `start` affiche `Miravo startup already in progress` ou `Miravo startup lock was lost`, attendez la fin de l'autre démarrage avant de réessayer.
+
+Quand un snapshot sauvegardé est restauré, start affiche `Restored saved state: N assets (from <path>). Start fresh with --fresh.` Pour chaque template sauvegardé dont le fichier a changé ou a disparu, il affiche `Saved state discarded for template '<id>': ...` avec la raison. Ces lignes apparaissent aussi dans le résumé de `-d`.
+
+Quand un template restreint les protocoles (`protocol_scope`), la bannière de démarrage, le résumé de `-d` et `--dry-run` indiquent combien d'assets chaque protocole activé sert, par exemple `OPC UA  opc.tcp://127.0.0.1:4840  5 of 11 assets`. Un protocole qui sert tous les assets n'affiche aucune note. `--dry-run --json` ajoute `protocolCoverage` (`{ "opcua": { "assets": 5, "total": 11 } }`, protocoles activés uniquement).
+
+La bannière et le résumé de `-d` affichent une URL `Console` quand la Console intégrée est servie, ou un avertissement avec la correction quand son build (`console-dist/`) manque ; `--no-ui` n'affiche ni l'un ni l'autre. `--dry-run --json` la renvoie dans `consoleUrl` (une chaîne, ou `null` avec `--no-ui` ou un build manquant). Vérifiez les tags exacts avec `miravo adapter inspect <protocol>`.
+
+Codes de sortie : `0` succès ou validation `--dry-run`, `1` entrée, flag ou valeur d'environnement invalide, `2` échec d'une dépendance au démarrage, `3` template ou modèle qui échoue à la validation.
+
+`-t` accepte un id de template, un fichier `.miravo.yaml` ou un dossier de bundle comme `-t ./ci-factory`. Un dossier doit contenir exactement un `.miravo.yaml` à la racine. Sinon l'erreur nomme les fichiers trouvés. Un nom simple qui ne correspond à aucun id de template intégré ou personnel se rabat sur `./<nom>` quand c'est un dossier de bundle (les ids explicites l'emportent ; `validate`, `lint`, `load`, `le export template` et `le apply` résolvent de la même façon). `--opcua-port`, `--opcua-host`, `--modbus-port` et `--modbus-host` sont ignorés avec un avertissement tant que le protocole n'est pas activé par `--opcua`/`--modbus` ou un bloc `protocols.opcua`/`protocols.modbus`. Quand il l'est, le flag l'emporte sur un port enregistré dans le fichier d'état. Si un démarrage détaché échoue, la sortie donne une ligne avec la première erreur de l'enfant, une ligne `Fix:` (pour un conflit de port, elle nomme le flag, par exemple `-p/--mqtt-port`), une courte fin de log dédupliquée et le chemin du log.
+
+## miravo status
+
+Vérifie l'état de l'usine, les templates chargés et les valeurs des équipements en direct.
+
+```bash tab="État courant"
+miravo status
+```
+
+```bash tab="Mode watch"
+miravo status --watch
+```
+
+```bash tab="Un seul asset"
+miravo status --asset smart-factory-pump-001
+```
+
+<Tabs items={["Courants", "Tous les flags"]}>
+  <Tab value="Courants">
+
+| Flag              | Rôle |
+| ----------------- | ---- |
+| `-w, --watch`     | Interroge chaque seconde et redessine jusqu'à interruption |
+| `--asset <id>`    | Affiche le détail d'un asset |
+| `--json`          | JSON lisible par machine |
+
+  </Tab>
+  <Tab value="Tous les flags">
+
+| Flag                  | Défaut | Rôle |
+| --------------------- | ------ | ---- |
+| `-w, --watch`         | Désactivé | Interroge pour obtenir les mises à jour |
+| `--asset <id>`        | Non défini | Affiche un asset |
+| `--json`              | Désactivé | Sortie lisible par machine |
+| `--admin-url <url>`   | Ordre d'URL ci-dessus | Remplace la cible admin |
+| `--timeout <seconds>` | `5` | Timeout des requêtes admin |
+
+  </Tab>
+</Tabs>
+
+`Templates` liste les templates chargés, leur nombre d'équipements et leurs lignes de production. `Standalone` liste les équipements hors template. `--asset` affiche le template auquel l'équipement appartient, ou `standalone`. La vue d'ensemble `--json` affiche `{ metrics, state, templates[], standalone[] }`, dont les liaisons physiques des templates chargés. Une exécution ponctuelle de `miravo status --json` peut aussi contenir les identifiants des [vues externes](/fr/docs/cli/security#contrôles-des-vues-externes).
+
+Avec des [lignes de production](/fr/docs/core/production-lines), la vue d'ensemble affiche les compteurs des postes et le remplissage des stocks tampons. Le JSON comprend `state.lines`, avec `stations: [{id, state, good, scrap}]` et `buffers: [{after, level, capacity}]` pour chaque ligne.
+
+`connected` décrit l'état du serveur ou du broker. Pour vérifier si des clients l'utilisent, consultez les compteurs, par exemple `2 sessions` pour OPC UA, `3 clients, 1,204 reads` pour Modbus ou `2 clients` pour MQTT intégré. Le JSON inclut les mêmes compteurs. Un broker MQTT externe ne fournit pas de compteur de clients.
+
+Codes de sortie : `0` succès, `1` URL admin invalide, entrée locale incorrecte, `--asset` inconnu, `2` aucune usine trouvée ou échec de transport, `3` rejet par le runtime.
+
+Quand aucune usine n'est trouvée, `status` affiche `No Miravo factory found for MIRAVO_HOME=<chemin>.` avec la commande pour en démarrer une, sur stdout, comme simple information sans préfixe `error:`, et sort avec le code `2` pour que les scripts puissent s'en servir. `--json` garde l'enveloppe d'erreur habituelle sur stderr et le code `2`. Rien n'est sondé sur `http://127.0.0.1:8080`.
+
+Quand `--admin-url` ou `MIRAVO_ADMIN_URL` est défini mais que rien ne répond, `status` sort avec le code `2` et `cannot reach Miravo at <url>` plus une ligne fix. Un pointeur dont le processus a disparu est supprimé, et `status` indique que l'usine sauvegardée n'existe plus.
+
+## miravo stop
+
+Arrête l'usine de ce `MIRAVO_HOME`, ou celle d'une URL admin explicite.
+
+```bash tab="Arrêt"
+miravo stop
+```
+
+```bash tab="Avec timeout"
+miravo stop --timeout 30
+```
+
+| Flag                  | Défaut | Rôle |
+| --------------------- | ------ | ---- |
+| `--admin-url <url>`   | Ordre d'URL ci-dessus | Remplace la cible admin |
+| `--json`              | Désactivé | Sortie lisible par machine |
+| `--timeout <seconds>` | `10` | Timeout d'arrêt |
+
+Effets de bord : arrête la cible et supprime le pointeur de `MIRAVO_HOME` quand la cible correspond à cette usine.
+
+Codes de sortie : `0` succès, `1` échec de résolution de la cible locale, `2` échec de transport, `3` rejet par le runtime.
+
+## miravo logs
+
+Diffuse les événements du runtime par WebSocket, depuis l'usine de ce `MIRAVO_HOME` ou une URL admin explicite.
+
+```bash tab="Tous les événements"
+miravo logs
+```
+
+```bash tab="Événements récents"
+miravo logs --tail 50 --no-follow
+```
+
+```bash tab="Canaux précis"
+miravo logs --channels faults,lifecycle
+```
+
+| Flag                | Défaut | Rôle |
+| ------------------- | ------ | ---- |
+| `--tail <n>`        | Non défini | Récupère les `n` derniers événements (1 à 1000) avant de diffuser. Les autres valeurs sont rejetées avec la plage autorisée |
+| `--no-follow`       | Suivi activé | Affiche l'historique et quitte. Sans `--tail`, affiche les 50 derniers événements |
+| `--channels <list>` | `faults,lifecycle,assets,engine,adapters` | Canaux séparés par des virgules. `tick` est aussi disponible |
+| `--json`            | Désactivé | Émet du NDJSON |
+| `--admin-url <url>` | Ordre d'URL ci-dessus | Remplace la cible admin |
+
+Effets de bord : par défaut, garde une connexion de streaming ouverte jusqu'à interruption. `--no-follow` récupère l'historique, l'écrit sur stdout et quitte. Les filtres de canaux s'appliquent aussi à l'historique : un canal sans événement correspondant parmi les `n` derniers n'affiche rien. Si le serveur rejette la requête, l'erreur affiche son message et son indice.
+
+Codes de sortie : `0` arrêt propre, `1` échec de résolution de la cible locale, `2` échec de transport.
+
+## miravo spawn
+
+Ajoute des assets à partir d'un nom de modèle.
+
+```bash tab="Un asset"
+miravo spawn centrifugal-pump
+```
+
+```bash tab="Plusieurs assets"
+miravo spawn centrifugal-pump --prefix line-a -c 5
+```
+
+```bash tab="Nom exact"
+miravo spawn centrifugal-pump --id line-a-pump-001
+```
+
+| Flag                  | Défaut | Rôle |
+| --------------------- | ------ | ---- |
+| `-c, --count <n>`     | `1` | Nombre d'assets à créer |
+| `--id <assetId>`      | Non défini | Id d'asset exact quand le nombre vaut `1` |
+| `--prefix <prefix>`   | Dérivé du modèle | Génère des ids comme `<prefix>-001` |
+| `--protocols <list>`  | Adaptateurs activés | Limite l'accès à `mqtt`, `opcua`, `modbus`, `sparkplug` ou `s7` |
+| `--json`              | Désactivé | Sortie lisible par machine |
+| `--admin-url <url>`   | Ordre d'URL ci-dessus | Remplace la cible admin |
+| `--timeout <seconds>` | `5` | Timeout des requêtes admin |
+
+Effets de bord : crée des assets. Relancer la commande en crée d'autres. Utilisez `--id` pour un id exact et `--prefix` pour éviter les ids par défaut partagés comme `motor-001`.
+
+Codes de sortie : `0` succès, `1` entrée incorrecte, `2` échec de transport, `3` rejet par le runtime.
+
+## miravo remove
+
+Supprime un asset par son id.
+
+```bash
+miravo remove pump-003
+```
+
+```bash tab="Sans prompt"
+miravo remove pump-003 --yes
+```
+
+| Flag                  | Défaut | Rôle |
+| --------------------- | ------ | ---- |
+| `-y, --yes`           | Désactivé | Ignore la demande de confirmation |
+| `--json`              | Désactivé | Sortie lisible par machine |
+| `--admin-url <url>`   | Ordre d'URL ci-dessus | Remplace la cible admin |
+| `--timeout <seconds>` | `5` | Timeout des requêtes admin |
+
+Effets de bord : supprime l'asset. Dans un terminal, la commande demande confirmation sauf avec `--yes`. Les exécutions non interactives exigent `--yes`.
+
+Codes de sortie : `0` succès, `1` entrée incorrecte ou confirmation manquante, `2` échec de transport, `3` rejet par le runtime.
+
+## miravo pause
+
+Met en pause l'usine en cours d'exécution sans perdre son état.
+
+```bash
+miravo pause
+```
+
+| Flag                  | Défaut | Rôle |
+| --------------------- | ------ | ---- |
+| `--json`              | Désactivé | Sortie lisible par machine |
+| `--admin-url <url>`   | Ordre d'URL ci-dessus | Remplace la cible admin |
+| `--timeout <seconds>` | `5` | Timeout des requêtes admin |
+
+Effets de bord : arrête l'avancement des ticks. L'état du runtime reste en mémoire.
+
+Codes de sortie : `0` succès, `1` entrée incorrecte, `2` échec de transport, `3` rejet par le runtime.
+
+## miravo resume
+
+Reprend une usine en pause.
+
+```bash
+miravo resume
+```
+
+| Flag                  | Défaut | Rôle |
+| --------------------- | ------ | ---- |
+| `--json`              | Désactivé | Sortie lisible par machine |
+| `--admin-url <url>`   | Ordre d'URL ci-dessus | Remplace la cible admin |
+| `--timeout <seconds>` | `5` | Timeout des requêtes admin |
+
+Effets de bord : relance l'avancement des ticks.
+
+Codes de sortie : `0` succès, `1` entrée incorrecte, `2` échec de transport, `3` rejet par le runtime.
+
+## miravo speed
+
+Définit le multiplicateur de temps d'une usine en cours d'exécution.
+
+```bash tab="10x le temps réel"
+miravo speed 10
+```
+
+```bash tab="Moitié du temps réel"
+miravo speed 0.5
+```
+
+| Flag                  | Défaut | Rôle |
+| --------------------- | ------ | ---- |
+| `--json`              | Désactivé | Sortie lisible par machine |
+| `--admin-url <url>`   | Ordre d'URL ci-dessus | Remplace la cible admin |
+| `--timeout <seconds>` | `5` | Timeout des requêtes admin |
+
+Le multiplicateur prend effet immédiatement. Il doit être supérieur à zéro et inférieur ou égal à `1000`.
+
+Codes de sortie : `0` succès, `1` multiplicateur invalide ou entrée locale incorrecte, `2` échec de transport, `3` rejet par le runtime.
+
+## miravo set
+
+Modifie un paramètre numérique d'un équipement en marche. L'usine sauvegarde la nouvelle valeur et actualise les mesures qui en dépendent au tick suivant. Les exemples utilisent une `centrifugal-pump` créée sous le nom `pump-001` avec [`miravo spawn`](#miravo-spawn).
+
+```bash tab="Définir un paramètre"
+miravo set pump-001 rated_rpm 3000
+```
+
+```bash tab="Valeur négative"
+miravo set pump-001 head_offset -- -5
+```
+
+| Argument      | Rôle |
+| ------------- | ---- |
+| `<assetId>`   | Id de l'asset, voir `miravo status` |
+| `<parameter>` | Nom d'un paramètre numérique (`float` ou `int`) du modèle de l'asset |
+| `<value>`     | Un nombre fini. Les paramètres entiers demandent un nombre entier |
+
+| Flag                  | Défaut | Rôle |
+| --------------------- | ------ | ---- |
+| `--json`              | Désactivé | Sortie lisible par machine |
+| `--admin-url <url>`   | Ordre d'URL ci-dessus | Remplace la cible admin |
+| `--timeout <seconds>` | `5` | Timeout des requêtes admin |
+
+Effets de bord : change le paramètre immédiatement après vérification de son type déclaré et de `min`/`max`. Les valeurs rejetées ne modifient pas l'état. Seuls les paramètres numériques sont modifiables : `true`, `false` et le texte sont refusés avant l'envoi de la requête. Un asset ou un paramètre inconnu est un rejet du runtime qui liste les paramètres numériques valides.
+
+Codes de sortie : `0` succès, `1` valeur non numérique ou entrée locale incorrecte, `2` échec de transport, `3` rejet par le runtime.
+
+## miravo write
+
+Écrit dans un membre que le modèle rend modifiable et dont la valeur ne vient pas d'une liaison.
+
+```bash
+miravo write pump-001 run_command false --json
+```
+
+Syntaxe : `miravo write <asset> <member> <value>`. Les chaînes restent du texte littéral, les booléens acceptent `true` ou `false`, et les nombres doivent correspondre au type numérique déclaré. Placez les valeurs négatives après `--`. Le runtime vérifie aussi l'accès, les bindings, les enums et les plages d'ingénierie avant d'appliquer la valeur.
+
+## miravo call
+
+Exécute une méthode à laquelle le modèle associe une action du runtime.
+
+```bash
+miravo call pump-001 Maintain --json
+miravo call pump-001 SetSpeed --arguments '{"speed_rpm":1200}' --json
+```
+
+Syntaxe : `miravo call <asset> <method> [--arguments <json>]`. Les arguments forment un objet JSON nommé de nombres finis, chaînes ou booléens, conformes aux types et enums déclarés. La valeur par défaut est `{}`. Les noms de méthodes et leurs arguments dépendent du modèle.
+
+Les deux commandes acceptent `--json`, `--admin-url <url>` et `--timeout <seconds>` (défaut `5`). Le succès utilise l'enveloppe de résultat de commande existante ; les échecs utilisent l'enveloppe d'erreur sur stderr. Codes de sortie : `0` succès, `1` entrée locale invalide, `2` échec de transport, `3` rejet par le runtime, `4` erreur interne.
+
+`GET /api/assets/<id>` liste les contrôles, les méthodes et les plages de paramètres disponibles. Consultez l'[API admin](/fr/docs/openapi/admin-api) pour le détail des requêtes et des réponses.
+
+Les écritures de membres s'appliquent immédiatement. Les valeurs qui dépendent des paramètres changent aux ticks suivants. Les écritures et appels rejetés laissent l'usine intacte.
+
+## miravo load
+
+Charge un ou plusieurs templates dans une usine en cours d'exécution. Un template ne se charge qu'une fois : son id est son identité, et ses assets s'appellent `<template-id>-<modèle>-NNN` sauf si une affectation définit `id:`. L'id du template est l'id du bundle intégré ou personnel. Pour un fichier qui est le seul `.miravo.yaml` de son dossier, c'est le nom du fichier sans l'extension, sinon le slug du `name` du template.
+
+```bash tab="Intégré"
+miravo load -t smart-factory
+```
+
+```bash tab="Templates multiples"
+miravo load -t smart-factory,water-treatment
+```
+
+```bash tab="Depuis stdin"
+miravo load -t - < template.miravo.yaml
+```
+
+Sans `--template`, Miravo cherche un seul template à charger, avec la même découverte que `start`.
+
+<Tabs items={["Courants", "Tous les flags"]}>
+  <Tab value="Courants">
+
+| Flag                                  | Rôle |
+| ------------------------------------- | ---- |
+| `-t, --template <id\|name\|path,...>` | Id, nom, chemin de template, liste séparée par des virgules, ou `-` pour stdin |
+| `--dry-run`                           | Affiche la requête de chargement sans l'envoyer |
+| `-y, --yes`                           | Ignore la demande de confirmation |
+
+  </Tab>
+  <Tab value="Tous les flags">
+
+| Flag                                  | Défaut | Rôle |
+| ------------------------------------- | ------ | ---- |
+| `-t, --template <id\|name\|path,...>` | `MIRAVO_TEMPLATE` | Id, nom, chemin de template, liste séparée par des virgules, ou `-` pour stdin |
+| `--dry-run`                           | Désactivé | Affiche sans modifier l'usine |
+| `--json`                              | Désactivé | Sortie lisible par machine |
+| `-y, --yes`                           | Désactivé | Ignore la demande de confirmation |
+| `--admin-url <url>`                   | Ordre d'URL ci-dessus | Remplace la cible admin |
+| `--timeout <seconds>`                 | `5` | Timeout des requêtes admin |
+
+  </Tab>
+</Tabs>
+
+Effets de bord : ajoute le template et ses assets, et relit chaque fichier de modèle qu'il utilise : un template déchargé puis rechargé prend en compte un `.asset.yaml` modifié. Un modèle modifié est refusé tant que les assets d'un autre template exécutent l'ancien ; déchargez d'abord ce template. Charger un template déjà chargé échoue avec `Template '<id>' is already loaded. Unload it, or give your bundle a different id.` Si l'autre template vient d'un chemin différent, l'erreur nomme les deux chemins : les ids de template sont normalisés (tout ce qui n'est pas lettre, chiffre, `-` ou `_` devient `-`), donc `acme/line-a` et `acme-line-a` entrent en collision. Renommez un dossier ou fichier de bundle, ou changez le `name` du template. Déchargez-le d'abord avec [`miravo unload`](#miravo-unload) ou depuis la Console. Un template chargé depuis stdin (`-t -`) ne survit pas à un redémarrage. Dans un terminal, la commande demande confirmation sauf avec `--yes`. Les exécutions non interactives exigent `--yes`.
+
+Codes de sortie : `0` succès ou dry run, `1` entrée incorrecte ou template manquant, `2` échec de transport, `3` rejet par le runtime.
+
+## miravo unload
+
+Décharge un template et supprime ses assets. L'id du template est la première colonne de `miravo status`. Les assets autonomes restent.
+
+```bash tab="Décharger"
+miravo unload smart-factory
+```
+
+```bash tab="Sans confirmation"
+miravo unload smart-factory --yes
+```
+
+| Flag                  | Défaut | Rôle |
+| --------------------- | ------ | ---- |
+| `-y, --yes`           | Désactivé | Ignore la demande de confirmation |
+| `--json`              | Désactivé | Sortie lisible par machine |
+| `--admin-url <url>`   | Ordre d'URL ci-dessus | Remplace la cible admin |
+| `--timeout <seconds>` | `5` | Timeout des requêtes admin |
+
+Effets de bord : supprime le template et tous les assets qu'il a générés. Le snapshot est mis à jour : le template reste déchargé après un redémarrage. Un id qui n'est pas chargé échoue avec `Template '<id>' is not loaded.` Dans un terminal, la commande demande confirmation sauf avec `--yes`. Les exécutions non interactives exigent `--yes`.
+
+Codes de sortie : `0` succès, `1` entrée incorrecte ou confirmation manquante, `2` échec de transport, `3` rejet par le runtime.
+
+## miravo reset
+
+Supprime tous les assets et tous les templates chargés, et enregistre l'usine vide : le prochain démarrage est donc vide aussi. Une usine démarrée avec `--template none` est sans état : le reset ne touche pas un snapshot existant du même nom.
+
+```bash tab="Reset"
+miravo reset
+```
+
+```bash tab="Sans prompt"
+miravo reset --yes
+```
+
+| Flag                  | Défaut | Rôle |
+| --------------------- | ------ | ---- |
+| `-y, --yes`           | Désactivé | Ignore la demande de confirmation |
+| `--json`              | Désactivé | Sortie lisible par machine |
+| `--admin-url <url>`   | Ordre d'URL ci-dessus | Remplace la cible admin |
+| `--timeout <seconds>` | `5` | Timeout des requêtes admin |
+
+Effets de bord : efface l'état du runtime et enregistre l'usine vide. Pour supprimer l'état sauvegardé au prochain démarrage à la place, utilisez `miravo start --fresh`. Dans un terminal, la commande demande confirmation sauf avec `--yes`. Les exécutions non interactives exigent `--yes`.
+
+Codes de sortie : `0` succès, `1` entrée incorrecte ou confirmation manquante, `2` échec de transport, `3` rejet par le runtime.
+
+## miravo inject
+
+Déclenche ou efface un défaut sur un asset en cours d'exécution.
+
+```bash tab="Interactif"
+miravo inject
+```
+
+```bash tab="Déclencher un défaut"
+miravo inject pump-001 cavitation
+```
+
+```bash tab="Panne progressive"
+# Exige un precursor déclaré sur bearing_wear
+miravo inject pump-001 bearing_wear --gradual
+```
+
+```bash tab="Effacer un défaut"
+miravo inject pump-001 cavitation --clear
+```
+
+| Flag                  | Défaut | Rôle |
+| --------------------- | ------ | ---- |
+| `--clear`             | Désactivé | Efface le défaut ou annule son précurseur en cours |
+| `--gradual`           | Désactivé | Exécute le précurseur déclaré avant l'activation |
+| `--json`              | Désactivé | Sortie lisible par machine |
+| `--admin-url <url>`   | Ordre d'URL ci-dessus | Remplace la cible admin |
+| `--timeout <seconds>` | `5` | Timeout des requêtes admin |
+
+Effets de bord : change l'état du défaut. Sans argument positionnel, `inject` ouvre un sélecteur interactif et exige un terminal. Les messages de succès vont sur stdout et les erreurs sur stderr.
+
+Le déclenchement affiche la durée de l'effet et comment l'effacer, par exemple `Injected cavitation on new-pump-001: lasts 180 s simulated (~18 s at 10x). Clear: miravo inject new-pump-001 cavitation --clear`. Un défaut sans `duration_s` reste actif jusqu'à son effacement. `--json` conserve `{ success, command, message }` et ajoute `data: { fault, durationSeconds, timeMultiplier }`. Effacer un défaut qui n'est pas actif (il a pu se terminer) émet un avertissement et sort avec le code `0`, car l'état voulu est atteint. `--json` affiche toujours `success: false` avec `data: { reason: "not_active" }`.
+
+Par défaut, l'injection active le défaut immédiatement. `--gradual` exécute d'abord le `precursor` déclaré : les effets montent pendant `precursor.duration_s` secondes simulées avant l'activation. Le message indique le temps restant avant l'activation, y compris le temps réel à la vitesse actuelle. Sans `precursor`, la commande est refusée avec une indication pour en ajouter un au modèle, sans activation immédiate. Répéter `--gradual` pendant la rampe réussit sans la redémarrer et signale qu'elle est déjà en cours. `--clear`, `ResetFault` et la maintenance annulent la rampe. Avec `--gradual`, le JSON inclut aussi `data.precursorDurationSeconds`.
+
+Codes de sortie : `0` succès, `1` entrée incorrecte, pas de terminal pour le mode interactif, `2` échec de transport, `3` commande refusée par le moteur (par exemple un asset ou un défaut inconnu, ou `--gradual` sans précurseur déclaré).
+
+## miravo adapter
+
+Gère les adaptateurs de protocole du runtime.
+
+<h3 id="adapter-enable">enable</h3>
+
+```bash
+miravo adapter enable mqtt
+```
+
+| Flag                  | Défaut | Rôle |
+| --------------------- | ------ | ---- |
+| `<name>`              | Requis | `mqtt`, `sparkplug`, `opcua`, `modbus` ou `s7` |
+| `-p, --port <number>` | Défaut de l'adaptateur | Remplace le port de l'adaptateur |
+| `--host <host>`       | Défaut de l'adaptateur | Remplace l'hôte de bind |
+| `--json`              | Désactivé | Sortie lisible par machine |
+| `--admin-url <url>`   | Ordre d'URL ci-dessus | Remplace la cible admin |
+| `--timeout <seconds>` | `5` | Timeout des requêtes admin |
+
+<h3 id="adapter-disable">disable</h3>
+
+```bash
+miravo adapter disable opcua
+```
+
+| Flag                  | Défaut | Rôle |
+| --------------------- | ------ | ---- |
+| `<name>`              | Requis | `mqtt`, `sparkplug`, `opcua`, `modbus` ou `s7` |
+| `--json`              | Désactivé | Sortie lisible par machine |
+| `--admin-url <url>`   | Ordre d'URL ci-dessus | Remplace la cible admin |
+| `--timeout <seconds>` | `5` | Timeout des requêtes admin |
+
+<h3 id="adapter-inspect">inspect</h3>
+
+```bash
+miravo adapter inspect modbus --json
+```
+
+Affiche la table des tags d'un adaptateur. La sortie JSON ne garde que l'adaptateur demandé sous `protocols` de chaque tag, comme la sortie humaine.
+
+| Flag                  | Défaut | Rôle |
+| --------------------- | ------ | ---- |
+| `[name]`              | `modbus` | Adaptateur à inspecter |
+| `--json`              | Désactivé | Sortie lisible par machine |
+| `--admin-url <url>`   | Ordre d'URL ci-dessus | Remplace la cible admin |
+| `--timeout <seconds>` | `5` | Timeout des requêtes admin |
+
+Effets de bord : `enable` et `disable` changent l'état des adaptateurs en direct. `inspect` est en lecture seule.
+
+Codes de sortie : `0` succès, `1` nom d'adaptateur invalide ou entrée locale incorrecte, `2` échec de transport, `3` rejet par le runtime.
+
+## miravo init
+
+Crée un dossier de template bundle avec un seul fichier d'entrée `.miravo.yaml` à la racine. Avec `--from`, copie le fichier d'entrée depuis un id intégré, un template bundle namespacé ou un dossier de template bundle absolu. Les forks d'un template intégré gardent les références de modèles partagés. Les forks locaux et namespacés copient aussi les overrides `.asset.yaml` voisins.
+
+```bash tab="Nouveau template bundle"
+miravo init packaging-line
+```
+
+```bash tab="Initialiser le dossier courant"
+miravo init
+```
+
+```bash tab="Forker un template intégré"
+miravo init packaging-line --from smart-factory
+```
+
+```bash tab="Forker un namespace"
+miravo init packaging-line --from acme-corp/cnc-line
+```
+
+| Argument ou flag | Rôle |
+| --- | --- |
+| `[name]` | Id du template bundle et dossier de destination. Omettez-le pour initialiser le dossier courant. |
+| `--from <src>` | Copie depuis `<builtin-id>`, `<namespace>/<env-id>` ou `/abs/path/to/env-folder`. |
+| `--json` | Affiche `{ id, root, entryPath }` en JSON. |
+
+Effets de bord : écrit un dossier de template bundle. La cible doit être vide. Une cible non vide fait échouer la commande immédiatement, sans prompt, même quand stdin est fermé. `--from` copie aussi les ports des protocoles : changez-les avant de démarrer pour éviter les collisions.
+
+Codes de sortie : `0` succès, `1` entrée incorrecte, source manquante ou conflit d'écriture.
+
+Destinations : `miravo init <name>` écrit `$MIRAVO_HOME/templates/<name>/` (par défaut `~/.miravo/templates/<name>/`). `miravo init` sans nom écrit dans le dossier courant. En cas de succès, la commande affiche le chemin absolu du fichier d'entrée et les commandes suivantes, `miravo validate <name>` et `miravo start -t <name>`.
+
+## miravo validate
+
+Valide un dossier de template bundle. La validation vérifie le schéma de l'entrée, les schémas des modèles, les références du template vers les modèles, et que chaque nom de fichier correspond à son `model.name`. Les `parameters` d'une affectation doivent référencer des paramètres numériques définis et respecter les types du modèle et les bornes `min`/`max` (`int` exige des entiers sûrs). Les noms de modèles inconnus sont signalés dans la même exécution que les erreurs de schéma (avec une suggestion). Les erreurs nomment le template, l'asset, le paramètre, la valeur, la plage autorisée et le chemin de l'affectation. `start` rejette les templates qui échouent à ces contrôles. La variation au spawn est bornée aux limites du modèle. Le schéma actuel n'a pas de contrainte d'enum pour les paramètres.
+
+```bash tab="Template bundle courant"
+miravo validate
+```
+
+```bash tab="Par id"
+miravo validate smart-factory
+```
+
+```bash tab="Sortie JSON"
+miravo validate smart-factory --json
+```
+
+| Argument ou flag | Rôle |
+| --- | --- |
+| `[id]` | Id de template bundle, id namespacé ou chemin. Un nom simple qui ne correspond à aucun id se rabat sur le dossier `./<id>`. Omettez-le pour valider le dossier courant. |
+| `--json` | Diagnostics lisibles par machine. |
+
+Miravo signale chaque erreur avec son chemin dans `message` et son numéro de `line` YAML à partir de 1. Le champ `hint` propose une correction, par exemple une clé autorisée, une plage valide ou le nom de modèle le plus proche. Le chemin `file` est relatif au dossier du template. Le tableau affiche `file:line`.
+
+```json
+{
+  "file": "packing.miravo.yaml",
+  "line": 10,
+  "severity": "error",
+  "message": "areas[0].lines[0].assets[2]: unknown key \"speed\"",
+  "hint": "Allowed keys: model, id, count, variation, parameters, inputs, starting_hours, maintenance, protocol_scope. Remove \"speed\"."
+}
+```
+
+`lint`, `start` et `load` affichent la même liste formatée quand un template ou un modèle échoue au schéma. Avec `--json`, les erreurs de `lint` sur stderr portent les mêmes entrées dans `error.diagnostics`.
+
+Effets de bord : lecture seule.
+
+Codes de sortie : `0` valide, `1` entrée incorrecte ou template bundle manquant, `3` validation en échec, `4` échec interne.
+
+## miravo lint
+
+Exécute des contrôles de réalisme déterministes sur un dossier de template bundle. `lint` signale aussi les erreurs de validation ci-dessus. Les avertissements ne font pas échouer la commande, sauf avec `--strict`, qui les fait échouer en CI.
+
+```bash tab="Template bundle courant"
+miravo lint
+```
+
+```bash tab="Strict"
+miravo lint smart-factory --strict
+```
+
+```bash tab="Sortie JSON"
+miravo lint smart-factory --json
+```
+
+| Argument ou flag | Rôle |
+| --- | --- |
+| `[id]` | Id de template bundle, id namespacé ou chemin. Omettez-le pour linter le dossier courant. |
+| `--strict` | Sort avec un code non nul quand des avertissements sont trouvés. |
+| `--json` | Diagnostics lisibles par machine. |
+
+### Règles de réalisme
+
+| Règle | Signale | Correction |
+| --- | --- | --- |
+| Couplage des vibrations | Des assets rotatifs exposent des signaux de vibration sans signal de vitesse, de charge ou de couple. | Ajoutez un moteur couplé comme la vitesse, la charge, le couple ou le courant, puis faites réagir la vibration à ce signal. Une vibration qui lit un autre membre couplé est considérée comme couplée. |
+| Constante de temps thermique | Des membres de température sautent trop vite ou n'ont pas de constante de temps. | Modélisez l'inertie thermique avec une réponse du premier ordre ou un autre générateur lent. Les membres dérivés d'un membre à inertie ou d'un port d'entrée héritent de son inertie. Les conditions extérieures et ambiantes et les signaux `*_reference`, `*_target`, `*_baseline` sont exemptés. Les flux d'air, d'échappement et de gaz de combustion acceptent un tau dès 10 s. |
+| Overlay MRN à horaire fixe | L'état de maintenance ou de fiabilité suit un calendrier fixe au lieu d'un signal d'heures de fonctionnement. | Pilotez l'état de type MRN par les heures de fonctionnement, le temps d'exécution, la charge ou la progression du cycle de vie. Les consignes, drapeaux de demande, codes de phase et drapeaux de présence sont déterministes par conception et exemptés. |
+| Observation sur read-write | Des membres en écriture sont modélisés comme des observations. | Gardez les valeurs réglées par l'opérateur en écriture et modélisez les observations de capteur comme des membres distincts en lecture. |
+| Saut d'étape du cycle de vie | Les étapes du cycle de vie sautent directement de grands intervalles d'usure. | Ajoutez des étapes intermédiaires ou ajustez les seuils pour que l'usure progresse graduellement. |
+| Échelle d'observation | Les valeurs observées utilisent des plages ou du bruit peu plausibles pour l'unité et le procédé. | Resserrez `eu_range`, les unités et le bruit autour de l'enveloppe attendue du procédé. |
+| Garde de fonctionnement des défauts | Des défauts peuvent se déclencher quand l'asset est à l'arrêt alors que la panne exige qu'il fonctionne. | Ajoutez une garde sur l'état de marche, la vitesse, la charge, le courant, la puissance, l'allumage, l'étage, la demande ou le débit dans le déclencheur du défaut. |
+| Unités d'entrée incohérentes | Une liaison d'entrée relie un port et un membre source qui déclarent des unités différentes, par exemple un port en `L/s` lié à un membre en `m3/h`. | Liez un port déclaré dans l'unité du membre source, ou convertissez les unités. |
+
+Effets de bord : lecture seule. `lint` ne réécrit jamais de fichier. Corrigez le modèle ou le fichier d'entrée, puis relancez `miravo validate` et `miravo lint`.
+
+Un bundle utilisateur n'est analysé que pour ses propres fichiers. Les modèles intégrés qu'il référence ne sont pas signalés, mais analyser un template intégré par id signale toujours les fichiers de modèles intégrés qu'il utilise. `file` est relatif à la racine du bundle, ou absolu s'il est en dehors. Les diagnostics en double sont fusionnés. `--json` renvoie `{ valid, bundleId, source, entryPath, diagnostics: [{ file, line?, severity, message, hint }] }`, un diagnostic par problème de schéma, avec un `message` préfixé par le chemin, la `line` YAML (à partir de 1) et un `hint` (clés autorisées, plage, valeurs ou suggestion).
+
+Codes de sortie : `0` propre, ou avertissements sans `--strict`, `1` entrée incorrecte ou template bundle manquant, `3` erreurs, ou avertissements avec `--strict`, `4` échec interne.
+
+## miravo templates
+
+Liste, inspecte ou supprime des template bundles. `miravo templates` sans sous-commande affiche l'aide. Sous-commandes : [`list`](#miravo-templates-list), [`inspect`](#miravo-templates-inspect), [`remove`](#miravo-templates-remove).
+
+## miravo templates list
+
+Liste les template bundles découvrables avec la source de chaque bundle (`builtin`, `personal`, `namespace` ou `cwd`) et son nombre de modèles distincts.
+
+```bash tab="Liste"
+miravo templates list
+```
+
+```bash tab="Sortie JSON"
+miravo templates list --json
+```
+
+```bash tab="Intégrés uniquement"
+miravo templates list --source builtin
+```
+
+| Flag | Rôle |
+| --- | --- |
+| `--source <source>` | Seulement les templates de cette source : `builtin`, `personal`, `namespace` ou `cwd` |
+| `--json` | Sortie lisible par machine, une entrée par template |
+
+Effets de bord : lecture seule.
+
+Codes de sortie : `0` succès, `1` entrée incorrecte.
+
+## miravo templates inspect
+
+```bash tab="Inspecter"
+miravo templates inspect water-treatment
+```
+
+```bash tab="Sortie JSON"
+miravo templates inspect water-treatment --json
+```
+
+```bash tab="YAML brut"
+miravo templates inspect water-treatment --raw
+```
+
+| Argument ou flag | Rôle |
+| --- | --- |
+| `<idNameOrPath>` | Id, nom ou chemin du template bundle |
+| `--raw` | Affiche le YAML brut. Ne se combine pas avec `--json` |
+| `--json` | Sortie lisible par machine |
+
+Effets de bord : lecture seule.
+
+Codes de sortie : `0` succès, `1` template bundle introuvable ou entrée incorrecte.
+
+## miravo templates remove
+
+Supprime un dossier de template bundle personnel, du répertoire courant ou namespacé, par id ou chemin. La commande refuse les bundles intégrés, les ids présents dans plusieurs sources et les bundles qu'une usine détachée exécute.
+
+```bash tab="Avec prompt"
+miravo templates remove my-env
+```
+
+```bash tab="Sans prompt"
+miravo templates remove my-env --yes
+```
+
+```bash tab="Supprimer le dossier et le fichier d'état"
+miravo templates remove my-env --purge-state --yes
+```
+
+```bash tab="Supprimer par chemin"
+miravo templates remove /abs/path/to/my-env --yes
+```
+
+| Flag | Rôle |
+| --- | --- |
+| `--purge-state` | Supprime aussi `~/.miravo/state/<env>.json` |
+| `-y, --yes` | Ignore la demande de confirmation |
+| `--json` | Sortie lisible par machine |
+
+Effets de bord : supprime le dossier du template bundle, et `--purge-state` supprime aussi son snapshot d'état persisté. Dans un terminal, la commande demande confirmation sauf avec `--yes`. Les exécutions non interactives exigent `--yes`.
+
+Codes de sortie : `0` succès, `1` template bundle introuvable, entrée incorrecte ou confirmation manquante, `3` refus (intégré, plusieurs sources ou en cours d'exécution), `4` échec interne.
+
+## miravo models
+
+Liste, inspecte ou ajoute des asset models. `miravo models` sans sous-commande affiche l'aide. Sous-commandes : [`list`](#miravo-models-list), [`inspect`](#miravo-models-inspect), [`add`](#miravo-models-add).
+
+## miravo models list
+
+Liste les asset models découvrables avec la source de chaque modèle (`builtin`, `personal`, `namespace` ou `cwd`).
+
+```bash tab="Liste"
+miravo models list
+```
+
+```bash tab="Sortie JSON"
+miravo models list --json
+```
+
+```bash tab="Intégrés uniquement"
+miravo models list --source builtin
+```
+
+| Flag | Rôle |
+| --- | --- |
+| `--source <source>` | Seulement les modèles de cette source : `builtin`, `personal`, `namespace` ou `cwd` |
+| `--json` | Sortie lisible par machine, une entrée par modèle |
+
+Effets de bord : lecture seule.
+
+Codes de sortie : `0` succès, `1` entrée incorrecte.
+
+## miravo models inspect
+
+```bash tab="Inspecter"
+miravo models inspect centrifugal-pump
+```
+
+```bash tab="Sortie JSON"
+miravo models inspect centrifugal-pump --json
+```
+
+```bash tab="YAML brut"
+miravo models inspect centrifugal-pump --raw
+```
+
+| Argument ou flag | Rôle |
+| --- | --- |
+| `<name>` | Nom du modèle |
+| `--raw` | Affiche le YAML brut |
+| `--json` | Sortie lisible par machine |
+
+Effets de bord : lecture seule.
+
+Codes de sortie : `0` succès, `1` modèle introuvable ou chemin local incorrect.
+
+## miravo models add
+
+Ajoute un fichier de modèle `.asset.yaml` à un template bundle. Sans `--kind` ni `--from`, Miravo écrit un modèle vide. `--kind` écrit un squelette de machine minimal. `--from` copie un modèle intégré partagé, un modèle d'un template bundle namespacé ou un fichier `.asset.yaml` absolu. `--kind` et `--from` sont mutuellement exclusifs.
+
+```bash tab="Modèle vide"
+miravo models add coolant-pump --in packaging-line
+```
+
+```bash tab="Machine minimale"
+miravo models add mixer --in packaging-line --kind rotating
+```
+
+```bash tab="Copier un modèle intégré"
+miravo models add coolant-pump --in packaging-line --from centrifugal-pump
+```
+
+```bash tab="Copier un modèle de namespace"
+miravo models add spindle --from acme-corp/cnc-line/cnc-spindle
+```
+
+| Argument ou flag | Rôle |
+| --- | --- |
+| `<name>` | Nom du nouveau modèle local. Le fichier est `<name>.asset.yaml`. |
+| `--in <id>` | Id du template bundle cible. Par défaut, le dossier courant. |
+| `--from <src>` | Copie depuis `<builtin-model-id>`, `<namespace>/<env-id>/<model>` ou `/abs/path/to/file.asset.yaml`. Exclut `--kind`. |
+| `--kind <kind>` | Squelette `rotating`, `thermal` ou `packaging`. Exclut `--from`. |
+| `--json` | Affiche `{ model, path, entryPath, registration }` en JSON. |
+
+Chaque type comprend cinq signaux, un cycle de vie de `healthy` à `critical`, un défaut d'arrêt persistant avec un précurseur de 1800 secondes et une méthode `Maintain` (`reset-lifecycle`).
+
+| Type | Signaux |
+| --- | --- |
+| `rotating` | `run_command`, `speed` (rpm), `motor_current` (A), `bearing_vibration` (mm/s), `bearing_temperature` (degC) |
+| `thermal` | `run_command`, `setpoint` (degC), `temperature` (retard du premier ordre de 300 secondes), `fuel_flow` (m3/h), `exhaust_temperature` (degC) |
+| `packaging` | `run_command`, `speed` (rpm), `motor_current` (A), `bearing_vibration` (mm/s), `reject_rate` (%) |
+
+Renommez et adaptez les membres à votre machine. Définissez `starting_hours: 0` (ou moins de 3000 heures) sur l'affectation pour démarrer au stade sain. Les entrées sont valides dès le premier tick et les squelettes passent le lint sans diagnostic. Ils ne déclarent ni flux de ligne ni mappings de protocole.
+
+Effets de bord : écrit un fichier `.asset.yaml` voisin et enregistre une affectation dans la première liste d'assets du fichier d'entrée, sauf si le modèle est déjà référencé. Une entrée sans liste d'assets produit un avertissement.
+
+Codes de sortie : `0` succès, `1` entrée incorrecte, template bundle introuvable, source introuvable ou conflit d'écriture.
+
+## miravo skill
+
+Installe le skill Miravo depuis la CLI. Pour configurer votre agent et trouver la commande d'installation indépendante, consultez [Agents](/fr/docs/agents).
+
+## miravo skill install
+
+```bash
+miravo skill install [--force]
+```
+
+Écrit les fichiers du skill, intégrés au binaire, une seule fois dans `~/.agents/skills/miravo`, le dossier partagé que lisent Codex et les autres outils Agent Skills. `~/.claude/skills/miravo` devient un lien vers ce dossier, si bien que Claude Code charge la même copie. Sous Windows, le lien est une jonction de répertoire, qui ne demande ni droits administrateur ni mode développeur. Chaque chemin est listé avec ce qui lui est arrivé.
+
+Miravo gère `~/.agents/skills/miravo`. Relancez la commande après une mise à jour de Miravo : une copie différente du skill intégré, modifications comprises, est remplacée par le skill intégré et signalée comme mise à jour, et une copie identique est signalée comme à jour. Gardez vos propres modifications dans un skill séparé. Si `~/.claude/skills` pointe déjà vers `~/.agents/skills`, le dossier est partagé et aucun lien n'est nécessaire. Lorsqu'un vrai dossier, un fichier ou un lien vers un autre dossier occupe `~/.claude/skills/miravo`, Miravo écrit quand même `~/.agents/skills/miravo`, puis s'arrête et indique le chemin.
+
+| Option | Rôle |
+| --- | --- |
+| `--force` | Remplace le dossier, le fichier ou le lien situé à `~/.claude/skills/miravo` par le lien. Un lien est supprimé ; le dossier vers lequel il pointe est conservé. |
+
+Effets de bord : remplace `~/.agents/skills/miravo` et crée le lien. Sans `--force`, l'emplacement de Claude Code reste tel quel s'il est occupé.
+
+Codes de sortie : `0` succès, `1` l'emplacement de Claude Code est occupé et `--force` n'a pas été passé.
+
+## miravo le
+
+Travaille avec Litmus Edge : exporte des fichiers d'import, applique un template, nettoie les ressources gérées et gère les cibles enregistrées. Dans le navigateur, utilisez [Console intégrations](/fr/docs/console/integrations).
+
+| Commande | Rôle |
+| --- | --- |
+| [`le export template`](#miravo-le-export-template) | Écrit le JSON de template et le CSV de tags Litmus Edge |
+| [`le export tags`](#miravo-le-export-tags) | Affiche les tags runtime en CSV DeviceHub |
+| [`le export dt`](#miravo-le-export-dt) | Affiche un modèle Digital Twins en JSON |
+| [`le apply`](#miravo-le-apply) | Crée ou met à jour des ressources dans Litmus Edge |
+| [`le cleanup`](#miravo-le-cleanup) | Supprime de Litmus Edge les ressources gérées par Miravo |
+| [`le target`](#miravo-le-target) | Gère les cibles Litmus Edge enregistrées |
+
+Le token API ne passe jamais sur la ligne de commande. `le apply` et `le cleanup` le lisent depuis `LITMUS_EDGE_API_TOKEN` ou depuis une cible enregistrée (`--target <label>`). `le target add` et `le target update` le lisent sur stdin avec `--api-token-stdin`.
+
+## miravo le export
+
+Génère des fichiers d'import Litmus Edge depuis du contenu local ou une usine en cours d'exécution. Sous-commandes : [`template`](#miravo-le-export-template), [`tags`](#miravo-le-export-tags), [`dt`](#miravo-le-export-dt).
+
+## miravo le export template
+
+```bash tab="Par défaut"
+miravo le export template -t smart-factory
+```
+
+```bash tab="Un seul protocole"
+miravo le export template -t smart-factory --protocol opcua
+```
+
+| Flag                             | Défaut | Rôle |
+| -------------------------------- | ------ | ---- |
+| `-t, --template <id>`            | Requis | Id, nom ou chemin du template |
+| `--source-hostname <host>`       | `localhost` | Hostname que Litmus Edge utilise pour joindre Miravo, intégré dans les endpoints des devices |
+| `--protocol <name>`              | Tous les protocoles | Exporte seulement `opcua`, `modbus`, `mqtt` ou `s7` |
+| `--exposed-port <protocol=port>` | Aucun | Port mappé sur l'hôte que Litmus Edge joint à la place du port interne, par exemple `modbus=5502`. Répétable |
+| `-o, --output <prefix>`          | Id du template | Préfixe de sortie pour `.le-template.json` et `-tags.csv`. Avec `--protocol` et sans `-o` : `<template-id>-<protocol>` |
+| `--force`                        | Désactivé | Écrase les fichiers de sortie existants |
+| `--json` | Désactivé | Affiche `{ assetCount, protocolCounts, jsonPath, csvPath, warning? }` en JSON au lieu des lignes de résumé |
+
+Effets de bord : écrit `<prefix>.le-template.json` et `<prefix>-tags.csv` couvrant tous les assets, et affiche le nombre d'assets par protocole, par exemple `Exported 11 asset(s) (opcua: 6, modbus: 3, mqtt: 2)`. Aucun fichier existant n'est écrasé sans `--force`, et rien n'est écrit si une cible existe. Aucune usine en cours d'exécution n'est nécessaire. Les templates intégrés génèrent les ids d'asset comme `miravo load`.
+
+Chaque asset est exporté sur son protocole de portée, donc un template aux portées mixtes produit un seul fichier avec des devices sur plusieurs drivers. Avec `--protocol`, seul ce protocole est exporté et les assets limités à un autre protocole sont ignorés. La commande affiche alors un avertissement avec le nombre d'assets ignorés, un Fix qui suggère d'omettre `--protocol` pour obtenir un fichier avec tous les assets, et les commandes par protocole. Sans `-o`, `--protocol opcua` écrit `<template-id>-opcua.*`, donc les exécutions par protocole ne s'écrasent jamais.
+
+Codes de sortie : `0` succès, `1` entrée locale incorrecte, contenu manquant ou fichier de sortie existant sans `--force`.
+
+## miravo le export tags
+
+```bash
+miravo le export tags --device smart_factory_cnc_001 --protocol opcua
+```
+
+| Flag                  | Défaut | Rôle |
+| --------------------- | ------ | ---- |
+| `--device <name>`     | Requis | Nom de device écrit dans la colonne CSV `deviceName`. Une étiquette, pas un filtre |
+| `--protocol <name>`   | Requis | `opcua`, `modbus`, `mqtt` ou `s7` |
+| `--asset <id>`        | Tous | Exporte un seul asset |
+| `-o, --output <file>` | stdout | Écrit le CSV dans un fichier |
+| `--force`             | Désactivé | Écrase le fichier de sortie |
+| `--admin-url <url>`   | Ordre d'URL ci-dessus | Remplace la cible admin |
+| `--timeout <seconds>` | `5` | Timeout des requêtes admin |
+
+Effets de bord : lit le manifeste runtime et affiche ou écrit le CSV. Nécessite une usine en cours d'exécution.
+
+Codes de sortie : `0` succès, `1` entrée locale incorrecte ou fichier de sortie existant sans `--force`, `2` échec de transport du manifeste.
+
+## miravo le export dt
+
+```bash
+miravo le export dt centrifugal-pump
+```
+
+| Flag                  | Défaut | Rôle |
+| --------------------- | ------ | ---- |
+| `<model>`             | Requis | Nom du modèle à exporter |
+| `-o, --output <file>` | stdout | Écrit le JSON dans un fichier |
+| `--force`             | Désactivé | Écrase le fichier de sortie |
+
+Effets de bord : lit le YAML du modèle local et affiche ou écrit un modèle Digital Twins en JSON au format Litmus Edge. Aucune usine en cours d'exécution n'est nécessaire.
+
+Codes de sortie : `0` succès, `1` entrée locale incorrecte, modèle manquant ou fichier de sortie existant sans `--force`.
+
+## miravo le apply
+
+Crée ou met à jour des ressources Miravo dans Litmus Edge. Dans le navigateur, utilisez [Console intégrations](/fr/docs/console/integrations).
+
+```bash tab="Dry run"
+miravo le apply --target demo -t smart-factory --dry-run
+```
+
+```bash tab="Appliquer depuis un fichier"
+miravo le apply --le-hostname 10.0.0.20 -t ./plant.miravo.yaml --source-hostname 10.0.1.50
+```
+
+<Tabs items={["Courants", "Tous les flags"]}>
+  <Tab value="Courants">
+
+| Flag                             | Rôle |
+| -------------------------------- | ---- |
+| `--target <label>`               | Utilise une cible enregistrée |
+| `-t, --template <id\|path>`      | Template à provisionner (requis) |
+| `--source-hostname <host>`       | Adresse que Litmus Edge utilise pour joindre Miravo |
+| `--exposed-port <protocol=port>` | Port mappé sur l'hôte que Litmus Edge joint, par exemple `modbus=5502`. Répétable |
+| `--protocol <name>`              | `mqtt`, `opcua`, `modbus` ou `s7` |
+| `--scope <scope>`                | Limite le plan à certains types de ressources |
+| `--dry-run`                      | Affiche le plan sans l'appliquer |
+| `-y, --yes`                      | Ignore la demande de confirmation |
+
+  </Tab>
+  <Tab value="Tous les flags">
+
+| Flag                             | Défaut | Rôle |
+| -------------------------------- | ------ | ---- |
+| `--target <label>`               | Non défini | Cible nommée depuis `~/.miravo/integrations/targets.json` |
+| `--le-hostname <host>`           | `LITMUS_EDGE_HOSTNAME`, puis la cible | Hostname ou IP Litmus Edge |
+| `-t, --template <id\|path>`      | Requis | Id, nom ou chemin de fichier du template |
+| `--exposed-port <protocol=port>` | Ports enregistrés si la cible fournit le nom d'hôte source | Port que Litmus Edge utilise, par exemple `modbus=5502`. Répétable |
+| `--protocol <name>`              | Protocole de portée de chaque asset (`opcua` quand il y en a plusieurs) | Applique seulement ce protocole. Un avertissement liste les assets ignorés et les exécutions `--protocol` pour le reste |
+| `--scope <scope>`                | `devices,models,assets` | Types de ressources, séparés par des virgules |
+| `--area <name>`                  | Non défini | Filtre par nom d'area |
+| `--line <name>`                  | Non défini | Filtre par nom de ligne |
+| `--asset <id>`                   | Non défini | Filtre par id d'asset |
+| `--source-hostname <host>`       | `MIRAVO_SOURCE_HOSTNAME`, puis la cible | Hostname que Litmus Edge utilise pour joindre Miravo |
+| `--if-unmanaged <policy>`        | `fail` | Politique de collision avec les ressources non gérées : `fail` ou `skip` |
+| `--dry-run`                      | Désactivé | Affiche seulement le plan |
+| `--json`                         | Désactivé | Émet le plan en JSON |
+| `-y, --yes`                      | Désactivé | Ignore la demande de confirmation |
+
+  </Tab>
+</Tabs>
+
+Consultez la [priorité des réglages](/fr/docs/cli/environment-variables#resolution-order) pour savoir comment Miravo choisit le nom d'hôte et le token API.
+
+Un dry run donne seulement un aperçu. Une exécution réelle vérifie l'authentification Litmus Edge, résout l'état souhaité, affiche le plan, demande confirmation, puis crée ou met à jour les devices, tags et ressources Digital Twins gérés par Miravo. Si le plan contient des bloquants, rien n'est appliqué. Les modèles Digital Twins existants portant le même nom comptent comme inchangés : après un changement de schéma, exécutez `le cleanup` puis `le apply`.
+
+Codes de sortie : `0` succès, `1` entrée invalide, bloquants ou entrées de plan en échec, `2` échec de transport de l'intégration, `3` rejet par l'intégration.
+
+## miravo le cleanup
+
+Supprime de Litmus Edge les ressources gérées par Miravo. `-t` retire ce que cette instance Miravo (ce `MIRAVO_HOME`) a appliqué pour ce template, hors ligne ou depuis la Console ; `--all-instances` retire aussi ce que d'autres instances ont appliqué pour lui. Dans le navigateur, utilisez [Console intégrations](/fr/docs/console/integrations).
+
+```bash tab="Dry run"
+miravo le cleanup --target demo -t smart-factory --dry-run
+```
+
+```bash tab="Tout supprimer"
+miravo le cleanup --target demo --all-managed --yes
+```
+
+<Tabs items={["Courants", "Tous les flags"]}>
+  <Tab value="Courants">
+
+| Flag                        | Rôle |
+| --------------------------- | ---- |
+| `-t, --template <id\|path>` | Limite le nettoyage à un template (application hors ligne) |
+| `--all-managed`             | Supprime toutes les ressources gérées par Miravo |
+| `--scope <scope>`           | Limite le nettoyage à certains types de ressources |
+| `--dry-run`                 | Affiche le plan de nettoyage sans supprimer |
+| `-y, --yes`                 | Confirme un vrai nettoyage |
+
+  </Tab>
+  <Tab value="Tous les flags">
+
+| Flag                        | Défaut | Rôle |
+| --------------------------- | ------ | ---- |
+| `--target <label>`          | Non défini | Cible nommée depuis `~/.miravo/integrations/targets.json` |
+| `--le-hostname <host>`      | `LITMUS_EDGE_HOSTNAME`, puis la cible | Hostname ou IP Litmus Edge |
+| `-t, --template <id\|path>` | Requis sauf avec `--all-managed` | Id, nom ou chemin de fichier du template |
+| `--scope <scope>`           | `assets,models,devices` | Types de ressources, séparés par des virgules |
+| `--area <name>`             | Non défini | Filtre par nom d'area |
+| `--line <name>`             | Non défini | Filtre par nom de ligne |
+| `--asset <id>`              | Non défini | Filtre par id d'asset |
+| `--all-instances`           | Désactivé | Retire aussi ce que d'autres instances Miravo ont appliqué pour le template |
+| `--all-managed`             | Désactivé | Ignore le ciblage par template et supprime toutes les ressources gérées |
+| `--dry-run`                 | Désactivé | Affiche seulement le plan |
+| `--json`                    | Désactivé | Émet le plan en JSON |
+| `-y, --yes`                 | Désactivé | Ignore la demande de confirmation |
+
+  </Tab>
+</Tabs>
+
+Consultez la [priorité des réglages](/fr/docs/cli/environment-variables#resolution-order) pour savoir comment Miravo choisit le nom d'hôte et le token API. Le nettoyage retire les instances, puis les modèles et les appareils. Il réessaie en cas d'erreur de connexion temporaire.
+
+Codes de sortie : `0` succès, `1` entrée invalide, confirmation manquante ou échecs de nettoyage, `2` échec de transport de l'intégration, `3` rejet par l'intégration.
+
+## miravo le target
+
+Gère les cibles Litmus Edge enregistrées. Sous-commandes : [`list`](#miravo-le-target-list), [`add`](#miravo-le-target-add), [`inspect`](#miravo-le-target-inspect), [`update`](#miravo-le-target-update), [`remove`](#miravo-le-target-remove), [`test`](#miravo-le-target-test). Dans le navigateur, utilisez [Console intégrations](/fr/docs/console/integrations).
+
+Les cibles sont stockées dans `~/.miravo/integrations/targets.json`. Les commandes qui prennent `<idOrLabel>` cherchent d'abord un id exact, puis un label sans tenir compte de la casse.
+
+Effets de bord : `add`, `update` et `remove` modifient le store des cibles enregistrées. `remove` demande confirmation dans un terminal sauf avec `--yes`, et les exécutions non interactives exigent `--yes`. `test` envoie une sonde Litmus Edge légère et indique la version détectée.
+
+Codes de sortie : `0` succès, `1` entrée incorrecte ou test de connectivité en échec, `2` échec de transport de l'intégration.
+
+## miravo le target list
+
+```bash tab="Liste"
+miravo le target list
+```
+
+```bash tab="Sortie JSON"
+miravo le target list --json
+```
+
+| Flag     | Défaut | Rôle |
+| -------- | ------ | ---- |
+| `--json` | Désactivé | Sortie lisible par machine |
+
+## miravo le target add
+
+```bash tab="Token depuis stdin"
+printf %s "$LE_TOKEN" | miravo le target add --label demo --hostname 10.0.0.20 --source-hostname 172.17.0.1 --api-token-stdin
+```
+
+```bash tab="Prompt masqué"
+miravo le target add --label demo --hostname 10.0.0.20 --source-hostname 172.17.0.1
+```
+
+| Flag                       | Défaut | Rôle |
+| -------------------------- | ------ | ---- |
+| `--label <label>`          | Requis | Label de la cible |
+| `--hostname <host>`        | Requis | Hostname ou IP Litmus Edge |
+| `--source-hostname <host>` | Requis | Hostname que Litmus Edge utilise pour joindre Miravo |
+| `--api-token-stdin`        | Désactivé | Lit le token API sur stdin. Sans ce flag dans un terminal, un prompt masqué le demande |
+| `--json`                   | Désactivé | Sortie lisible par machine |
+
+Il n'existe pas de flag `--api-token`. Un token sur la ligne de commande fuit dans l'historique du shell et dans la liste des processus.
+
+## miravo le target inspect
+
+```bash tab="Inspecter"
+miravo le target inspect demo
+```
+
+```bash tab="Afficher le token"
+miravo le target inspect demo --show-token
+```
+
+| Flag           | Défaut | Rôle |
+| -------------- | ------ | ---- |
+| `--show-token` | Désactivé | Affiche le token stocké en entier |
+| `--json`       | Désactivé | Sortie lisible par machine |
+
+## miravo le target update
+
+```bash tab="Changer le hostname"
+miravo le target update demo --hostname 10.0.0.21
+```
+
+```bash tab="Renouveler le token"
+printf %s "$LE_TOKEN" | miravo le target update demo --api-token-stdin
+```
+
+Passez au moins un flag.
+
+| Flag                       | Défaut | Rôle |
+| -------------------------- | ------ | ---- |
+| `--label <label>`          | Non défini | Nouveau label |
+| `--hostname <host>`        | Non défini | Nouveau hostname ou IP Litmus Edge |
+| `--api-token-stdin`        | Désactivé | Lit le nouveau token API sur stdin |
+| `--source-hostname <host>` | Non défini | Nouveau hostname source |
+| `--json`                   | Désactivé | Sortie lisible par machine |
+
+## miravo le target remove
+
+```bash tab="Avec prompt"
+miravo le target remove demo
+```
+
+```bash tab="Sans prompt"
+miravo le target remove demo --yes
+```
+
+| Flag        | Défaut | Rôle |
+| ----------- | ------ | ---- |
+| `-y, --yes` | Désactivé | Ignore la demande de confirmation |
+
+## miravo le target test
+
+```bash tab="Tester"
+miravo le target test demo
+```
+
+```bash tab="Sortie JSON"
+miravo le target test demo --json
+```
+
+| Flag     | Défaut | Rôle |
+| -------- | ------ | ---- |
+| `--json` | Désactivé | Sortie lisible par machine |
+
+## Référence
+
+### Codes de sortie
+
+| Code de sortie | Signification |
+| -------------- | ------------- |
+| `0`            | Commande réussie |
+| `1`            | Erreur d'usage : commande ou flag inconnu, argument manquant ou en trop, valeur incorrecte, terminal, confirmation ou identifiants manquants, contenu introuvable ou conflit d'écriture |
+| `2`            | Échec de transport : Miravo, Litmus Edge ou un broker est injoignable, a expiré ou a refusé l'authentification |
+| `3`            | Échec de validation, avertissement lint strict, ou rejet par l'usine ou l'intégration |
+| `4`            | Erreur interne (un bug). Relancez avec `--debug` et signalez-la |
+| `130`          | Interrompu par Ctrl+C pendant `logs` ou `status --watch` |
+
+### Erreurs
+
+Les erreurs vont sur stderr : une ligne `error:` et, quand il y a une suite à donner, une ligne `fix:`. Elles sont en minuscules, sans point final, citent les commandes entre apostrophes et n'ont ni niveau de log ni préfixe de composant. Stdout reste vide, donc un pipe ne voit jamais de résultat partiel.
+
+```text
+error: no Miravo factory found for MIRAVO_HOME=/home/me/.miravo
+fix: start one with 'miravo start', or pass --admin-url / set MIRAVO_ADMIN_URL
+```
+
+Une commande ou un flag inconnu affiche l'erreur, une suggestion proche s'il y en a une, et un renvoi vers le bon `--help`. L'aide complète n'est jamais affichée. `miravo` et `miravo <groupe>` sans sous-commande affichent l'aide sur stdout et sortent avec `0`. `-h` sur une commande qui n'existe pas reste une erreur de commande inconnue.
+
+```text
+error: unknown command 'sttart'
+Did you mean 'start'?
+Run 'miravo --help' for the command list.
+```
+
+Avec `--json`, l'erreur est une enveloppe sur une seule ligne, sur stderr, y compris pour les erreurs d'usage :
+
+```json
+{"error":{"code":"TRANSPORT_ERROR","message":"cannot reach Miravo at http://127.0.0.1:9090","hint":"Start one with 'miravo start', or pass --admin-url <url>.","exitCode":2}}
+```
+
+`code` vaut `USAGE`, `NOT_FOUND`, `TRANSPORT_ERROR`, `TIMEOUT`, `VALIDATION_ERROR`, `REJECTED` (le runtime a refusé une commande), `INTERNAL_ERROR`, ou le code renvoyé par l'API admin. `diagnostics` liste les problèmes de schéma avec fichier, chemin, ligne et indice. `validate` et `lint` rendent leur verdict comme un résultat sur stdout avec le code `3`, pas comme une enveloppe d'erreur. Les résultats et confirmations, comme `Engine paused.` ou `Created template bundle`, vont sur stdout et sont masqués par `--quiet`. Les lignes de progression et les avertissements (`warning:`) vont sur stderr. `--plain`, `NO_COLOR` et `TERM=dumb` retirent la couleur et l'encadré récapitulatif de `start`.
+
+### Aide
+
+`miravo --help` regroupe les commandes (Run, Operate a running factory, Content, Integrate, Shell) et commence par des exemples. L'aide de chaque commande affiche ses exemples avant les options et se termine par un lien vers sa section de cette page. Les descriptions d'options se terminent par `[default: x]`, `[env: X]` ou `[required]` quand c'est pertinent.
+
+| Commandes | Usine en marche requise |
+| --- | --- |
+| `start`, `init`, `validate`, `lint`, `templates`, `models`, `skill`, `completion`, `le export template`, `le export dt` | Non |
+| `status`, `stop`, `logs`, `spawn`, `remove`, `pause`, `resume`, `speed`, `set`, `write`, `call`, `load`, `unload`, `reset`, `inject`, `adapter`, `probe`, `le export tags` | Oui. Miravo trouve automatiquement l'usine active dans `MIRAVO_HOME` |
+| `le apply`, `le cleanup`, `le target *` | Non. Elles parlent à Litmus Edge et au store local de template bundles |
+
+`-n` signifie `--name` sur `start` et rien d'autre. `--dry-run` n'a pas de forme courte.
+
+## Pages liées
+
+<Cards>
+  <Card title="Intégrations" href="/fr/docs/cli/integrations">
+    Les familles de commandes d'intégration externes.
+  </Card>
+  <Card title="Litmus Edge" href="/fr/docs/cli/integrations/litmus-edge">
+    Prévisualisez un déploiement ou exportez des fichiers d'import.
+  </Card>
+  <Card title="Variables d'environnement" href="/fr/docs/cli/environment-variables">
+    Réglez les valeurs par défaut du démarrage et des connexions.
+  </Card>
+  <Card title="Journalisation" href="/fr/docs/cli/logging">
+    Choisissez un format et consultez les événements de l'usine.
+  </Card>
+</Cards>

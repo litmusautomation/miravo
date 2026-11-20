@@ -1,0 +1,210 @@
+---
+title: "Templates"
+description: "Composez des assets en un template `.miravo.yaml` exécutable : topologie, namespace, protocoles, flux de production et réglages d'exécution."
+icon: LayoutTemplate
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Un template place les assets dans l'usine et définit comment l'usine fonctionne et publie ses valeurs.
+
+## Structure du template
+
+<h3 id="minimal-template">Template minimal</h3>
+
+Demandez à votre agent un template et une validation sans démarrage :
+
+<div className="miravo-prompt-blocks">
+
+```text
+Écris un template avec trois pompes centrifuges sur une ligne de production. Vérifie-le avec un dry run et montre-moi la structure obtenue.
+```
+
+</div>
+
+Pour l'écrire vous-même, partez de cet exemple :
+
+```yaml
+kind: MiravoTemplate
+version: "1"
+name: "My Template"
+
+namespace:
+  enterprise: AcmeCorp
+  site: detroit-plant
+
+areas:
+  - name: production
+    lines:
+      - name: line-1
+        assets:
+          - model: centrifugal-pump
+            count: 3
+            variation: 0.05
+
+settings:
+  tick_interval_ms: 1000
+  time_multiplier: 1
+  limits:
+    max_members_per_model: 1000
+    max_asset_count: 100
+```
+
+Enregistrez le fichier sous `my-plant.miravo.yaml`. Validez-le sans démarrer de runtime en lançant [miravo start](/fr/docs/cli/reference#miravo-start) avec `--dry-run`.
+
+```bash
+miravo start --template ./my-plant.miravo.yaml --dry-run
+```
+
+Inspectez ensuite la topologie résolue et les modèles référencés avec [miravo templates inspect](/fr/docs/cli/reference#miravo-templates-inspect).
+
+```bash
+miravo templates inspect ./my-plant.miravo.yaml
+```
+
+### Hiérarchie de l'usine
+
+Un template définit des `areas`, chacune avec des `lines`, chacune avec des `assets`. Une affectation d'assets indique le modèle, le nombre d'assets, des surcharges de paramètres en option, des heures de départ en option et un périmètre de protocoles en option.
+
+Le namespace est soit de type ISA-95 (`enterprise` et `site`), soit un `prefix` plat. Les chemins publiés continuent avec `area`, `line`, `asset` et `member`.
+
+<h3 id="wire-assets-together">Liaisons entre assets</h3>
+
+Une affectation peut relier un port déclaré par le modèle à un membre source du même template.
+
+```yaml
+areas:
+  - name: plant
+    lines:
+      - name: boilers
+        assets:
+          - { model: hot-water-boiler, id: boiler-001 }
+  - name: customers
+    lines:
+      - name: hospital
+        assets:
+          - model: heat-substation
+            id: sub-hospital-001
+            inputs:
+              network_supply_temp: { asset: boiler-001, member: supply_temperature }
+```
+
+- `asset` doit désigner l'`id` explicite d'une affectation, comme dans un flux de production. Les ID générés incluent l'ID du template et ne peuvent pas être utilisés ici.
+- Avec `count` supérieur à 1, chaque asset créé reçoit la même liaison.
+- Le membre source doit être numérique. Un asset peut se lier à son propre membre, ce qui réinjecte la valeur du sous-pas précédent.
+- `miravo validate`, `miravo lint` et `miravo start` signalent un port non déclaré, un asset ou un membre source inconnu, ou un membre non numérique, avec le chemin `areas[i].lines[j].assets[k].inputs.<port>`.
+- Un port relié lit la source au sous-pas précédent. Voir [Modèles d'asset](/fr/docs/core/asset-models#input-ports) pour les règles de repli.
+
+<h3 id="declare-pipes">Tuyaux et libellés</h3>
+
+Le plan de la Console dessine les raccordements physiques à partir des liaisons d'entrée admissibles et des entrées `pipes`. Pour une liaison, il utilise le fluide de la liaison ou, à défaut, celui de l'entrée du modèle. Le nom d'un asset ne suffit pas à créer un tuyau.
+
+```yaml
+areas:
+  - name: plant
+    lines:
+      - name: heating
+        assets:
+          - model: storage-tank
+            id: accumulator-001
+            display: { name: Buffer tank }
+            inputs:
+              supply_a_m3h: { asset: primary-pump-001, member: flow_rate, medium: heat }
+              demand_kw: { asset: boiler-001, member: load_kw, pipe: false }
+pipes:
+  - { from: chiller-001, to: cnc-001, medium: coolant }
+```
+
+- `display: { name }` donne à l'asset un libellé que la Console affiche à la place de son id, par exemple `Buffer tank`. Il exige un `id` explicite. Les chemins des protocoles gardent l'id.
+- `medium` sur une liaison remplace le fluide de l'entrée du modèle. Un port que le modèle marque avec `flow` exige un fluide sur la liaison ou sur l'entrée du modèle. Un `medium` sur un port sans `flow` est une erreur.
+- `pipe: false` sur une liaison la garde en donnée seule. Utilisez-le quand un port physique lit un asset auquel il n'est pas directement relié.
+- `pipes` liste les raccordements physiques que la simulation ne lie pas, comme une branche de refroidissement vers une machine dont le modèle ne lit rien du groupe froid. `from` et `to` doivent être des ids explicites d'assets de ce template. Une affectation avec `count` supérieur à 1 n'a pas d'id à nommer. `from` et `to` diffèrent, et le même triplet `from`, `to`, `medium` n'apparaît qu'une fois.
+- Une paire d'assets, un fluide et un sens donnent un seul tuyau, quelle que soit la source qui le déclare. Une boucle fait deux tuyaux.
+- Les données en direct listent chaque liaison une seule fois par template, dans `connections` de `miravo status --json` et du flux en direct de la Console : `kind: bound` pour un port que la simulation lit, `kind: declared` pour une entrée de `pipes`, dessinée mais non simulée.
+- Les positions des raccords ne s'écrivent jamais en YAML : c'est le dessin qui les porte.
+- `miravo validate`, `miravo lint` et `miravo start` signalent chaque erreur avec sa correction, par exemple la liste des ids quand une entrée `pipes` nomme un asset inconnu.
+
+### Choisir les protocoles et leur périmètre
+
+Une entrée `protocols` active l'adaptateur correspondant et fixe son port. Sparkplug B démarre avec `protocols.sparkplug` ou `--sparkplug` ; voir la [configuration](/fr/docs/protocols/sparkplug#configuration-du-template). MQTT est actif par défaut ; OPC UA, Modbus et S7 démarrent quand le template les liste ou quand vous passez `--opcua`, `--modbus` ou `--s7`.
+
+```yaml
+protocols:
+  opcua:
+    port: 4840
+  mqtt:
+    port: 1883
+
+areas:
+  - name: machining
+    protocol_scope: [opcua]
+    lines:
+      - name: cnc-cell
+        assets:
+          - model: cnc-spindle
+            count: 2
+          - model: storage-tank
+            count: 1
+            protocol_scope: [mqtt]
+```
+
+`protocol_scope` filtre la publication d'un asset en MQTT JSON, OPC UA, Modbus et S7. Sparkplug B inclut toujours tous les assets de l'usine. Le périmètre le plus proche l'emporte : l'affectation d'asset, puis la ligne, la zone et le bloc global `protocols`.
+
+### Flux de production et équipes
+
+Un `flow` facultatif sur une ligne définit des stations en série. Chaque station référence l'`id` d'une affectation (avec `count: 1`) et fixe le temps de cycle, le rebut et les buffers. Un bloc `shifts` facultatif au niveau racine définit des horaires hebdomadaires, des pauses et des changements de série par nombre de pièces. Voir [Lignes de production](/fr/docs/core/production-lines).
+
+Le template intégré Smart Factory illustre les deux. Il compte dix assets : CNC, robot de déchargement, convoyeur de transfert et de lavage, presse, convoyeur d'inspection et robot d'emballage sur la ligne, plus un groupe froid, un compresseur, une pompe et un AMR de transport de bacs. Il utilise la graine `20261004` et deux équipes en semaine, avec des pauses. Chaque asset est exposé sur les endpoints MQTT, OPC UA et Modbus TCP du template.
+
+### Pas de temps simulé
+
+`tick_interval_ms` fixe la fréquence de publication en temps réel. `time_multiplier` fixe la vitesse du temps simulé. Deux autres réglages contrôlent le découpage d'un tick :
+
+- `max_step_s` vaut 1 seconde simulée par défaut et doit être supérieur à 0.
+- `max_substeps` vaut 60 par défaut et doit être un entier d'au moins 1.
+
+Pour un tick de durée simulée `dt`, le moteur évalue `n = min(ceil(dt / max_step_s), max_substeps)` pas égaux de `dt / n`. Quand le plafond s'applique, les pas peuvent dépasser `max_step_s`. Seul l'état final est publié, sous forme d'un delta et d'un `tick:complete` par tick en temps réel. La validation de Nyquist utilise `dt / n`, plafond compris.
+
+Une graine identique ne suffit pas pour comparer des exécutions dont les réglages `--speed` ou `--tick` diffèrent. Avec les valeurs par défaut, un tick d'un nombre entier de secondes simulées compris entre 1 et 60 est divisé en pas d'une seconde. Une durée fractionnaire peut changer la longueur des pas même sous le plafond. Au-delà de 60 secondes simulées par tick, le plafond allonge les pas. Pour reproduire un test, repartez de zéro avec la même version de Miravo, les mêmes modèles, le même template, la même graine, les mêmes réglages de temps et les mêmes entrées.
+
+Chaque sous-pas évalue tous les assets : le coût CPU croît avec `n`. Pour de grands templates à grande vitesse, augmentez `max_step_s` pour échanger de la précision contre du débit.
+
+## Référence
+
+| Champ ou bloc | Notes |
+| --- | --- |
+| `kind` | Doit valoir `MiravoTemplate` |
+| `version` | Doit valoir `"1"` |
+| `name`, `description` | `name` est obligatoire ; `description` est facultatif |
+| `namespace` | `{ enterprise, site }` ou `{ prefix }` |
+| `areas[].lines[].assets[]` | `model`, `id`, `count`, `variation`, `starting_hours`, `maintenance`, `parameters`, `inputs` (`asset`, `member`, `medium`, `pipe: false`), `display`, `protocol_scope` |
+| `areas[].lines[].flow` | Stations en série. Voir [Lignes de production](/fr/docs/core/production-lines). |
+| `pipes` | Liste facultative de raccordements physiques `{ from, to, medium }` que la simulation ne lie pas. Voir [Tuyaux et libellés](#declare-pipes). |
+| `protocols` | `mqtt`, `sparkplug`, `opcua`, `modbus`, `s7` |
+| `shifts` | Horaire hebdomadaire. Voir [Lignes de production](/fr/docs/core/production-lines). |
+| `settings` | `tick_interval_ms` (1000 par défaut, 10 ou plus), `max_step_s`, `max_substeps`, `time_multiplier` (1 par défaut, jusqu'à 1000), `random_faults` (`true` par défaut), `seed`, `overrun_threshold_multiplier`, `limits` |
+| `settings.limits` | `max_members_per_model` (1000 par défaut) et `max_asset_count` (10000 par défaut). À augmenter pour de grands templates. |
+
+### Pannes aléatoires
+
+`settings.random_faults: false` désactive les déclenchements automatiques sans `condition`, notamment ceux liés à un taux seul ou à une étape du cycle de vie. Les défauts conditionnels peuvent encore se déclencher, par exemple après une perturbation en amont. L'injection manuelle reste possible. Chaque template chargé garde son propre réglage.
+
+## Pages liées
+
+<Cards>
+  <Card title="Modèles d'asset" href="/fr/docs/core/asset-models">
+    Définissez les mesures, les entrées et les commandes d'un équipement.
+  </Card>
+  <Card title="miravo templates inspect" href="/fr/docs/cli/reference#miravo-templates-inspect">
+    Inspectez la topologie résolue depuis le shell.
+  </Card>
+  <Card title="Créer votre propre template" href="/fr/docs/core/custom-content">
+    Créez des bundles de template locaux et remplacez des modèles.
+  </Card>
+  <Card title="Templates" href="/fr/docs/templates">
+    Choisissez une usine intégrée à lancer ou à copier.
+  </Card>
+  <Card title="Smart Factory" href="/fr/docs/templates/smart-factory">
+    Voyez comment une ligne d'usinage utilise les stations, les utilités et les équipes.
+  </Card>
+</Cards>

@@ -1,0 +1,163 @@
+---
+title: Lignes de production
+description: Flux de matière en série, états des stations, signaux de production et données d'entrée du TRS pour les assets d'une ligne de template.
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+## Structure de la ligne
+
+Demandez à votre agent de préparer une ligne et de vérifier le template :
+
+<div className="miravo-prompt-blocks">
+
+```text
+Construis une ligne d'usinage avec une broche CNC suivie d'un convoyeur de lavage. Donne à la CNC un cycle de 45 secondes et un buffer de 10 pièces, puis valide le template.
+```
+
+</div>
+
+Pour définir la ligne vous-même, utilisez un bloc `flow`. Les pièces passent une à une par une suite fixe de stations, d'une source illimitée à la sortie. Le flux suit les pièces terminées et le rebut. Le routage, la jonction, les nomenclatures et la consommation de composants sont hors de son périmètre. Chaque station référence l'`id` explicite et unique d'une affectation de la même ligne. Cette affectation doit avoir `count: 1`. Les autres assets restent indépendants du flux de pièces.
+
+```yaml
+areas:
+  - name: production
+    lines:
+      - name: machining
+        assets:
+          - { model: cnc-spindle, id: cnc-001 }
+          - { model: belt-conveyor, id: wash-001 }
+        flow:
+          source: unlimited
+          stations:
+            - asset: cnc-001
+              ideal_cycle_s: 45
+              scrap_rate: 0.01
+              buffer_after: { capacity: 10, initial: 2 }
+            - { asset: wash-001, ideal_cycle_s: 30 }
+```
+
+Chaque station sauf la dernière exige un `buffer_after` de capacité positive. Le niveau initial doit être compris entre zéro et la capacité. Le rebut quitte immédiatement la ligne. Les pièces bonnes entrent dans le buffer suivant, et la dernière station alimente la sortie. Un travail interrompu conserve son avancement.
+
+## Planification et priorité
+
+À chaque sous-pas simulé, la ligne résout les événements après l'évaluation des assets, puis valide un instantané cohérent. Les fins de cycle simultanées se résolvent d'amont en aval, donc l'ordre de déclaration des assets n'influe pas sur le flux.
+
+Une station est dans un seul état. Quand plusieurs s'appliquent, le premier de cette liste l'emporte :
+
+`off_shift`, `down_planned`, `down_unplanned`, `blocked`, `starved`, `running`.
+
+`idle` est réservé aux stations planifiées sans travail à faire. Une ligne série à source illimitée a normalement toujours du travail. Un buffer aval plein bloque une station. Un buffer amont vide l'affame seulement quand la station amont ne tourne pas, sauf si elle tient déjà une pièce interrompue. Tant que la station amont tourne, une station au buffer vide est `running` : elle attend la prochaine pièce au rythme de l'alimentation. Ce temps d'attente compte comme temps de marche, donc une station plus rapide que son alimentation affiche une performance sous 100 % en OEE, sans perte de disponibilité. Tant que le buffer amont est à moitié de sa capacité ou moins, une station derrière une station amont en marche se cale aussi sur le temps de cycle courant de celle-ci, et au-dessus de la moitié elle tourne à sa propre vitesse. Les buffers se stabilisent donc autour de la moitié : ils se remplissent pendant l'arrêt d'une station aval et se vident jusqu'à la moitié après sa reprise. Une station amont à l'arrêt n'impose jamais de rythme : la station vide son buffer à sa propre vitesse, puis est affamée.
+
+### Équipes
+
+Le bloc `shifts`, facultatif et au niveau racine, définit un horaire hebdomadaire en heure locale. Le temps simulé zéro correspond à `shifts.start` (par défaut `mon 06:00`). `timezone_offset_h` décrit le calendrier local et ne décale pas un début déjà exprimé en heure locale. Les équipes de nuit sont prises en charge. Sans `shifts`, les stations sont toujours planifiées.
+
+```yaml
+shifts:
+  start: mon 06:00
+  timezone_offset_h: 0
+  pattern:
+    - days: [mon, tue, wed, thu, fri]
+      start: "06:00"
+      end: "14:00"
+      breaks: [{ start: "10:00", minutes: 15 }]
+  changeovers:
+    - { station: cnc-001, every_parts: 500, minutes: 20 }
+```
+
+Les changements de série comptent toutes les pièces terminées, bonnes et rebutées. Leur durée s'écoule en temps simulé, pauses et périodes hors équipe comprises. Les pauses et les changements de série sont en `down_planned`.
+
+Un changement de série peut aussi réinitialiser des membres du modèle de la station avec `resets`, par exemple l'usure d'outil lors d'un changement d'outil. Chaque membre listé repart de sa valeur initiale au début du changement de série. Chaque nom doit être un membre généré de ce modèle autre que le compteur horaire du cycle de vie, sinon le template échoue à la validation.
+
+```yaml
+    - { station: cnc-001, every_parts: 400, minutes: 15, resets: [tool_wear_pct] }
+```
+
+### Arrêts manuels des stations
+
+Un `run_command: false` écrit par l'utilisateur place la station en `down_planned` avec la raison `manual_stop`. Seule l'appartenance explicite à une ligne active ce pilotage. Quand la station s'arrête ou redémarre, Miravo écrit aussi lui-même le Boolean modifiable `run_command` (false à l'arrêt, true en marche), sans créer de surcharge utilisateur. La physique se stabilise ensuite par les générateurs propres au modèle, sur les sous-pas suivants.
+
+### Effets des défauts
+
+Un défaut peut déclarer `production_effect: stop`, `{ derate: 0.5 }` ou `{ scrap: 0.3 }`. Les déclassements actifs se multiplient, et le temps de cycle effectif est le temps idéal divisé par ce produit.
+
+La probabilité de rebut est le `scrap_rate` de la station, plus le `scrap_rate_add` de l'étape de cycle de vie, plus le rebut des défauts actifs, bornée à [0, 1]. Une probabilité de rebut nulle ne consomme aucun tirage aléatoire. Le flux aléatoire de chaque station dérive de la graine et de l'identité de l'asset, donc il ne dépend pas de l'ordre de création. La production utilise ce même flux.
+
+### Micro-arrêts
+
+Les stations réelles perdent du temps en arrêts courts : bourrages, mauvaises alimentations, déclenchements de capteurs. Ajoutez `minor_stops` à une station pour les modéliser :
+
+```yaml
+- { asset: cnc-001, ideal_cycle_s: 45, minor_stops: { rate_per_hour: 4, mean_s: 40 } }
+```
+
+Les arrêts surviennent en cours de pièce au rythme `rate_per_hour` du temps de traitement (processus de Poisson). Leurs durées suivent une distribution exponentielle de moyenne `mean_s`. La station est en `down_unplanned` avec `stop_reason: minor_stop` et compte comme une perte de disponibilité. Les tirages viennent du flux propre à la station : ils sont déterministes par graine et indépendants de l'accélération du temps. Sans `minor_stops`, il n'y en a aucun.
+
+### Dispersion du temps de cycle
+
+Avec un `cycle_cv` supérieur à zéro, la durée de cycle de chaque pièce est tirée au démarrage : le temps de cycle effectif multiplié par 1 + |N(0, `cycle_cv`)|. Cette variation ne peut qu'allonger le cycle. Pour une station qui tourne à son propre rythme sans interruption ni ralentissement, la dispersion seule donne environ 98,4 % de performance avec le réglage par défaut `cycle_cv: 0.02` et environ 96 % à 0,05. Mettez `cycle_cv: 0` pour un cycle exact. Les tirages viennent d'un flux propre, dérivé de celui de la station : ils sont déterministes pour une graine donnée et ne modifient pas le bruit des signaux de l'asset. Une station cadencée sur son amont suit le cycle moyen de cet amont.
+
+## Membres publiés
+
+Miravo ajoute ces membres en lecture seule à chaque station, après les membres du modèle. Les assets qui ne sont pas des stations ne les reçoivent pas.
+
+| Membres | Type et sens |
+| --- | --- |
+| `state` | UInt16 : running=0, idle=1, starved=2, blocked=3, down_planned=4, down_unplanned=5, off_shift=6 |
+| `state_label`, `stop_reason` | Chaînes. `stop_reason` vaut un nom de défaut, `minor_stop`, `break`, `changeover`, `manual_stop`, `blocked`, `starved`, `off_shift` ou vide. |
+| `good_count`, `scrap_count` | Compteurs UInt32 qui repassent à zéro à 2³² |
+| `ideal_cycle_time`, `actual_cycle_time` | Secondes en Double. Le temps réel est la durée écoulée du dernier cycle terminé, interruptions comprises. |
+| `time_<state>_s` | Sept durées cumulées en Double, une par état |
+| `scheduled_time_s` | Secondes de temps de production planifié en Double : tout sauf `off_shift` et les pauses (`break`). Changement de série, arrêt manuel, défauts, blocage et manque d'alimentation restent inclus. Le temps `starved` correspond à un buffer vide derrière une alimentation à l'arrêt. `time_down_planned_s` compte toujours les pauses. |
+| `run_id` | UUID en chaîne, par ligne. Il change au démarrage, au reset et à la recréation ou au rechargement de la ligne. |
+
+Un redémarrage est une nouvelle exécution. Les compteurs ne sont pas persistés. Les modèles CNC, presse et convoyeur n'ont ni compteurs de production ni `availability_state` propres : utilisez les membres injectés.
+
+MQTT et OPC UA publient tous les membres injectés. Modbus ajoute les membres numériques dans le bloc de l'asset et ignore les chaînes. `miravo status --json` inclut des résumés `state.lines` avec les stations et le niveau des buffers, et `/api/state` inclut les signaux `production` de chaque station.
+
+### Chargement et retrait des lignes
+
+Une station chargée à l'exécution publie un instantané initial complet, avec compteurs et chronomètres à zéro, dans le delta du tick suivant. Écrire Start sur une station arrêtée est corrigé dans le `run_command` réel et dans le delta publié.
+
+Pour retirer une ligne, déchargez son template avec `miravo unload <template>` ou depuis la Console. `miravo remove` refuse de retirer une station isolée. Un chargement à l'exécution vérifie d'abord les collisions d'ids explicites et les conflits de membres injectés, et un chargement échoué est annulé sans réserver d'ids de station. Recharger une ligne ne change pas le `run_id` des autres lignes. Les exports Litmus Edge utilisent les mêmes noms générés que le runtime : les ids explicites n'avancent pas les compteurs de préfixe.
+
+## Référence TRS
+
+`examples/oee-reference/` lit uniquement les signaux publiés :
+
+- disponibilité = running / scheduled (temps de production planifié : pauses exclues, changements de série et arrêts manuels inclus)
+- performance = total × idéal / running
+- qualité = bonnes / total
+- TRS (OEE) = le produit des trois
+
+Demandez à votre agent de mesurer une période de travail :
+
+<div className="miravo-prompt-blocks">
+
+```text
+Fais tourner la Smart Factory pendant huit heures simulées à 1000x avec la graine 42. Quand elle se met en pause, calcule le TRS à partir des valeurs publiées par les stations.
+```
+
+</div>
+
+Pour mesurer une période de travail vous-même, démarrez avec `miravo start --seed 42 --speed 1000 --run-for 8h`. Le moteur se met en pause à exactement 28 800 secondes simulées et les signaux restent lisibles. Calculez les ratios, puis lancez `miravo stop`.
+
+Un dénominateur nul donne zéro, et les ratios ne sont pas bornés. Ne mélangez pas des `run_id` différents, et n'utilisez pas les compteurs cumulés repassés à zéro à travers un débordement. L'exemple de défaut déterministe arrête la station deux pendant 30 secondes. Il montre le blocage, le manque d'alimentation et un déficit exact de trois pièces en sortie sur deux heures.
+
+## Pages liées
+
+<Cards>
+  <Card title="Smart Factory" href="/fr/docs/templates/smart-factory">
+    Testez un arrêt sur une ligne d'usinage intégrée.
+  </Card>
+  <Card title="Schéma des templates" href="/fr/docs/core/templates">
+    Placez les stations dans un template et choisissez ce que chaque protocole publie.
+  </Card>
+  <Card title="Cycle de vie et défauts" href="/fr/docs/core/lifecycle-and-faults">
+    Définissez comment une panne arrête une station, la ralentit ou augmente le rebut.
+  </Card>
+  <Card title="Litmus Edge" href="/fr/docs/integrations/litmus-edge">
+    Connectez une ligne simulée et analysez le TRS et les temps d'arrêt à l'edge.
+  </Card>
+</Cards>

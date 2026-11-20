@@ -1,0 +1,78 @@
+---
+title: "HVAC rooftop unit"
+description: "Simulate supply air, cooling stages and rooftop unit faults."
+icon: Fan
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="HVAC rooftop unit model illustration"
+    className="mx-auto block aspect-[3/2] h-auto max-h-[28rem] w-auto max-w-full rounded-[var(--miravo-radius-stadium-sm)] object-contain"
+    src="/maquette/spec-hvac-rtu.webp"
+  />
+</div>
+
+The rooftop unit mixes outdoor and return air and stages cooling as the zone warms. The [Commercial Building](/docs/templates/commercial-building) uses one unit per floor. The [Pharma Cleanroom](/docs/templates/pharma-cleanroom) uses the model for make-up air.
+
+## Model test
+
+Ask your agent to run the test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Start the pharma cleanroom. Trigger a dirty filter on makeup-air-001 and show me the supply fan speed and power before and after the fault.
+```
+
+</div>
+
+To run the test yourself, [install Miravo](/docs#install-miravo-yourself) and run these commands in a terminal when the simulator is stopped.
+
+```bash
+miravo start -t pharma-cleanroom -d
+miravo inject makeup-air-001 dirty_filter
+```
+
+In the Console, open [**Assets**](/docs/console/assets) and select `makeup-air-001`. To clear the fault, add `--clear` to the `miravo inject` command.
+
+## Readings and states
+
+| Value | Unit |
+| --- | --- |
+| Run and occupancy commands, occupancy and running states | Boolean |
+| Outdoor, zone, return, mixed and supply air temperatures | °C |
+| Internal heat gain and power draw | kW |
+| Compressor demand, output and active state by stage | pu, Boolean |
+| Supply fan speed and airflow | %, cfm |
+| Energy | kWh |
+| Serial number, model number and manufacturer | Text |
+| Fault flag, count and code, lifecycle, health and availability | Boolean, count, states |
+
+## Failure modes
+
+- Refrigerant leak. Supply air gets warmer and power rises.
+- Dirty filter. The supply fan spins faster and power draw increases.
+- Compressor failure. Both cooling stages drop out.
+
+## Connections and settings
+
+The default cooling capacity is 35 kW with 5000 cfm of rated airflow. Use `SetOccupiedMode` and `SetCoolingSetpoint` to test different occupancy and cooling requests.
+
+## Related pages
+
+<Cards>
+  <Card title="Models" href="/docs/models">
+    Find another piece of equipment for your plant.
+  </Card>
+  <Card title="Tags" href="/docs/console/tags">
+    Find the address your client needs to read.
+  </Card>
+  <Card title="Inspect the model" href="/docs/cli/reference#miravo-models-inspect">
+    Look up exact tag names, defaults and faults with `miravo models inspect hvac-rtu`.
+  </Card>
+  <Card title="Custom models" href="/docs/core/custom-content">
+    Copy this model into a template and adapt its behavior.
+  </Card>
+</Cards>

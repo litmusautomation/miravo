@@ -1,0 +1,78 @@
+---
+title: "CVC en toiture"
+description: "Simulez l'air soufflé, les étages de refroidissement et les défauts d'une unité de toiture."
+icon: Fan
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="Illustration du modèle CVC en toiture"
+    className="mx-auto block aspect-[3/2] h-auto max-h-[28rem] w-auto max-w-full rounded-[var(--miravo-radius-stadium-sm)] object-contain"
+    src="/maquette/spec-hvac-rtu.webp"
+  />
+</div>
+
+L'unité de toiture mélange l'air extérieur et l'air repris. Elle enclenche les étages de refroidissement quand la zone se réchauffe. Le [Bâtiment commercial](/fr/docs/templates/commercial-building) utilise une unité par étage. La [Salle blanche pharmaceutique](/fr/docs/templates/pharma-cleanroom) utilise le modèle pour l'air neuf.
+
+## Test du modèle
+
+Demandez à votre agent de lancer le test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance la salle blanche pharmaceutique. Déclenche un encrassement du filtre sur makeup-air-001 et montre-moi la vitesse du ventilateur de soufflage et la puissance avant et après la panne.
+```
+
+</div>
+
+Pour faire le test vous-même, [installez Miravo](/fr/docs#installer-miravo-vous-même) et lancez ces commandes depuis le terminal quand le simulateur est à l'arrêt.
+
+```bash
+miravo start -t pharma-cleanroom -d
+miravo inject makeup-air-001 dirty_filter
+```
+
+Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `makeup-air-001`. Pour annuler le défaut, ajoutez `--clear` à la commande `miravo inject`.
+
+## Mesures et états
+
+| Valeur | Unité |
+| --- | --- |
+| Commandes de marche et d'occupation, états d'occupation et de marche | Booléen |
+| Températures de l'air extérieur, de la zone, de reprise, mélangé et soufflé | °C |
+| Apport thermique interne et puissance absorbée | kW |
+| Demande, sortie et état actif du compresseur par étage | pu, booléen |
+| Vitesse et débit d'air du ventilateur de soufflage | %, cfm |
+| Énergie | kWh |
+| Numéro de série, numéro de modèle et fabricant | Texte |
+| Défaut actif, nombre et code des défauts, cycle de vie, santé et disponibilité | Booléen, nombre, états |
+
+## Modes de panne
+
+- Fuite de réfrigérant. L'air soufflé se réchauffe et la puissance augmente.
+- Filtre encrassé. Le ventilateur de soufflage accélère et la puissance absorbée augmente.
+- Panne du compresseur. Les deux étages de refroidissement s'arrêtent.
+
+## Raccordements et réglages
+
+La puissance frigorifique est de 35 kW par défaut, avec un débit d'air nominal de 5000 cfm. Utilisez `SetOccupiedMode` et `SetCoolingSetpoint` pour tester différents modes d'occupation et consignes de refroidissement.
+
+## Pages liées
+
+<Cards>
+  <Card title="Modèles" href="/fr/docs/models">
+    Choisissez un autre équipement pour votre usine.
+  </Card>
+  <Card title="Tags" href="/fr/docs/console/tags">
+    Trouvez l'adresse que votre client doit lire.
+  </Card>
+  <Card title="Inspecter le modèle" href="/fr/docs/cli/reference#miravo-models-inspect">
+    Vérifiez les noms des tags, les valeurs par défaut et les défauts avec `miravo models inspect hvac-rtu`.
+  </Card>
+  <Card title="Modèles personnalisés" href="/fr/docs/core/custom-content">
+    Copiez ce modèle dans un template et adaptez son comportement.
+  </Card>
+</Cards>

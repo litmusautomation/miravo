@@ -1,0 +1,228 @@
+---
+title: "Asset models"
+description: "Define one asset type in an `.asset.yaml` file: parameters, members, methods, lifecycle, and faults."
+icon: Box
+---
+
+import { Callout } from "@/components/docs/mdx-primitives";
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+An asset model defines what a machine measures, how it responds to commands and how it wears. Choose a built-in model by its behavior. Extend it when you need different behavior, or write a new one if the catalog has no suitable starting point.
+
+## Model definition
+
+<h3 id="minimal-model">Minimal model</h3>
+
+Ask your agent to draft and inspect the model:
+
+<div className="miravo-prompt-blocks">
+
+```text
+Create a temperature sensor model with readings centered at 22 °C and a standard deviation of 0.5 °C. Inspect the model and show me its temperature member.
+```
+
+</div>
+
+To write it yourself, use this example:
+
+```yaml
+schema_version: "2"
+model:
+  name: my-sensor
+  description: "Temperature sensor"
+
+parameters:
+  temp_center:
+    type: float
+    default: 22
+    unit: degC
+
+members:
+  temperature:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    generator:
+      type: noise
+      center: "$param.temp_center"
+      stddev: 0.5
+```
+
+Save the file as `my-sensor.asset.yaml`, then inspect it with [miravo models inspect](/docs/cli/reference#miravo-models-inspect).
+
+```bash
+miravo models inspect ./my-sensor.asset.yaml
+```
+
+### Member dependencies
+
+1. Set `model.name` and any parameters.
+2. Declare members in the order they must be evaluated.
+3. Set `access` for writable members. Add methods when clients need to invoke an action, such as updating parameters.
+4. Add lifecycle stages and faults once the process path is right.
+
+Members are evaluated in declaration order. A member can read an earlier member in the same tick, but not a later one.
+
+### Integer members
+
+Members with an integer `data_type` (`Int32`, `UInt16`, `UInt32`) publish whole numbers on every protocol and in the admin API. Values truncate toward zero and clamp to the type range. Generators keep their own fractional state, so an integrator still accumulates smoothly.
+
+### Value sources
+
+| Need | Use |
+| --- | --- |
+| Process value that changes every tick | `generator` |
+| Runtime state such as lifecycle stage or fault health | `binding` |
+| A writable control point | `readwrite` or `write` member |
+| Static metadata | `property` member |
+
+<h3 id="input-ports">Input ports</h3>
+
+Models read other assets through numeric input ports. Declare the port on the model, read it with `input: { port: name }`, and bind it to a source member in the template.
+
+```yaml
+inputs:
+  network_supply_temp:
+    default: 92
+    unit: degC
+    description: "Supply temperature leaving the plant."
+
+members:
+  primary_supply_temp:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    generator:
+      type: first-order-lag
+      tau: 60
+      input: { port: network_supply_temp }
+```
+
+- A port name follows the identifier rules and cannot match a member or parameter name.
+- A bound port reads the source member's process value (before observation effects) from the previous scheduler substep. Results do not depend on asset order. A cycle between assets is valid and adds one substep of lag.
+- An unbound port reads `default`. So does a port whose source asset or member is gone, for example after `miravo remove`. On the first substep a bound port reads the source's initial value, so delays and lags start from the real signal.
+- `miravo spawn` leaves every port unbound. Bindings come from the template (see [Templates](/docs/core/templates#wire-assets-together)).
+- `miravo models inspect <id>` lists the ports. The asset detail API (`GET /api/assets/{id}`) returns each port's binding and current value.
+
+<h3 id="describe-drawing">Display settings</h3>
+
+A model can set the readings shown first and mark inputs that represent physical connections. Both blocks are optional.
+
+```yaml
+display:
+  headline: [flow_rate, discharge_pressure]
+
+inputs:
+  supply_a_m3h:
+    default: 0
+    unit: m3/h
+    flow: in
+    medium: water
+```
+
+- `display.headline` lists 1 to 3 distinct numeric variable members that a view shows first. Without it the Console picks its usual default readings.
+- `flow: in` marks an input as a physical port that receives from the bound asset. `flow: out` marks one that sends to it. The flow is the physical direction, whatever way the data is read. Leave `flow` out for a signal such as a demand, a command or a state: a signal is never drawn.
+- `medium` is the port's default medium: `water`, `coolant`, `air`, `steam`, `heat`, `power`, `fuel` or `hydraulic`. It needs `flow`. A template binding can override it.
+- Mark `flow` only when the two assets are physically joined. Pipes are declared, never guessed from names.
+- `miravo validate` and `miravo lint` report an unknown `kind` or `medium` with the allowed values, a `headline` that is not 1 to 3 numeric members (with the numeric members listed), and a `medium` without `flow`.
+
+### Runtime bindings
+
+```yaml
+fault_active:
+  kind: variable
+  data_type: Boolean
+  access: read
+  binding:
+    type: fault-active
+
+availability_state:
+  kind: variable
+  data_type: String
+  access: read
+  binding:
+    type: availability-state
+    member: speed_feedback
+    operator: ">"
+    threshold: 50
+```
+
+The `availability-state` binding also takes `running_state`, `stopped_state`, and `faulted_state` labels. They default to `running`, `stopped`, and `faulted`.
+
+<h3 id="observation-effects">Observation effects on readings</h3>
+
+```yaml
+discharge_pressure:
+  kind: variable
+  data_type: Double
+  access: read
+  unit: bar
+  eu_range: [0, 12]
+  generator:
+    type: correlated
+    source: speed_feedback
+    factor: 0.004
+    offset: 1.5
+  observation_effects:
+    - type: white_noise
+      strength: 0.01
+    - type: drift
+      tau: 1800
+      sigma: 0.02
+    - type: quantize
+      bits: 14
+    - type: deadband
+      absolute: 0.05
+```
+
+<Callout>
+  Use `observation_effects` only on numeric `read` variables. The schema rejects `readwrite` and `write` members and non-numeric types.
+</Callout>
+
+[Generators: Observation effects](/docs/core/generators#observation-effects) lists every effect type, its parameters, the required order, and the lint thresholds.
+
+### Lifecycle and fault timing
+
+Lifecycle and fault timing run on simulated time. `lifecycle.running_member` can name a Boolean member whose previous-step value gates operating hours. Stage transitions blend over 60 simulated seconds. Faults use `trigger.rate_per_hour` and the effect fields `duration_s`, `onset_s`, and `recovery_s`. See [Lifecycle and faults](/docs/core/lifecycle-and-faults) for rates and ramps.
+
+### Station production effects
+
+A fault can set `production_effect` to `stop`, `{ derate: 0.5 }` (a factor in (0, 1]), or `{ scrap: 0.3 }` (an addition in [0, 1]). A lifecycle stage can set `scrap_rate_add >= 0`. These affect production only for assets configured as [line stations](/docs/core/production-lines).
+
+Miravo appends the station members to each station instance, not to the shared model. Do not declare those member names in your model.
+
+## Reference
+
+| Field or block | Notes |
+| --- | --- |
+| `schema_version` | Must be `"2"` |
+| `model` | `name` (identifier), optional `description`, optional `namespace` |
+| `parameters` | Types `float`, `int`, `string`, `bool`, each with a `default` |
+| `inputs` | Optional numeric input ports with `default`, optional `unit` and `description`, and optional `flow` (`in` or `out`) and `medium` for physical ports. Read with `input: { port: name }`. |
+| `display` | Optional `headline` (1 to 3 numeric member names). See [Display settings](#describe-drawing). |
+| `members` | At least one. Declaration order matters. |
+| `methods` | Runtime actions: `set-members`, `set-parameters`, `clear-faults`, `reset-lifecycle` |
+| `binding.type` | `threshold`, `lifecycle-stage`, `health-state`, `fault-active`, `fault-count`, `active-fault-code`, `availability-state` |
+| `observation_effects.type` | `white_noise`, `drift`, `outlier`, `gap`, `noise_burst`, `quantize`, `deadband`, `stuck` |
+
+## Related pages
+
+<Cards>
+  <Card title="Templates" href="/docs/core/templates">
+    Place assets in the plant and connect their input ports.
+  </Card>
+  <Card title="miravo models inspect" href="/docs/cli/reference#miravo-models-inspect">
+    Inspect one model from the shell.
+  </Card>
+  <Card title="Generators" href="/docs/core/generators">
+    Choose a generator and look up its parameters.
+  </Card>
+  <Card title="Model catalog" href="/docs/models">
+    Find a built-in model by equipment type.
+  </Card>
+  <Card title="AC induction motor" href="/docs/models/ac-induction-motor">
+    Check the motor's readings, controls and maintenance methods.
+  </Card>
+</Cards>

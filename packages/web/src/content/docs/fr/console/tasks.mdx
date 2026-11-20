@@ -1,0 +1,100 @@
+---
+title: "Opérations courantes"
+description: "Des prompts et des étapes dans la Console pour travailler avec une usine en marche."
+icon: ListChecks
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Collez ces prompts dans [votre agent Miravo](/fr/docs/agents) ou suivez les étapes indiquées sous chacun pour agir dans la Console.
+
+## Lancer un template
+
+<div className="miravo-prompt-blocks">
+
+```text
+Ajoute le template de la station de traitement de l'eau à mon usine en marche et dis-moi quelles machines il ajoute.
+```
+
+</div>
+
+Dans [**Templates**](/fr/docs/console/catalog#templates), choisissez **Launch** sur une carte et confirmez. Si le template est déjà chargé, la carte affiche **Open**.
+
+## Suivre un asset en direct
+
+<div className="miravo-prompt-blocks">
+
+```text
+Montre-moi la smart factory en marche avec press-001 sélectionnée pour que je puisse suivre ses valeurs.
+```
+
+</div>
+
+Ouvrez [**Assets** dans **Factory**](/fr/docs/console/assets), sélectionnez la machine et suivez ses valeurs dans **HMI**.
+
+## Injecter un défaut
+
+<div className="miravo-prompt-blocks">
+
+```text
+Déclenche valve_stuck sur press-001 dans la smart factory et dis-moi comment réagissent les postes de lavage et d'inspection.
+```
+
+</div>
+
+Dans [**Control**](/fr/docs/console/control#operate), ouvrez **Operate**. Choisissez l'asset et le défaut dans **Fault Lab**, puis cliquez sur **Trigger**. Ouvrez **Events** pour voir ce qui a suivi.
+
+## Trouver l'adresse d'un tag
+
+<div className="miravo-prompt-blocks">
+
+```text
+Trouve le NodeId OPC UA de la consigne de vitesse de broche de cnc-001 dans la smart factory en marche.
+```
+
+</div>
+
+Dans [**Tags**](/fr/docs/console/tags), recherchez la valeur et dépliez sa ligne.
+
+## Changer la vitesse de simulation
+
+<span id="mettre-en-pause-ou-accélérer" />
+
+<div className="miravo-prompt-blocks">
+
+```text
+Passe l'usine en marche à 60x pour qu'une heure simulée dure une minute.
+```
+
+</div>
+
+Dans [**Control**](/fr/docs/console/control), ouvrez **Monitor**, saisissez `60` sous **Speed** et cliquez sur **Set**. Utilisez **Pause** pour arrêter la simulation.
+
+## Envoyer une usine vers Litmus Edge
+
+<div className="miravo-prompt-blocks">
+
+```text
+Déploie la smart factory en marche sur ma cible Litmus Edge enregistrée sous le nom demo. Dis-moi quelles machines sont connectées et liées à des Digital Twins.
+```
+
+</div>
+
+Une fois la [cible enregistrée](/fr/docs/console/integrations), ouvrez **Factory**, puis **Integrations**. Choisissez **Apply** sur la ligne du template et vérifiez les changements avant de confirmer.
+
+## Pour aller plus loin
+
+<Cards>
+  <Card title="Usine intelligente" href="/fr/docs/templates/smart-factory">
+    Voyez les machines de la ligne et ce qui se passe quand la pression d'air baisse.
+  </Card>
+  <Card title="Events" href="/fr/docs/console/events">
+    Vérifiez dans quel ordre les défauts se sont déclenchés et effacés.
+  </Card>
+  <Card title="Référence CLI" href="/fr/docs/cli/reference">
+    Automatisez un test manuel avec un script shell.
+  </Card>
+  <Card title="Démo Litmus Edge" href="/fr/docs/integrations/litmus-edge">
+    Suivez une panne simulée de la machine au tableau de bord des arrêts.
+  </Card>
+</Cards>

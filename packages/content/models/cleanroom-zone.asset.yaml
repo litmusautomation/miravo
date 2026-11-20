@@ -1,0 +1,1431 @@
+schema_version: "2"
+model:
+  name: cleanroom-zone
+  namespace: com.miravo.industrial.cleanroom
+  description: "GMP cleanroom suite served by an AHU with controlled temperature, humidity, positive pressure cascade, air changes, HEPA loading, door events, EU GMP Annex 1 particle counts and environmental excursion alarms, and surfaced fault health"
+
+display:
+  headline: [differential_pressure, room_temperature, relative_humidity]
+
+parameters:
+  target_ach:
+    type: float
+    default: 20
+    min: 6
+    max: 60
+    unit: ACH
+  room_volume_m3:
+    type: float
+    default: 150
+    min: 20
+    max: 2000
+    unit: m3
+  pressure_setpoint_pa:
+    type: float
+    default: 15
+    min: 5
+    max: 50
+    unit: Pa
+  temp_setpoint_c:
+    type: float
+    default: 20
+    min: 16
+    max: 26
+    unit: degC
+  rh_setpoint_pct:
+    type: float
+    default: 45
+    min: 30
+    max: 60
+    unit: "%"
+  # Environmental monitoring limits (EU GMP Annex 1). Defaults describe a Grade C suite.
+  dp_alarm_min_pa:
+    type: float
+    default: 5
+    min: 0
+    max: 50
+    unit: Pa
+  temp_band_c:
+    type: float
+    default: 2
+    min: 0.5
+    max: 5
+    unit: degC
+  rh_band_pct:
+    type: float
+    default: 10
+    min: 2
+    max: 25
+    unit: "%"
+  particle_alert_fraction:
+    type: float
+    default: 0.7
+    min: 0.1
+    max: 0.99
+    unit: pu
+  # Action limits per m3 (Annex 1 Table 5): at rest and in operation, >= 0.5 um and >= 5 um.
+  particle_limit_rest_0_5um:
+    type: float
+    default: 352000
+    min: 1
+    max: 100000000
+    unit: count/m3
+  particle_limit_op_0_5um:
+    type: float
+    default: 3520000
+    min: 1
+    max: 100000000
+    unit: count/m3
+  particle_limit_rest_5um:
+    type: float
+    default: 2930
+    min: 1
+    max: 10000000
+    unit: count/m3
+  particle_limit_op_5um:
+    type: float
+    default: 29300
+    min: 1
+    max: 10000000
+    unit: count/m3
+  # Typical counts at design airflow: at rest (activity 0), in operation (activity 1), and the
+  # extra count that floods in from the adjacent lower grade when the cascade is fully lost.
+  particle_rest_0_5um:
+    type: float
+    default: 60000
+    min: 0
+    max: 100000000
+    unit: count/m3
+  particle_op_0_5um:
+    type: float
+    default: 300000
+    min: 0
+    max: 100000000
+    unit: count/m3
+  particle_ingress_0_5um:
+    type: float
+    default: 800000
+    min: 0
+    max: 100000000
+    unit: count/m3
+  particle_rest_5um:
+    type: float
+    default: 400
+    min: 0
+    max: 10000000
+    unit: count/m3
+  particle_op_5um:
+    type: float
+    default: 2000
+    min: 0
+    max: 10000000
+    unit: count/m3
+  particle_ingress_5um:
+    type: float
+    default: 6000
+    min: 0
+    max: 10000000
+    unit: count/m3
+
+inputs:
+  makeup_air_temp:
+    default: 16
+    unit: degC
+    flow: in
+    medium: air
+    description: "Supply air temperature of the make-up air unit feeding the suite. Bind it per template to a hvac-rtu supply_air_temp; unbound it holds the 16 degC the AHU is tuned for, so the room stays on temp_setpoint_c."
+
+methods:
+  Start:
+    description: "Start the air handling unit."
+    runtime:
+      type: set-members
+      writes:
+        - member: run_command
+          value: true
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the start request is accepted."
+  Stop:
+    description: "Stop the air handling unit."
+    runtime:
+      type: set-members
+      writes:
+        - member: run_command
+          value: false
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the stop request is accepted."
+  ResetFault:
+    description: "Reset the active cleanroom fault."
+    runtime:
+      type: clear-faults
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the reset request is accepted."
+  SetTemperatureSetpoint:
+    description: "Set the room temperature setpoint."
+    input_arguments:
+      temperature_setpoint:
+        data_type: Double
+        unit: degC
+        description: "Requested room temperature setpoint."
+    runtime:
+      type: set-parameters
+      writes:
+        - parameter: temp_setpoint_c
+          argument: temperature_setpoint
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the setpoint request is accepted."
+  SetHumiditySetpoint:
+    description: "Set the relative humidity setpoint."
+    input_arguments:
+      humidity_setpoint:
+        data_type: Double
+        unit: "%"
+        description: "Requested relative humidity setpoint."
+    runtime:
+      type: set-parameters
+      writes:
+        - parameter: rh_setpoint_pct
+          argument: humidity_setpoint
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the setpoint request is accepted."
+  SetPressureSetpoint:
+    description: "Set the differential pressure setpoint against the adjacent corridor."
+    input_arguments:
+      pressure_setpoint:
+        data_type: Double
+        unit: Pa
+        description: "Requested differential pressure setpoint."
+    runtime:
+      type: set-parameters
+      writes:
+        - parameter: pressure_setpoint_pa
+          argument: pressure_setpoint
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the setpoint request is accepted."
+
+members:
+  # Identity and nameplate
+  serial_number:
+    kind: property
+    data_type: String
+    access: read
+    default: "SN-0000"
+
+  model_number:
+    kind: property
+    data_type: String
+    access: read
+    default: "CRZ-150"
+
+  manufacturer:
+    kind: property
+    data_type: String
+    access: read
+    default: "Miravo Industrial"
+
+  # Command and shift activity. t=0 is the start of the first shift; the 24 h
+  # profile runs two production shifts, then overnight cleaning at rest.
+  run_command:
+    kind: variable
+    data_type: Boolean
+    access: readwrite
+    default: true
+
+  shift_activity:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1.2]
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: 1.0
+          input:
+            generator:
+              type: timetable
+              repeat: true
+              interpolation: step
+              points:
+                - { time: 0, value: 0.7 } # shift 1 gowning and startup
+                - { time: 3600, value: 0.95 } # production
+                - { time: 14400, value: 0.5 } # break
+                - { time: 18000, value: 0.95 }
+                - { time: 28800, value: 0.7 } # shift change
+                - { time: 32400, value: 0.95 } # shift 2 production
+                - { time: 43200, value: 0.5 } # break
+                - { time: 46800, value: 0.9 }
+                - { time: 57600, value: 0.12 } # cleaning and sanitization
+                - { time: 79200, value: 0.05 } # idle overnight
+                - { time: 86400, value: 0.05 }
+        - weight: 1.0
+          input:
+            generator:
+              type: mean-reverting-noise
+              mean: 0
+              tau: 1800
+              sigma: 0.06
+              initial_value: 0
+              min: -0.15
+              max: 0.15
+      min: 0
+      max: 1.2
+
+  staffed:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: threshold
+      member: shift_activity
+      operator: ">"
+      threshold: 0.3
+    default: true
+
+  # Personnel airlock and material pass-through events, only while staffed
+  door_event_tag:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: gate
+      enabled_member: staffed
+      disabled_value: 0
+      input:
+        generator:
+          type: weighted-sum
+          bias: 0
+          terms:
+            - weight: 1.0
+              input:
+                generator:
+                  type: impulse
+                  baseline: 0
+                  amplitude: 1
+                  rate_per_hour: 10
+                  duration_s: 20
+            - weight: 1.0
+              input:
+                generator:
+                  type: impulse
+                  baseline: 0
+                  amplitude: 1
+                  rate_per_hour: 3
+                  duration_s: 45
+          min: 0
+          max: 1
+
+  door_open:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: threshold
+      member: door_event_tag
+      operator: ">"
+      threshold: 0.5
+    default: false
+
+  # --- AHU airflow ---
+  fan_reference:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 110]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: weighted-sum
+          bias: 80
+          terms:
+            - weight: 1.0
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 0
+                  tau: 300
+                  sigma: 0.6
+                  initial_value: 0
+                  min: -1.5
+                  max: 1.5
+          min: 0
+          max: 100
+
+  fan_speed:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 110]
+    generator:
+      type: slew-rate-limiter
+      rate_up: 3
+      rate_down: 5
+      initial_value: 80
+      min: 0
+      max: 100
+      input:
+        member: fan_reference
+
+  # 80 % fan speed delivers the design airflow (target_ach x room volume)
+  airflow_fraction:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1.3]
+    generator:
+      type: correlated
+      source: fan_speed
+      factor: 0.0125
+      offset: 0
+
+  supply_airflow:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: m3/h
+    eu_range: [0, 130000]
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: "$param.target_ach * $param.room_volume_m3"
+          input:
+            member: airflow_fraction
+      min: 0
+      max: 130000
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+        scale: 3000
+      - type: quantize
+        bits: 12
+
+  air_changes_per_hour:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: ACH
+    eu_range: [0, 80]
+    generator:
+      type: correlated
+      source: supply_airflow
+      factor: "1 / $param.room_volume_m3"
+      offset: 0
+
+  ach_ratio:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1.5]
+    generator:
+      type: correlated
+      source: air_changes_per_hour
+      factor: "1 / $param.target_ach"
+      offset: 0
+
+  # --- Pressure cascade ---
+  # The offset method holds the room at the setpoint at design airflow; losing
+  # airflow collapses the cascade 4x faster than the flow loss itself, and an
+  # open door vents about 70 % of it. Stopped, the room equalizes to 0 Pa.
+  pressure_target_pa:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: Pa
+    eu_range: [-20, 60]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: weighted-sum
+          bias: "$param.pressure_setpoint_pa * -3"
+          terms:
+            - weight: "$param.pressure_setpoint_pa * 4"
+              input:
+                member: ach_ratio
+            - weight: "$param.pressure_setpoint_pa * -0.7"
+              input:
+                member: door_open
+            - weight: 1.0
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 0
+                  tau: 120
+                  sigma: 0.3
+                  initial_value: 0
+                  min: -0.8
+                  max: 0.8
+          min: -10
+          max: 60
+
+  differential_pressure:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: Pa
+    eu_range: [-20, 60]
+    default: 15
+    generator:
+      type: first-order-lag
+      tau: 6
+      initial_value: "$param.pressure_setpoint_pa"
+      gain: 1
+      bias: 0
+      min: -15
+      max: 60
+      input:
+        member: pressure_target_pa
+    observation_effects:
+      - type: white_noise
+        strength: 0.003
+      - type: quantize
+        bits: 12
+
+  hepa_filter_dp:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: Pa
+    eu_range: [0, 1500]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: weighted-sum
+          bias: 0
+          terms:
+            - weight: 250
+              input:
+                member: ach_ratio
+            - weight: 1.0
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 0
+                  tau: 900
+                  sigma: 4
+                  initial_value: 0
+                  min: -12
+                  max: 12
+          min: 0
+          max: 1500
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+        scale: 100
+      - type: quantize
+        bits: 12
+
+  # --- Temperature ---
+  room_temperature:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [10, 40]
+    default: 20
+    generator:
+      type: first-order-lag
+      tau: 300
+      initial_value: "$param.temp_setpoint_c"
+      gain: 1
+      bias: 0
+      min: 12
+      max: 32
+      input:
+        generator:
+          type: gate
+          enabled_member: run_command
+          disabled_value: 24
+          input:
+            generator:
+              type: weighted-sum
+              bias: -0.48
+              terms:
+                - weight: 1.0
+                  input:
+                    param: temp_setpoint_c
+                # The suite AHU holds the setpoint; 10 K of make-up air swing around its 16 degC
+                # design supply leaks 0.3 K into the room (bias cancels this term at the default).
+                - weight: 0.03
+                  input:
+                    port: makeup_air_temp
+                - weight: 0.3
+                  input:
+                    member: shift_activity
+                - weight: 1.0
+                  input:
+                    generator:
+                      type: mean-reverting-noise
+                      mean: 0
+                      tau: 900
+                      sigma: 0.12
+                      initial_value: 0
+                      min: -0.35
+                      max: 0.35
+              min: 12
+              max: 32
+    observation_effects:
+      - type: white_noise
+        strength: 0.003
+      - type: drift
+        tau: 900
+        sigma: 0.001
+      - type: quantize
+        bits: 14
+
+  # --- Humidity ---
+  # humidifier_demand is the nominal control output for the setpoint
+  # (40 % at 45 % RH). Supply dew point rises 0.1025 degC per % of output, and
+  # room RH follows supply dew point at about 4.4 % RH per degC near 20 degC.
+  humidifier_demand:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 100]
+    generator:
+      type: weighted-sum
+      bias: -59
+      terms:
+        - weight: 2.2
+          input:
+            param: rh_setpoint_pct
+        - weight: 1.0
+          input:
+            generator:
+              type: mean-reverting-noise
+              mean: 0
+              tau: 600
+              sigma: 2
+              initial_value: 0
+              min: -5
+              max: 5
+      min: 0
+      max: 100
+
+  humidifier_output:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 100]
+    generator:
+      type: first-order-lag
+      tau: 45
+      initial_value: 40
+      gain: 1
+      bias: 0
+      min: 0
+      max: 100
+      input:
+        generator:
+          type: gate
+          enabled_member: run_command
+          disabled_value: 0
+          input:
+            member: humidifier_demand
+
+  supply_dewpoint:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [-10, 25]
+    generator:
+      type: first-order-lag
+      tau: 120
+      initial_value: 7.6
+      gain: 0.1025
+      bias: 3.5
+      min: -5
+      max: 20
+      input:
+        member: humidifier_output
+    observation_effects:
+      - type: white_noise
+        strength: 0.003
+      - type: quantize
+        bits: 14
+
+  relative_humidity:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 100]
+    default: 45
+    generator:
+      type: first-order-lag
+      tau: 300
+      initial_value: "$param.rh_setpoint_pct"
+      gain: 1
+      bias: 0
+      min: 10
+      max: 95
+      input:
+        generator:
+          type: weighted-sum
+          bias: 10.4
+          terms:
+            - weight: 0.008
+              input:
+                param: rh_setpoint_pct
+            - weight: 4.4
+              input:
+                member: supply_dewpoint
+            - weight: 1.0
+              input:
+                member: shift_activity
+          min: 10
+          max: 95
+    observation_effects:
+      - type: white_noise
+        strength: 0.003
+      - type: quantize
+        resolution: 0.1
+
+  # --- Particles (per m3) ---
+  # Steady-state count = (generation by activity + ingress from the adjacent lower grade while
+  # the cascade is lost) x counting noise / dilution. Dilution is the delivered air relative to
+  # design, so airflow loss raises counts and an open door or lost cascade floods the room.
+  # The count follows the target with a 2 min particle clearance time.
+  corridor_ingress:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: expression
+      expression: "clamp((0.9 * $param.pressure_setpoint_pa - differential_pressure) / (0.9 * $param.pressure_setpoint_pa), 0, 1)"
+      min: 0
+      max: 1
+
+  particle_noise_0_5um:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0.5, 1.5]
+    generator:
+      type: weighted-sum
+      bias: 1
+      terms:
+        - weight: 1.0
+          input:
+            generator:
+              type: mean-reverting-noise
+              mean: 0
+              tau: 300
+              sigma: 0.06
+              initial_value: 0
+              min: -0.2
+              max: 0.2
+      min: 0.5
+      max: 1.5
+
+  particle_noise_5um:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0.5, 1.5]
+    generator:
+      type: weighted-sum
+      bias: 1
+      terms:
+        - weight: 1.0
+          input:
+            generator:
+              type: mean-reverting-noise
+              mean: 0
+              tau: 120
+              sigma: 0.1
+              initial_value: 0
+              min: -0.3
+              max: 0.3
+      min: 0.5
+      max: 1.5
+
+  particle_target_0_5um:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: count/m3
+    eu_range: [0, 400000000]
+    generator:
+      type: expression
+      expression: "($param.particle_rest_0_5um + ($param.particle_op_0_5um - $param.particle_rest_0_5um) * clamp((shift_activity - 0.1) / 0.8, 0, 1) + $param.particle_ingress_0_5um * (0.2 + 0.8 * clamp((shift_activity - 0.1) / 0.8, 0, 1)) * corridor_ingress) * particle_noise_0_5um / max(ach_ratio, 0.25)"
+      min: 0
+      max: 400000000
+
+  particle_target_5um:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: count/m3
+    eu_range: [0, 40000000]
+    generator:
+      type: expression
+      expression: "($param.particle_rest_5um + ($param.particle_op_5um - $param.particle_rest_5um) * clamp((shift_activity - 0.1) / 0.8, 0, 1) + $param.particle_ingress_5um * (0.2 + 0.8 * clamp((shift_activity - 0.1) / 0.8, 0, 1)) * corridor_ingress) * particle_noise_5um / max(ach_ratio, 0.25)"
+      min: 0
+      max: 40000000
+
+  particle_count_0_5um:
+    kind: variable
+    data_type: UInt32
+    access: read
+    unit: count/m3
+    eu_range: [0, 400000000]
+    generator:
+      type: first-order-lag
+      tau: 120
+      initial_value: "$param.particle_rest_0_5um + 0.7 * ($param.particle_op_0_5um - $param.particle_rest_0_5um)"
+      gain: 1
+      bias: 0
+      min: 0
+      max: 400000000
+      input:
+        member: particle_target_0_5um
+
+  particle_count_5um:
+    kind: variable
+    data_type: UInt32
+    access: read
+    unit: count/m3
+    eu_range: [0, 40000000]
+    generator:
+      type: first-order-lag
+      tau: 120
+      initial_value: "$param.particle_rest_5um + 0.7 * ($param.particle_op_5um - $param.particle_rest_5um)"
+      gain: 1
+      bias: 0
+      min: 0
+      max: 40000000
+      input:
+        member: particle_target_5um
+
+  # --- Environmental monitoring (EU GMP Annex 1) ---
+  # The limit that applies follows the room state: in operation while staffed, at rest once the
+  # room has been unstaffed for the 20 min clean-up period Annex 1 allows before at-rest sampling.
+  staffed_delayed:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: transport-delay
+      delay: 1200
+      interpolation: zoh
+      initial_value: 1
+      input:
+        member: staffed
+
+  in_operation:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: expression
+      expression: "max(staffed, staffed_delayed)"
+      min: 0
+      max: 1
+
+  particle_limit_0_5um:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: count/m3
+    eu_range: [0, 100000000]
+    generator:
+      type: expression
+      expression: "$param.particle_limit_rest_0_5um + ($param.particle_limit_op_0_5um - $param.particle_limit_rest_0_5um) * in_operation"
+      min: 0
+      max: 100000000
+
+  particle_limit_5um:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: count/m3
+    eu_range: [0, 10000000]
+    generator:
+      type: expression
+      expression: "$param.particle_limit_rest_5um + ($param.particle_limit_op_5um - $param.particle_limit_rest_5um) * in_operation"
+      min: 0
+      max: 10000000
+
+  # Worst size against its action limit; 1.0 is the action limit.
+  particle_utilization:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 10]
+    generator:
+      type: expression
+      expression: "max(particle_count_0_5um / max(particle_limit_0_5um, 1), particle_count_5um / max(particle_limit_5um, 1))"
+      min: 0
+      max: 10
+
+  particle_alert_tag:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: hysteresis-relay
+      mode: rising
+      on_threshold: "$param.particle_alert_fraction"
+      off_threshold: "$param.particle_alert_fraction * 0.9"
+      output_on: 1
+      output_off: 0
+      initial_state: off
+      input:
+        member: particle_utilization
+
+  particle_action_tag:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: hysteresis-relay
+      mode: rising
+      on_threshold: 1
+      off_threshold: 0.9
+      output_on: 1
+      output_off: 0
+      initial_state: off
+      input:
+        member: particle_utilization
+
+  # Pressure, temperature and humidity alarms assert after the condition holds for about
+  # 2 min: a first-order lag (tau 52 s) on the out-of-band flag crosses 0.9 after 2.3 tau, so brief
+  # door events and chained ones that keep it out of band for less than 2 min do not alarm. The alarm
+  # holds until the lag falls to 0.1, about 2 min after the room is back in band.
+  dp_alarm_tag:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: hysteresis-relay
+      mode: rising
+      on_threshold: 0.9
+      off_threshold: 0.1
+      output_on: 1
+      output_off: 0
+      initial_state: off
+      input:
+        generator:
+          type: first-order-lag
+          tau: 52
+          initial_value: 0
+          gain: 1
+          bias: 0
+          min: 0
+          max: 1
+          input:
+            generator:
+              type: hysteresis-relay
+              mode: falling
+              on_threshold: "$param.dp_alarm_min_pa"
+              off_threshold: "$param.dp_alarm_min_pa + 2"
+              output_on: 1
+              output_off: 0
+              initial_state: off
+              input:
+                member: differential_pressure
+
+  temp_deviation:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [0, 20]
+    generator:
+      type: expression
+      expression: "max(room_temperature - $param.temp_setpoint_c, $param.temp_setpoint_c - room_temperature)"
+      min: 0
+      max: 20
+
+  temp_alarm_tag:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: hysteresis-relay
+      mode: rising
+      on_threshold: 0.9
+      off_threshold: 0.1
+      output_on: 1
+      output_off: 0
+      initial_state: off
+      input:
+        generator:
+          type: first-order-lag
+          tau: 52
+          initial_value: 0
+          gain: 1
+          bias: 0
+          min: 0
+          max: 1
+          input:
+            generator:
+              type: hysteresis-relay
+              mode: rising
+              on_threshold: "$param.temp_band_c"
+              off_threshold: "$param.temp_band_c - 0.3"
+              output_on: 1
+              output_off: 0
+              initial_state: off
+              input:
+                member: temp_deviation
+
+  rh_deviation:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 80]
+    generator:
+      type: expression
+      expression: "max(relative_humidity - $param.rh_setpoint_pct, $param.rh_setpoint_pct - relative_humidity)"
+      min: 0
+      max: 80
+
+  rh_alarm_tag:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: hysteresis-relay
+      mode: rising
+      on_threshold: 0.9
+      off_threshold: 0.1
+      output_on: 1
+      output_off: 0
+      initial_state: off
+      input:
+        generator:
+          type: first-order-lag
+          tau: 52
+          initial_value: 0
+          gain: 1
+          bias: 0
+          min: 0
+          max: 1
+          input:
+            generator:
+              type: hysteresis-relay
+              mode: rising
+              on_threshold: "$param.rh_band_pct"
+              off_threshold: "$param.rh_band_pct - 1"
+              output_on: 1
+              output_off: 0
+              initial_state: off
+              input:
+                member: rh_deviation
+
+  dp_alarm:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: threshold
+      member: dp_alarm_tag
+      operator: ">"
+      threshold: 0.5
+    default: false
+
+  temp_alarm:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: threshold
+      member: temp_alarm_tag
+      operator: ">"
+      threshold: 0.5
+    default: false
+
+  rh_alarm:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: threshold
+      member: rh_alarm_tag
+      operator: ">"
+      threshold: 0.5
+    default: false
+
+  particle_alert:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: threshold
+      member: particle_alert_tag
+      operator: ">"
+      threshold: 0.5
+    default: false
+
+  particle_action:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: threshold
+      member: particle_action_tag
+      operator: ">"
+      threshold: 0.5
+    default: false
+
+  # An excursion is any pressure, temperature, humidity or particle action-limit alarm.
+  # The alert level is an early warning for trending and is not an excursion.
+  excursion_tag:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: expression
+      expression: "max(dp_alarm, temp_alarm, rh_alarm, particle_action)"
+      min: 0
+      max: 1
+
+  excursion_active:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: threshold
+      member: excursion_tag
+      operator: ">"
+      threshold: 0.5
+    default: false
+
+  # Rising-edge counters: one per new excursion. An alarm that starts while another is active
+  # joins that excursion in excursion_count and still counts in its own per-type counter.
+  excursion_count:
+    kind: variable
+    data_type: UInt32
+    access: read
+    unit: count
+    eu_range: [0, 4294967295]
+    default: 0
+    generator:
+      type: expression
+      expression: "$prev.excursion_count + max(0, excursion_active - $prev.excursion_active)"
+      min: 0
+      max: 4294967295
+
+  dp_excursion_count:
+    kind: variable
+    data_type: UInt32
+    access: read
+    unit: count
+    eu_range: [0, 4294967295]
+    default: 0
+    generator:
+      type: expression
+      expression: "$prev.dp_excursion_count + max(0, dp_alarm - $prev.dp_alarm)"
+      min: 0
+      max: 4294967295
+
+  temp_excursion_count:
+    kind: variable
+    data_type: UInt32
+    access: read
+    unit: count
+    eu_range: [0, 4294967295]
+    default: 0
+    generator:
+      type: expression
+      expression: "$prev.temp_excursion_count + max(0, temp_alarm - $prev.temp_alarm)"
+      min: 0
+      max: 4294967295
+
+  rh_excursion_count:
+    kind: variable
+    data_type: UInt32
+    access: read
+    unit: count
+    eu_range: [0, 4294967295]
+    default: 0
+    generator:
+      type: expression
+      expression: "$prev.rh_excursion_count + max(0, rh_alarm - $prev.rh_alarm)"
+      min: 0
+      max: 4294967295
+
+  particle_excursion_count:
+    kind: variable
+    data_type: UInt32
+    access: read
+    unit: count
+    eu_range: [0, 4294967295]
+    default: 0
+    generator:
+      type: expression
+      expression: "$prev.particle_excursion_count + max(0, particle_action - $prev.particle_action)"
+      min: 0
+      max: 4294967295
+
+  # --- Electrical ---
+  power_draw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 100]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: weighted-sum
+          bias: 0.3
+          terms:
+            - weight: 0.0011
+              input:
+                member: supply_airflow
+            - weight: 0.05
+              input:
+                member: humidifier_output
+          min: 0
+          max: 100
+    observation_effects:
+      - type: white_noise
+        strength: 0.003
+
+  energy_total:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kWh
+    eu_range: [0, 1000000]
+    generator:
+      type: integrator
+      initial_value: 0
+      gain: 0.00027778
+      bias_rate: 0
+      min: 0
+      max: 1000000
+      wrap: false
+      wrap_at: null
+      input:
+        member: power_draw
+
+  # Explicit state and health surfaces
+  running:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: threshold
+      member: fan_speed
+      operator: ">"
+      threshold: 5
+    default: true
+
+  fault_active:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: fault-active
+    default: false
+
+  fault_count:
+    kind: variable
+    data_type: UInt16
+    access: read
+    unit: count
+    binding:
+      type: fault-count
+    default: 0
+
+  active_fault_code:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values:
+      [
+        none,
+        hepa_filter_loading,
+        pressure_cascade_loss,
+        humidifier_failure,
+        door_left_open,
+        supply_fan_degraded,
+        humidifier_trip,
+        cooling_loss,
+      ]
+    binding:
+      type: active-fault-code
+      fallback: none
+    default: "none"
+
+  lifecycle_stage:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [healthy, early_wear, degraded, advanced_wear, critical]
+    binding:
+      type: lifecycle-stage
+    default: "healthy"
+
+  health_state:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [healthy, early_wear, degraded, advanced_wear, critical, faulted]
+    binding:
+      type: health-state
+    default: "healthy"
+
+  availability_state:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [stopped, running, faulted]
+    binding:
+      type: availability-state
+      member: fan_speed
+      operator: ">"
+      threshold: 5
+    default: "running"
+
+faults:
+  - name: hepa_filter_loading
+    trigger:
+      lifecycle_stage: early_wear
+      condition: "fan_speed > 20"
+      rate_per_hour: 2.0
+    effects:
+      hepa_filter_dp: { multiplier: 1.8, onset_s: 1800, recovery_s: 900, duration_s: 3600 }
+      supply_airflow: { multiplier: 0.85, onset_s: 1800, recovery_s: 900, duration_s: 3600 }
+
+  - name: pressure_cascade_loss
+    trigger:
+      lifecycle_stage: degraded
+      condition: "fan_speed > 20 AND differential_pressure > 5"
+      rate_per_hour: 1.5
+    effects:
+      pressure_target_pa: { offset: -20, onset_s: 60, recovery_s: 120, duration_s: 900 }
+
+  - name: humidifier_failure
+    trigger:
+      lifecycle_stage: degraded
+      condition: "fan_speed > 20 AND humidifier_output > 5"
+      rate_per_hour: 1.0
+    effects:
+      humidifier_output: { multiplier: 0, onset_s: 300, recovery_s: 600, duration_s: 2400 }
+
+  - name: door_left_open
+    trigger:
+      condition: "fan_speed > 20 AND shift_activity > 0.3"
+      rate_per_hour: 0.04
+    effects:
+      door_event_tag: { offset: 1, onset_s: 5, recovery_s: 30, duration_s: 240 }
+
+  # Belt slip or bearing wear: the supply fan delivers about 70 % of its reference, so ACH
+  # and the cascade collapse and particles build up.
+  - name: supply_fan_degraded
+    trigger:
+      condition: "fan_speed > 20"
+      rate_per_hour: 0.01
+    effects:
+      fan_reference: { multiplier: 0.7, onset_s: 120, recovery_s: 120, duration_s: 1800 }
+
+  # Humidifier trip: unlike humidifier_failure it needs no wear stage, so a healthy room can
+  # drift out of its humidity band.
+  - name: humidifier_trip
+    trigger:
+      condition: "fan_speed > 20 AND humidifier_output > 5"
+      rate_per_hour: 0.008
+    effects:
+      humidifier_output: { multiplier: 0, onset_s: 300, recovery_s: 600, duration_s: 1800 }
+
+  # Chilled-water or coil loss: the room warms about 4 K above setpoint.
+  - name: cooling_loss
+    trigger:
+      condition: "fan_speed > 20"
+      rate_per_hour: 0.01
+    effects:
+      room_temperature: { offset: 4, onset_s: 900, recovery_s: 900, duration_s: 3600 }
+
+lifecycle:
+  running_member: running
+  stages:
+    - name: healthy
+      duration_hours: [7000, 11000]
+      effects: {}
+    - name: early_wear
+      duration_hours: [1500, 2500]
+      effects:
+        hepa_filter_dp: { multiplier: 1.25 }
+        particle_count_0_5um: { multiplier: 1.05 }
+        particle_count_5um: { multiplier: 1.05 }
+    - name: degraded
+      duration_hours: [1000, 1800]
+      effects:
+        hepa_filter_dp: { multiplier: 1.5 }
+        particle_count_0_5um: { multiplier: 1.15 }
+        particle_count_5um: { multiplier: 1.15 }
+    - name: advanced_wear
+      duration_hours: [400, 800]
+      effects:
+        hepa_filter_dp: { multiplier: 1.8 }
+        supply_airflow: { multiplier: 0.95 }
+        particle_count_0_5um: { multiplier: 1.3 }
+        particle_count_5um: { multiplier: 1.3 }
+    - name: critical
+      duration_hours: [200, 600]
+      effects:
+        hepa_filter_dp: { multiplier: 2.2 }
+        supply_airflow: { multiplier: 0.88 }
+        particle_count_0_5um: { multiplier: 1.6 }
+        particle_count_5um: { multiplier: 1.6 }

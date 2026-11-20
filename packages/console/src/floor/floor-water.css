@@ -1,0 +1,60 @@
+.floor-scene .tk-bore {
+  fill: #070a0c;
+}
+.floor-scene .tk-water {
+  fill: color-mix(in srgb, var(--chart-3) 20%, #0a1115);
+  fill-opacity: 0.8;
+  stroke: color-mix(in srgb, var(--chart-3) 40%, #26333a);
+  stroke-width: 0.4;
+}
+.floor-scene .tk-sludge {
+  fill: color-mix(in srgb, var(--chart-1) 30%, #1a1008);
+}
+.floor-scene .tk-glass {
+  fill: #06080a;
+  stroke: #26323a;
+  stroke-width: 0.3;
+}
+.floor-scene .tk-level {
+  fill: color-mix(in srgb, var(--chart-3) 70%, #0b1216);
+}
+.floor-scene .tk-sheet {
+  fill: color-mix(in srgb, var(--chart-3) 55%, #0b1216);
+  opacity: 0;
+  transition: opacity 320ms var(--ease);
+}
+.floor-scene .tk-sheet[data-on] {
+  opacity: 0.8;
+}
+.floor-scene .tk-stream {
+  fill: color-mix(in srgb, var(--chart-3) 45%, #ffffff);
+  stroke: color-mix(in srgb, var(--chart-3) 30%, #ffffff);
+  stroke-width: 0.3;
+  stroke-linejoin: round;
+  opacity: 0.55;
+}
+.floor-scene .tk-ripple {
+  fill: none;
+  stroke: #cfe6ef;
+  stroke-width: 0.45;
+}
+.floor-scene .tk-puddle {
+  fill: color-mix(in srgb, var(--chart-3) 40%, #0a1115);
+  stroke: color-mix(in srgb, var(--chart-3) 60%, #26333a);
+  stroke-width: 0.4;
+  opacity: 0.9;
+}
+.floor-scene .tk-drip {
+  fill: color-mix(in srgb, var(--chart-3) 55%, #ffffff);
+}
+.floor-scene .tk-swirl {
+  fill: none;
+  stroke: color-mix(in srgb, var(--chart-3) 45%, #8fa3ad);
+  stroke-width: 0.5;
+  stroke-linecap: round;
+  opacity: 0.7;
+}
+.floor-scene .sf-gled[data-s="r"] {
+  fill: var(--destructive);
+  filter: drop-shadow(0 0 1.2px var(--destructive));
+}

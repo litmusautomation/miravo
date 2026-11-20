@@ -1,0 +1,99 @@
+---
+title: "Journalisation"
+description: "Choisissez le niveau et le format des journaux, puis suivez les événements d'une usine en marche."
+icon: FileText
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+import { Tab, Tabs } from "fumadocs-ui/components/tabs";
+
+Demandez à votre agent de lire les événements récents de l'usine.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Parmi les 50 derniers événements de l'usine, montre-moi les défauts et les étapes du cycle de vie.
+```
+
+</div>
+
+Dans le terminal, Miravo écrit ses journaux sur stderr. Les résultats des commandes vont sur stdout, ce qui permet de les passer à `jq`.
+
+## Niveaux de journalisation
+
+| Niveau | Flag | Sortie |
+| --- | --- | --- |
+| `debug` | `--log-level debug` ou `-v, --verbose` | Détails des ticks, des protocoles et du démarrage |
+| `info` | Par défaut | Démarrage, arrêt, changements d'état, résumés périodiques |
+| `warn` | `--log-level warn` | Avertissements et erreurs |
+| `error` | `--log-level error` ou `-q, --quiet` | Erreurs |
+
+L'ordre de priorité est `--quiet`, puis `--log-level`, puis `--verbose`. `--log-level <level>`, `--verbose` et `--log-format` sont des flags de `start`. `NO_COLOR=1` désactive le style ANSI. `--plain` garde aussi la mise en forme du texte stable. Utilisez `MIRAVO_DEBUG=1` ou `--debug` pour afficher les traces en cas d'erreur inattendue.
+
+## Format de sortie
+
+<Tabs items={["Pretty", "JSON"]}>
+  <Tab value="Pretty">
+
+Chaque ligne contient un mot de niveau facultatif, la source et le message.
+
+```text
+start Engine: Starting Miravo...
+success Engine: Factory started.
+Engine: 5s · 1.0 ticks/s · 0 data points
+```
+
+```bash
+miravo start --log-level info
+```
+
+  </Tab>
+  <Tab value="JSON">
+
+Avec `--log-format json`, Miravo écrit un objet JSON par ligne du journal.
+
+```json
+{"ts":"2026-10-05T12:28:10.438Z","level":"success","type":"success","tag":"config","message":"Dry-run validation passed."}
+```
+
+```bash
+miravo start --log-format json
+```
+
+  </Tab>
+</Tabs>
+
+## Flux d'événements
+
+`miravo logs` lit les événements d'une usine en marche. Le canal `engine` affiche les changements d'état et les événements `engine:error`. Le journal du processus signale les dépassements du temps prévu pour un tick.
+
+| Commande | Résultat |
+| --- | --- |
+| `miravo logs` | Diffuse tous les canaux sauf `tick` |
+| `miravo logs --tail 50` | Affiche jusqu'à 50 événements récents, puis suit les nouveaux |
+| `miravo logs --no-follow` | Affiche jusqu'à 50 événements récents et quitte |
+| `miravo logs --channels faults,lifecycle` | Diffuse uniquement les canaux choisis |
+| `miravo logs --json` | Émet du NDJSON sur stdout |
+
+Avec `--json`, chaque ligne indique sa `source`, `history` ou `live`, et contient un `event`, par exemple `{"type":"fault:triggered","assetId":"pump-001","fault":"cavitation"}`. L'historique inclut le tick et l'heure de l'événement.
+
+```bash
+miravo logs --channels faults --json | jq -c '.event'
+```
+
+## Suite
+
+<Cards>
+  <Card title="miravo logs" href="/fr/docs/cli/reference#miravo-logs">
+    Retrouvez les flags de l'historique et des événements en direct.
+  </Card>
+  <Card title="Docker" href="/fr/docs/cli/docker">
+    Envoyez les journaux du conteneur vers votre collecteur.
+  </Card>
+  <Card title="Variables d'environnement" href="/fr/docs/cli/environment-variables">
+    Réglez les traces d'erreur et les couleurs.
+  </Card>
+  <Card title="Événements de la Console" href="/fr/docs/console/events">
+    Suivez les événements de l'usine dans le navigateur.
+  </Card>
+</Cards>

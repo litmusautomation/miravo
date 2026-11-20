@@ -1,0 +1,80 @@
+---
+title: "Cuve de stockage"
+description: "Testez le remplissage et la vidange d'un réservoir ainsi que son signal de niveau haut."
+icon: Container
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="Illustration du modèle Cuve de stockage"
+    className="mx-auto block aspect-[3/2] h-auto max-h-[28rem] w-auto max-w-full rounded-[var(--miravo-radius-stadium-sm)] object-contain"
+    src="/maquette/spec-storage-tank.webp"
+  />
+</div>
+
+Le niveau suit le bilan entre les entrées et les sorties de liquide. Le modèle simule l'eau brute et traitée dans la [Station de traitement de l'eau](/fr/docs/templates/water-treatment), le carburant dans l'[Installation d'alimentation de secours](/fr/docs/templates/backup-power), le stockage de chaleur dans le [Chauffage urbain](/fr/docs/templates/district-heating) et le réservoir tampon d'eau glacée dans la [Salle blanche pharmaceutique](/fr/docs/templates/pharma-cleanroom).
+
+## Test du modèle
+
+Demandez à votre agent de lancer le test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance la station de traitement de l'eau. Bloque la vanne d'entrée de water-treatment-tank-001 et montre-moi comment réagissent les mesures du débit entrant et du niveau.
+```
+
+</div>
+
+Pour faire le test vous-même, [installez Miravo](/fr/docs#installer-miravo-vous-même) et lancez ces commandes depuis le terminal quand le simulateur est à l'arrêt.
+
+```bash
+miravo start -t water-treatment -d
+miravo inject water-treatment-tank-001 inlet_valve_stuck
+```
+
+Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `water-treatment-tank-001`. Pour annuler le défaut, ajoutez `--clear` à la commande `miravo inject`.
+
+## Mesures et états
+
+| Valeur | Unité |
+| --- | --- |
+| Commande de remplissage et état de la pompe d'entrée | Booléen |
+| Position de la vanne de sortie et niveau du réservoir | % |
+| Fractions d'entrée et de sortie, demande de remplissage et signal de niveau haut | pu |
+| Débits entrant, sortant et net | L/s |
+| Contact de niveau haut et état de marche | Booléen |
+| Température du liquide | °C |
+| Numéro de série, numéro de modèle et fabricant | Texte |
+| Défaut actif, nombre et code des défauts, cycle de vie, santé et disponibilité | Booléen, nombre, états |
+
+## Modes de panne
+
+- Dérive du capteur de niveau. Le niveau mesuré augmente de 4 points de pourcentage.
+- Vanne d'entrée bloquée. Le débit entrant et le niveau mesuré baissent.
+- Fuite en sortie. Le débit sortant augmente et le niveau mesuré baisse.
+- Débordement. Le débit entrant augmente et le débit sortant baisse.
+- Panne du transmetteur de température. La mesure tombe à zéro et signale une mauvaise qualité.
+
+## Raccordements et réglages
+
+Reliez les débits des pompes d'alimentation et les soutirages en aval pour que le niveau suive le procédé. Réglez le débit sortant maximal propre au réservoir à zéro si les soutirages représentent toute la sortie. Pour une arrivée asservie au niveau, fixez sa fermeture sous le seuil d'alarme de niveau haut. Le réservoir tampon de la salle blanche ferme à 50 % et déclenche l'alarme à 70 %.
+
+## Pages liées
+
+<Cards>
+  <Card title="Modèles" href="/fr/docs/models">
+    Choisissez un autre équipement pour votre usine.
+  </Card>
+  <Card title="Tags" href="/fr/docs/console/tags">
+    Trouvez l'adresse que votre client doit lire.
+  </Card>
+  <Card title="Inspecter le modèle" href="/fr/docs/cli/reference#miravo-models-inspect">
+    Vérifiez les noms des tags, les valeurs par défaut et les défauts avec `miravo models inspect storage-tank`.
+  </Card>
+  <Card title="Modèles personnalisés" href="/fr/docs/core/custom-content">
+    Copiez ce modèle dans un template et adaptez son comportement.
+  </Card>
+</Cards>

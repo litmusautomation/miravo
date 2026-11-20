@@ -1,0 +1,123 @@
+---
+title: "Dépannage"
+description: "Résolvez les problèmes de démarrage, d'identification et de connexion. Retrouvez les solutions pour les anciens assets, les exceptions Modbus et les topics MQTT retenus."
+icon: LifeBuoy
+---
+
+import { Callout } from "@/components/docs/mdx-primitives";
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Montrez à votre agent la commande et le message d'erreur. Pour faire les vérifications vous-même, trouvez le symptôme correspondant ci-dessous.
+
+<div className="miravo-prompt-blocks">
+
+```text title="Échec du démarrage"
+Miravo ne démarre pas. Vérifie le journal de démarrage et dis-moi quel flag, port ou réglage du template je dois modifier.
+```
+
+```text title="Échec de la connexion"
+Mon client ne lit pas les valeurs de Miravo. Vérifie quels endpoints sont actifs et dis-moi quelle adresse et quel port utiliser.
+```
+
+```text title="Anciens assets"
+Miravo a redémarré avec des assets inattendus. Vérifie s'il a restauré un état sauvegardé et montre-moi comment repartir de zéro sans rien modifier pour l'instant.
+```
+
+</div>
+
+## Port déjà utilisé
+
+Si Miravo indique que le port `1883` est déjà utilisé, identifiez le processus avec `lsof -i :1883` sous macOS ou Linux, ou `netstat -ano | findstr :1883` sous Windows. Vérifiez les ports `4840`, `1502` ou `8080` de la même façon.
+
+Si une instance Miravo en arrière-plan occupe le port, lancez d'abord `miravo stop`. Pour laisser l'autre processus tourner, démarrez Miravo sur des ports libres :
+
+```bash
+miravo start --mqtt-port 1884 --opcua-port 4841 --modbus-port 1503 --admin-port 8081
+```
+
+## Mot de passe admin
+
+Au premier démarrage avec les réglages par défaut, connectez-vous à la Console avec l'identifiant `admin` et le mot de passe `admin`. La Console vous demande de définir un nouveau mot de passe. Si `miravo status` ou une autre commande de la CLI rejette les identifiants par défaut, définissez le mot de passe que vous avez choisi :
+
+```bash
+export MIRAVO_ADMIN_PASSWORD='votre-mot-de-passe'
+```
+
+`MIRAVO_ADMIN_PASSWORD` prime sur le mot de passe enregistré pour le serveur et les commandes de la CLI. Pour un essai local sans identification, utilisez `--no-auth --admin-host 127.0.0.1`.
+
+## Accès depuis une autre machine
+
+Miravo écoute sur `127.0.0.1` par défaut. Les clients sur une autre machine, y compris Litmus Edge, ne peuvent donc pas se connecter. Utilisez une adresse joignable pour le protocole dont votre client a besoin. Avec `0.0.0.0`, Miravo écoute sur toutes les interfaces.
+
+<Callout type="warn" title="Exposition réseau">
+  Utilisez un réseau isolé et changez le mot de passe admin avant d'exposer Miravo. Par défaut, OPC UA utilise le mode de sécurité `None`, Modbus TCP accepte les connexions sans authentification et le broker MQTT intégré n'utilise ni authentification ni TLS. Voir [Sécurité](/fr/docs/cli/security).
+</Callout>
+
+```bash
+miravo start -t smart-factory --opcua-host 0.0.0.0 --modbus-host 0.0.0.0 --mqtt-host 0.0.0.0
+```
+
+Gardez uniquement les flags d'adresse dont vous avez besoin. Pour accéder à la Console et à l'API admin à distance, ajoutez `--admin-host 0.0.0.0`. L'image Docker écoute déjà sur toutes les interfaces du conteneur. Voir la [publication des ports Docker](/fr/docs/cli/docker#ports).
+
+## OPC UA ou Modbus ne tourne pas
+
+Les templates intégrés activent les deux protocoles. Pour un template personnalisé, déclarez le protocole dans les [réglages du template](/fr/docs/core/templates) ou activez-le au démarrage :
+
+```bash
+miravo start --opcua --modbus
+```
+
+MQTT démarre par défaut sauf si vous passez `--no-mqtt`. Vérifiez les endpoints actifs dans le résumé de démarrage. Si l'usine tourne déjà, `miravo adapter enable opcua` active OPC UA sans redémarrage.
+
+## Nodeset OPC UA manquant
+
+Si Miravo affiche `OPC UA standard nodeset not found`, réinstallez-le ou remettez le dossier `nodesets/` de l'archive à côté de l'exécutable. Si vous utilisez d'autres protocoles, choisissez un template qui n'active pas OPC UA et lancez-le sans `--opcua`.
+
+## Échec du démarrage en arrière-plan
+
+Si `miravo start -d` échoue, consultez `~/.miravo/detached.log` ou `$MIRAVO_HOME/detached.log` si vous avez défini `MIRAVO_HOME`. Si le processus s'arrête trop tôt ou dépasse le délai de démarrage, le message indique le chemin du journal et en affiche un extrait. Relancez sans `-d` pour voir l'erreur en direct. Vérifiez d'abord les ports occupés et les erreurs de template.
+
+## Multiplicateur de vitesse rejeté
+
+Passez à `--speed` un nombre supérieur à `0` et inférieur ou égal à `1000`. À `1`, l'usine tourne en temps réel. À `10`, elle tourne dix fois plus vite. Utilisez `miravo speed <multiplicateur>` pour changer la vitesse d'une usine en marche.
+
+## Anciens assets après un redémarrage
+
+Miravo recharge les templates sauvegardés et restaure leurs assets et leurs réglages si le fichier du template est inchangé. Si le fichier a changé, Miravo recharge ce template à neuf et affiche `Saved state discarded for template`.
+
+Pour effacer l'état sauvegardé et démarrer avec la smart factory seule :
+
+```bash
+miravo start -t smart-factory --fresh
+```
+
+Pour retirer tous les assets et templates de l'usine en marche et la sauvegarder vide, lancez `miravo reset --yes`. Voir [Persistance](/fr/docs/core/persistence) pour savoir ce que Miravo sauvegarde et restaure.
+
+## Modbus renvoie une exception
+
+| Code | Correctif |
+| --- | --- |
+| `01` Illegal Function | Utilisez FC03 ou FC04 en lecture et FC06 ou FC16 en écriture. Miravo sert des registres. Les coils et les entrées discrètes sont indisponibles. |
+| `02` Illegal Data Address | Vérifiez la carte avec `miravo adapter inspect modbus`. Lisez dans les limites de la carte. Écrivez toute la valeur d'un tag modifiable et évitez les registres de remplissage. |
+| `03` Illegal Data Value | Demandez de 1 à 125 registres par lecture et de 1 à 123 par écriture multiple. Écrivez une valeur finie dans la plage autorisée du tag. |
+| `04` Server Device Failure | Signalez l'erreur avec la sortie de `miravo logs`. |
+
+Si un flottant de 32 bits semble incorrect, réglez l'ordre des mots du client sur big-endian (`AB CD`). Voir [Modbus TCP](/fr/docs/protocols/modbus).
+
+## Les topics MQTT restent après l'arrêt
+
+Les valeurs retenues disparaissent à l'arrêt du broker intégré. Avec `--mqtt-mode external`, retirez les assets pendant que Miravo est connecté ou publiez un message retenu vide sur chaque ancien topic. Pour cesser de retenir les nouvelles valeurs, définissez `protocols.mqtt.retain: false` dans votre template.
+
+## Guides liés
+
+<Cards>
+  <Card title="Flags de démarrage" href="/fr/docs/cli/reference#miravo-start">
+    Vérifiez les flags et les valeurs par défaut avant de redémarrer.
+  </Card>
+  <Card title="Sécurité" href="/fr/docs/cli/security">
+    Choisissez les endpoints à exposer et vérifiez leurs protections.
+  </Card>
+  <Card title="Variables d'environnement" href="/fr/docs/cli/environment-variables">
+    Définissez les ports, les adresses d'écoute ou le répertoire de Miravo.
+  </Card>
+</Cards>

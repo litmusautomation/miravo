@@ -1,0 +1,80 @@
+---
+title: "Hydraulic press"
+description: "Check press cycles, clamping air and production stops."
+icon: ChevronsDown
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="Hydraulic press model illustration"
+    className="mx-auto block aspect-[3/2] h-auto max-h-[28rem] w-auto max-w-full rounded-[var(--miravo-radius-stadium-sm)] object-contain"
+    src="/maquette/spec-hydraulic-press.webp"
+  />
+</div>
+
+The press clamps parts with air and moves the ram hydraulically. In the [Smart Factory](/docs/templates/smart-factory), it sits between the wash and inspection conveyors. A jam stops the station and changes the flow of parts on both sides.
+
+## Model test
+
+Ask your agent to run the test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Start the smart factory. Jam the hydraulic valve on press-001 and show me the ram speed, press force and what happens at the wash and inspection stations.
+```
+
+</div>
+
+To run the test yourself, [install Miravo](/docs#install-miravo-yourself) and run these commands in a terminal when the simulator is stopped.
+
+```bash
+miravo start -t smart-factory -d
+miravo inject press-001 valve_stuck
+```
+
+In the Console, open [**Assets**](/docs/console/assets) and select `press-001`. To clear the fault, add `--clear` to the `miravo inject` command.
+
+## Readings and states
+
+| Value | Unit |
+| --- | --- |
+| Run command, cycle phase and clamp state | states |
+| Clamping demand | pu |
+| Clamp and hydraulic pressures | bar |
+| Ram position and speed | mm, mm/s |
+| Press force | kN |
+| Oil temperature and level | °C, % |
+| Power and operating time | kW, h |
+| Fault count, active fault code, lifecycle and health | Boolean, count, states |
+
+## Failure modes
+
+- Seal leak. Hydraulic pressure falls, the oil heats up and production slows.
+- Stuck valve. Ram speed and force drop to zero and production stops.
+- Overpressure. Hydraulic pressure and power spike.
+- Air pressure loss. Ram speed and force drop to zero and production stops.
+- Pump failure. The ram stops, force drops to zero and power falls. Production stays stopped until the fault is cleared.
+
+## Connections and settings
+
+Link the compressor header pressure to the press's air supply to test loss of clamping pressure. The standalone press uses 8 bar. The default stroke is 300 mm and rated force is 150 kN.
+
+## Related pages
+
+<Cards>
+  <Card title="Models" href="/docs/models">
+    Find another piece of equipment for your plant.
+  </Card>
+  <Card title="Tags" href="/docs/console/tags">
+    Find the address your client needs to read.
+  </Card>
+  <Card title="Inspect the model" href="/docs/cli/reference#miravo-models-inspect">
+    Look up exact tag names, defaults and faults with `miravo models inspect hydraulic-press`.
+  </Card>
+  <Card title="Custom models" href="/docs/core/custom-content">
+    Copy this model into a template and adapt its behavior.
+  </Card>
+</Cards>

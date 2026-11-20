@@ -1,0 +1,52 @@
+---
+title: "Tags"
+description: "Trouvez l'adresse d'une valeur en direct ou exportez une liste de tags filtrée."
+icon: RadioTower
+---
+
+import { Figure } from "@/components/docs/mdx-primitives";
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Demandez à votre agent l'adresse exacte dont votre client a besoin.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Donne-moi l'URL du broker MQTT et le topic exact du retour de vitesse de la broche CNC dans la smart factory en marche.
+```
+
+</div>
+
+## Adresses des tags
+
+Dans la Console, ouvrez **Tags**. Filtrez par protocole, asset ou modèle, ou appuyez sur `/` pour chercher une valeur par son nom. Dépliez la ligne pour voir les adresses disponibles pour ce tag, comme le topic MQTT, le NodeId OPC UA, le registre Modbus ou l'adresse de bloc de données Siemens S7.
+
+<Figure caption="Dépliez une valeur pour trouver les adresses que votre client peut utiliser.">
+  <img
+    alt="Explorateur de tags dans la Console Miravo"
+    className="w-full rounded-[var(--miravo-radius-stadium-sm)]"
+    src="/screenshots/console/tags.png"
+  />
+</Figure>
+
+Par exemple, le topic MQTT de la valeur demandée plus haut est `MiravoWorks/smart-factory/production/machining/cnc-001/spindle_speed_feedback`.
+
+## Export des tags
+
+Ouvrez **Export**, puis **Download CSV** pour enregistrer la liste filtrée avec les adresses. Effacez d'abord les filtres pour exporter la liste complète.
+
+Pour obtenir un fichier d'import Litmus Edge, choisissez **Export for Integration…**. Renseignez **Device name**, puis sélectionnez **MQTT**, **OPC UA**, **Modbus** ou **Siemens S7** et cliquez sur **Download CSV**. Cet export suit les mêmes filtres.
+
+## Pour aller plus loin
+
+<Cards>
+  <Card title="Protocoles" href="/fr/docs/protocols">
+    Connectez un client et vérifiez qu'il reçoit les valeurs en direct.
+  </Card>
+  <Card title="Assets" href="/fr/docs/console/assets">
+    Suivez les mêmes valeurs sur la fiche de la machine.
+  </Card>
+  <Card title="Integrations" href="/fr/docs/console/integrations">
+    Envoyez les devices, les tags et les Digital Twins directement vers Litmus Edge.
+  </Card>
+</Cards>

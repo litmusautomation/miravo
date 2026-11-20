@@ -1,0 +1,79 @@
+---
+title: "Sous-station de chauffage urbain"
+description: "Suivez la chaleur du réseau urbain jusqu'à la boucle d'un bâtiment."
+icon: ThermometerSun
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="Illustration du modèle Sous-station de chauffage urbain"
+    className="mx-auto block aspect-[3/2] h-auto max-h-[28rem] w-auto max-w-full rounded-[var(--miravo-radius-stadium-sm)] object-contain"
+    src="/maquette/spec-heat-substation.webp"
+  />
+</div>
+
+Un échangeur à plaques transfère la chaleur du réseau au bâtiment. La demande de chauffage suit la température extérieure et l'occupation. Dans le [Chauffage urbain](/fr/docs/templates/district-heating), l'hôpital, l'université, les bureaux et les logements partagent la chaleur du réseau. Le délai de transport diffère selon le client.
+
+## Test du modèle
+
+Demandez à votre agent de lancer le test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance le template de chauffage urbain. Bloque la vanne de sub-hospital-001 et montre-moi la position de la vanne, le débit primaire et la réaction de la température de départ secondaire.
+```
+
+</div>
+
+Pour faire le test vous-même, [installez Miravo](/fr/docs#installer-miravo-vous-même) et lancez ces commandes depuis le terminal quand le simulateur est à l'arrêt.
+
+```bash
+miravo start -t district-heating -d
+miravo inject sub-hospital-001 valve_stuck
+```
+
+Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `sub-hospital-001`. Pour annuler le défaut, ajoutez `--clear` à la commande `miravo inject`.
+
+## Mesures et états
+
+| Valeur | Unité |
+| --- | --- |
+| Commande et état de marche | Booléen |
+| Occupation | pu |
+| Températures extérieure, de départ chaudière, du primaire et du secondaire | °C |
+| Consigne de départ secondaire, approche de l'échangeur et écart de température primaire | °C |
+| Demande de chauffage, demande de chaleur totale et chaleur fournie | kW |
+| Référence et position de la vanne, vitesse de la pompe de circulation | % |
+| Débit primaire | m³/h |
+| Énergie thermique fournie | kWh |
+| Nombre et code des défauts, cycle de vie et santé | Booléen, nombre, états |
+
+## Modes de panne
+
+- Encrassement de l'échangeur. L'écart d'approche augmente et le départ secondaire refroidit.
+- Vanne bloquée. La vanne de régulation se rapproche de 40 % et y reste pendant le défaut.
+- Faible écart de température. Le retour primaire chauffe et l'écart de température au primaire diminue.
+
+## Raccordements et réglages
+
+Reliez la température de départ de la chaudière à chaque sous-station et réglez son délai de conduite pour voir quand une panne atteint chaque client. Sans raccordement, le modèle utilise 92 °C. Vous pouvez aussi partager la même température extérieure entre les clients.
+
+## Pages liées
+
+<Cards>
+  <Card title="Modèles" href="/fr/docs/models">
+    Choisissez un autre équipement pour votre usine.
+  </Card>
+  <Card title="Tags" href="/fr/docs/console/tags">
+    Trouvez l'adresse que votre client doit lire.
+  </Card>
+  <Card title="Inspecter le modèle" href="/fr/docs/cli/reference#miravo-models-inspect">
+    Vérifiez les noms des tags, les valeurs par défaut et les défauts avec `miravo models inspect heat-substation`.
+  </Card>
+  <Card title="Modèles personnalisés" href="/fr/docs/core/custom-content">
+    Copiez ce modèle dans un template et adaptez son comportement.
+  </Card>
+</Cards>

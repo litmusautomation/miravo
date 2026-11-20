@@ -1,0 +1,35 @@
+apiVersion: 1
+datasources:
+  # Litmus Edge's own time-series database: device tag history (DataHub) and the
+  # KPIs Analytics writes with Database Output processors. Read-only DB user.
+  - name: Litmus Edge TSDB
+    type: influxdb
+    uid: le-tsdb
+    access: proxy
+    url: ${LE_TSDB_URL}
+    user: ${LE_TSDB_USER}
+    jsonData:
+      dbName: tsdata
+      httpMode: GET
+      timeInterval: 10s
+    secureJsonData:
+      password: ${LE_TSDB_PASSWORD}
+    isDefault: true
+    editable: false
+
+  # Plant event store: downtime and root-cause events written by the Litmus Edge
+  # Integration PostgreSQL connector.
+  - name: Plant Events
+    type: grafana-postgresql-datasource
+    uid: plant-events
+    access: proxy
+    url: ${PLANT_EVENTS_HOST}
+    user: ${POSTGRES_USER}
+    jsonData:
+      database: ${POSTGRES_DB}
+      sslmode: disable
+      postgresVersion: 1600
+      timescaledb: false
+    secureJsonData:
+      password: ${POSTGRES_PASSWORD}
+    editable: false

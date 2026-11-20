@@ -1,0 +1,22 @@
+{
+  "root": true,
+  "title": "Commencer",
+  "description": "Créez et exécutez une usine simulée.",
+  "icon": "Rocket",
+  "pages": [
+    "---Introduction---",
+    "index",
+    "what-is-miravo",
+    "agents",
+    "agent-testing",
+    "---Templates---",
+    "templates",
+    "models",
+    "---Protocoles---",
+    "protocols",
+    "---Intégrations---",
+    "integrations",
+    "---Dépannage---",
+    "troubleshooting"
+  ]
+}

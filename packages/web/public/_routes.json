@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "include": ["/*"],
+  "exclude": [
+    "/_next/*",
+    "/maquette/*",
+    "/screenshots/*",
+    "/docs/*.mdx",
+    "/en/docs/*.mdx",
+    "/fr/docs/*.mdx",
+    "/.well-known/*",
+    "/install",
+    "/install.ps1",
+    "/sitemap.xml",
+    "/openapi.json",
+    "/llms.txt",
+    "/agent-setup.md",
+    "/llms-full.txt",
+    "/robots.txt",
+    "/console-screenshot-2026-10-04.png",
+    "/cta-bg-poster.webp",
+    "/cta-bg.av1.mp4",
+    "/hero-bg.av1.mp4",
+    "/hero-bg.webm",
+    "/hero-refinery-desktop.webp",
+    "/hero-refinery-mobile.webp",
+    "/litmus-edge-logo.svg",
+    "/litmus-logo.svg",
+    "/miravo-logo.webp",
+    "/icon.png"
+  ]
+}

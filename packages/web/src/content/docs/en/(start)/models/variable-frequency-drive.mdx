@@ -1,0 +1,83 @@
+---
+title: "Variable frequency drive"
+description: "Test speed ramps, DC bus readings and drive trips."
+icon: AudioWaveform
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="Variable frequency drive model illustration"
+    className="mx-auto block aspect-[3/2] h-auto max-h-[28rem] w-auto max-w-full rounded-[var(--miravo-radius-stadium-sm)] object-contain"
+    src="/maquette/spec-variable-frequency-drive.webp"
+  />
+</div>
+
+The drive changes frequency to control the speed of a motor or pump. Fast deceleration can push the DC bus voltage up. As the drive wears, heatsink temperature and voltage ripple rise.
+
+## Model test
+
+Ask your agent to test the model on its own.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Run a standalone variable frequency drive as vfd-001. Trigger input phase loss gradually and show me DC bus ripple and input current distortion before the output frequency drops.
+```
+
+</div>
+
+To run the test yourself, [install Miravo](/docs#install-miravo-yourself) and run these commands in a terminal when the simulator is stopped.
+
+```bash
+miravo start -t none -d
+miravo spawn variable-frequency-drive --id vfd-001
+miravo inject vfd-001 input_phase_loss --gradual
+```
+
+In the Console, open [**Assets**](/docs/console/assets) and select `vfd-001`. To clear the fault, add `--clear` to the `miravo inject` command and remove `--gradual`.
+
+## Readings and states
+
+| Value | Unit |
+| --- | --- |
+| Run command and running state | Boolean |
+| Frequency setpoint, reference and output | Hz |
+| Output speed | rpm |
+| Output voltage, DC bus voltage and ripple | V |
+| Output current and fraction of rated current | A, pu |
+| Output power and energy | kW, kWh |
+| Heatsink temperature | °C |
+| Input current harmonic distortion | % |
+| Operating time | h |
+| Serial number, model number and manufacturer | Text |
+| Fault flag, count and code, lifecycle, health and availability | Boolean, count, states |
+
+## Failure modes
+
+- Overcurrent. The drive trips and output frequency drops to zero.
+- DC bus overvoltage. The drive trips and output frequency drops to zero.
+- Heatsink overtemperature. The drive trips and output frequency drops to zero.
+- Input phase loss. Ripple and distortion rise for five simulated minutes before the trip cuts frequency to zero.
+
+## Connections and settings
+
+Use the [drive wiring example](/docs/models/settings#motor-and-drive-connections) to connect a drive to an [AC induction motor](/docs/models/ac-induction-motor) or [centrifugal pump](/docs/models/centrifugal-pump). When the drive trips, the machine coasts down. Use `ResetFault` to clear a trip or `Maintain` to clear it and reset wear.
+
+## Related pages
+
+<Cards>
+  <Card title="Models" href="/docs/models">
+    Find another piece of equipment for your plant.
+  </Card>
+  <Card title="Tags" href="/docs/console/tags">
+    Find the address your client needs to read.
+  </Card>
+  <Card title="Inspect the model" href="/docs/cli/reference#miravo-models-inspect">
+    Look up exact tag names, defaults and faults with `miravo models inspect variable-frequency-drive`.
+  </Card>
+  <Card title="Custom models" href="/docs/core/custom-content">
+    Copy this model into a template and adapt its behavior.
+  </Card>
+</Cards>

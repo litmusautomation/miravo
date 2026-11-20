@@ -1,0 +1,80 @@
+---
+title: "Presse hydraulique"
+description: "Vérifiez les cycles de la presse, l'air de serrage et les arrêts de production."
+icon: ChevronsDown
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="Illustration du modèle Presse hydraulique"
+    className="mx-auto block aspect-[3/2] h-auto max-h-[28rem] w-auto max-w-full rounded-[var(--miravo-radius-stadium-sm)] object-contain"
+    src="/maquette/spec-hydraulic-press.webp"
+  />
+</div>
+
+La presse serre les pièces à l'air comprimé et déplace le vérin par pression hydraulique. Dans l'[Usine intelligente](/fr/docs/templates/smart-factory), elle se trouve entre les convoyeurs de lavage et d'inspection. Une vanne bloquée arrête le poste et perturbe le flux de pièces en amont et en aval.
+
+## Test du modèle
+
+Demandez à votre agent de lancer le test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance la smart factory. Bloque la vanne hydraulique de press-001 et montre-moi la vitesse du vérin, la force de pressage et ce qui se passe aux postes de lavage et d'inspection.
+```
+
+</div>
+
+Pour faire le test vous-même, [installez Miravo](/fr/docs#installer-miravo-vous-même) et lancez ces commandes depuis le terminal quand le simulateur est à l'arrêt.
+
+```bash
+miravo start -t smart-factory -d
+miravo inject press-001 valve_stuck
+```
+
+Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `press-001`. Pour annuler le défaut, ajoutez `--clear` à la commande `miravo inject`.
+
+## Mesures et états
+
+| Valeur | Unité |
+| --- | --- |
+| Commande de marche, phase du cycle et état du serrage | États |
+| Demande de serrage | pu |
+| Pressions de serrage et du circuit hydraulique | bar |
+| Position et vitesse du vérin | mm, mm/s |
+| Force de pressage | kN |
+| Température et niveau d'huile | °C, % |
+| Puissance et temps de fonctionnement | kW, h |
+| Nombre et code des défauts, cycle de vie et santé | Booléen, nombre, états |
+
+## Modes de panne
+
+- Fuite au joint. La pression hydraulique baisse, l'huile chauffe et la production ralentit.
+- Vanne bloquée. La vitesse du vérin et la force tombent à zéro et la production s'arrête.
+- Surpression. La pression hydraulique et la puissance présentent un pic.
+- Perte de pression d'air. La vitesse du vérin et la force tombent à zéro et la production s'arrête.
+- Panne de la pompe. Le vérin s'arrête, la force tombe à zéro et la puissance baisse. La production reste arrêtée jusqu'à l'effacement du défaut.
+
+## Raccordements et réglages
+
+Reliez la pression du collecteur du compresseur à l'alimentation en air de la presse pour tester une perte de pression de serrage. La presse seule utilise 8 bar. La course par défaut est de 300 mm et la force nominale de 150 kN.
+
+## Pages liées
+
+<Cards>
+  <Card title="Modèles" href="/fr/docs/models">
+    Choisissez un autre équipement pour votre usine.
+  </Card>
+  <Card title="Tags" href="/fr/docs/console/tags">
+    Trouvez l'adresse que votre client doit lire.
+  </Card>
+  <Card title="Inspecter le modèle" href="/fr/docs/cli/reference#miravo-models-inspect">
+    Vérifiez les noms des tags, les valeurs par défaut et les défauts avec `miravo models inspect hydraulic-press`.
+  </Card>
+  <Card title="Modèles personnalisés" href="/fr/docs/core/custom-content">
+    Copiez ce modèle dans un template et adaptez son comportement.
+  </Card>
+</Cards>

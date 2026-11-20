@@ -1,0 +1,689 @@
+# Publishing needs the tag-restricted `release` environment, a repo variable
+# and a v* tag. A dry run builds and inspects everything with a read-only token.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: dry-run builds and inspects without pushing; publish needs a v* tag ref
+        type: choice
+        options: [dry-run, publish]
+        default: dry-run
+
+permissions:
+  contents: read
+  id-token: none
+
+concurrency:
+  group: release-${{ github.ref }}-${{ (github.event_name == 'push' || inputs.mode == 'publish') && 'publish' || 'dry-run' }}
+  cancel-in-progress: false
+
+env:
+  BUN_VERSION: "1.4.3"
+  MIRAVO_IMAGE: ghcr.io/litmusautomation/miravo
+  LE_SETUP_IMAGE: ghcr.io/litmusautomation/miravo-le-setup
+  LE_SETUP_CONTEXT: examples/miravo-litmus-edge-dfd/le-setup
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  validate:
+    name: Validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate version
+        id: version
+        env:
+          PUBLISH: ${{ github.event_name == 'push' || inputs.mode == 'publish' }}
+          REF: ${{ github.ref }}
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          CONST=$(grep -oP 'MIRAVO_VERSION = "\K[^"]+' packages/shared/src/constants.ts)
+          if [ "$PUBLISH" = "true" ]; then
+            case "$REF" in
+              refs/tags/v*) ;;
+              *) echo "::error::Publish mode needs a v* tag ref, got $REF. Run it from the release tag."; exit 1 ;;
+            esac
+            TAG="${TAG_NAME#v}"
+            if [ "$TAG" != "$CONST" ]; then
+              echo "::error::Tag $TAG does not match MIRAVO_VERSION $CONST. Run: bun run bump $TAG"
+              exit 1
+            fi
+          fi
+          echo "version=$CONST" >> "$GITHUB_OUTPUT"
+
+  # Runs next to the build jobs; every publish job needs it, so nothing ships untested.
+  tests:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      MIRAVO_S7_CONTAINER_BUILD: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &setup-bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - &bun-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
+      - &bun-install
+        run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun run scripts/build-s7-native.ts
+      - run: bun run test
+      - run: bun run lint:ci
+
+  binaries:
+    name: Binary (${{ matrix.target }})
+    needs: validate
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: linux-x64, runner: ubuntu-latest }
+          - { target: linux-arm64, runner: ubuntu-24.04-arm }
+          - { target: linux-x64-musl, runner: ubuntu-latest }
+          - { target: linux-arm64-musl, runner: ubuntu-24.04-arm }
+          - { target: darwin-x64, runner: macos-15 }
+          - { target: darwin-arm64, runner: macos-15 }
+          - { target: windows-x64, runner: ubuntu-latest }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - *setup-bun
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        if: matrix.target == 'windows-x64'
+        with:
+          version: 0.13.0
+      - name: Select Windows S7 cross compiler
+        if: matrix.target == 'windows-x64'
+        run: echo "MIRAVO_ZIG=zig" >> "$GITHUB_ENV"
+      - name: Select reproducible Linux S7 compiler
+        if: startsWith(matrix.target, 'linux-')
+        run: echo "MIRAVO_S7_CONTAINER_BUILD=1" >> "$GITHUB_ENV"
+      - *bun-cache
+      - *bun-install
+      - name: Build standalone binary
+        env:
+          TARGET: ${{ matrix.target }}
+        run: bun run scripts/build-standalone.ts --target "$TARGET"
+      - name: Pack platform npm package
+        env:
+          TARGET: ${{ matrix.target }}
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          bun run scripts/pack-platform-package.ts "$TARGET" "$VERSION"
+          mkdir -p npm-out
+          npm pack "./dist/$TARGET" --pack-destination npm-out
+      # Packed here so the tarball keeps the binary's executable bit;
+      # the publish job publishes it as is.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: build-npm-${{ matrix.target }}
+          path: npm-out/*.tgz
+          if-no-files-found: error
+      - name: Archive the binary
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          mkdir -p archives
+          cd "dist/$TARGET"
+          if [ "$TARGET" = "windows-x64" ]; then
+            zip -r "../../archives/miravo-${VERSION}-${TARGET}.zip" miravo.exe console-dist nodesets native LICENSE NOTICE THIRD_PARTY_NOTICES.md THIRD_PARTY_LICENSES.txt licenses
+          else
+            tar -czf "../../archives/miravo-${VERSION}-${TARGET}.tar.gz" miravo console-dist nodesets native LICENSE NOTICE THIRD_PARTY_NOTICES.md THIRD_PARTY_LICENSES.txt licenses
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: build-archive-${{ matrix.target }}
+          path: archives/*
+          if-no-files-found: error
+
+  checksums:
+    name: Checksums
+    needs: [validate, binaries]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      archives_artifact_id: ${{ steps.archives.outputs.artifact-id }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: build-archive-*
+          path: archives
+          merge-multiple: true
+      - name: Write SHA256SUMS
+        run: |
+          cd archives
+          test "$(find . -maxdepth 1 -type f | wc -l)" -eq 7
+          sha256sum miravo-* > SHA256SUMS
+          cat SHA256SUMS
+      - id: archives
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-archives
+          path: archives/*
+          if-no-files-found: error
+
+  pack:
+    name: Pack npm packages
+    needs: [validate, binaries]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      npm_packages_artifact_id: ${{ steps.packages.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+      - *setup-bun
+      - *bun-cache
+      - *bun-install
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: build-npm-*
+          path: npm-out
+          merge-multiple: true
+      - name: Pack launcher npm package
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          bun run scripts/pack-launcher-package.ts "$VERSION"
+          npm pack ./dist/launcher --pack-destination npm-out
+      - name: Check the packed tarballs
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: bash scripts/check-npm-tarballs.sh npm-out "$VERSION" "$RUNNER_TEMP/publish-order.txt"
+      - id: packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-packages
+          path: npm-out/*.tgz
+          if-no-files-found: error
+
+  install-packed:
+    name: Install check (packed packages)
+    needs: [validate, pack]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm-packages
+          path: npm-out
+      - name: Install the packed launcher and linux-x64 package
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          prefix="$RUNNER_TEMP/miravo"
+          npm install --prefix "$prefix" --global \
+            "./npm-out/litmusio-miravo-${VERSION}.tgz" \
+            "./npm-out/litmusio-miravo-cli-linux-x64-${VERSION}.tgz"
+          test "$("$prefix/bin/miravo" --version)" = "$VERSION"
+          test -f "$prefix/lib/node_modules/@litmusio/miravo-cli-linux-x64/console-dist/index.html"
+      - name: Install the packed linux-x64 package with install.sh
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          registry="$RUNNER_TEMP/registry"
+          tgz="litmusio-miravo-cli-linux-x64-${VERSION}.tgz"
+          mkdir -p "$registry/@litmusio/miravo-cli-linux-x64"
+          cp "npm-out/$tgz" "$registry/"
+          integrity="sha512-$(openssl dgst -sha512 -binary "$registry/$tgz" | base64 -w0)"
+          printf '{"dist":{"tarball":"http://127.0.0.1:4873/%s","integrity":"%s"}}' "$tgz" "$integrity" \
+            >"$registry/@litmusio/miravo-cli-linux-x64/$VERSION"
+          python3 -m http.server 4873 --bind 127.0.0.1 --directory "$registry" >/dev/null 2>&1 &
+          sleep 1
+          tar -xzOf "npm-out/litmusio-miravo-${VERSION}.tgz" package/install.sh |
+            MIRAVO_INSTALL_REGISTRY=http://127.0.0.1:4873 MIRAVO_INSTALL_SKILL=0 \
+            bash -s -- --version "$VERSION" --no-modify-path
+          test "$("$HOME/.miravo/bin/miravo" --version)" = "$VERSION"
+          test -f "$HOME/.miravo/bin/console-dist/index.html"
+
+  # Each image is built once per architecture, scanned, and kept as an OCI
+  # archive. The publish jobs push that archive as is (scripts/oci-image.sh), so
+  # the pushed digest is the scanned one. The rehearsal pushes the same archive
+  # to a throwaway local registry, so a dry run exercises the publish mechanism
+  # without any write permission.
+  docker:
+    name: Docker (linux/${{ matrix.arch }})
+    needs: [validate, binaries]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    services:
+      registry:
+        image: registry:2
+        ports: ["5000:5000"]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-latest, target: linux-x64-musl }
+          - { arch: arm64, runner: ubuntu-24.04-arm, target: linux-arm64-musl }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: build-archive-${{ matrix.target }}
+          path: archives
+      # The image ships the same binary and files as the release archive and the npm package.
+      - name: Unpack the release build into the build context
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          mkdir prebuilt
+          tar -xzf "archives/miravo-${VERSION}-${TARGET}.tar.gz" -C prebuilt
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build the image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/${{ matrix.arch }}
+          build-args: MIRAVO_PAYLOAD=prebuilt
+          push: false
+          outputs: type=oci,dest=${{ runner.temp }}/image.tar
+          provenance: mode=max
+          cache-from: type=gha,scope=miravo-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=miravo-${{ matrix.arch }}
+      - name: Record the image digest
+        run: |
+          cd "$RUNNER_TEMP"
+          bash "$GITHUB_WORKSPACE/scripts/oci-image.sh" digest image.tar > image.digest
+          sha256sum image.tar > image.tar.sha256
+          echo "image digest: $(cat image.digest)"
+          mkdir oci
+          tar -xf image.tar -C oci
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          input: ${{ runner.temp }}/oci
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - name: Rehearse the push and run the image
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          bash scripts/oci-image.sh push "$RUNNER_TEMP/image.tar" localhost:5000/miravo:rehearsal "$(cat "$RUNNER_TEMP/image.digest")"
+          test "$(docker run --rm localhost:5000/miravo:rehearsal --version)" = "$VERSION"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-miravo-${{ matrix.arch }}
+          path: |
+            ${{ runner.temp }}/image.tar
+            ${{ runner.temp }}/image.tar.sha256
+            ${{ runner.temp }}/image.digest
+          retention-days: 3
+          if-no-files-found: error
+
+  docker-le-setup:
+    name: Docker (miravo-le-setup ${{ matrix.platform }})
+    needs: validate
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    services:
+      registry:
+        image: registry:2
+        ports: ["5000:5000"]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: linux/amd64, arch: amd64, runner: ubuntu-latest }
+          - { platform: linux/arm64, arch: arm64, runner: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build the image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ env.LE_SETUP_CONTEXT }}
+          platforms: ${{ matrix.platform }}
+          push: false
+          outputs: type=oci,dest=${{ runner.temp }}/image.tar
+          provenance: mode=min
+          cache-from: type=gha,scope=le-setup-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=le-setup-${{ matrix.arch }}
+      - name: Record the image digest
+        run: |
+          cd "$RUNNER_TEMP"
+          bash "$GITHUB_WORKSPACE/scripts/oci-image.sh" digest image.tar > image.digest
+          sha256sum image.tar > image.tar.sha256
+          echo "image digest: $(cat image.digest)"
+          mkdir oci
+          tar -xf image.tar -C oci
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          input: ${{ runner.temp }}/oci
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - name: Rehearse the push
+        run: bash scripts/oci-image.sh push "$RUNNER_TEMP/image.tar" localhost:5000/miravo-le-setup:rehearsal "$(cat "$RUNNER_TEMP/image.digest")"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-le-setup-${{ matrix.arch }}
+          path: |
+            ${{ runner.temp }}/image.tar
+            ${{ runner.temp }}/image.tar.sha256
+            ${{ runner.temp }}/image.digest
+          retention-days: 3
+          if-no-files-found: error
+
+  publish-release:
+    if: >-
+      (github.event_name == 'push' || inputs.mode == 'publish') &&
+      vars.RELEASE_ENABLED == 'true' && startsWith(github.ref, 'refs/tags/v')
+    name: GitHub Release (draft)
+    needs: [validate, tests, checksums, pack, install-packed, docker, docker-le-setup]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - name: Check the release archives artifact ID
+        env:
+          ARTIFACT_ID: ${{ needs.checksums.outputs.archives_artifact_id }}
+        run: |
+          case "$ARTIFACT_ID" in
+            ''|*[!0-9]*) echo "::error::checksums gave no valid release-archives artifact ID: '$ARTIFACT_ID'."; exit 1 ;;
+          esac
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.checksums.outputs.archives_artifact_id }}
+          path: archives
+      - name: Create the draft release and upload archives
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          if draft=$(gh release view "v${VERSION}" --json isDraft --jq .isDraft 2>/dev/null); then
+            if [ "$draft" != "true" ]; then
+              echo "::error::Release v${VERSION} is already public; its assets are never replaced. Release a new version instead."
+              exit 1
+            fi
+          else
+            gh release create "v${VERSION}" --draft --verify-tag --generate-notes --title "Miravo v${VERSION}"
+          fi
+          gh release upload "v${VERSION}" archives/* --clobber
+
+  publish-npm:
+    if: >-
+      (github.event_name == 'push' || inputs.mode == 'publish') &&
+      vars.RELEASE_ENABLED == 'true' && startsWith(github.ref, 'refs/tags/v')
+    name: Publish to npm
+    needs: [validate, tests, pack, install-packed, publish-release]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      # Only the tarball check script; nothing else from the repository is on disk.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/check-npm-tarballs.sh
+          sparse-checkout-cone-mode: false
+      # No registry-url: npm defaults to npmjs, and the placeholder token it
+      # writes blocks the OIDC exchange on older npm versions.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+      - name: Use an npm that supports trusted publishing
+        run: npm install --global npm@11.17.0
+      - name: Check the npm packages artifact ID
+        env:
+          ARTIFACT_ID: ${{ needs.pack.outputs.npm_packages_artifact_id }}
+        run: |
+          case "$ARTIFACT_ID" in
+            ''|*[!0-9]*) echo "::error::pack gave no valid npm-packages artifact ID: '$ARTIFACT_ID'."; exit 1 ;;
+          esac
+      # Bound to pack's exact upload: a name lookup takes the newest same-name
+      # artifact, and an empty ID downloads every artifact in the run.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.pack.outputs.npm_packages_artifact_id }}
+          path: npm-out
+      - name: Check every tarball is this release
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: bash scripts/check-npm-tarballs.sh npm-out "$VERSION" "$RUNNER_TEMP/publish-order.txt"
+      # Platform packages first, the launcher last: the launcher's
+      # optionalDependencies and the install scripts need them on the registry.
+      # A prerelease goes to the "next" tag so installers and update checks,
+      # which follow "latest", never pick it up. npm only attaches provenance
+      # for a public source repository, so a private repository publishes without it.
+      - name: Publish
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+          PUBLIC_REPO: ${{ github.event.repository.private == false }}
+        run: |
+          case "$VERSION" in
+            *-*) DIST_TAG=next ;;
+            *) DIST_TAG=latest ;;
+          esac
+          PROVENANCE=()
+          [ "$PUBLIC_REPO" = "true" ] && PROVENANCE=(--provenance)
+          while read -r name tgz; do
+            spec="$name@$VERSION"
+            if npm view "$spec" version >/dev/null 2>&1; then
+              echo "already published: $spec"
+              continue
+            fi
+            if ! npm publish "./$tgz" --tag "$DIST_TAG" --access public "${PROVENANCE[@]}"; then
+              echo "::error::npm publish of $spec failed. Make sure the package has a trusted publisher registered for workflow release.yml and environment release."
+              exit 1
+            fi
+          done < "$RUNNER_TEMP/publish-order.txt"
+      # jsDelivr serves the version-less install script URLs from cache for up
+      # to 7 days. Purge them, then check they serve this release's scripts
+      # before the release goes public.
+      - name: Purge jsDelivr cache
+        if: ${{ !contains(needs.validate.outputs.version, '-') }}
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          for file in install.sh install.ps1; do
+            for attempt in 1 2 3 4 5 6; do
+              curl -fsS --retry 3 "https://purge.jsdelivr.net/npm/@litmusio/miravo/$file" >/dev/null || true
+              if pinned="$(curl -fsSL --retry 3 "https://cdn.jsdelivr.net/npm/@litmusio/miravo@$VERSION/$file" | sha256sum)" &&
+                latest="$(curl -fsSL --retry 3 "https://cdn.jsdelivr.net/npm/@litmusio/miravo/$file" | sha256sum)" &&
+                [ "$pinned" = "$latest" ]; then
+                echo "$file: version-less URL serves $VERSION"
+                continue 2
+              fi
+              [ "$attempt" = 6 ] && { echo "::error::cdn.jsdelivr.net/npm/@litmusio/miravo/$file still serves an older script. Re-run this job."; exit 1; }
+              sleep 30
+            done
+          done
+
+  publish-docker:
+    if: >-
+      (github.event_name == 'push' || inputs.mode == 'publish') &&
+      vars.RELEASE_ENABLED == 'true' && startsWith(github.ref, 'refs/tags/v')
+    name: Push Docker (linux/${{ matrix.arch }})
+    needs: [validate, tests, install-check, docker, docker-le-setup]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/oci-image.sh
+          sparse-checkout-cone-mode: false
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image-miravo-${{ matrix.arch }}
+          path: image
+      # The archive is the one `docker` built and scanned: its checksum and
+      # manifest digest are checked, it is copied without changing any manifest,
+      # and the registry must then serve that digest.
+      - name: Push the scanned image
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          (cd image && sha256sum -c image.tar.sha256)
+          bash scripts/oci-image.sh push image/image.tar "$MIRAVO_IMAGE:${VERSION}-${ARCH}" "$(cat image/image.digest)"
+
+  publish-docker-manifest:
+    if: >-
+      (github.event_name == 'push' || inputs.mode == 'publish') &&
+      vars.RELEASE_ENABLED == 'true' && startsWith(github.ref, 'refs/tags/v')
+    name: Push Docker (manifest)
+    needs: [validate, tests, publish-docker]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Create and push multi-arch manifest
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          MAJOR_MINOR="${VERSION%.*}"
+          TAGS=(-t "$MIRAVO_IMAGE:$VERSION")
+          case "$VERSION" in
+            *-*) ;;
+            *) TAGS+=(-t "$MIRAVO_IMAGE:$MAJOR_MINOR" -t "$MIRAVO_IMAGE:latest") ;;
+          esac
+          # GHCR shows a multi-arch package's description from the index, not
+          # from the platform image labels; reuse the Dockerfile label.
+          DESCRIPTION="$(sed -n 's/.*org\.opencontainers\.image\.description="\([^"]*\)".*/\1/p' Dockerfile)"
+          if [ -z "$DESCRIPTION" ]; then
+            echo "::error::Dockerfile has no org.opencontainers.image.description label. Add it to the runtime stage."
+            exit 1
+          fi
+          docker buildx imagetools create "${TAGS[@]}" \
+            --annotation "index:org.opencontainers.image.description=$DESCRIPTION" \
+            --annotation "index:org.opencontainers.image.source=https://github.com/litmusautomation/miravo" \
+            "$MIRAVO_IMAGE:${VERSION}-amd64" \
+            "$MIRAVO_IMAGE:${VERSION}-arm64"
+
+  publish-le-setup:
+    if: >-
+      (github.event_name == 'push' || inputs.mode == 'publish') &&
+      vars.RELEASE_ENABLED == 'true' && startsWith(github.ref, 'refs/tags/v')
+    name: Push Docker (miravo-le-setup)
+    needs: [validate, tests, install-check, docker, docker-le-setup]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/oci-image.sh
+          sparse-checkout-cone-mode: false
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: image-le-setup-*
+          path: images
+      - name: Push the scanned images and create the multi-arch tag
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          for arch in amd64 arm64; do
+            dir="images/image-le-setup-$arch"
+            (cd "$dir" && sha256sum -c image.tar.sha256)
+            bash scripts/oci-image.sh push "$dir/image.tar" "$LE_SETUP_IMAGE:${VERSION}-${arch}" "$(cat "$dir/image.digest")"
+          done
+          docker buildx imagetools create -t "$LE_SETUP_IMAGE:$VERSION" \
+            "$LE_SETUP_IMAGE:${VERSION}-amd64" \
+            "$LE_SETUP_IMAGE:${VERSION}-arm64"
+
+  install-check:
+    if: >-
+      (github.event_name == 'push' || inputs.mode == 'publish') &&
+      vars.RELEASE_ENABLED == 'true' && startsWith(github.ref, 'refs/tags/v')
+    name: Install check
+    needs: [validate, tests, publish-npm]
+    uses: ./.github/workflows/install-check.yml
+    with:
+      version: ${{ needs.validate.outputs.version }}
+
+  release-public:
+    if: >-
+      (github.event_name == 'push' || inputs.mode == 'publish') &&
+      vars.RELEASE_ENABLED == 'true' && startsWith(github.ref, 'refs/tags/v')
+    name: Publish GitHub release
+    needs: [validate, tests, install-check, publish-docker-manifest, publish-le-setup]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          case "$VERSION" in
+            *-*) gh release edit "v${VERSION}" --draft=false --prerelease ;;
+            *) gh release edit "v${VERSION}" --draft=false ;;
+          esac

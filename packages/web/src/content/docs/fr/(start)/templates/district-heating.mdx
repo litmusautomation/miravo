@@ -1,0 +1,88 @@
+---
+title: "District Heating"
+description: "Lancez un réseau de chaleur urbain et observez quand un changement de température de départ atteint chacune des quatre sous-stations."
+icon: ThermometerSun
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="Illustration du template District Heating"
+    className="mx-auto block aspect-[3/2] h-auto max-h-[28rem] w-auto max-w-full rounded-[var(--miravo-radius-stadium-sm)] object-contain"
+    src="/maquette/district-heating-thumb.webp"
+  />
+</div>
+
+## Démarrage du réseau de chaleur
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance le template district-heating à 60x et ouvre son atelier en direct. Dans la simulation, déclenche scale_buildup sur boiler-001. Dis-moi quand la baisse de température de départ atteint l'hôpital et le parc de bureaux.
+```
+
+</div>
+
+Pour lancer vous-même le réseau, exécutez cette commande.
+
+```bash
+miravo start -t district-heating
+```
+
+Ajoutez `--speed 60` pour accélérer le déroulement de la journée. Si Miravo tourne déjà, cherchez `district-heating` dans **Template Catalog** dans la Console et sélectionnez **Launch**.
+
+## L'atelier en direct
+
+Sur **Factory**, sélectionnez **Open floor** sur la carte du template. Trois chaudières chauffent l'eau pour quatre sous-stations. Les pompes primaires remplissent l'accumulateur et les pompes de réseau acheminent l'eau chaude aux clients. La demande de chaleur suit la météo au fil de la journée et des saisons.
+
+<Figure caption="La centrale de chaleur, les pompes de réseau et les quatre sous-stations dans la Console.">
+  <img
+    alt="Atelier District Heating dans la Console Miravo"
+    className="w-full rounded-[var(--miravo-radius-stadium-sm)]"
+    src="/floors/district-heating.webp"
+  />
+</Figure>
+
+Comparez `supply_temperature` sur la chaudière principale (`boiler-001`) avec `primary_supply_temp` dans chaque sous-station. Les délais de circulation sont exprimés en minutes simulées.
+
+| Client | Sous-station | Délai |
+| --- | --- | --- |
+| Hôpital | `sub-hospital-001` | 4 min |
+| Université | `sub-university-001` | 10 min |
+| Résidence | `sub-residential-001` | 18 min |
+| Parc de bureaux | `sub-office-001` | 28 min |
+
+## Défauts et reprise
+
+Demandez à votre agent de déclencher un défaut ou utilisez [miravo inject](/fr/docs/cli/reference#miravo-inject) dans la simulation en cours. Essayez les défauts suivants un par un.
+
+- `miravo inject boiler-001 scale_buildup` fait baisser la température de départ de la chaudière. Comparez le délai de réaction de l'hôpital et du parc de bureaux.
+- `miravo inject sub-hospital-001 hx_fouling` fait monter `hx_approach_temp` d'environ 9 K en 30 minutes simulées. Surveillez la baisse de température de départ du circuit secondaire.
+- `miravo inject sub-residential-001 low_delta_t` fait monter la température de retour du circuit primaire. Comparez `delta_t` et `primary_flow` avant et après le défaut.
+- `miravo inject sub-university-001 valve_stuck` bloque la vanne de régulation à 40 %. Comparez `secondary_supply_temp` à sa consigne quand la demande varie.
+- `miravo inject network-pump-001 bearing_seizure` arrête la pompe en service. Suivez le débit de `network-pump-002` quand elle prend le relais.
+
+Ajoutez `--clear` à la même commande pour supprimer un défaut, par exemple `miravo inject sub-hospital-001 hx_fouling --clear`.
+
+## Connexion aux données
+
+Chaque machine publie en MQTT, OPC UA et Modbus TCP. Demandez les adresses des tags à votre agent ou retrouvez-les dans [**Tags**](/fr/docs/console/tags). Par exemple, abonnez-vous à la température d'arrivée d'eau à l'hôpital en MQTT.
+
+```text
+city-energy/north-network/customers/hospital/sub-hospital-001/primary_supply_temp
+```
+
+## Pages liées
+
+<Cards>
+  <Card title="Modèle de sous-station" href="/fr/docs/models/heat-substation">
+    Trouvez les tags de demande de chaleur, de température de départ et de débit d'une sous-station.
+  </Card>
+  <Card title="Protocoles de connexion" href="/fr/docs/protocols">
+    Trouvez l'endpoint et vérifiez que votre client lit les valeurs en direct.
+  </Card>
+  <Card title="Litmus Edge" href="/fr/docs/integrations/litmus-edge">
+    Connectez le réseau, modélisez les sous-stations dans leur contexte et analysez la chaleur livrée en périphérie.
+  </Card>
+</Cards>

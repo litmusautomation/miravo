@@ -1,0 +1,25 @@
+{
+  "name": "@miravo/mqtt",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "MQTT protocol adapter for the Miravo factory simulator",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/litmusautomation/miravo.git",
+    "directory": "packages/protocols/mqtt"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "src/"
+  ],
+  "dependencies": {
+    "@miravo/core": "workspace:*",
+    "@miravo/shared": "workspace:*",
+    "aedes": "^0.51.3",
+    "mqtt": "^5.16.1"
+  }
+}

@@ -1,0 +1,87 @@
+---
+title: "Model settings reference"
+description: "Look up pump failover, drive connections and cleanroom alarm settings for built-in models."
+icon: SlidersHorizontal
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+## Pump failover and flow
+
+The standby pump needs `standby_unit: 1` and two readings from the duty pump. It starts to pick up speed when the duty pump has an active fault and drops below 100 rpm. An unbound standby stays stopped.
+
+```yaml
+- model: centrifugal-pump
+  id: duty-pump-001
+- model: centrifugal-pump
+  id: standby-pump-001
+  parameters: { standby_unit: 1 }
+  inputs:
+    duty_speed_rpm: { asset: duty-pump-001, member: speed_feedback }
+    duty_fault_count: { asset: duty-pump-001, member: fault_count }
+```
+
+With `flow_follow: 1`, the pump follows `flow_setpoint_m3h` plus any bound demand. Unbound demand inputs contribute zero, so a setpoint alone gives a constant flow target. Miravo converts the three inputs to m³/h and adds them together.
+
+| Input | Unit | Example source member |
+| --- | --- | --- |
+| `flow_demand_lps` | L/s | Tank `outflow_rate` |
+| `flow_demand_lpm` | L/min | Chiller `coolant_flow_rate` |
+| `flow_demand_m3h` | m³/h | Tower `condenser_water_flow` |
+
+Tank interlocks still apply when the pump follows a flow target or a drive. `destination_level_pct` reads `level_percent` from the tank the pump fills. `source_level_pct` reads the same member from the tank the pump draws from. Standby logic also stays active.
+
+## Motor and drive connections
+
+The drive sends its output speed to the motor. The motor sends its phase current back to the drive. The motor follows that speed with `drive_follow: 1` while its own run command is on.
+
+```yaml
+- model: variable-frequency-drive
+  id: vfd-001
+  parameters: { motor_rated_rpm: 1750 }
+  inputs:
+    load_current_a: { asset: motor-001, member: current_phase_a }
+- model: ac-induction-motor
+  id: motor-001
+  parameters: { drive_follow: 1 }
+  inputs:
+    drive_speed_rpm: { asset: vfd-001, member: output_speed_rpm }
+```
+
+A centrifugal pump uses the same connection. On the drive, `load_current_a` reads the pump's `motor_current`. The pump needs `drive_follow: 1` and its `drive_speed_rpm` bound to `output_speed_rpm`. The drive's speed takes precedence over flow following.
+
+## Cleanroom alarms and particle limits
+
+Pressure, temperature and relative humidity alarms come on after roughly two simulated minutes outside their configured bands. They clear about two simulated minutes after recovery. `dp_alarm_min_pa` sets the minimum differential pressure. `temp_band_c` and `rh_band_pct` set the allowed deviations from the temperature and humidity setpoints.
+
+Particle alerts and action alarms use their own thresholds without this delay. By default, a particle alert comes on at 70% of either action limit. Only an action alarm counts as a particle excursion.
+
+The monitoring limits in [EU GMP Annex 1, Table 5](https://health.ec.europa.eu/system/files/2022-08/20220825_gmp-an1_en_0.pdf) are counts per m³. Each cell shows the limits for particles ≥ 0.5 µm and ≥ 5 µm, in that order.
+
+| Grade | At rest | In operation |
+| --- | --- | --- |
+| A | 3,520 and 29 | 3,520 and 29 |
+| B | 3,520 and 29 | 352,000 and 2,930 |
+| C | 352,000 and 2,930 | 3,520,000 and 29,300 |
+| D | 3,520,000 and 29,300 | Site-defined |
+
+The standalone model defaults to Grade C particle limits. Pharma Cleanroom sets limits for Grades B, C and D. Its Grade D and gowning rooms use the Grade D at-rest limits in both states. The template has no Grade A room. Each room uses its in-operation limits while staffed and for 20 simulated minutes after staff leave.
+
+A template selects the four action limits through `particle_limit_rest_0_5um`, `particle_limit_rest_5um`, `particle_limit_op_0_5um` and `particle_limit_op_5um`. These settings describe the simulation. For a real Grade D room, Annex 1 calls for in-operation limits based on risk assessment and routine data where applicable.
+
+## Related pages
+
+<Cards>
+  <Card title="Template connections" href="/docs/core/templates#wire-assets-together">
+    Place the examples in a template and check the source IDs and members.
+  </Card>
+  <Card title="Centrifugal pump" href="/docs/models/centrifugal-pump">
+    Watch vibration and bearing temperature during a pump fault.
+  </Card>
+  <Card title="AC induction motor" href="/docs/models/ac-induction-motor">
+    Compare electrical load, vibration and bearing temperature during wear.
+  </Card>
+  <Card title="Cleanroom zone" href="/docs/models/cleanroom-zone">
+    Watch airflow and filter pressure change during HEPA loading.
+  </Card>
+</Cards>

@@ -1,0 +1,81 @@
+---
+title: "Smart Factory"
+description: "Lancez une ligne d'usinage à six postes et observez l'effet d'un arrêt sur le débit et le TRS."
+icon: Cog
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="Illustration du template Smart Factory"
+    className="mx-auto block aspect-[3/2] h-auto max-h-[28rem] w-auto max-w-full rounded-[var(--miravo-radius-stadium-sm)] object-contain"
+    src="/maquette/smart-factory-hero.webp"
+  />
+</div>
+
+## Démarrage de la ligne d'usinage
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance le template smart-factory et ouvre son atelier en direct. Montre-moi les compteurs de pièces bonnes et de rebuts au poste d'emballage.
+```
+
+</div>
+
+Pour lancer vous-même la ligne, exécutez cette commande.
+
+```bash
+miravo start --template smart-factory
+```
+
+Vérifiez l'état de la ligne depuis un autre terminal avec [`miravo status --json`](/fr/docs/cli/reference#miravo-status). Si Miravo tourne déjà, cherchez `smart-factory` dans **Template Catalog** dans la Console et sélectionnez **Launch**.
+
+## L'atelier en direct
+
+Sur **Factory**, sélectionnez **Open floor** sur la carte du template. Suivez les pièces de l'usinage au déchargement, puis au lavage, au pressage, au contrôle et à l'emballage. Un robot mobile transporte des bacs à côté de la ligne.
+
+Deux convoyeurs représentent les postes de lavage et de contrôle. Le convoyeur de lavage simule uniquement le transfert des pièces. Le contrôle utilise un taux de rebut pour décider si une pièce passe ou échoue, sans simuler d'instrument de mesure.
+
+<Figure caption="La ligne d'usinage à six postes et ses utilités dans la Console.">
+  <img
+    alt="Atelier Smart Factory dans la Console Miravo"
+    className="w-full rounded-[var(--miravo-radius-stadium-sm)]"
+    src="/floors/smart-factory.webp"
+  />
+</Figure>
+
+La ligne démarre le lundi à 6 h et tourne avec deux équipes en semaine. Toutes les 500 pièces usinées, un changement de série arrête la production pendant 20 minutes simulées. Pour reproduire un test, gardez la graine fixe (`20261004`), les mêmes réglages, la même version de Miravo et les mêmes modèles.
+
+## Arrêts et production
+
+<div className="miravo-prompt-blocks">
+
+```text
+Déclenche valve_leak sur compressor-001 dans la simulation. Montre-moi ce qui arrive à la presse et aux deux bras robotisés quand la pression d'air baisse.
+```
+
+</div>
+
+Pour déclencher la même fuite depuis le terminal, exécutez `miravo inject compressor-001 valve_leak`. Observez la baisse de `header_pressure` et l'arrêt de la presse. Les deux bras robotisés peuvent lâcher des pièces jusqu'au rétablissement de l'air comprimé. Supprimez la fuite avec `miravo inject compressor-001 valve_leak --clear`.
+
+Pour tester la saturation d'un tampon, exécutez `miravo inject robot-001 collision_stop`. Le convoyeur de lavage manque de pièces et la CNC s'arrête quand son tampon est plein. Utilisez `ResetFault` sur le robot pour repartir. Pour calculer le TRS, gardez les compteurs de chaque exécution séparés. La [référence TRS](/fr/docs/core/production-lines#référence-trs) montre comment le calculer à partir des valeurs publiées.
+
+## Connexion aux données
+
+Chaque machine publie en MQTT, OPC UA et Modbus TCP. Demandez les adresses à votre agent ou retrouvez-les dans [**Tags**](/fr/docs/console/tags). Par exemple, en OPC UA, lisez `spindle_speed_feedback` sous `MiravoWorks/smart-factory/production/machining/cnc-001`.
+
+## Pages liées
+
+<Cards>
+  <Card title="Lignes de production" href="/fr/docs/core/production-lines">
+    Lisez l'état des postes et calculez le TRS à partir des compteurs de la ligne.
+  </Card>
+  <Card title="Protocoles de connexion" href="/fr/docs/protocols">
+    Trouvez l'endpoint et vérifiez que votre client lit les valeurs en direct.
+  </Card>
+  <Card title="Litmus Edge" href="/fr/docs/integrations/litmus-edge">
+    Connectez la ligne, modélisez ses machines dans leur contexte et analysez la production en périphérie.
+  </Card>
+</Cards>

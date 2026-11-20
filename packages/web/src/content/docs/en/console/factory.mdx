@@ -1,0 +1,61 @@
+---
+title: "Factory"
+description: "See what is running, copy endpoints and watch machines on the live floor."
+icon: Factory
+---
+
+import { Figure } from "@/components/docs/mdx-primitives";
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Ask your agent to show the running line and give you the address your software needs.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Show me the live floor of the running smart factory and give me its MQTT broker URL.
+```
+
+</div>
+
+## Overview
+
+In the Console, open **Factory** and select **Overview**. Copy an endpoint from **Connect**, or use **Configure protocols** to change what's available.
+
+- **Load template** opens the template catalog. **Spawn asset** under **Standalone assets** opens [**Models**](/docs/console/catalog#models).
+- **Inspect** on a running template opens **Live** for its current readings and status. Choose **View assets** to open **Assets** filtered to that template.
+- **Unload** removes that template and its machines after confirmation. Standalone assets stay in the factory.
+
+## The floor
+
+Choose **Open floor** on any of the six built-in templates. For a custom template, ask your agent to draw a live view or open its machines in **Assets**.
+
+<Figure caption="The Smart Factory floor shows the line and its utilities as they run.">
+  <img
+    alt="Smart Factory floor in the Miravo Console"
+    className="w-full rounded-[var(--miravo-radius-stadium-sm)]"
+    src="/floors/smart-factory.webp"
+  />
+</Figure>
+
+Select a machine to follow its values and test faults in **Inspector**. **Open asset page** takes you to the full controls. **Activity** shows recent events for the template. Copy the page URL to share a link to the selected machine.
+
+Drag to pan. Pinch or use Ctrl or Command with scroll to zoom. With the canvas focused, use the arrow keys to pan and `+` or `-` to zoom. Press Tab to reach the machines, use the arrow keys to move between them and press Enter to select one. Esc clears the selection.
+
+**Pause**, **Resume** and speed changes on the floor affect the whole factory.
+
+## Where to go next
+
+<Cards>
+  <Card title="Assets" href="/docs/console/assets">
+    Follow live readings and change setpoints on one machine.
+  </Card>
+  <Card title="Templates and Models" href="/docs/console/catalog">
+    Add a plant or a standalone machine to the run.
+  </Card>
+  <Card title="Control" href="/docs/console/control">
+    Set the pace and test what happens when a machine fails.
+  </Card>
+  <Card title="Integrations" href="/docs/console/integrations">
+    Use the Factory tab **Integrations** to send the running plant to Litmus Edge.
+  </Card>
+</Cards>

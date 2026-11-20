@@ -1,0 +1,81 @@
+---
+title: "AC induction motor"
+description: "Simulate a motor's speed, electrical load and bearing wear."
+icon: Zap
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="AC induction motor model illustration"
+    className="mx-auto block aspect-[3/2] h-auto max-h-[28rem] w-auto max-w-full rounded-[var(--miravo-radius-stadium-sm)] object-contain"
+    src="/maquette/spec-ac-induction-motor.webp"
+  />
+</div>
+
+Use this standalone motor to test condition monitoring for a mixer or fan. In the [Commercial Building](/docs/templates/commercial-building) it drives the air handlers' supply fans. In [Water Treatment Plant](/docs/templates/water-treatment) it drives the flash mixer, and in [Backup Power Facility](/docs/templates/backup-power) it ventilates the generator hall.
+
+## Model test
+
+Ask your agent to run the test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Start the commercial building. Trigger an inner-race bearing defect gradually on commercial-building-motor-001 and show me how vibration and bearing temperature change before the fault activates.
+```
+
+</div>
+
+To run the test yourself, [install Miravo](/docs#install-miravo-yourself) and run these commands in a terminal when the simulator is stopped.
+
+```bash
+miravo start -t commercial-building -d
+miravo inject commercial-building-motor-001 bearing_defect_inner_race --gradual
+```
+
+In the Console, open [**Assets**](/docs/console/assets) and select `commercial-building-motor-001`. To clear the fault, add `--clear` to the `miravo inject` command and remove `--gradual`.
+
+## Readings and states
+
+| Value | Unit |
+| --- | --- |
+| Speed setpoint, reference and feedback | rpm |
+| Run command and running state | Boolean |
+| Load as a fraction of rated load | pu |
+| Phase A current | A |
+| Power and energy | kW, kWh |
+| Vibration velocity | mm/s |
+| Winding and drive-end bearing temperatures | °C |
+| Operating time | h |
+| Serial number, model number and manufacturer | Text |
+| Fault flag, count and code, lifecycle, health and availability | Boolean, count, states |
+
+## Failure modes
+
+- Inner-race bearing defect. Vibration and bearing temperature rise for 20 simulated minutes before the defect takes effect.
+- Rotor imbalance. Vibration and current rise.
+- Winding insulation failure. The winding gets hotter and draws more current.
+- Winding burnout. Winding temperature and current rise for 20 simulated minutes. Then the motor loses speed over 15 seconds and stops production. Clear the fault to release the trip, or use `Maintain` to clear it and reset wear.
+
+## Connections and settings
+
+The default motor is rated at 7.5 kW, 400 V and 1750 rpm. A drive trip makes the motor coast down when it follows a [variable frequency drive](/docs/models/variable-frequency-drive). See the [motor and drive wiring example](/docs/models/settings#motor-and-drive-connections) for the required setting and both connections.
+
+## Related pages
+
+<Cards>
+  <Card title="Models" href="/docs/models">
+    Find another piece of equipment for your plant.
+  </Card>
+  <Card title="Tags" href="/docs/console/tags">
+    Find the address your client needs to read.
+  </Card>
+  <Card title="Inspect the model" href="/docs/cli/reference#miravo-models-inspect">
+    Look up exact tag names, defaults and faults with `miravo models inspect ac-induction-motor`.
+  </Card>
+  <Card title="Custom models" href="/docs/core/custom-content">
+    Copy this model into a template and adapt its behavior.
+  </Card>
+</Cards>

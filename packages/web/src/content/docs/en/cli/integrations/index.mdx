@@ -1,0 +1,38 @@
+---
+title: "Integrations"
+description: "Connect a simulated factory to Litmus Edge from your terminal or CI."
+icon: Boxes
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Connect machines to Litmus Edge, put their tags in context with Digital Twins and use the live data for edge analysis. Ask your agent to prepare the import files.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Export the smart factory for Litmus Edge and tell me where to import the files.
+```
+
+</div>
+
+## Litmus Edge commands
+
+Use `le apply` to create or update resources, `le cleanup` to remove them and `le export` to write import files. `le target` saves the connection for apply and cleanup.
+
+## Related pages
+
+<Cards>
+  <Card title="Litmus Edge CLI" href="/docs/cli/integrations/litmus-edge">
+    Preview changes, apply a template or export import files.
+  </Card>
+  <Card title="Litmus Edge setup" href="/docs/integrations/litmus-edge">
+    Connect the running factory and check its tags in Litmus Edge.
+  </Card>
+  <Card title="Console integrations" href="/docs/console/integrations">
+    Manage saved targets and apply or clean up resources in the browser.
+  </Card>
+  <Card title="miravo le apply" href="/docs/cli/reference#miravo-le-apply">
+    Look up flags, defaults and exit codes.
+  </Card>
+</Cards>

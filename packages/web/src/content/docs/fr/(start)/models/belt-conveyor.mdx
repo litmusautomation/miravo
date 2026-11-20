@@ -1,0 +1,80 @@
+---
+title: "Convoyeur à bande"
+description: "Simulez la vitesse de la bande, la détection des pièces et l'usure du convoyeur sur une ligne."
+icon: MoveHorizontal
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="Illustration du modèle Convoyeur à bande"
+    className="mx-auto block aspect-[3/2] h-auto max-h-[28rem] w-auto max-w-full rounded-[var(--miravo-radius-stadium-sm)] object-contain"
+    src="/maquette/spec-belt-conveyor.webp"
+  />
+</div>
+
+La bande accélère et transporte les pièces entre les détecteurs d'entrée et de sortie. L'[Usine intelligente](/fr/docs/templates/smart-factory) l'utilise aux postes de lavage et d'inspection.
+
+## Test du modèle
+
+Demandez à votre agent de lancer le test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance la smart factory. Déclenche progressivement un désalignement de la bande sur wash-001 et montre-moi comment la tension et le courant moteur évoluent avant la panne.
+```
+
+</div>
+
+Pour faire le test vous-même, [installez Miravo](/fr/docs#installer-miravo-vous-même) et lancez ces commandes depuis le terminal quand le simulateur est à l'arrêt.
+
+```bash
+miravo start -t smart-factory -d
+miravo inject wash-001 belt_misalignment --gradual
+```
+
+Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `wash-001`. Pour annuler le défaut, ajoutez `--clear` à la commande `miravo inject` et retirez `--gradual`.
+
+## Mesures et états
+
+| Valeur | Unité |
+| --- | --- |
+| Consigne, référence et vitesse mesurée | m/s |
+| Commande et état de marche, présence d'une pièce aux deux extrémités | Booléen |
+| Signaux de détection et de transfert des pièces | pu |
+| Courant moteur | A |
+| Température du tambour de tête | °C |
+| Tension de la bande | N |
+| Vibration du roulement | mm/s |
+| Temps de fonctionnement | h |
+| Nombre et code des défauts, cycle de vie et santé | Booléen, nombre, états |
+
+## Modes de panne
+
+- Désalignement de la bande. Le courant et la tension augmentent pendant 15 minutes simulées avant la panne. La tension présente ensuite un pic et le moteur tire plus de courant.
+- Patinage de la bande. La bande ralentit et le courant moteur présente un pic.
+- Défaillance du roulement. Le tambour de tête chauffe, la tension augmente et la production s'arrête.
+- Défaillance de l'entraînement. Le courant et la température du tambour augmentent d'abord. La bande perd ensuite sa vitesse en 10 secondes et la production reste arrêtée jusqu'à l'effacement du défaut.
+
+## Raccordements et réglages
+
+La bande fait 20 m de long par défaut, avec une vitesse nominale de 1,5 m/s. Utilisez `SetSpeed` pour modifier la consigne et `Maintain` pour remettre l'usure à zéro et effacer les défauts.
+
+## Pages liées
+
+<Cards>
+  <Card title="Modèles" href="/fr/docs/models">
+    Choisissez un autre équipement pour votre usine.
+  </Card>
+  <Card title="Tags" href="/fr/docs/console/tags">
+    Trouvez l'adresse que votre client doit lire.
+  </Card>
+  <Card title="Inspecter le modèle" href="/fr/docs/cli/reference#miravo-models-inspect">
+    Vérifiez les noms des tags, les valeurs par défaut et les défauts avec `miravo models inspect belt-conveyor`.
+  </Card>
+  <Card title="Modèles personnalisés" href="/fr/docs/core/custom-content">
+    Copiez ce modèle dans un template et adaptez son comportement.
+  </Card>
+</Cards>

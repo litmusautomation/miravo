@@ -1,0 +1,83 @@
+---
+title: "Variateur de fréquence"
+description: "Testez les rampes de vitesse, les mesures du bus continu et les déclenchements du variateur."
+icon: AudioWaveform
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="Illustration du modèle Variateur de fréquence"
+    className="mx-auto block aspect-[3/2] h-auto max-h-[28rem] w-auto max-w-full rounded-[var(--miravo-radius-stadium-sm)] object-contain"
+    src="/maquette/spec-variable-frequency-drive.webp"
+  />
+</div>
+
+Le variateur change la fréquence pour régler la vitesse d'un moteur ou d'une pompe. Une décélération rapide peut faire monter la tension du bus continu. Avec l'usure, la température du radiateur et l'ondulation de la tension augmentent.
+
+## Test du modèle
+
+Demandez à votre agent de tester le modèle seul.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance un variateur de fréquence seul sous l'identifiant vfd-001. Déclenche progressivement une perte de phase en entrée et montre-moi l'ondulation du bus continu et la distorsion du courant d'entrée avant la chute de la fréquence de sortie.
+```
+
+</div>
+
+Pour faire le test vous-même, [installez Miravo](/fr/docs#installer-miravo-vous-même) et lancez ces commandes depuis le terminal quand le simulateur est à l'arrêt.
+
+```bash
+miravo start -t none -d
+miravo spawn variable-frequency-drive --id vfd-001
+miravo inject vfd-001 input_phase_loss --gradual
+```
+
+Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `vfd-001`. Pour annuler le défaut, ajoutez `--clear` à la commande `miravo inject` et retirez `--gradual`.
+
+## Mesures et états
+
+| Valeur | Unité |
+| --- | --- |
+| Commande et état de marche | Booléen |
+| Consigne, référence et fréquence de sortie | Hz |
+| Vitesse de sortie | tr/min |
+| Tension de sortie, tension et ondulation du bus continu | V |
+| Courant de sortie et fraction du courant nominal | A, pu |
+| Puissance de sortie et énergie | kW, kWh |
+| Température du radiateur | °C |
+| Distorsion harmonique du courant d'entrée | % |
+| Temps de fonctionnement | h |
+| Numéro de série, numéro de modèle et fabricant | Texte |
+| Défaut actif, nombre et code des défauts, cycle de vie, santé et disponibilité | Booléen, nombre, états |
+
+## Modes de panne
+
+- Surintensité. Le variateur déclenche et la fréquence de sortie tombe à zéro.
+- Surtension du bus continu. Le variateur déclenche et la fréquence de sortie tombe à zéro.
+- Surchauffe du radiateur. Le variateur déclenche et la fréquence de sortie tombe à zéro.
+- Perte de phase en entrée. L'ondulation et la distorsion augmentent pendant cinq minutes simulées. Le variateur déclenche alors et la fréquence tombe à zéro.
+
+## Raccordements et réglages
+
+Suivez l'[exemple de raccordement du variateur](/fr/docs/models/settings#raccordement-du-moteur-et-du-variateur) pour le relier à un [moteur à induction AC](/fr/docs/models/ac-induction-motor) ou à une [pompe centrifuge](/fr/docs/models/centrifugal-pump). Quand le variateur déclenche, l'équipement ralentit en roue libre. Utilisez `ResetFault` pour lever le déclenchement ou `Maintain` pour lever le déclenchement et remettre l'usure à zéro.
+
+## Pages liées
+
+<Cards>
+  <Card title="Modèles" href="/fr/docs/models">
+    Choisissez un autre équipement pour votre usine.
+  </Card>
+  <Card title="Tags" href="/fr/docs/console/tags">
+    Trouvez l'adresse que votre client doit lire.
+  </Card>
+  <Card title="Inspecter le modèle" href="/fr/docs/cli/reference#miravo-models-inspect">
+    Vérifiez les noms des tags, les valeurs par défaut et les défauts avec `miravo models inspect variable-frequency-drive`.
+  </Card>
+  <Card title="Modèles personnalisés" href="/fr/docs/core/custom-content">
+    Copiez ce modèle dans un template et adaptez son comportement.
+  </Card>
+</Cards>

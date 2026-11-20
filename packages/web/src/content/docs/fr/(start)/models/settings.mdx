@@ -1,0 +1,87 @@
+---
+title: "Référence des réglages de modèles"
+description: "Consultez les réglages du secours des pompes, du raccordement des variateurs et des alarmes de salle blanche."
+icon: SlidersHorizontal
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+## Secours et débit des pompes
+
+La pompe de secours utilise `standby_unit: 1` et deux mesures de la pompe de service. Elle commence à accélérer si la pompe de service présente un défaut actif et passe sous 100 tr/min. Sans raccordement, la pompe de secours reste à l'arrêt.
+
+```yaml
+- model: centrifugal-pump
+  id: duty-pump-001
+- model: centrifugal-pump
+  id: standby-pump-001
+  parameters: { standby_unit: 1 }
+  inputs:
+    duty_speed_rpm: { asset: duty-pump-001, member: speed_feedback }
+    duty_fault_count: { asset: duty-pump-001, member: fault_count }
+```
+
+Avec `flow_follow: 1`, la pompe suit `flow_setpoint_m3h` augmenté de la demande raccordée. Les entrées non raccordées valent zéro. Une consigne seule fixe donc une cible de débit constante. Miravo convertit les trois entrées en m³/h et les additionne.
+
+| Entrée | Unité | Exemple de membre source |
+| --- | --- | --- |
+| `flow_demand_lps` | L/s | `outflow_rate` d'un réservoir |
+| `flow_demand_lpm` | L/min | `coolant_flow_rate` d'un groupe froid |
+| `flow_demand_m3h` | m³/h | `condenser_water_flow` d'une tour |
+
+Les protections de niveau restent actives quand la pompe suit une cible de débit ou un variateur. `destination_level_pct` lit `level_percent` dans le réservoir que la pompe remplit. `source_level_pct` lit le même membre dans le réservoir où la pompe puise. La logique de secours reste aussi active.
+
+## Raccordement du moteur et du variateur
+
+Le variateur transmet sa vitesse de sortie au moteur. En retour, le moteur transmet son courant de phase au variateur. Avec `drive_follow: 1`, le moteur suit cette vitesse tant que sa propre commande de marche est active.
+
+```yaml
+- model: variable-frequency-drive
+  id: vfd-001
+  parameters: { motor_rated_rpm: 1750 }
+  inputs:
+    load_current_a: { asset: motor-001, member: current_phase_a }
+- model: ac-induction-motor
+  id: motor-001
+  parameters: { drive_follow: 1 }
+  inputs:
+    drive_speed_rpm: { asset: vfd-001, member: output_speed_rpm }
+```
+
+Une pompe centrifuge utilise le même raccordement. Sur le variateur, `load_current_a` lit `motor_current` sur la pompe. La pompe utilise `drive_follow: 1` et son entrée `drive_speed_rpm` lit `output_speed_rpm`. La vitesse du variateur prime sur le suivi du débit.
+
+## Alarmes de salle blanche et seuils de particules
+
+Les alarmes de pression, de température et d'humidité relative se déclenchent après environ deux minutes simulées hors des plages configurées. Elles s'effacent environ deux minutes simulées après le retour à la normale. `dp_alarm_min_pa` fixe la pression différentielle minimale. `temp_band_c` et `rh_band_pct` fixent les écarts autorisés par rapport aux consignes de température et d'humidité.
+
+Les alertes de particules et les alarmes de dépassement suivent leurs propres seuils sans ce délai. Par défaut, une alerte se déclenche à 70 % de l'un des seuils d'action. Seule l'alarme de dépassement compte comme une excursion de particules.
+
+Les limites de surveillance de [l'annexe 1 des BPF de l'UE, tableau 5](https://health.ec.europa.eu/system/files/2022-08/20220825_gmp-an1_en_0.pdf) s'expriment en nombre de particules par m³. Chaque cellule indique les limites pour les particules ≥ 0,5 µm puis ≥ 5 µm.
+
+| Grade | Au repos | En activité |
+| --- | --- | --- |
+| A | 3 520 et 29 | 3 520 et 29 |
+| B | 3 520 et 29 | 352 000 et 2 930 |
+| C | 352 000 et 2 930 | 3 520 000 et 29 300 |
+| D | 3 520 000 et 29 300 | Fixées par le site |
+
+Le modèle seul utilise les seuils de particules de grade C. Le template de salle blanche pharmaceutique définit des seuils pour les grades B, C et D. La zone de grade D et le sas d'habillage utilisent les seuils de grade D au repos dans les deux états. Le template ne comporte aucune salle de grade A. Chaque salle utilise ses seuils en activité en présence du personnel et pendant les 20 minutes simulées qui suivent son départ.
+
+Un template définit les quatre seuils d'action avec `particle_limit_rest_0_5um`, `particle_limit_rest_5um`, `particle_limit_op_0_5um` et `particle_limit_op_5um`. Ces réglages décrivent la simulation. Pour une vraie salle de grade D, l'annexe 1 prévoit des limites en activité fondées sur l'évaluation des risques et sur les données de routine lorsqu'elles sont disponibles.
+
+## Pages liées
+
+<Cards>
+  <Card title="Raccordements dans un template" href="/fr/docs/core/templates#wire-assets-together">
+    Insérez les exemples dans un template et vérifiez les identifiants et les membres sources.
+  </Card>
+  <Card title="Pompe centrifuge" href="/fr/docs/models/centrifugal-pump">
+    Suivez la vibration et la température du roulement lors d'un défaut de la pompe.
+  </Card>
+  <Card title="Moteur à induction AC" href="/fr/docs/models/ac-induction-motor">
+    Comparez la charge électrique, la vibration et la température du roulement à mesure qu'il s'use.
+  </Card>
+  <Card title="Zone de salle blanche" href="/fr/docs/models/cleanroom-zone">
+    Suivez le débit d'air et la perte de charge du filtre HEPA pendant son colmatage.
+  </Card>
+</Cards>

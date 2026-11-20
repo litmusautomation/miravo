@@ -1,0 +1,62 @@
+---
+title: "Modèles"
+description: "Choisissez parmi les 19 modèles intégrés de Miravo ou demandez à votre agent d'en créer un pour votre usine."
+icon: Boxes
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Chaque modèle fournit des mesures en direct et des pannes que vous pouvez déclencher. Décrivez l'équipement qu'il vous faut. Votre agent peut réutiliser un modèle intégré, l'adapter ou en écrire un nouveau.
+
+## Modèle pour votre usine
+
+<div className="miravo-prompt-blocks">
+
+```text
+Construis une boucle d'eau avec un réservoir, une pompe de service et une pompe de secours. Utilise les modèles intégrés de Miravo. Montre-moi le niveau du réservoir et ce qui se passe quand le roulement de la pompe de service se grippe.
+```
+
+</div>
+
+Pour parcourir le catalogue depuis le terminal, lancez `miravo models list --source builtin`. Pour essayer un modèle seul, utilisez [miravo spawn](/fr/docs/cli/reference#miravo-spawn). Pour adapter un modèle à votre usine, [copiez-le dans un template](/fr/docs/cli/reference#miravo-models-add).
+
+## Modèles intégrés
+
+| Modèle | Ce que vous pouvez tester |
+| --- | --- |
+| [Moteur à induction AC](/fr/docs/models/ac-induction-motor) | Suivez la hausse de la vibration et de la température du bobinage. |
+| [Compresseur d'air](/fr/docs/models/air-compressor) | Observez la baisse de pression du collecteur en cas de fuite. |
+| [Convoyeur à bande](/fr/docs/models/belt-conveyor) | Suivez les pièces et repérez le patinage de la bande. |
+| [Pompe centrifuge](/fr/docs/models/centrifugal-pump) | Observez la baisse du débit en cas de cavitation. |
+| [Zone de salle blanche](/fr/docs/models/cleanroom-zone) | Suivez les alarmes de pression et de particules. |
+| [Broche CNC](/fr/docs/models/cnc-spindle) | Repérez l'usure et la casse de l'outil. |
+| [Chambre froide](/fr/docs/models/cold-room) | Comparez les températures de l'air et des produits pendant le dégivrage. |
+| [Tour de refroidissement](/fr/docs/models/cooling-tower) | Suivez la température du bassin après l'arrêt du ventilateur. |
+| [Groupe électrogène diesel](/fr/docs/models/diesel-generator) | Vérifiez la fréquence et la tension en charge. |
+| [Sous-station de chauffage urbain](/fr/docs/models/heat-substation) | Suivez un changement de température de départ jusqu'à un client. |
+| [Salle sèche](/fr/docs/models/dry-room) | Suivez le point de rosée après une panne du chauffage. |
+| [Vanne de régulation](/fr/docs/models/flow-control-valve) | Comparez la course demandée et la course mesurée. |
+| [Chaudière à eau chaude](/fr/docs/models/hot-water-boiler) | Suivez l'allure de chauffe quand la demande varie. |
+| [Unité de toiture CVC](/fr/docs/models/hvac-rtu) | Suivez la température de soufflage quand les étages de froid changent. |
+| [Presse hydraulique](/fr/docs/models/hydraulic-press) | Observez l'arrêt de la presse quand une vanne se bloque. |
+| [Groupe froid industriel](/fr/docs/models/industrial-chiller) | Observez la prise de relais du groupe froid de secours. |
+| [Robot industriel](/fr/docs/models/industrial-robot) | Testez un défaut de préhension ou un trajet bloqué. |
+| [Réservoir de stockage](/fr/docs/models/storage-tank) | Suivez le remplissage, le soutirage et les alarmes de niveau haut. |
+| [Variateur de fréquence](/fr/docs/models/variable-frequency-drive) | Observez les mesures du variateur avant un déclenchement. |
+
+## Pages liées
+
+<Cards>
+  <Card title="Agents" href="/fr/docs/agents">
+    Décrivez votre équipement et demandez à votre agent de le lancer.
+  </Card>
+  <Card title="Templates" href="/fr/docs/templates">
+    Lancez une usine dont les modèles sont déjà raccordés.
+  </Card>
+  <Card title="Référence des modèles d'asset" href="/fr/docs/core/asset-models#minimal-model">
+    Définissez les mesures, les entrées et les défauts de votre modèle.
+  </Card>
+  <Card title="Litmus Edge" href="/fr/docs/integrations/litmus-edge">
+    Connectez les assets simulés, modélisez-les dans Digital Twins et analysez leurs mesures à l'edge.
+  </Card>
+</Cards>

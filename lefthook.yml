@@ -1,0 +1,25 @@
+pre-commit:
+  parallel: true
+  commands:
+    lint:
+      glob: "*.{js,mjs,cjs,jsx,ts,mts,cts,tsx,json,jsonc}"
+      run: bunx biome check --no-errors-on-unmatched --files-ignore-unknown=true {staged_files}
+    typecheck:
+      run: bun run typecheck
+    knip:
+      run: bun run knip
+
+pre-push:
+  parallel: false
+  commands:
+    test:
+      run: bun run test
+    knip:
+      run: bun run knip
+    jscpd:
+      run: bun run jscpd
+
+commit-msg:
+  commands:
+    commitlint:
+      run: bunx commitlint --edit {1}

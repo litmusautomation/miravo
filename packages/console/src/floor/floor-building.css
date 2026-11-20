@@ -1,0 +1,16 @@
+.floor-scene .sf-pipe[data-medium="cable"],
+.floor-scene .sf-glint[data-medium="cable"] {
+  --m: #8f7ab0;
+}
+
+.floor-scene .bd-win.bt-pane {
+  fill: #12181c;
+}
+.floor-scene .bd-win.bt-pane[data-on] {
+  fill: #4d5a60;
+}
+
+.floor-scene .sf-pipe[data-medium="hotret"],
+.floor-scene .sf-glint[data-medium="hotret"] {
+  --m: #8d8b60;
+}

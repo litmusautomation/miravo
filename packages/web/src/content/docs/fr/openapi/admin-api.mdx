@@ -1,0 +1,110 @@
+---
+title: "API admin"
+description: "Groupes de routes, frontière d'authentification, comportement des requêtes et sémantique d'exécution de l'API HTTP admin de Miravo."
+icon: Webhook
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Miravo exécute un serveur HTTP admin avec l'usine active. Le CLI et la Console embarquée l'utilisent pour le pilotage du runtime, l'inspection du catalogue, l'authentification, les workflows d'intégration et le streaming en temps réel.
+
+## Sources du contrat
+
+| Surface | Chemin |
+| --- | --- |
+| Métadonnées de routes | `packages/shared/src/admin/endpoints.ts` |
+| Registre de schémas | `packages/shared/src/admin/openapi-registry.ts` |
+| Enveloppe d'erreur | `packages/shared/src/admin/errors.ts` |
+| Artefact généré | `docs/api/openapi.json` |
+| Document d'exécution | `GET /api/openapi.json` |
+
+Après un changement du contrat, régénérez l'artefact OpenAPI versionné et le client de la Console :
+
+```bash
+bun run gen:openapi
+```
+
+## Authentification
+
+Ces routes ne demandent pas d'authentification :
+
+| Route | Rôle |
+| --- | --- |
+| `GET /api/healthz` | Santé du processus |
+| `GET /api/readyz` | Disponibilité du runtime |
+| `GET /api/bootstrap` | Renvoie `{ "authenticated": false }` sans identifiants. Avec des identifiants, renvoie le snapshot du runtime. |
+| `GET /api/openapi.json` | Le document OpenAPI généré |
+| `POST /api/auth/login` | Connexion de session |
+| `POST /api/auth/logout` | Déconnexion de session |
+| `GET /api/auth/status` | État de l'authentification |
+
+Toutes les autres routes acceptent soit un cookie de session de la Console, soit l'authentification HTTP Basic. Basic Auth utilise `admin` comme nom d'utilisateur. Le mot de passe vient de `MIRAVO_ADMIN_PASSWORD`, puis de `~/.miravo/auth.json`, puis de la valeur par défaut intégrée, `admin`. Avec `--no-auth`, toutes les requêtes sont considérées comme authentifiées.
+
+```bash
+curl -s -u admin:admin http://127.0.0.1:8080/api/state
+```
+
+La route des vues externes (`POST /api/view/commands`) n'utilise ni sessions ni Basic Auth. Elle exige toujours un bind, un pair et un `Host` loopback. Avec `--no-auth`, les commandes ne nécessitent aucun token. Avec authentification, elle exige le `controlToken` persistant du répertoire de l'usine (réutilisé aux redémarrages) en `Authorization: Bearer`. Le token n'autorise rien d'autre, et les tokens de lecture n'autorisent jamais cette route. Voir [Sécurité](/fr/docs/cli/security).
+
+## Groupes de routes
+
+| Groupe | Routes |
+| --- | --- |
+| Health | `GET /api/healthz`, `GET /api/readyz` |
+| Auth | `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/status`, `PUT /api/auth/password` |
+| Engine | `GET /api/bootstrap`, `/api/state`, `/api/metrics`, `/api/manifest`, `/api/events`, `/api/templates`, `/api/assets/{id}`, `/api/models/{name}` ; `POST /api/commands` ; `POST /api/shutdown` |
+| Catalog | `/api/catalog/templates` et `/api/catalog/models`, avec des routes d'export YAML et Litmus Edge pour chacun |
+| Integrations | Cibles Litmus Edge, plans, application, nettoyage, historique des opérations et annulation sous `/api/integrations/le` |
+| Stream | Messages d'exécution WebSocket sur `GET /api/ws`, et progression SSE de l'application et du nettoyage |
+| Commandes des vues externes | `OPTIONS` et `POST /api/view/commands` |
+
+`docs/api/openapi.json` liste chaque route avec ses schémas de requête et de réponse.
+
+## Contrats d'intégration
+
+Les routes Litmus Edge se trouvent sous `/api/integrations/le`. Elles couvrent les cibles, les plans, l'application, le nettoyage, l'historique des opérations, l'annulation et les flux SSE. Une cible identifie son intégration avec `integrationId` (`litmus-edge`).
+
+L'application et le nettoyage utilisent les périmètres `devices`, `models` et `assets`, avec un filtre `asset` facultatif. Les plans et les événements de progression utilisent `asset` comme type de ressource et comme phase. Les enregistrements d'audit stockent `filters.asset` et `resourceCounts.asset`. L'événement SSE `started` transporte `targetLabel`, le label de la cible enregistrée.
+
+Les cibles et l'historique des opérations sont stockés dans `~/.miravo/integrations/targets.json` et `operations.jsonl`.
+
+## Flux d'exécution
+
+`GET /api/bootstrap` et le message WebSocket `runtime:snapshot` partagent la même forme `RuntimeSnapshot`. Son booléen `controlTokenRequired` vaut false uniquement en loopback avec `--no-auth`, ce qui permet aux vues d'activer les contrôles sans étape Connection.
+
+Les messages `runtime:tick` transportent les deltas des membres, les compteurs du moteur en direct, les métriques des adaptateurs, `lines` (état des stations, compteurs et niveaux des buffers) et `timeMultiplier`.
+
+Le snapshot transporte `assetDetails` (une entrée par asset : `id`, `name`, `members[]` avec valeur, qualité, unité, kind et dataType, et `inputs[]` pour les liaisons). Chaque entrée porte aussi le `display` résolu (`kind` et `headline`), un `range` facultatif (`[min, max]`, issu de `eu_range`) sur chaque membre, et un `flow` et un `medium` facultatifs sur chaque entrée. `GET /api/bootstrap` liste aussi les `pipes` de chaque template chargé (`from`, `to`, `medium`).
+
+Sur une usine avec authentification, `/api/ws?token=<viewToken>` ouvre le flux en lecture seule sans session ; le jeton vient de `GET /api/bootstrap` authentifié (`viewToken`) et de `miravo status --json`, et dure jusqu'à l'arrêt de l'usine.
+
+Un changement de structure émet `runtime:resync-required`. À sa réception, récupérez `/api/bootstrap` et considérez le snapshot renvoyé comme faisant foi.
+
+## Erreurs
+
+Les routes admin renvoient une seule enveloppe d'erreur, `{ code, message, hint? }` :
+
+| Code | Statut HTTP | Sens |
+| --- | --- | --- |
+| `UNAUTHORIZED` | 401 | Identifiants absents ou invalides |
+| `NOT_FOUND` | 404 | Route ou ressource introuvable |
+| `INVALID_REQUEST` | 400 | Paramètres de chemin, de requête ou corps invalides |
+| `INTERNAL_ERROR` | 500 | Défaillance serveur inattendue |
+| `VIEW_TOKEN_MISSING` | 401 | Commande de contrôle avec authentification, sans token de contrôle |
+| `VIEW_TOKEN_INVALID` | 401 | Avec authentification, token de contrôle incorrect ou secret du répertoire renouvelé |
+| `VIEW_PEER_DENIED` | 403 | Pair ou hôte non-loopback sur la route de vue |
+| `VIEW_LOCAL_ONLY` | 403 | Route de vue sur un bind admin non-loopback |
+
+## Consommateurs
+
+<Cards>
+  <Card title="OpenAPI" href="/fr/docs/openapi">
+    Récupérez la spécification en direct ou régénérez l'artefact versionné.
+  </Card>
+  <Card title="Référence CLI" href="/fr/docs/cli/reference">
+    URL admin, commandes d'exécution et commandes d'intégration.
+  </Card>
+  <Card title="Console" href="/fr/docs/console">
+    État d'exécution, alertes, vues du catalogue et workflows d'intégration.
+  </Card>
+</Cards>

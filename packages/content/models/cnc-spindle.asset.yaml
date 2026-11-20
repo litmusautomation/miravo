@@ -1,0 +1,796 @@
+schema_version: "2"
+model:
+  name: cnc-spindle
+  namespace: com.miravo.industrial.machining
+  description: "CNC machining spindle with speed control, tool wear progression, cutting dynamics, and vibration monitoring. Based on Haas VF-2 class machines, ISO 10816-3 vibration standards, and ISO 3685 tool life criteria."
+
+display:
+  headline: [spindle_speed_feedback, spindle_load, power_draw]
+
+parameters:
+  rated_speed_rpm:
+    type: float
+    default: 9000
+    min: 6000
+    max: 12000
+    unit: rpm
+  rated_power_kw:
+    type: float
+    default: 22
+    min: 5
+    max: 50
+    unit: kW
+  cycle_time_nominal_s:
+    type: float
+    default: 300
+    min: 60
+    max: 600
+    unit: s
+
+methods:
+  Start:
+    description: "Start the spindle drive."
+    runtime:
+      type: set-members
+      writes:
+        - member: run_command
+          value: true
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the start request is accepted."
+  Stop:
+    description: "Stop the spindle drive."
+    runtime:
+      type: set-members
+      writes:
+        - member: run_command
+          value: false
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the stop request is accepted."
+  ResetFault:
+    description: "Reset active spindle faults after maintenance."
+    runtime:
+      type: clear-faults
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the reset request is accepted."
+
+members:
+  # --- Identity and nameplate ---
+  serial_number:
+    kind: property
+    data_type: String
+    access: read
+    default: "SN-0000"
+
+  model_number:
+    kind: property
+    data_type: String
+    access: read
+    default: "SP-9000"
+
+  manufacturer:
+    kind: property
+    data_type: String
+    access: read
+    default: "Miravo Industrial"
+
+  # --- Commands ---
+  run_command:
+    kind: variable
+    data_type: Boolean
+    access: readwrite
+    default: true
+
+  # --- Speed control chain ---
+  spindle_speed_setpoint:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: rpm
+    eu_range: [0, 12000]
+    generator:
+      # Stepped cutting program: 3 operations per 600s cycle
+      # roughing → finishing, repeat with different params; idle comes from the line (starved/blocked/breaks/changeovers)
+      type: timetable
+      repeat: true
+      interpolation: step
+      points:
+        - { time: 0, value: 8000 } # roughing op 1
+        - { time: 80, value: 10500 } # finishing op 1
+        - { time: 200, value: 7500 } # roughing op 2
+        - { time: 280, value: 9500 } # finishing op 2
+        - { time: 400, value: 8500 } # roughing op 3
+        - { time: 480, value: 11000 } # finishing op 3
+        - { time: 600, value: 8000 } # cycle repeats
+
+  spindle_speed_reference:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: rpm
+    eu_range: [0, 12000]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        member: spindle_speed_setpoint
+
+  spindle_speed_feedback:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: rpm
+    eu_range: [0, 12000]
+    generator:
+      type: first-order-lag
+      tau: 2
+      initial_value: 0
+      gain: 1
+      bias: 0
+      min: 0
+      max: 12000
+      input:
+        member: spindle_speed_reference
+
+  running:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: threshold
+      member: spindle_speed_feedback
+      operator: ">"
+      threshold: 500
+    default: false
+
+  # --- Process variables ---
+  spindle_load:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 100]
+    generator:
+      type: gate
+      enabled_member: running
+      disabled_value: 0
+      input:
+        generator:
+          # Stepped load synchronized to speed program + MRN overlay for cut variation
+          type: weighted-sum
+          bias: 0
+          terms:
+            - weight: 1.0
+              input:
+                generator:
+                  type: timetable
+                  repeat: true
+                  interpolation: step
+                  points:
+                    - { time: 0, value: 65 } # roughing op 1
+                    - { time: 80, value: 18 } # finishing op 1
+                    - { time: 200, value: 62 } # roughing op 2
+                    - { time: 280, value: 16 } # finishing op 2
+                    - { time: 400, value: 68 } # roughing op 3
+                    - { time: 480, value: 20 } # finishing op 3
+                    - { time: 600, value: 65 } # cycle repeats
+            - weight: 1.0
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 0
+                  tau: 120
+                  sigma: 4
+                  initial_value: 0
+                  min: -10
+                  max: 10
+          min: 0
+          max: 85
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+
+  # NOTE: Real feed rate is speed × load × chip-load factor. Linear approximation
+  # tuned for rated operating range (speed ~9000 rpm, load ~40%).
+  feed_rate:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: mm/min
+    eu_range: [0, 5000]
+    generator:
+      type: gate
+      enabled_member: running
+      disabled_value: 0
+      input:
+        generator:
+          type: weighted-sum
+          bias: 100
+          terms:
+            - weight: 0.12
+              input:
+                member: spindle_speed_feedback
+            - weight: 10
+              input:
+                member: spindle_load
+            - weight: 1
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 0
+                  tau: 60
+                  sigma: 30
+                  initial_value: 0
+                  min: -100
+                  max: 100
+          min: 100
+          max: 5000
+    observation_effects:
+      - type: white_noise
+        strength: 0.004
+        scale: 2500
+      - type: gap
+        probability: 0.0003
+        duration: 2
+
+  # power_draw = idle_power + speed_contribution + load_contribution + noise
+  # Sanity: 1.5 + 0.001*9000 + 0.12*40 = 15.3 kW at rated (under 22 kW rated)
+  power_draw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 22]
+    generator:
+      type: gate
+      enabled_member: running
+      disabled_value: 0
+      input:
+        generator:
+          type: weighted-sum
+          bias: 1.5
+          terms:
+            - weight: 0.001
+              input:
+                member: spindle_speed_feedback
+            - weight: 0.12
+              input:
+                member: spindle_load
+            - weight: 1
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 0
+                  tau: 60
+                  sigma: 0.3
+                  initial_value: 0
+                  min: -1
+                  max: 1
+          min: 0
+          max: 22
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+      - type: drift
+        tau: 600
+        sigma: 0.001
+
+  # --- Vibration monitoring (ISO 10816-3) ---
+  # healthy <1.4 mm/s, alarm 2.8-7.1, danger >7.1
+  vibration_x:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: mm/s
+    eu_range: [0, 15]
+    generator:
+      type: gate
+      enabled_member: running
+      disabled_value: 0
+      input:
+        generator:
+          # Vibration = health baseline + speed correlation + load correlation + beat modulation
+          type: weighted-sum
+          bias: 0
+          terms:
+            - weight: 1.0
+              input:
+                generator:
+                  type: health-dependent
+                  stages:
+                    healthy:
+                      type: mean-reverting-noise
+                      mean: 0.8
+                      tau: 120
+                      sigma: 0.3
+                      initial_value: 0.8
+                      min: 0.1
+                      max: 2
+                    early_wear:
+                      type: mean-reverting-noise
+                      mean: 1.5
+                      tau: 110
+                      sigma: 0.4
+                      initial_value: 1.5
+                      min: 0.2
+                      max: 3.5
+                    degraded:
+                      type: mean-reverting-noise
+                      mean: 2.9
+                      tau: 90
+                      sigma: 1.0
+                      initial_value: 2.9
+                      min: 0.5
+                      max: 8
+                    advanced_wear:
+                      type: mean-reverting-noise
+                      mean: 5.2
+                      tau: 75
+                      sigma: 1.5
+                      initial_value: 5.2
+                      min: 1.2
+                      max: 11
+                    critical:
+                      type: mean-reverting-noise
+                      mean: 7.0
+                      tau: 60
+                      sigma: 2.0
+                      initial_value: 7.0
+                      min: 2
+                      max: 15
+            - weight: 0.00005
+              input:
+                member: spindle_speed_feedback
+            - weight: 0.002
+              input:
+                member: spindle_load
+            - weight: 1.0
+              input:
+                generator:
+                  type: sine
+                  center: 0
+                  amplitude: 0.15
+                  period: 45
+          min: 0
+          max: 15
+    observation_effects:
+      - type: white_noise
+        strength: 0.003
+
+  vibration_y:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: mm/s
+    eu_range: [0, 15]
+    generator:
+      type: gate
+      enabled_member: running
+      disabled_value: 0
+      input:
+        generator:
+          type: weighted-sum
+          bias: 0
+          terms:
+            - weight: 1.0
+              input:
+                generator:
+                  type: health-dependent
+                  stages:
+                    healthy:
+                      type: mean-reverting-noise
+                      mean: 0.7
+                      tau: 120
+                      sigma: 0.25
+                      initial_value: 0.7
+                      min: 0.1
+                      max: 1.8
+                    early_wear:
+                      type: mean-reverting-noise
+                      mean: 1.3
+                      tau: 110
+                      sigma: 0.35
+                      initial_value: 1.3
+                      min: 0.2
+                      max: 3
+                    degraded:
+                      type: mean-reverting-noise
+                      mean: 2.5
+                      tau: 90
+                      sigma: 0.9
+                      initial_value: 2.5
+                      min: 0.4
+                      max: 7
+                    advanced_wear:
+                      type: mean-reverting-noise
+                      mean: 4.8
+                      tau: 75
+                      sigma: 1.35
+                      initial_value: 4.8
+                      min: 1.0
+                      max: 10
+                    critical:
+                      type: mean-reverting-noise
+                      mean: 6.5
+                      tau: 60
+                      sigma: 1.8
+                      initial_value: 6.5
+                      min: 1.5
+                      max: 14
+            - weight: 0.00005
+              input:
+                member: spindle_speed_feedback
+            - weight: 0.002
+              input:
+                member: spindle_load
+            - weight: 1.0
+              input:
+                generator:
+                  type: sine
+                  center: 0
+                  amplitude: 0.15
+                  period: 45
+          min: 0
+          max: 15
+    observation_effects:
+      - type: white_noise
+        strength: 0.003
+
+  vibration_z:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: mm/s
+    eu_range: [0, 15]
+    generator:
+      type: gate
+      enabled_member: running
+      disabled_value: 0
+      input:
+        generator:
+          type: weighted-sum
+          bias: 0
+          terms:
+            - weight: 1.0
+              input:
+                generator:
+                  type: health-dependent
+                  stages:
+                    healthy:
+                      type: mean-reverting-noise
+                      mean: 0.9
+                      tau: 120
+                      sigma: 0.35
+                      initial_value: 0.9
+                      min: 0.1
+                      max: 2.2
+                    early_wear:
+                      type: mean-reverting-noise
+                      mean: 1.7
+                      tau: 110
+                      sigma: 0.45
+                      initial_value: 1.7
+                      min: 0.2
+                      max: 3.8
+                    degraded:
+                      type: mean-reverting-noise
+                      mean: 3.3
+                      tau: 90
+                      sigma: 1.1
+                      initial_value: 3.3
+                      min: 0.6
+                      max: 9
+                    advanced_wear:
+                      type: mean-reverting-noise
+                      mean: 5.8
+                      tau: 75
+                      sigma: 1.65
+                      initial_value: 5.8
+                      min: 1.3
+                      max: 12
+                    critical:
+                      type: mean-reverting-noise
+                      mean: 7.5
+                      tau: 60
+                      sigma: 2.2
+                      initial_value: 7.5
+                      min: 2
+                      max: 15
+            - weight: 0.00005
+              input:
+                member: spindle_speed_feedback
+            - weight: 0.002
+              input:
+                member: spindle_load
+            - weight: 1.0
+              input:
+                generator:
+                  type: sine
+                  center: 0
+                  amplitude: 0.15
+                  period: 45
+          min: 0
+          max: 15
+    observation_effects:
+      - type: white_noise
+        strength: 0.003
+
+  # --- Thermal monitoring ---
+  # bearing_temp = first-order-lag on power_draw (tau=120s thermal mass) + noise
+  # Sanity: gain 2.2 × 15.3 kW + 25 bias = 58.7°C at rated — normal range 45-60°C
+  bearing_temp:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [20, 120]
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: 1.0
+          input:
+            generator:
+              type: first-order-lag
+              tau: 120
+              initial_value: 55
+              gain: 2.5
+              bias: 25
+              min: 20
+              max: 110
+              input:
+                member: power_draw
+        - weight: 1.0
+          input:
+            generator:
+              type: mean-reverting-noise
+              mean: 0
+              tau: 240
+              sigma: 0.8
+              initial_value: 0
+              min: -2.5
+              max: 2.5
+      min: 20
+      max: 110
+    observation_effects:
+      - type: white_noise
+        strength: 0.001
+      - type: drift
+        tau: 1800
+        sigma: 0.001
+      - type: gap
+        probability: 0.0005
+        duration: 3
+      - type: outlier
+        probability: 0.002
+        magnitude: 0.003
+      - type: quantize
+        bits: 14
+
+  # --- Tool wear & production ---
+  # Integrates spindle_load: at 40% load → 0.0000139 × 40 = 0.000556%/s = 0.05%/sim-hour
+  # Reaches 100% in ~2000 simulated cutting hours
+  tool_wear_pct:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 100]
+    generator:
+      type: integrator
+      initial_value: 0
+      gain: 0.0000139
+      bias_rate: 0
+      min: 0
+      max: 100
+      wrap: false
+      input:
+        member: spindle_load
+
+  # coolant_temp = first-order-lag on power_draw (tau=90s) + noise
+  # Sanity: gain 0.8 × 15.3 kW + 18 bias = 30.2°C at rated
+  coolant_temp:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [15, 45]
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: 1.0
+          input:
+            generator:
+              type: first-order-lag
+              tau: 90
+              initial_value: 22
+              gain: 0.8
+              bias: 18
+              min: 15
+              max: 40
+              input:
+                member: power_draw
+        - weight: 1.0
+          input:
+            generator:
+              type: mean-reverting-noise
+              mean: 0
+              tau: 180
+              sigma: 0.5
+              initial_value: 0
+              min: -2
+              max: 2
+      min: 15
+      max: 40
+    observation_effects:
+      - type: white_noise
+        strength: 0.003
+      - type: drift
+        tau: 900
+        sigma: 0.002
+      - type: quantize
+        bits: 14
+
+  # --- Runtime accumulation ---
+  runtime_hours:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: h
+    eu_range: [0, 200000]
+    generator:
+      type: integrator
+      initial_value: 0
+      gain: 0.000000111
+      bias_rate: 0
+      min: 0
+      max: 200000
+      wrap: false
+      input:
+        member: spindle_speed_feedback
+
+  # --- State bindings ---
+  fault_active:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: fault-active
+    default: false
+
+  fault_count:
+    kind: variable
+    data_type: UInt16
+    access: read
+    unit: count
+    binding:
+      type: fault-count
+    default: 0
+
+  active_fault_code:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [none, bearing_wear, tool_breakage, thermal_overload, spindle_seizure]
+    binding:
+      type: active-fault-code
+      fallback: none
+    default: "none"
+
+  lifecycle_stage:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [healthy, early_wear, degraded, advanced_wear, critical]
+    binding:
+      type: lifecycle-stage
+    default: "healthy"
+
+  health_state:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [healthy, early_wear, degraded, advanced_wear, critical, faulted]
+    binding:
+      type: health-state
+    default: "healthy"
+
+lifecycle:
+  running_member: running
+  hours_member: runtime_hours
+  stages:
+    - name: healthy
+      duration_hours: [50, 60]
+      effects: {}
+    - name: early_wear
+      duration_hours: [10, 14]
+      effects:
+        vibration_x: { multiplier: 1.2 }
+        vibration_y: { multiplier: 1.2 }
+        vibration_z: { multiplier: 1.25 }
+        bearing_temp: { offset: 4 }
+        tool_wear_pct: { multiplier: 1.1 }
+    - name: degraded
+      duration_hours: [8, 12]
+      effects:
+        vibration_x: { multiplier: 1.4 }
+        vibration_y: { multiplier: 1.4 }
+        vibration_z: { multiplier: 1.5 }
+        bearing_temp: { offset: 8 }
+        tool_wear_pct: { multiplier: 1.3 }
+    - name: advanced_wear
+      duration_hours: [4, 7]
+      effects:
+        vibration_x: { multiplier: 1.7 }
+        vibration_y: { multiplier: 1.7 }
+        vibration_z: { multiplier: 1.85 }
+        bearing_temp: { offset: 13 }
+        tool_wear_pct: { multiplier: 1.6 }
+        power_draw: { multiplier: 1.08 }
+    - name: critical
+      duration_hours: [3, 5]
+      effects:
+        vibration_x: { multiplier: 2.0 }
+        vibration_y: { multiplier: 2.0 }
+        vibration_z: { multiplier: 2.2 }
+        bearing_temp: { offset: 18 }
+        tool_wear_pct: { multiplier: 2.0 }
+        power_draw: { multiplier: 1.15 }
+
+faults:
+  - name: bearing_wear
+    production_effect: { derate: 0.8 }
+    trigger:
+      lifecycle_stage: early_wear
+      rate_per_hour: 1.08
+    effects:
+      vibration_x: { multiplier: 2.5, onset_s: 50, duration_s: 600 }
+      vibration_y: { multiplier: 2.5, onset_s: 50, duration_s: 600 }
+      vibration_z: { multiplier: 2.5, onset_s: 50, duration_s: 600 }
+      bearing_temp: { offset: 15, onset_s: 50, duration_s: 600 }
+
+  - name: tool_breakage
+    production_effect: stop
+    trigger:
+      lifecycle_stage: critical
+      condition: "spindle_load > 20 AND bearing_temp > 70"
+      rate_per_hour: 3.6
+    effects:
+      vibration_x: { spike: 5, duration_s: 20 }
+      vibration_z: { spike: 5, duration_s: 20 }
+      power_draw: { spike: 2, duration_s: 20 }
+      feed_rate: { multiplier: 0, duration_s: 900 } # tool change before cutting resumes
+
+  - name: thermal_overload
+    trigger:
+      condition: "bearing_temp > 85 AND spindle_speed_feedback > 100"
+      rate_per_hour: 36
+    effects:
+      power_draw: { multiplier: 0.5, duration_s: 300, onset_s: 5 }
+      spindle_load: { multiplier: 0.3, duration_s: 300, onset_s: 5 }
+
+  - name: coolant_sensor_failure
+    trigger:
+      rate_per_hour: 0.05
+    effects:
+      # Open-circuit RTD: reading collapses to the bottom of the range, flagged Bad.
+      coolant_temp: { multiplier: 0, quality: bad, duration_s: 900 }
+
+  # Terminal failure: a spindle left in critical seizes and trips. Stays tripped
+  # (no duration_s) until ResetFault / Maintain / inject --clear.
+  - name: spindle_seizure
+    production_effect: stop
+    trigger:
+      lifecycle_stage: critical
+      rate_per_hour: 1.6
+    effects:
+      spindle_speed_feedback: { multiplier: 0, onset_s: 10 }
+      feed_rate: { multiplier: 0 }
+      bearing_temp: { offset: 25 }

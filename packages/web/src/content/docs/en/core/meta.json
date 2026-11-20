@@ -1,0 +1,22 @@
+{
+  "root": true,
+  "title": "Miravo Core",
+  "description": "Concepts, asset models, templates, generators, lifecycle, and faults.",
+  "icon": "Boxes",
+  "pages": [
+    "index",
+    "---Foundations---",
+    "concepts",
+    "asset-models",
+    "templates",
+    "production-lines",
+    "generators",
+    "---Behavior---",
+    "lifecycle-and-faults",
+    "---Build---",
+    "custom-content",
+    "---Runtime---",
+    "architecture",
+    "persistence"
+  ]
+}

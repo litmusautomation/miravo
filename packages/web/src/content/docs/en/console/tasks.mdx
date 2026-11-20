@@ -1,0 +1,100 @@
+---
+title: "Common workflows"
+description: "Prompts and Console paths for everyday work with a running factory."
+icon: ListChecks
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Use these prompts with [your Miravo agent](/docs/agents), or follow the Console path under each one.
+
+## Launch a template
+
+<div className="miravo-prompt-blocks">
+
+```text
+Load the water treatment template alongside my running factory and tell me which machines it adds.
+```
+
+</div>
+
+In [**Templates**](/docs/console/catalog#templates), choose **Launch** on a card and confirm. An already loaded template shows **Open** instead.
+
+## Watch an asset live
+
+<div className="miravo-prompt-blocks">
+
+```text
+Show me the running smart factory with press-001 selected so I can watch its readings.
+```
+
+</div>
+
+Open [**Assets** in **Factory**](/docs/console/assets), select the machine and follow its readings in **HMI**.
+
+## Trigger a fault
+
+<div className="miravo-prompt-blocks">
+
+```text
+Trigger valve_stuck on press-001 in the smart factory and tell me how the wash and inspection stations react.
+```
+
+</div>
+
+In [**Control**](/docs/console/control#operate), open **Operate**. Choose the asset and fault in **Fault Lab**, then click **Trigger**. Open **Events** to see what followed.
+
+## Find a tag's address
+
+<div className="miravo-prompt-blocks">
+
+```text
+Find the OPC UA NodeId for the spindle speed setpoint on cnc-001 in the running smart factory.
+```
+
+</div>
+
+In [**Tags**](/docs/console/tags), search for the value and expand its row.
+
+## Change simulation speed
+
+<span id="pause-or-speed-up" />
+
+<div className="miravo-prompt-blocks">
+
+```text
+Set the running factory to 60x so one hour of simulated time takes one minute.
+```
+
+</div>
+
+In [**Control**](/docs/console/control), open **Monitor**, enter `60` under **Speed** and click **Set**. Use **Pause** to freeze the factory.
+
+## Send a factory to Litmus Edge
+
+<div className="miravo-prompt-blocks">
+
+```text
+Apply the running smart factory to my saved Litmus Edge target named demo. Tell me which machines are connected and linked to Digital Twins.
+```
+
+</div>
+
+Once you've [saved a target](/docs/console/integrations), open **Factory**, then **Integrations**. Choose **Apply** on the template's row and review the changes before confirming.
+
+## Where to go next
+
+<Cards>
+  <Card title="Smart Factory" href="/docs/templates/smart-factory">
+    See the machines on the line and what happens when shop air drops.
+  </Card>
+  <Card title="Events" href="/docs/console/events">
+    Check the order in which faults started and cleared.
+  </Card>
+  <Card title="CLI reference" href="/docs/cli/reference">
+    Turn a test you run by hand into a shell script.
+  </Card>
+  <Card title="Litmus Edge demo" href="/docs/integrations/litmus-edge">
+    Follow a simulated fault from the machine to the downtime dashboard.
+  </Card>
+</Cards>

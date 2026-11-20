@@ -1,0 +1,5 @@
+{
+  "title": "Protocols",
+  "description": "Pick how Miravo data should leave the running factory.",
+  "pages": ["mqtt", "sparkplug", "opcua", "modbus", "s7"]
+}

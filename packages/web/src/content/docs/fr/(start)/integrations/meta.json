@@ -1,0 +1,5 @@
+{
+  "title": "Intégrations",
+  "description": "Mappez des usines en cours dans des intégrations supportées.",
+  "pages": ["litmus-edge"]
+}

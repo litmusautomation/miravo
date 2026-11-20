@@ -1,0 +1,76 @@
+---
+title: "OPC UA"
+description: "Browse a running Miravo factory in an OPC UA client. Read values, subscribe to changes and call asset methods."
+icon: Layers
+---
+
+import { ProtocolBadge } from "@/components/docs/mdx-primitives";
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<ProtocolBadge protocol="OPC UA" />
+
+## OPC UA connection
+
+<div className="miravo-prompt-blocks">
+
+```text
+Start the smart factory on OPC UA. Read the CNC spindle speed feedback and give me the endpoint and NodeId for my historian.
+```
+
+</div>
+
+To start it yourself, run `miravo start -t smart-factory`. Built-in templates enable OPC UA. For a custom template, add `protocols.opcua` or pass `--opcua` to [`miravo start`](/docs/cli/reference#miravo-start).
+
+| Client setting | Default |
+| --- | --- |
+| Endpoint | `opc.tcp://127.0.0.1:4840` |
+| Security mode | `None` |
+| Login | Anonymous |
+| Namespace | `urn:miravo:server` (index `1`) |
+
+Use `--opcua-port` or `--opcua-host` to change the endpoint. For a client on another machine, read [Security](/docs/cli/security) first. A reachable client can open an anonymous session and write to writable tags. On an isolated network, pass `--opcua-host 0.0.0.0` or set `MIRAVO_OPCUA_HOST` or `protocols.opcua.host` to a reachable bind address.
+
+## CNC spindle tags
+
+1. Point [UaExpert](https://www.unified-automation.com/products/development-tools/uaexpert.html) or [Prosys OPC UA Browser](https://prosysopc.com/products/opc-ua-browser/) at `opc.tcp://localhost:4840` with the settings above.
+2. Browse from `Root/Objects` into `MiravoWorks / smart-factory / production / machining / cnc-001`.
+3. Subscribe to `spindle_speed_feedback`. The spindle follows a program with setpoints between 7500 and 11000 rpm over a 600-second simulated cycle.
+
+Node IDs use `ns=1;s=<browse path>/<member>`. The CNC setpoint is a `Double` `AnalogItemType` with `EngineeringUnits` of `rpm` and an `EURange` of `0` to `12000`.
+
+```text
+ns=1;s=MiravoWorks/smart-factory/production/machining/cnc-001/spindle_speed_setpoint
+```
+
+Run `miravo adapter inspect opcua` or open **Tags** in the Console to find other Node IDs. `ServerStatus/BuildInfo` identifies the server as `Miravo` and shows its version. The application URI is `urn:miravo:server`.
+
+<h2 id="verify-the-surface">Reads and writes</h2>
+
+Compare a client read with the same tag in the Console. Run `miravo status` to check for open OPC UA sessions. For scripts, use `GET /api/metrics`. A listening server can still have zero sessions.
+
+Writable tags change the same factory values shown in the Console. A rejected write leaves the value unchanged.
+
+| Status | Check |
+| --- | --- |
+| `BadTypeMismatch` | Use the tag's type and a finite number for a numeric write. |
+| `BadOutOfRange` | Keep the value within the tag's `EURange`. |
+| `BadNotWritable` | Choose a writable tag. |
+
+Call methods such as `Start` or `Stop` on the asset. Check `InputArguments` for required inputs and `OutputArguments` for declared results. When a method exposes `accepted`, an out-of-range argument such as `SetSpeed(1000)` for a `[0, 10]` setpoint returns `accepted = false`.
+
+## Next steps
+
+<Cards>
+  <Card title="Console Tags" href="/docs/console/tags">
+    Look up Node IDs and export tag lists.
+  </Card>
+  <Card title="CLI probe" href="/docs/cli/reference#miravo-probe">
+    Verify live reads from a local OPC UA endpoint.
+  </Card>
+  <Card title="Troubleshooting" href="/docs/troubleshooting">
+    Fix missing OPC UA endpoints, busy ports and missing nodesets.
+  </Card>
+  <Card title="Litmus Edge" href="/docs/integrations/litmus-edge">
+    Connect OPC UA machines and analyze their live values in context at the edge.
+  </Card>
+</Cards>

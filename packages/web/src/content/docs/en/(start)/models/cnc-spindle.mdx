@@ -1,0 +1,81 @@
+---
+title: "CNC spindle"
+description: "Test CNC monitoring with cutting cycles, tool wear and a broken tool."
+icon: Drill
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="CNC spindle model illustration"
+    className="mx-auto block aspect-[3/2] h-auto max-h-[28rem] w-auto max-w-full rounded-[var(--miravo-radius-stadium-sm)] object-contain"
+    src="/maquette/spec-cnc-spindle.webp"
+  />
+</div>
+
+The spindle varies speed and feed with the machining cycle. In the [Smart Factory](/docs/templates/smart-factory), it machines parts at the first station before a robot moves them to wash.
+
+## Model test
+
+Ask your agent to run the test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Start the smart factory. Break the tool on cnc-001 and show me the vibration spike, the stopped feed and what happens at the next station.
+```
+
+</div>
+
+To run the test yourself, [install Miravo](/docs#install-miravo-yourself) and run these commands in a terminal when the simulator is stopped.
+
+```bash
+miravo start -t smart-factory -d
+miravo inject cnc-001 tool_breakage
+```
+
+In the Console, open [**Assets**](/docs/console/assets) and select `cnc-001`. To clear the fault, add `--clear` to the `miravo inject` command.
+
+## Readings and states
+
+| Value | Unit |
+| --- | --- |
+| Run command and running state | Boolean |
+| Spindle speed setpoint, reference and feedback | rpm |
+| Spindle load and tool wear | % |
+| Feed rate | mm/min |
+| Power | kW |
+| Vibration on X, Y and Z | mm/s |
+| Bearing and coolant temperatures | °C |
+| Operating time | h |
+| Fault count, active fault code, lifecycle and health | Boolean, count, states |
+
+## Failure modes
+
+- Bearing wear. All three vibration readings rise, the bearing heats up and the station runs at reduced capacity.
+- Tool breakage. X and Z vibration and power spike. Feed and production stop.
+- Thermal overload. Power and spindle load fall.
+- Coolant sensor failure. The temperature reading drops to zero and reports bad quality.
+- Spindle seizure. Speed falls to zero over 10 seconds, feed stops and the bearing heats up. Clear the fault to release the stop.
+
+## Connections and settings
+
+Use the rated speed, rated power and nominal cycle time to size the model for another machine. The defaults are 9000 rpm, 22 kW and a 300-second nominal cycle.
+
+## Related pages
+
+<Cards>
+  <Card title="Models" href="/docs/models">
+    Find another piece of equipment for your plant.
+  </Card>
+  <Card title="Tags" href="/docs/console/tags">
+    Find the address your client needs to read.
+  </Card>
+  <Card title="Inspect the model" href="/docs/cli/reference#miravo-models-inspect">
+    Look up exact tag names, defaults and faults with `miravo models inspect cnc-spindle`.
+  </Card>
+  <Card title="Custom models" href="/docs/core/custom-content">
+    Copy this model into a template and adapt its behavior.
+  </Card>
+</Cards>

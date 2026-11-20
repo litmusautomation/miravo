@@ -1,0 +1,1070 @@
+schema_version: "2"
+model:
+  name: cooling-tower
+  namespace: com.miravo.industrial.cooling
+  description: "Induced-draft open cooling tower serving a condenser-water loop. Cold-water supply = wet-bulb + approach (approach grows with load, warm-to-mild wet-bulb shifts and fill fouling); return = supply + range from the heat load. A VFD fan holds the supply setpoint and cycles off in mild weather; fan power follows the cube law. Basin level is held by a makeup valve against evaporation and blowdown; conductivity cycles up between blowdowns. Based on CTI ATC-105 rating conditions (29.4 degC supply, 5.6 K range, 3.9 K approach at 23.9 degC wet-bulb) and typical crossflow tower data (Marley, BAC, EVAPCO)."
+
+display:
+  headline: [supply_temp, return_temp, fan_speed_pct]
+
+parameters:
+  rated_heat_rejection_kw:
+    type: float
+    default: 500
+    min: 50
+    max: 20000
+    unit: kW
+  # Design range (hot - cold water) at the rated heat rejection; sets the constant condenser-water flow
+  design_range_k:
+    type: float
+    default: 5.6
+    min: 3
+    max: 12
+    unit: degC
+  # Approach (cold water - wet-bulb) at rated load, fan at 100 %, clean fill, design wet-bulb
+  design_approach_k:
+    type: float
+    default: 3.9
+    min: 2
+    max: 10
+    unit: degC
+  design_wet_bulb_c:
+    type: float
+    default: 23.9
+    min: 5
+    max: 32
+    unit: degC
+  supply_temp_setpoint_c:
+    type: float
+    default: 29.4
+    min: 15
+    max: 35
+    unit: degC
+  fan_rated_kw:
+    type: float
+    default: 7.5
+    min: 1
+    max: 500
+    unit: kW
+  min_fan_speed_pct:
+    type: float
+    default: 25
+    min: 10
+    max: 60
+    unit: "%"
+  # Mean heat load as a fraction of the rating (daily profile is added on top). Only read when
+  # demand_follow is 0.
+  load_factor:
+    type: float
+    default: 0.6
+    min: 0
+    max: 1.3
+    unit: pu
+  # 0 = own daily heat-load profile; 1 = reject the heat bound to the load_a..d_kw inputs
+  demand_follow:
+    type: int
+    default: 0
+    min: 0
+    max: 1
+  # 1 = read the wet-bulb bound to weather_wet_bulb_temp (another tower's wet_bulb_temp), so every
+  # cell of one plant sees the same weather
+  shared_weather:
+    type: int
+    default: 0
+    min: 0
+    max: 1
+  basin_volume_m3:
+    type: float
+    default: 8
+    min: 1
+    max: 1000
+    unit: m3
+  basin_level_setpoint_pct:
+    type: float
+    default: 70
+    min: 30
+    max: 90
+    unit: "%"
+  # Conductivity of the makeup water (uS/cm)
+  makeup_conductivity_us_cm:
+    type: float
+    default: 450
+    min: 50
+    max: 2000
+  # Blowdown opens at this conductivity (uS/cm) and closes 150 uS/cm below it; 1800 = 4 cycles
+  # of concentration on 450 uS/cm makeup
+  conductivity_setpoint_us_cm:
+    type: float
+    default: 1800
+    min: 300
+    max: 6000
+
+inputs:
+  load_a_kw:
+    default: 0
+    unit: kW
+    flow: in
+    medium: water
+    description: "Heat rejected into the condenser-water loop by one load. For a water-cooled chiller bind its cooling_load_kw here and its power_draw to another load input (condenser heat = cooling + compressor work). The load_a..d inputs add up. Only read when demand_follow is 1."
+  load_b_kw:
+    default: 0
+    unit: kW
+    flow: in
+    medium: water
+    description: "Heat rejected by a second load (or the first chiller's power_draw)."
+  load_c_kw:
+    default: 0
+    unit: kW
+    flow: in
+    medium: water
+    description: "Heat rejected by a third load."
+  load_d_kw:
+    default: 0
+    unit: kW
+    flow: in
+    medium: water
+    description: "Heat rejected by a fourth load."
+  weather_wet_bulb_temp:
+    default: 20
+    unit: degC
+    description: "wet_bulb_temp of the tower whose weather this one shares. Only read when shared_weather is 1."
+
+methods:
+  Start:
+    description: "Start the condenser-water circulation and the tower fan control."
+    runtime:
+      type: set-members
+      writes:
+        - member: run_command
+          value: true
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the start request is accepted."
+  Stop:
+    description: "Stop the condenser-water circulation and the tower fan."
+    runtime:
+      type: set-members
+      writes:
+        - member: run_command
+          value: false
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the stop request is accepted."
+  ResetFault:
+    description: "Reset active cooling tower faults."
+    runtime:
+      type: clear-faults
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the reset request is accepted."
+  Maintain:
+    description: "Service the tower (clean the fill, service fan and gearbox): restore the healthy stage and clear faults."
+    runtime:
+      type: reset-lifecycle
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the maintenance request is accepted."
+  SetSupplySetpoint:
+    description: "Set the condenser-water supply (cold water) setpoint."
+    input_arguments:
+      supply_setpoint:
+        data_type: Double
+        unit: degC
+        description: "Requested cold-water temperature."
+    runtime:
+      type: set-parameters
+      writes:
+        - parameter: supply_temp_setpoint_c
+          argument: supply_setpoint
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the setpoint request is accepted."
+
+members:
+  # --- Identity and nameplate ---
+  serial_number:
+    kind: property
+    data_type: String
+    access: read
+    default: "SN-0000"
+
+  model_number:
+    kind: property
+    data_type: String
+    access: read
+    default: "CT-500"
+
+  manufacturer:
+    kind: property
+    data_type: String
+    access: read
+    default: "Miravo Industrial"
+
+  # --- Commands ---
+  run_command:
+    kind: variable
+    data_type: Boolean
+    access: readwrite
+    default: true
+
+  # --- Condenser-water circulation ---
+  # Constant design flow while running: Q = 1.163 x flow x range, so flow = rating / (1.163 x range)
+  # (77 m3/h at the 500 kW, 5.6 K defaults).
+  condenser_water_flow:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: m3/h
+    eu_range: [0, 6000]
+    default: 77
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: weighted-sum
+          bias: 0
+          terms:
+            - weight: "$param.rated_heat_rejection_kw / (1.163 * $param.design_range_k)"
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 1
+                  tau: 300
+                  sigma: 0.008
+                  initial_value: 1
+                  min: 0.96
+                  max: 1.03
+          min: 0
+          max: 6000
+    observation_effects:
+      - type: white_noise
+        strength: 0.001
+        scale: 100
+      - type: quantize
+        bits: 14
+
+  running:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: threshold
+      member: condenser_water_flow
+      operator: ">"
+      threshold: 1
+    default: false
+
+  # --- Weather ---
+  # Site wet-bulb: 3 K under design on average, coolest at dawn, warmest mid-afternoon, plus
+  # weather wander. t=0 is midnight.
+  wet_bulb_temp:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [-10, 40]
+    default: 19
+    generator:
+      type: weighted-sum
+      bias: "($param.design_wet_bulb_c - 3) * (1 - $param.shared_weather)"
+      terms:
+        - weight: "1 - $param.shared_weather"
+          input:
+            generator:
+              type: timetable
+              repeat: true
+              interpolation: linear
+              points:
+                - { time: 0, value: -2 }
+                - { time: 21600, value: -3 }
+                - { time: 54000, value: 3 }
+                - { time: 86400, value: -2 }
+        - weight: "1 - $param.shared_weather"
+          input:
+            generator:
+              type: mean-reverting-noise
+              mean: 0
+              tau: 3600
+              sigma: 1
+              initial_value: 0
+              min: -3
+              max: 3
+        - weight: "$param.shared_weather"
+          input:
+            port: weather_wet_bulb_temp
+      min: -10
+      max: 40
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+      - type: drift
+        tau: 1800
+        sigma: 0.002
+      - type: quantize
+        bits: 12
+
+  # --- Heat load ---
+  # Own load profile as a fraction of the rating: day shift ~25 % above night, plus wander.
+  base_load_pu:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 2]
+    default: 0.6
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: "$param.load_factor"
+          input:
+            generator:
+              type: timetable
+              repeat: true
+              interpolation: linear
+              points:
+                - { time: 0, value: 0.85 }
+                - { time: 21600, value: 0.85 }
+                - { time: 28800, value: 1.1 }
+                - { time: 64800, value: 1.1 }
+                - { time: 72000, value: 0.95 }
+                - { time: 86400, value: 0.85 }
+        - weight: 1.0
+          input:
+            generator:
+              type: mean-reverting-noise
+              mean: 0
+              tau: 900
+              sigma: 0.03
+              initial_value: 0
+              min: -0.12
+              max: 0.12
+      min: 0
+      max: 2
+
+  # Heat the loads put into the loop: own profile, or the bound load_a..d_kw inputs
+  heat_load_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 40000]
+    default: 300
+    generator:
+      type: expression
+      expression: "$param.demand_follow * ($port.load_a_kw + $port.load_b_kw + $port.load_c_kw + $port.load_d_kw) + (1 - $param.demand_follow) * $param.rated_heat_rejection_kw * base_load_pu"
+      min: 0
+      max: 40000
+
+  # Heat the tower rejects: all of the load while water circulates, none when stopped
+  heat_rejected_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 40000]
+    default: 300
+    generator:
+      type: gate
+      enabled_member: running
+      disabled_value: 0
+      input:
+        member: heat_load_kw
+    observation_effects:
+      - type: white_noise
+        strength: 0.001
+        scale: 1000
+      - type: quantize
+        bits: 14
+
+  # --- Thermal performance ---
+  # Fill fouling (scale, biofilm, silt) as a fraction of lost fill performance. Near 0 when clean;
+  # the lifecycle and the fill_fouling fault raise it, which widens the approach.
+  fill_fouling_pu:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    default: 0
+    generator:
+      type: mean-reverting-noise
+      mean: 0.01
+      tau: 7200
+      sigma: 0.004
+      initial_value: 0.01
+      min: 0
+      max: 1
+
+  # Approach with the fan at full speed: design approach scaled by load (0.45 at no load, 1 at
+  # rating), +3 % per K the wet-bulb sits below design (cold air holds less heat per K), and
+  # +120 % per unit of fill fouling.
+  full_fan_approach_k:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [0, 40]
+    default: 3.2
+    generator:
+      type: expression
+      expression: "$param.design_approach_k * (0.45 + 0.55 * heat_rejected_kw / $param.rated_heat_rejection_kw) * clamp(1 + 0.03 * ($param.design_wet_bulb_c - wet_bulb_temp), 0.8, 1.6) * (1 + 1.2 * fill_fouling_pu)"
+      min: 0
+      max: 40
+
+  # Airflow fraction the fan needs to hold the setpoint. Approach scales with
+  # 1 / (0.15 + 0.85 x fan speed): natural draft alone still moves ~15 % of design air.
+  fan_demand_pu:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    default: 0.45
+    generator:
+      type: expression
+      expression: "clamp((full_fan_approach_k / max($param.supply_temp_setpoint_c - wet_bulb_temp, 0.5) - 0.15) / 0.85, 0, 1)"
+      min: 0
+      max: 1
+
+  # Fan cycling on the cold-water temperature: on 0.5 K above setpoint, off 2 K below it. In mild
+  # weather the fan at minimum speed overcools, stops, and restarts as the basin warms.
+  fan_enable:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: hysteresis-relay
+      mode: rising
+      on_threshold: "$param.supply_temp_setpoint_c + 0.5"
+      off_threshold: "$param.supply_temp_setpoint_c - 2"
+      output_on: 1
+      output_off: 0
+      initial_state: on
+      input:
+        previous_member: supply_temp
+
+  fan_enable_tag:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    default: 1
+    generator:
+      type: gate
+      enabled_member: running
+      disabled_value: 0
+      input:
+        member: fan_enable
+
+  # Speed-loop hunting around the feed-forward reference (+/-3 %)
+  fan_control_hunting:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [-3, 3]
+    generator:
+      type: mean-reverting-noise
+      mean: 0
+      tau: 120
+      sigma: 1
+      initial_value: 0
+      min: -3
+      max: 3
+
+  # VFD reference: feed-forward demand, never below the minimum speed, plus hunting; 0 when off
+  fan_speed_reference:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 100]
+    default: 45
+    generator:
+      type: expression
+      expression: "fan_enable_tag * (100 * max(fan_demand_pu, $param.min_fan_speed_pct / 100) + fan_control_hunting)"
+      min: 0
+      max: 100
+
+  # VFD ramp: 0 to 100 % in ~60 s (large fan inertia)
+  fan_speed_pct:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 100]
+    default: 45
+    generator:
+      type: slew-rate-limiter
+      rate_up: 1.7
+      rate_down: 1.7
+      initial_value: 45
+      min: 0
+      max: 100
+      input:
+        member: fan_speed_reference
+
+  fan_running:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: threshold
+      member: fan_speed_pct
+      operator: ">"
+      threshold: 5
+    default: false
+
+  # Cold water target: wet-bulb + approach at the current fan speed while water circulates; a
+  # stopped tower's basin settles a few K above wet-bulb.
+  supply_target:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [-10, 80]
+    default: 29.4
+    generator:
+      type: expression
+      expression: "running * (wet_bulb_temp + full_fan_approach_k / (0.15 + 0.85 * fan_speed_pct / 100)) + (1 - running) * (wet_bulb_temp + 3)"
+      min: -10
+      max: 80
+
+  # Cold water leaving the basin to the condensers (basin, fill and loop water mass)
+  supply_temp:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [0, 60]
+    default: 29.4
+    generator:
+      type: first-order-lag
+      tau: 600
+      initial_value: "$param.supply_temp_setpoint_c"
+      gain: 1
+      bias: 0
+      min: 0
+      max: 60
+      input:
+        member: supply_target
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+      - type: drift
+        tau: 900
+        sigma: 0.001
+      - type: gap
+        probability: 0.0005
+        duration: 3
+      - type: quantize
+        bits: 14
+
+  # Hot water back from the condensers: supply + heat / (1.163 x flow)
+  return_temp:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [0, 70]
+    default: 32.8
+    generator:
+      type: first-order-lag
+      tau: 90
+      initial_value: "$param.supply_temp_setpoint_c + 0.6 * $param.design_range_k"
+      gain: 1
+      bias: 0
+      min: 0
+      max: 70
+      input:
+        generator:
+          type: expression
+          expression: "supply_temp + heat_rejected_kw / (1.163 * max(condenser_water_flow, 1))"
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+      - type: drift
+        tau: 900
+        sigma: 0.001
+      - type: quantize
+        bits: 14
+
+  range_k:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [0, 20]
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: 1.0
+          input:
+            member: return_temp
+        - weight: -1.0
+          input:
+            member: supply_temp
+      min: 0
+      max: 20
+
+  approach_k:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [0, 40]
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: 1.0
+          input:
+            member: supply_temp
+        - weight: -1.0
+          input:
+            member: wet_bulb_temp
+      min: 0
+      max: 40
+
+  # --- Fan drive ---
+  # Cube law: P = rated x (speed / 100)^3
+  fan_power_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 600]
+    default: 0.7
+    generator:
+      type: gate
+      enabled_member: fan_running
+      disabled_value: 0
+      input:
+        generator:
+          type: expression
+          expression: "$param.fan_rated_kw * fan_speed_pct * fan_speed_pct * fan_speed_pct / 1000000"
+          min: 0
+          max: 600
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+        scale: 10
+      - type: quantize
+        bits: 16
+
+  # Gearbox/fan vibration (ISO 10816-3 group 2): healthy baseline + speed term, zero when stopped
+  fan_vibration:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: mm/s
+    eu_range: [0, 20]
+    generator:
+      type: gate
+      enabled_member: fan_running
+      disabled_value: 0
+      input:
+        generator:
+          type: weighted-sum
+          bias: 0
+          terms:
+            - weight: 1.0
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 0.6
+                  tau: 600
+                  sigma: 0.08
+                  initial_value: 0.6
+                  min: 0.3
+                  max: 1.2
+            - weight: 0.015
+              input:
+                member: fan_speed_pct
+          min: 0
+          max: 20
+    observation_effects:
+      - type: white_noise
+        strength: 0.004
+      - type: quantize
+        bits: 12
+
+  # --- Water balance ---
+  # Evaporation ~85 % of the heat at ~2430 kJ/kg: 0.00126 m3/h per kW (0.63 m3/h at 500 kW)
+  evaporation_rate:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: m3/h
+    eu_range: [0, 60]
+    generator:
+      type: expression
+      expression: "0.00126 * heat_rejected_kw"
+      min: 0
+      max: 60
+
+  # Blowdown valve on conductivity (hysteresis 150 uS/cm)
+  blowdown_valve_open:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: hysteresis-relay
+      mode: rising
+      on_threshold: "$param.conductivity_setpoint_us_cm"
+      off_threshold: "$param.conductivity_setpoint_us_cm - 150"
+      output_on: 1
+      output_off: 0
+      initial_state: off
+      input:
+        previous_member: conductivity_us_cm
+
+  # 0.0025 m3/h per kW of rating while open (1.25 m3/h at 500 kW), only while water circulates
+  blowdown_rate:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: m3/h
+    eu_range: [0, 60]
+    generator:
+      type: gate
+      enabled_member: running
+      disabled_value: 0
+      input:
+        generator:
+          type: weighted-sum
+          bias: 0
+          terms:
+            - weight: "0.0025 * $param.rated_heat_rejection_kw"
+              input:
+                member: blowdown_valve_open
+          min: 0
+          max: 60
+
+  # Proportional makeup valve: fully open 10 points below the level setpoint
+  # (0.006 m3/h per kW of rating, 3 m3/h at 500 kW)
+  makeup_rate:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: m3/h
+    eu_range: [0, 150]
+    default: 0.4
+    generator:
+      type: expression
+      expression: "0.006 * $param.rated_heat_rejection_kw * clamp(($param.basin_level_setpoint_pct - $prev.basin_level_pct) / 10, 0, 1)"
+      min: 0
+      max: 150
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+        scale: 5
+      - type: quantize
+        bits: 12
+
+  basin_net_inflow:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: m3/h
+    eu_range: [-150, 150]
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: 1.0
+          input:
+            member: makeup_rate
+        - weight: -1.0
+          input:
+            member: evaporation_rate
+        - weight: -1.0
+          input:
+            member: blowdown_rate
+      min: -150
+      max: 150
+
+  basin_level_pct:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 100]
+    default: 68.7
+    generator:
+      type: integrator
+      initial_value: "$param.basin_level_setpoint_pct - 1.3"
+      gain: "100 / (3600 * $param.basin_volume_m3)"
+      bias_rate: 0
+      min: 0
+      max: 100
+      wrap: false
+      input:
+        member: basin_net_inflow
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+      - type: quantize
+        bits: 12
+
+  basin_level_low:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: threshold
+      member: basin_level_pct
+      operator: "<"
+      threshold: 45
+    default: false
+
+  # Dissolved-solids balance (uS/cm): V dC/dt = makeup x C_makeup - blowdown x C.
+  # Rises ~25 uS/cm/h at 60 % load with blowdown closed; falls ~200 uS/cm/h while it is open.
+  conductivity_net_rate:
+    kind: variable
+    data_type: Double
+    access: read
+    eu_range: [-100000, 100000]
+    generator:
+      type: expression
+      expression: "makeup_rate * $param.makeup_conductivity_us_cm - blowdown_rate * $prev.conductivity_us_cm"
+      min: -100000
+      max: 100000
+
+  conductivity_us_cm:
+    kind: variable
+    data_type: Double
+    access: read
+    eu_range: [0, 10000]
+    default: 1700
+    generator:
+      type: integrator
+      initial_value: "$param.conductivity_setpoint_us_cm - 100"
+      gain: "1 / (3600 * $param.basin_volume_m3)"
+      bias_rate: 0
+      min: 0
+      max: 10000
+      wrap: false
+      input:
+        member: conductivity_net_rate
+    observation_effects:
+      - type: white_noise
+        strength: 0.001
+        scale: 2000
+      - type: drift
+        tau: 3600
+        sigma: 0.002
+        scale: 2000
+      - type: quantize
+        bits: 14
+
+  cycles_of_concentration:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 50]
+    generator:
+      type: expression
+      expression: "conductivity_us_cm / max($param.makeup_conductivity_us_cm, 1)"
+      min: 0
+      max: 50
+
+  # --- Accumulation ---
+  makeup_water_total:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: m3
+    eu_range: [0, 100000000]
+    generator:
+      type: integrator
+      initial_value: 0
+      gain: 0.00027778
+      bias_rate: 0
+      min: 0
+      max: 100000000
+      wrap: false
+      input:
+        member: makeup_rate
+
+  fan_run_hours:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: h
+    eu_range: [0, 4294967295]
+    generator:
+      type: integrator
+      initial_value: 0
+      gain: 0.00027778
+      bias_rate: 0
+      min: 0
+      max: 4294967295
+      wrap: false
+      input:
+        member: fan_enable_tag
+
+  # One per fan start (0 -> 1 of the enable between ticks)
+  fan_starts:
+    kind: variable
+    data_type: UInt32
+    access: read
+    unit: count
+    eu_range: [0, 4294967295]
+    default: 0
+    generator:
+      type: expression
+      expression: "$prev.fan_starts + max(0, fan_enable_tag - $prev.fan_enable_tag)"
+      min: 0
+      max: 4294967295
+
+  # --- State bindings ---
+  fault_active:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: fault-active
+    default: false
+
+  fault_count:
+    kind: variable
+    data_type: UInt16
+    access: read
+    unit: count
+    binding:
+      type: fault-count
+    default: 0
+
+  active_fault_code:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values:
+      [none, fill_fouling, fan_imbalance, fan_motor_trip, makeup_valve_stuck, gearbox_failure]
+    binding:
+      type: active-fault-code
+      fallback: none
+    default: "none"
+
+  lifecycle_stage:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [healthy, early_wear, degraded, advanced_wear, critical]
+    binding:
+      type: lifecycle-stage
+    default: "healthy"
+
+  health_state:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [healthy, early_wear, degraded, advanced_wear, critical, faulted]
+    binding:
+      type: health-state
+    default: "healthy"
+
+  availability_state:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [stopped, running, faulted]
+    binding:
+      type: availability-state
+      member: condenser_water_flow
+      operator: ">"
+      threshold: 1
+    default: "stopped"
+
+# Fill fouling widens the approach, so the fan runs faster and longer for the same duty and
+# fan power climbs; the gearbox vibrates more as it wears.
+lifecycle:
+  running_member: running
+  hours_member: fan_run_hours
+  stages:
+    - name: healthy
+      duration_hours: [6000, 9000]
+      effects: {}
+    - name: early_wear
+      duration_hours: [1500, 2500]
+      effects:
+        fill_fouling_pu: { offset: 0.1 }
+        fan_vibration: { multiplier: 1.25 }
+    - name: degraded
+      duration_hours: [800, 1500]
+      effects:
+        fill_fouling_pu: { offset: 0.2 }
+        fan_vibration: { multiplier: 1.5 }
+        fan_power_kw: { multiplier: 1.04 }
+    - name: advanced_wear
+      duration_hours: [300, 600]
+      effects:
+        fill_fouling_pu: { offset: 0.32 }
+        fan_vibration: { multiplier: 1.9 }
+        fan_power_kw: { multiplier: 1.08 }
+    - name: critical
+      duration_hours: [100, 250]
+      effects:
+        fill_fouling_pu: { offset: 0.45 }
+        fan_vibration: { multiplier: 2.4 }
+        fan_power_kw: { multiplier: 1.12 }
+
+faults:
+  # Scale or biofilm bloom on the fill: approach widens over an hour, fan works harder
+  - name: fill_fouling
+    trigger:
+      lifecycle_stage: early_wear
+      rate_per_hour: 0.002
+    effects:
+      fill_fouling_pu: { offset: 0.25, onset_s: 3600, duration_s: 14400 }
+
+  - name: fan_imbalance
+    trigger:
+      lifecycle_stage: degraded
+      condition: "fan_speed_pct > 30"
+      rate_per_hour: 0.005
+    effects:
+      fan_vibration: { multiplier: 1.6, onset_s: 600, duration_s: 7200 }
+      fan_power_kw: { multiplier: 1.06, onset_s: 600, duration_s: 7200 }
+
+  # Motor overload / vibration switch trip: the fan coasts down for 20 min, the cold water warms
+  - name: fan_motor_trip
+    trigger:
+      lifecycle_stage: advanced_wear
+      condition: "fan_speed_pct > 30"
+      rate_per_hour: 0.01
+    effects:
+      fan_speed_reference: { multiplier: 0, duration_s: 1200 }
+
+  # Makeup valve stuck shut: evaporation and blowdown draw the basin down
+  - name: makeup_valve_stuck
+    trigger:
+      condition: "condenser_water_flow > 1 AND evaporation_rate > 0.1"
+      rate_per_hour: 0.002
+    effects:
+      makeup_rate: { multiplier: 0, duration_s: 7200 }
+
+  # Terminal failure: a worn gearbox fails and the fan stops. Stays tripped (no duration_s) until
+  # ResetFault / Maintain / inject --clear. Rate fires within the stage's 100 h minimum ~99 %.
+  - name: gearbox_failure
+    trigger:
+      lifecycle_stage: critical
+      rate_per_hour: 0.05
+    effects:
+      fan_speed_reference: { multiplier: 0 }

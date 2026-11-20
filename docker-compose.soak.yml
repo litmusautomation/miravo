@@ -1,0 +1,215 @@
+# Long-run stress soak: one container per protocol stack.
+# Templates under tests/fixtures/stress/ are tiered by ~stream tags/s at 1s tick (see docs/wiki/05-builtin-asset-models-and-templates.md).
+# Defaults: MQTT/OPC UA stress-100k; Modbus stress-50k (register map limit). Override with MIRAVO_SOAK_TEMPLATE / MIRAVO_SOAK_MODBUS_TEMPLATE.
+#
+# Embedded web console (same origin as the admin API) — no `--no-ui`, so the SPA ships with the image:
+#   miravo-mqtt    → publish :8080 → http://localhost:8080/
+#   miravo-opcua   → publish :8081 → http://localhost:8081/
+#   miravo-modbus  → Modbus :1502, admin/console :8082 → http://localhost:8082/
+#
+# Admin server binds 0.0.0.0 inside containers. Login with admin/admin or set MIRAVO_ADMIN_PASSWORD per service.
+
+services:
+  miravo-mqtt:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: miravo:latest
+    user: "${UID:-10001}:${GID:-10001}"
+    init: true
+    command:
+      [
+        "-q",
+        "start",
+        "--log-format",
+        "json",
+        "--template",
+        "/stress/${MIRAVO_SOAK_TEMPLATE:-stress-100k}.miravo.yaml",
+        "--seed",
+        "${MIRAVO_SOAK_SEED:-42}",
+        "--summary-interval",
+        "${MIRAVO_SOAK_SUMMARY_INTERVAL:-60}",
+      ]
+    environment:
+      # Writable home — read_only root cannot host ~/.miravo; avoids persistence save failures + log spam
+      MIRAVO_HOME: /tmp/miravo
+      MIRAVO_NAME: soak-mqtt
+      # MIRAVO_ADMIN_PASSWORD: changeme
+      MIRAVO_ADMIN_PORT: 8080
+      MIRAVO_MQTT_HOST: 0.0.0.0
+      # Adapter tuning (uncomment to override template defaults)
+      # MIRAVO_MQTT_DRAIN_BUDGET: 16384
+      # MIRAVO_MQTT_BATCH_SIZE: 2048
+      # MIRAVO_MQTT_BROKER_CONCURRENCY: 500
+    ports:
+      - "1883:1883"
+      - "8080:8080"
+    volumes:
+      - ./tests/fixtures/stress:/stress:ro
+    read_only: true
+    tmpfs:
+      # Holds MIRAVO_HOME state, XDG paths, and runtime temp — counts toward mem_limit
+      - /tmp:size=2048m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    ulimits:
+      nofile:
+        soft: 1048576
+        hard: 1048576
+    stop_grace_period: 60s
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget -qO- http://127.0.0.1:$${MIRAVO_ADMIN_PORT:-8080}/api/healthz > /dev/null || exit 1",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 240s
+    restart: "no"
+    mem_limit: ${MIRAVO_SOAK_MQTT_MEM_LIMIT:-12g}
+    mem_reservation: ${MIRAVO_SOAK_MQTT_MEM_RESERVATION:-8g}
+    cpus: ${MIRAVO_SOAK_MQTT_CPUS:-4}
+    logging:
+      driver: json-file
+      options:
+        max-size: "100m"
+        max-file: "20"
+
+  miravo-opcua:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: miravo:latest
+    user: "${UID:-10001}:${GID:-10001}"
+    init: true
+    command:
+      [
+        "-q",
+        "start",
+        "--log-format",
+        "json",
+        "--template",
+        "/stress/${MIRAVO_SOAK_TEMPLATE:-stress-100k}.miravo.yaml",
+        "--seed",
+        "${MIRAVO_SOAK_SEED:-42}",
+        "--summary-interval",
+        "${MIRAVO_SOAK_SUMMARY_INTERVAL:-60}",
+        "--opcua",
+        "--no-mqtt",
+      ]
+    environment:
+      MIRAVO_HOME: /tmp/miravo
+      MIRAVO_NAME: soak-opcua
+      # MIRAVO_ADMIN_PASSWORD: changeme
+      MIRAVO_ADMIN_PORT: 8081
+      MIRAVO_OPCUA_HOST: 0.0.0.0
+      XDG_CONFIG_HOME: /tmp/opcua-config
+      # Adapter tuning (uncomment to override template defaults)
+      # MIRAVO_OPCUA_WRITE_BUDGET: 8192
+    ports:
+      - "4840:4840"
+      - "8081:8081"
+    volumes:
+      - ./tests/fixtures/stress:/stress:ro
+    read_only: true
+    tmpfs:
+      - /tmp:size=2048m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    ulimits:
+      nofile:
+        soft: 1048576
+        hard: 1048576
+    stop_grace_period: 60s
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget -qO- http://127.0.0.1:$${MIRAVO_ADMIN_PORT:-8081}/api/healthz > /dev/null || exit 1",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 240s
+    restart: "no"
+    mem_limit: ${MIRAVO_SOAK_OPCUA_MEM_LIMIT:-12g}
+    mem_reservation: ${MIRAVO_SOAK_OPCUA_MEM_RESERVATION:-8g}
+    cpus: ${MIRAVO_SOAK_OPCUA_CPUS:-4}
+    logging:
+      driver: json-file
+      options:
+        max-size: "100m"
+        max-file: "20"
+
+  miravo-modbus:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: miravo:latest
+    user: "${UID:-10001}:${GID:-10001}"
+    init: true
+    command:
+      [
+        "-q",
+        "start",
+        "--log-format",
+        "json",
+        "--template",
+        "/stress/${MIRAVO_SOAK_MODBUS_TEMPLATE:-stress-50k}.miravo.yaml",
+        "--seed",
+        "${MIRAVO_SOAK_SEED:-42}",
+        "--summary-interval",
+        "${MIRAVO_SOAK_SUMMARY_INTERVAL:-60}",
+        "--modbus",
+        "--no-mqtt",
+      ]
+    environment:
+      MIRAVO_HOME: /tmp/miravo
+      MIRAVO_NAME: soak-modbus
+      # MIRAVO_ADMIN_PASSWORD: changeme
+      MIRAVO_ADMIN_PORT: 8082
+      MIRAVO_MODBUS_HOST: 0.0.0.0
+      # Adapter tuning (uncomment to override template defaults)
+      # MIRAVO_MODBUS_PORT: 1502
+    ports:
+      - "1502:1502"
+      - "8082:8082"
+    volumes:
+      - ./tests/fixtures/stress:/stress:ro
+    read_only: true
+    tmpfs:
+      - /tmp:size=2048m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    ulimits:
+      nofile:
+        soft: 1048576
+        hard: 1048576
+    stop_grace_period: 60s
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget -qO- http://127.0.0.1:$${MIRAVO_ADMIN_PORT:-8082}/api/healthz > /dev/null || exit 1",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 240s
+    restart: "no"
+    mem_limit: ${MIRAVO_SOAK_MODBUS_MEM_LIMIT:-12g}
+    mem_reservation: ${MIRAVO_SOAK_MODBUS_MEM_RESERVATION:-8g}
+    cpus: ${MIRAVO_SOAK_MODBUS_CPUS:-4}
+    logging:
+      driver: json-file
+      options:
+        max-size: "100m"
+        max-file: "20"

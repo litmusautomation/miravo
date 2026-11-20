@@ -1,0 +1,843 @@
+schema_version: "2"
+model:
+  name: flow-control-valve
+  namespace: com.miravo.industrial.valve
+  description: "Pneumatic globe control valve with positioner. Flow = 0.865 x Cv x f(travel) x sqrt(differential pressure / specific gravity), with a linear, equal-percentage or quick-open characteristic. Optional three-way diverting mode (forward / divert flow). Travel follows a daily position schedule (or a bound controller output) at a finite stroke speed; the inlet pressure reads an upstream pump's discharge pressure. Reports cavitation index, actuator pressure, stroke count and valve vibration. Lifecycle packing and trim wear raise stiction and seat leakage; faults cover stiction, seat leakage, positioner drift, actuator air loss and cavitation. Sizing per ISA-75.01 / IEC 60534-2-1 (Kv = 0.865 Cv); 3-15 psi (0.2-1.0 bar) pneumatic positioner signal."
+
+# Approximation: the valve does not load the pump. Its flow is computed from the pump's
+# discharge pressure, but the pump's own flow_rate does not drop as the valve closes (no
+# system-curve coupling). Valve flow and pump flow therefore agree only near the operating
+# point the pump curve implies.
+
+display:
+  headline: [position_feedback_pct, flow_rate, differential_pressure_bar]
+
+parameters:
+  # US Cv at full open: 63 is a DN50 (2 in) globe valve
+  cv:
+    type: float
+    default: 63
+    min: 0.1
+    max: 2000
+  # 0 = linear, 1 = equal-percentage, 2 = quick-open; intermediate values blend the two nearest
+  characteristic:
+    type: int
+    default: 1
+    min: 0
+    max: 2
+  # Equal-percentage rangeability (max / min controllable flow)
+  rangeability:
+    type: float
+    default: 50
+    min: 10
+    max: 100
+  specific_gravity:
+    type: float
+    default: 1.0
+    min: 0.5
+    max: 2
+  # Used while inlet_pressure_bar is unbound
+  inlet_pressure_nominal_bar:
+    type: float
+    default: 4
+    min: 0.5
+    max: 16
+    unit: bar
+  # Used while destination_pressure_bar is unbound
+  outlet_pressure_nominal_bar:
+    type: float
+    default: 2
+    min: 0
+    max: 16
+    unit: bar
+  # Water at 25 degC
+  vapor_pressure_bar:
+    type: float
+    default: 0.032
+    min: 0.001
+    max: 2
+    unit: bar
+  # Spring action on air loss: 0 = fail closed (air-to-open), 100 = fail open (air-to-close)
+  fail_position_pct:
+    type: float
+    default: 0
+    min: 0
+    max: 100
+    unit: "%"
+  # Instrument air to the positioner; the actuator itself works on a 0.2-1.0 bar signal
+  supply_air_bar:
+    type: float
+    default: 4.0
+    min: 2
+    max: 8
+    unit: bar
+  # 0 = the daily position schedule / SetPosition; 1 = follow the position_command_pct input
+  position_follow:
+    type: int
+    default: 0
+    min: 0
+    max: 1
+  # 1 = three-way diverting valve (forward / divert ports), 0 = two-way throttling valve
+  three_way:
+    type: int
+    default: 0
+    min: 0
+    max: 1
+  # Full-stroke time (0 -> 100 % travel); 20 s is 5 %/s
+  stroke_time_s:
+    type: float
+    default: 20
+    min: 1
+    max: 300
+    unit: s
+
+inputs:
+  inlet_pressure_bar:
+    default: -1
+    unit: bar
+    flow: in
+    medium: water
+    description: "discharge_pressure of the pump that feeds this valve (the pipe draws pump -> valve). A value of -1 (the default) means unbound: the valve then uses inlet_pressure_nominal_bar. Any bound pressure of 0 bar or more is used as read."
+  destination_pressure_bar:
+    default: -1
+    unit: bar
+    flow: out
+    medium: water
+    description: "Pressure of the asset downstream of the valve (the pipe draws valve -> that asset). A value of -1 (the default) means unbound: the valve then uses outlet_pressure_nominal_bar."
+  position_command_pct:
+    default: 0
+    unit: "%"
+    description: "Controller output, 0-100 % open (a signal, so it draws no pipe). Only read when position_follow is 1; unbound it holds 0 (closed)."
+
+methods:
+  SetPosition:
+    description: "Set the valve position setpoint."
+    input_arguments:
+      position_pct:
+        data_type: Double
+        unit: "%"
+        description: "Requested opening, 0 = closed, 100 = fully open."
+    runtime:
+      type: set-members
+      writes:
+        - member: position_setpoint
+          argument: position_pct
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the setpoint request is accepted."
+  ResetFault:
+    description: "Reset active valve faults."
+    runtime:
+      type: clear-faults
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the reset request is accepted."
+  Maintain:
+    description: "Service the valve (repack the stem, lap the seat, calibrate the positioner): restore the healthy stage and clear faults."
+    runtime:
+      type: reset-lifecycle
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the maintenance request is accepted."
+
+members:
+  # --- Identity and nameplate ---
+  serial_number:
+    kind: property
+    data_type: String
+    access: read
+    default: "SN-0000"
+
+  model_number:
+    kind: property
+    data_type: String
+    access: read
+    default: "FCV-50"
+
+  manufacturer:
+    kind: property
+    data_type: String
+    access: read
+    default: "Miravo Industrial"
+
+  # --- Position command ---
+  # Daily schedule (night low, day shift higher) plus slow demand wander
+  position_setpoint:
+    kind: variable
+    data_type: Double
+    access: readwrite
+    unit: "%"
+    eu_range: [0, 100]
+    default: 40
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: 1.0
+          input:
+            generator:
+              type: timetable
+              repeat: true
+              interpolation: step
+              points:
+                - { time: 0, value: 40 }
+                - { time: 21600, value: 40 }
+                - { time: 28800, value: 65 }
+                - { time: 64800, value: 50 }
+                - { time: 79200, value: 35 }
+                - { time: 86400, value: 35 }
+        - weight: 1.0
+          input:
+            generator:
+              type: mean-reverting-noise
+              mean: 0
+              tau: 1800
+              sigma: 4
+              initial_value: 0
+              min: -12
+              max: 12
+      min: 0
+      max: 100
+
+  # Selected source: the schedule / SetPosition, or the bound controller output
+  position_command:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 100]
+    default: 40
+    generator:
+      type: expression
+      expression: "$param.position_follow * clamp($port.position_command_pct, 0, 100) + (1 - $param.position_follow) * position_setpoint"
+      min: 0
+      max: 100
+
+  # --- Actuator ---
+  # Instrument air at the positioner. An air_loss fault drives it to 0.
+  air_supply_bar:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: bar
+    eu_range: [0, 10]
+    default: 4
+    generator:
+      type: weighted-sum
+      bias: "$param.supply_air_bar"
+      terms:
+        - weight: 1.0
+          input:
+            generator:
+              type: mean-reverting-noise
+              mean: 0
+              tau: 300
+              sigma: 0.03
+              initial_value: 0
+              min: -0.1
+              max: 0.1
+      min: 0
+      max: 10
+
+  # 1 with at least 2 bar of supply, 0 at 1 bar or less (the actuator spring then wins)
+  air_available_pu:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    default: 1
+    generator:
+      type: expression
+      expression: "clamp(air_supply_bar - 1, 0, 1)"
+      min: 0
+      max: 1
+
+  # With air the positioner drives travel to the command; without it the spring drives it to the
+  # fail position
+  travel_target:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 100]
+    default: 40
+    generator:
+      type: expression
+      expression: "air_available_pu * position_command + (1 - air_available_pu) * $param.fail_position_pct"
+      min: 0
+      max: 100
+
+  # Stem friction (packing, trim) as the travel error the actuator must exceed to break away.
+  # Healthy packing is about 0.2 %; lifecycle wear and the stiction fault raise it.
+  stiction_band_pct:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 10]
+    default: 0.2
+    generator:
+      type: mean-reverting-noise
+      mean: 0.2
+      tau: 3600
+      sigma: 0.02
+      initial_value: 0.2
+      min: 0.1
+      max: 0.4
+
+  # Stick-slip: the stem holds its last position until the error exceeds the stiction band, then
+  # slips to the target. Between those events the valve lags the command and then jumps.
+  travel_demand_pct:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 100]
+    default: 40
+    generator:
+      type: expression
+      expression: "$prev.travel_pct + clamp((max(travel_target - $prev.travel_pct, $prev.travel_pct - travel_target) - stiction_band_pct) * 1000, 0, 1) * (travel_target - $prev.travel_pct)"
+      min: 0
+      max: 100
+
+  # Stem travel in stroke-scaled units. The slew rate is a plain number, so the limiter runs on
+  # travel x stroke_time_s / 20 at a fixed 5 /s: travel then moves at 100 / stroke_time_s %/s
+  # whatever the tick size (5 %/s = 20 s full stroke by default).
+  travel_scaled_pct:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 30000]
+    default: 40
+    generator:
+      type: slew-rate-limiter
+      rate_up: 5
+      rate_down: 5
+      initial_value: "40 * $param.stroke_time_s / 20"
+      input:
+        generator:
+          type: expression
+          expression: "travel_demand_pct * $param.stroke_time_s / 20"
+
+  # Actual stem travel, 0-100 %
+  travel_pct:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 100]
+    default: 40
+    generator:
+      type: expression
+      expression: "travel_scaled_pct * 20 / $param.stroke_time_s"
+      min: 0
+      max: 100
+
+  travel_pu:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    default: 0.4
+    generator:
+      type: expression
+      expression: "travel_pct / 100"
+      min: 0
+      max: 1
+
+  # Positioner readback of the stem: travel plus a small calibration offset
+  position_feedback_pct:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 100]
+    default: 40
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: 1.0
+          input:
+            member: travel_pct
+        - weight: 1.0
+          input:
+            generator:
+              type: mean-reverting-noise
+              mean: 0
+              tau: 3600
+              sigma: 0.05
+              initial_value: 0
+              min: -0.3
+              max: 0.3
+      min: 0
+      max: 100
+    observation_effects:
+      - type: white_noise
+        strength: 0.001
+      - type: quantize
+        bits: 14
+
+  # Pneumatic signal to the actuator: 0.2 bar closed to 1.0 bar open (air-to-open); reversed for a
+  # fail-open valve. Dumps to 0 on air loss. Diaphragm volume gives a few seconds of lag.
+  actuator_pressure_bar:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: bar
+    eu_range: [0, 1.2]
+    default: 0.52
+    generator:
+      type: first-order-lag
+      tau: 3
+      initial_value: "(1 - $param.fail_position_pct / 100) * 0.52 + $param.fail_position_pct / 100 * 0.68"
+      gain: 1
+      bias: 0
+      min: 0
+      max: 1.2
+      input:
+        generator:
+          type: expression
+          expression: "air_available_pu * ((1 - $param.fail_position_pct / 100) * (0.2 + 0.008 * travel_target) + $param.fail_position_pct / 100 * (1 - 0.008 * travel_target))"
+    observation_effects:
+      - type: white_noise
+        strength: 0.001
+      - type: quantize
+        bits: 14
+
+  # --- Line pressures ---
+  # Pressure wander of an unbound supply (pump and header ripple)
+  supply_wander_bar:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: bar
+    eu_range: [-0.3, 0.3]
+    generator:
+      type: mean-reverting-noise
+      mean: 0
+      tau: 600
+      sigma: 0.05
+      initial_value: 0
+      min: -0.2
+      max: 0.2
+
+  # Bound: the port as read. Unbound (-1 sentinel): nominal plus wander.
+  inlet_pressure:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: bar
+    eu_range: [0, 20]
+    default: 4
+    generator:
+      type: expression
+      expression: "clamp(($port.inlet_pressure_bar + 1) * 1000, 0, 1) * $port.inlet_pressure_bar + (1 - clamp(($port.inlet_pressure_bar + 1) * 1000, 0, 1)) * ($param.inlet_pressure_nominal_bar + supply_wander_bar)"
+      min: 0
+      max: 20
+    observation_effects:
+      - type: white_noise
+        strength: 0.0005
+      - type: quantize
+        bits: 12
+
+  outlet_pressure:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: bar
+    eu_range: [0, 20]
+    default: 2
+    generator:
+      type: expression
+      expression: "clamp(($port.destination_pressure_bar + 1) * 1000, 0, 1) * $port.destination_pressure_bar + (1 - clamp(($port.destination_pressure_bar + 1) * 1000, 0, 1)) * $param.outlet_pressure_nominal_bar"
+      min: 0
+      max: 20
+    observation_effects:
+      - type: white_noise
+        strength: 0.0005
+      - type: quantize
+        bits: 12
+
+  differential_pressure_bar:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: bar
+    eu_range: [0, 20]
+    default: 2
+    generator:
+      type: expression
+      expression: "max(inlet_pressure - outlet_pressure, 0)"
+      min: 0
+      max: 20
+    observation_effects:
+      - type: white_noise
+        strength: 0.0005
+      - type: quantize
+        bits: 12
+
+  # --- Flow ---
+  # Seat leakage as a share of full-open capacity: Class IV allows 0.01 %. Trim wear and the
+  # seat_leakage fault raise it.
+  seat_leakage_pct:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 20]
+    default: 0.01
+    generator:
+      type: mean-reverting-noise
+      mean: 0.01
+      tau: 3600
+      sigma: 0.001
+      initial_value: 0.01
+      min: 0.005
+      max: 0.02
+
+  # Relative flow capacity f(x) at x = travel / 100, blended between the characteristics:
+  # linear f = x; equal-percentage f = R^(x - 1); quick-open f = sqrt(x). The seat shuts off flow
+  # below 0.5 % travel. Leakage adds to f, capped at full capacity.
+  flow_coefficient_pu:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    default: 0.1
+    generator:
+      type: expression
+      expression: "min(clamp(1 - $param.characteristic, 0, 1) * travel_pu * clamp((travel_pu - 0.005) * 1000, 0, 1) + clamp(min($param.characteristic, 2 - $param.characteristic), 0, 1) * pow($param.rangeability, travel_pu - 1) * clamp((travel_pu - 0.005) * 1000, 0, 1) + clamp($param.characteristic - 1, 0, 1) * sqrt(max(travel_pu, 0)) * clamp((travel_pu - 0.005) * 1000, 0, 1) + seat_leakage_pct / 100, 1)"
+      min: 0
+      max: 1
+
+  # Q [m3/h] = 0.865 x Cv x f x sqrt(dP [bar] / SG)
+  flow_rate:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: m3/h
+    eu_range: [0, 400]
+    default: 25
+    generator:
+      type: expression
+      expression: "0.865 * $param.cv * max(flow_coefficient_pu, $param.three_way) * sqrt(max(differential_pressure_bar, 0) / $param.specific_gravity)"
+      min: 0
+      # full open at the 20 bar differential-pressure ceiling, water
+      max: "0.865 * $param.cv * 4.5"
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+        scale: 100
+      - type: gap
+        probability: 0.0005
+        duration: 5
+      - type: quantize
+        bits: 14
+
+  # Three-way valve: a diverting plug passes the full body capacity (the flow_rate equation above
+  # with f = 1, set by the system pressures, not by travel) and travel only steers it. The forward
+  # port gets travel_pu of the flow, the divert port the rest. Two-way: all flow is forward.
+  forward_share_pu:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    default: 1
+    generator:
+      type: expression
+      expression: "$param.three_way * travel_pu + (1 - $param.three_way)"
+      min: 0
+      max: 1
+
+  forward_flow_m3h:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: m3/h
+    eu_range: [0, 400]
+    default: 25
+    generator:
+      type: expression
+      expression: "flow_rate * forward_share_pu"
+      min: 0
+      max: "0.865 * $param.cv * 4.5"
+
+  divert_flow_m3h:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: m3/h
+    eu_range: [0, 400]
+    default: 0
+    generator:
+      type: expression
+      expression: "flow_rate * (1 - forward_share_pu)"
+      min: 0
+      max: "0.865 * $param.cv * 4.5"
+
+  # True in diversion: travel below 50 % (more flow to the divert port than forward). Always false
+  # on a two-way valve.
+  diverting:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: threshold
+      member: forward_share_pu
+      operator: "<"
+      threshold: 0.5
+    default: false
+
+  flowing:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: threshold
+      member: flow_rate
+      operator: ">"
+      threshold: 1
+    default: false
+
+  # --- Condition ---
+  # sigma = (P1 - Pv) / (P1 - P2) with absolute pressures (atmosphere 1.013 bar). Below about 2
+  # a globe valve starts to cavitate.
+  cavitation_index:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 50]
+    default: 2.5
+    generator:
+      type: expression
+      expression: "(inlet_pressure + 1.013 - $param.vapor_pressure_bar) / max(differential_pressure_bar, 0.01)"
+      min: 0
+      max: 50
+
+  # 0 at sigma 2, 1 at sigma 0.8; none without flow
+  cavitation_intensity_pu:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    default: 0
+    generator:
+      type: expression
+      expression: "clamp((2 - cavitation_index) / 1.2, 0, 1) * clamp(flow_rate - 1, 0, 1)"
+      min: 0
+      max: 1
+
+  # Body vibration: flow-induced baseline plus a cavitation term; zero with the valve shut
+  vibration_velocity:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: mm/s
+    eu_range: [0, 20]
+    default: 0.8
+    generator:
+      type: gate
+      enabled_member: flowing
+      disabled_value: 0
+      input:
+        generator:
+          type: weighted-sum
+          bias: 0
+          terms:
+            - weight: 1.0
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 0.35
+                  tau: 120
+                  sigma: 0.05
+                  initial_value: 0.35
+                  min: 0.15
+                  max: 0.7
+            - weight: 1.0
+              input:
+                generator:
+                  type: expression
+                  expression: "0.012 * flow_rate + 4 * cavitation_intensity_pu"
+                  min: 0
+                  max: 15
+          min: 0
+          max: 20
+    observation_effects:
+      - type: white_noise
+        strength: 0.005
+      - type: drift
+        tau: 1200
+        sigma: 0.002
+
+  # Stem travel per step in % of full stroke (absolute)
+  travel_step_pct:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 100]
+    default: 0
+    generator:
+      type: expression
+      expression: "max(travel_pct - $prev.travel_pct, $prev.travel_pct - travel_pct)"
+      min: 0
+      max: 100
+
+  # Full strokes: one count per 200 % of accumulated travel (0 -> 100 -> 0). Positioner dither
+  # counts; a stuck stem does not.
+  cycle_count:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: count
+    eu_range: [0, 4294967295]
+    default: 0
+    generator:
+      type: expression
+      expression: "$prev.cycle_count + travel_step_pct / 200"
+      min: 0
+      max: 4294967295
+
+  # --- State bindings ---
+  fault_active:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: fault-active
+    default: false
+
+  fault_count:
+    kind: variable
+    data_type: UInt16
+    access: read
+    unit: count
+    binding:
+      type: fault-count
+    default: 0
+
+  active_fault_code:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [none, stiction, seat_leakage, positioner_drift, actuator_air_loss, cavitation]
+    binding:
+      type: active-fault-code
+      fallback: none
+    default: "none"
+
+  lifecycle_stage:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [healthy, early_wear, degraded, advanced_wear, critical]
+    binding:
+      type: lifecycle-stage
+    default: "healthy"
+
+  health_state:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [healthy, early_wear, degraded, advanced_wear, critical, faulted]
+    binding:
+      type: health-state
+    default: "healthy"
+
+  availability_state:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [stopped, running, faulted]
+    binding:
+      type: availability-state
+      member: flow_rate
+      operator: ">"
+      threshold: 1
+    default: "stopped"
+
+# Packing and trim wear: friction raises the stiction band (the valve lags, then slips) and a worn
+# seat leaks. Hours advance while the valve passes flow.
+lifecycle:
+  running_member: flowing
+  stages:
+    - name: healthy
+      duration_hours: [6000, 10000]
+      effects: {}
+    - name: early_wear
+      duration_hours: [2000, 3000]
+      effects:
+        stiction_band_pct: { offset: 0.2 }
+        seat_leakage_pct: { offset: 0.02 }
+        vibration_velocity: { multiplier: 1.25 }
+    - name: degraded
+      duration_hours: [1000, 2000]
+      effects:
+        stiction_band_pct: { offset: 0.6 }
+        seat_leakage_pct: { offset: 0.1 }
+        vibration_velocity: { multiplier: 1.5 }
+    - name: advanced_wear
+      duration_hours: [400, 800]
+      effects:
+        stiction_band_pct: { offset: 1.4 }
+        seat_leakage_pct: { offset: 0.4 }
+        vibration_velocity: { multiplier: 1.9 }
+    - name: critical
+      duration_hours: [150, 300]
+      effects:
+        stiction_band_pct: { offset: 2.8 }
+        seat_leakage_pct: { offset: 1.2 }
+        vibration_velocity: { multiplier: 2.4 }
+
+faults:
+  # Packing friction beyond a 0.6 % band (degraded wear and later): the stem stops following small
+  # command changes and slips when the error builds up. Cascades from the lifecycle wear.
+  - name: stiction
+    trigger:
+      condition: "stiction_band_pct > 0.6 AND flow_rate > 5"
+      rate_per_hour: 0.05
+    effects:
+      stiction_band_pct: { offset: 2.5, onset_s: 300, duration_s: 7200 }
+
+  # A worn seat passes flow with the valve shut (up to 3 % of full capacity)
+  - name: seat_leakage
+    trigger:
+      lifecycle_stage: advanced_wear
+      rate_per_hour: 0.05
+    effects:
+      seat_leakage_pct: { offset: 3, onset_s: 600, duration_s: 14400 }
+
+  # Positioner zero shift: the readback reads 5 points above the real stem travel
+  - name: positioner_drift
+    trigger:
+      rate_per_hour: 0.01
+    effects:
+      position_feedback_pct: { offset: 5, onset_s: 600, duration_s: 28800 }
+
+  # Instrument air lost: the spring drives the valve to fail_position_pct
+  - name: actuator_air_loss
+    trigger:
+      rate_per_hour: 0.003
+    effects:
+      air_supply_bar: { multiplier: 0, onset_s: 30, duration_s: 1800 }
+
+  # Low cavitation index across a real pressure drop: the flow chokes and the body vibrates harder
+  - name: cavitation
+    trigger:
+      condition: "cavitation_index < 1.8 AND differential_pressure_bar > 1 AND flow_rate > 5"
+      rate_per_hour: 12
+    effects:
+      vibration_velocity: { offset: 2.5, duration_s: 600 }
+      flow_rate: { multiplier: 0.95, duration_s: 600 }

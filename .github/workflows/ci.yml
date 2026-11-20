@@ -1,0 +1,364 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  id-token: none
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: Typecheck, test, lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      MIRAVO_S7_CONTAINER_BUILD: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+
+      - &setup-bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.3"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Typecheck
+        run: bun run typecheck
+
+      - name: Build Linux x64 candidate and stage S7 for source tests
+        run: |
+          bun run scripts/build-standalone.ts --target linux-x64
+          install -D dist/linux-x64/native/miravo-s7.node packages/protocols/s7/native/lib/miravo-s7.node
+
+      - name: Test
+        run: bun run test
+
+      - name: Lint
+        run: bun run lint:ci
+
+      - name: Skill theme consistency
+        run: bun run gen:skill-theme --check
+
+      - name: Duplication check
+        run: bunx jscpd packages/shared/src/ packages/core/src/ packages/cli/src/ packages/protocols/mqtt/src/
+
+      - name: Unused code check
+        run: bun run knip
+
+      - name: Install script test
+        run: bun run test:install
+
+  pack-windows:
+    name: Pack Windows package
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - *setup-bun
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: 0.13.0
+
+      - name: Pack the Windows platform package
+        env:
+          MIRAVO_ZIG: zig
+        run: |
+          bun run scripts/build-standalone.ts --target windows-x64
+          VERSION=$(bun -e 'import { MIRAVO_VERSION } from "./packages/shared/src/constants.ts"; console.log(MIRAVO_VERSION)')
+          bun run scripts/pack-platform-package.ts windows-x64 "$VERSION"
+          mkdir -p npm-out
+          npm pack ./dist/windows-x64 --pack-destination npm-out
+          bun run scripts/test-packaged-runtime.ts --help
+          bun build --compile --target bun-windows-x64 scripts/test-packaged-runtime.ts --outfile npm-out/smoke.exe
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-windows-x64
+          path: npm-out/*
+          if-no-files-found: error
+
+  pack-candidates:
+    name: Pack candidate (${{ matrix.target }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: linux-x64, runner: ubuntu-latest }
+          - { target: linux-arm64, runner: ubuntu-24.04-arm }
+          - { target: linux-x64-musl, runner: ubuntu-latest }
+          - { target: linux-arm64-musl, runner: ubuntu-24.04-arm }
+          - { target: darwin-x64, runner: macos-15 }
+          - { target: darwin-arm64, runner: macos-15 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - *setup-bun
+      - name: Select reproducible Linux native compiler
+        if: startsWith(matrix.target, 'linux-')
+        run: echo "MIRAVO_S7_CONTAINER_BUILD=1" >> "$GITHUB_ENV"
+      - run: bun install --frozen-lockfile
+      - name: Build and pack one candidate and standalone smoke harness
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          VERSION=$(bun -e 'import { MIRAVO_VERSION } from "./packages/shared/src/constants.ts"; console.log(MIRAVO_VERSION)')
+          bun run scripts/build-standalone.ts --target "$TARGET"
+          bun run scripts/pack-platform-package.ts "$TARGET" "$VERSION"
+          mkdir -p npm-out
+          npm pack "./dist/$TARGET" --pack-destination npm-out
+          bun build --compile --target "bun-$TARGET" scripts/test-packaged-runtime.ts --outfile npm-out/smoke
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-${{ matrix.target }}
+          path: npm-out/*
+          if-no-files-found: error
+
+  packaged-runtime:
+    name: Installed runtime (${{ matrix.target }})
+    needs: pack-candidates
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    env:
+      TARGET: ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: linux-x64, runner: ubuntu-latest }
+          - { target: linux-arm64, runner: ubuntu-24.04-arm }
+          - { target: linux-x64-musl, runner: ubuntu-latest }
+          - { target: linux-arm64-musl, runner: ubuntu-24.04-arm }
+          - { target: darwin-x64, runner: macos-15 }
+          - { target: darwin-arm64, runner: macos-15 }
+    steps: &installed-runtime-steps
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm-${{ env.TARGET }}
+          path: candidate
+      - name: Enable explicit Rosetta execution when needed
+        if: env.TARGET == 'darwin-x64'
+        run: |
+          if [ "$(uname -m)" = arm64 ]; then
+            /usr/sbin/softwareupdate --install-rosetta --agree-to-license
+          fi
+      - name: Execute installed candidate without repository sources
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/smoke-logs"
+          cd candidate
+          set -- *.tgz
+          test "$#" -eq 1
+          case "$TARGET" in
+            *-musl)
+              chmod +x smoke
+              # Prebuilt Alpine runtime supplies system libraries; no apk/npm/bun installs.
+              # Override its entrypoint: only the compiled harness is executed.
+              # --init supplies docker-init as PID 1 to reap detached daemons, which
+              # the harness process itself never reaps (they become zombies and stop
+              # would time out while polling the PID).
+              docker run --rm --init --network none --user "$(id -u):$(id -g)" --entrypoint /candidate/smoke \
+                -v "$PWD:/candidate:ro" -v "$RUNNER_TEMP/smoke-logs:/logs" \
+                oven/bun:1.4.3-alpine "/candidate/$1" "$TARGET" --logs /logs
+              ;;
+            windows-x64)
+              ./smoke.exe "$1" "$TARGET" --logs "$RUNNER_TEMP/smoke-logs"
+              ;;
+            darwin-x64)
+              chmod +x smoke
+              arch -x86_64 ./smoke "$1" "$TARGET" --logs "$RUNNER_TEMP/smoke-logs"
+              ;;
+            *)
+              chmod +x smoke
+              ./smoke "$1" "$TARGET" --logs "$RUNNER_TEMP/smoke-logs"
+              ;;
+          esac
+      - name: Retain bounded logs and exact candidate hashes
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: runtime-evidence-${{ env.TARGET }}
+          path: ${{ runner.temp }}/smoke-logs/
+          if-no-files-found: warn
+          retention-days: 7
+
+  packaged-runtime-windows:
+    name: Installed runtime (windows-x64)
+    needs: pack-windows
+    runs-on: windows-2022
+    timeout-minutes: 12
+    env:
+      TARGET: windows-x64
+    steps: *installed-runtime-steps
+
+  install-windows:
+    name: Windows install script
+    needs: pack-windows
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - *setup-bun
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm-windows-x64
+          path: npm-out
+
+      - name: Install with install.ps1 (pwsh and Windows PowerShell)
+        shell: bash
+        run: bun run test:install:windows npm-out/*.tgz
+
+  integration:
+    name: Integration tests (${{ matrix.shard }}/2)
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - *setup-bun
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Integration tests
+        run: bun run test:integration --shard=${{ matrix.shard }}/2
+
+  web-runtime:
+    name: Web Pages build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+
+      - *setup-bun
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build Cloudflare Pages output
+        working-directory: packages/web
+        run: bun run build:pages
+
+  secrets:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - *setup-bun
+
+      - name: Scan the tree
+        run: bun run check:secrets
+
+      - name: Scan the pull request commits
+        if: github.event_name == 'pull_request'
+        run: |
+          docker run --rm -v "$PWD:/repo" \
+            -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo \
+            ghcr.io/gitleaks/gitleaks:v8.28.0 git /repo \
+            --redact --no-banner --exit-code 1 --config /repo/.gitleaks.toml \
+            --log-opts="${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
+
+  notices:
+    name: Third-party notices
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - *setup-bun
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Check notices
+        run: bun run check:notices
+
+  sign-off:
+    name: sign-off
+    if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Require Signed-off-by on every commit
+        run: bash scripts/check-sign-off.sh "${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
+
+  ci-gate:
+    name: ci-gate
+    if: always()
+    needs:
+      - check
+      - pack-windows
+      - pack-candidates
+      - packaged-runtime
+      - packaged-runtime-windows
+      - install-windows
+      - integration
+      - web-runtime
+      - secrets
+      - notices
+      - sign-off
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every job to pass
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+          EVENT: ${{ github.event_name }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          # sign-off checks human pull request commits, so it skips on pushes to main and on Dependabot PRs.
+          echo "$RESULTS" | jq -e --arg event "$EVENT" --arg author "$PR_AUTHOR" 'all(to_entries[];
+            .value.result == "success"
+            or (.key == "sign-off" and .value.result == "skipped"
+              and ($event != "pull_request" or $author == "dependabot[bot]")))' > /dev/null

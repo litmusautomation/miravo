@@ -1,0 +1,21 @@
+{
+  "name": "@miravo/content",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Built-in asset models and templates for the Miravo factory simulator",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/litmusautomation/miravo.git",
+    "directory": "packages/content"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "src/",
+    "templates/",
+    "models/"
+  ]
+}

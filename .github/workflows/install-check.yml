@@ -1,0 +1,92 @@
+name: Install check
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Published version, e.g. 0.15.0
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  id-token: none
+
+jobs:
+  provenance:
+    # npm does not generate provenance for private source repositories.
+    if: github.event.repository.private == false
+    name: Provenance
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: Every package carries a provenance attestation
+        run: |
+          for pkg in @litmusio/miravo \
+            @litmusio/miravo-cli-{linux-x64,linux-arm64,linux-x64-musl,linux-arm64-musl,darwin-x64,darwin-arm64,windows-x64}; do
+            # A just-published version can take a few minutes to reach every
+            # registry replica, hence the retries.
+            for attempt in 1 2 3 4 5; do
+              url="$(npm view "$pkg@$VERSION" dist.attestations.url 2>/dev/null || true)"
+              [ -n "$url" ] && break
+              [ "$attempt" = 5 ] && { echo "::error::$pkg@$VERSION has no provenance attestation"; exit 1; }
+              sleep 30
+            done
+            echo "$pkg@$VERSION: $url"
+          done
+
+  install:
+    name: Install on ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, macos-15, windows-2022]
+    env:
+      VERSION: ${{ inputs.version }}
+      MIRAVO_INSTALL_SKILL: "0"
+    steps:
+      # A just-published version can take a few minutes to reach the
+      # registry and the CDN, hence the retries.
+      - name: Install with install.sh
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          case "$VERSION" in
+            *-*) script_url="https://cdn.jsdelivr.net/npm/@litmusio/miravo@$VERSION/install.sh" ;;
+            *) script_url="https://miravo.litmus.dev/install" ;;
+          esac
+          for attempt in 1 2 3 4 5; do
+            curl -fsSL "$script_url" | bash -s -- --version "$VERSION" --no-modify-path && break
+            [ "$attempt" = 5 ] && exit 1
+            sleep 60
+          done
+          test "$("$HOME/.miravo/bin/miravo" --version)" = "$VERSION"
+          test -f "$HOME/.miravo/bin/console-dist/index.html"
+
+      - name: Install with install.ps1
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:MIRAVO_VERSION = $env:VERSION
+          $scriptUrl = if ($env:VERSION -like "*-*") { "https://cdn.jsdelivr.net/npm/@litmusio/miravo@$env:VERSION/install.ps1" } else { "https://miravo.litmus.dev/install.ps1" }
+          foreach ($attempt in 1..5) {
+            try {
+              irm $scriptUrl | iex
+              break
+            } catch {
+              if ($attempt -eq 5) { throw }
+              Start-Sleep -Seconds 60
+            }
+          }
+          $installed = & "$env:LOCALAPPDATA\Programs\miravo\miravo.exe" --version
+          if ($installed -ne $env:VERSION) { throw "installed $installed, expected $env:VERSION" }
+          if (-not (Test-Path "$env:LOCALAPPDATA\Programs\miravo\console-dist\index.html")) { throw "console-dist missing" }

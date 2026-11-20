@@ -1,0 +1,46 @@
+---
+title: "Architecture"
+description: "Comment une usine en marche partage ses valeurs en direct et où chercher les avertissements et les erreurs."
+icon: Cpu
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+## Valeurs de l'usine en direct
+
+Un template place les assets dans une usine. Chaque modèle définit le comportement de ses assets. La Console et vos clients de protocole lisent les valeurs de la même simulation. Chaque client voit les assets couverts par son protocole. Si un asset apparaît dans la Console mais manque dans un client, vérifiez le périmètre de ce protocole.
+
+## Diagnostic de l'usine
+
+Demandez à votre agent de vérifier les avertissements et les erreurs du moteur :
+
+<div className="miravo-prompt-blocks">
+
+```text
+Vérifie si l'usine en marche a des ticks lents ou des erreurs moteur. S'il y a des erreurs, montre-moi la dernière et les logs récents du moteur.
+```
+
+</div>
+
+Dans le terminal, lancez `miravo status` pour consulter l'état en direct. La commande `miravo logs --tail 100 --no-follow --channels engine` affiche les événements et les erreurs récents du moteur. Les avertissements de tick lent apparaissent dans le [journal du processus](/fr/docs/cli/logging).
+
+Un tick lent déclenche un avertissement de délai. Il avance quand même de la même durée simulée. Si ces avertissements se répètent, réduisez le nombre d'assets, augmentez `--tick` ou baissez `--speed`.
+
+Pour le contenu des événements ou le diagnostic par API, consultez les références de développement sur les [événements du moteur](https://github.com/litmusautomation/miravo/blob/main/packages/core/src/event-bus.ts), le [déroulement d'un tick](https://github.com/litmusautomation/miravo/blob/main/docs/wiki/01-core-engine.md#tick-pipeline) et la [synchronisation entre l'API admin et la Console](https://github.com/litmusautomation/miravo/blob/main/docs/wiki/06-admin-http-server.md#behavior).
+
+## Pages liées
+
+<Cards>
+  <Card title="Périmètre des protocoles" href="/fr/docs/core/templates#choisir-les-protocoles-et-leur-périmètre">
+    Vérifiez quels assets un protocole expose.
+  </Card>
+  <Card title="Persistance" href="/fr/docs/core/persistence">
+    Vérifiez ce que l'usine restaure après un redémarrage.
+  </Card>
+  <Card title="miravo status" href="/fr/docs/cli/reference#miravo-status">
+    Inspectez une usine en marche et ses endpoints.
+  </Card>
+  <Card title="miravo logs" href="/fr/docs/cli/reference#miravo-logs">
+    Filtrez les événements récents de l'usine ou suivez-les en direct.
+  </Card>
+</Cards>

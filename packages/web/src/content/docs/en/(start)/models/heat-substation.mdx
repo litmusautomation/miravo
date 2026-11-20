@@ -1,0 +1,79 @@
+---
+title: "District heating substation"
+description: "Follow heat from a district heating network into a building loop."
+icon: ThermometerSun
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="District heating substation model illustration"
+    className="mx-auto block aspect-[3/2] h-auto max-h-[28rem] w-auto max-w-full rounded-[var(--miravo-radius-stadium-sm)] object-contain"
+    src="/maquette/spec-heat-substation.webp"
+  />
+</div>
+
+A plate heat exchanger transfers heat from the network to a building. The building's heat demand follows outdoor temperature and occupancy. In [District Heating](/docs/templates/district-heating), the hospital, university, offices and housing share network heat, with a different pipe delay for each customer.
+
+## Model test
+
+Ask your agent to run the test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Start the district heating template. Stick the valve on sub-hospital-001 and show me the valve position, primary flow and how the secondary supply responds.
+```
+
+</div>
+
+To run the test yourself, [install Miravo](/docs#install-miravo-yourself) and run these commands in a terminal when the simulator is stopped.
+
+```bash
+miravo start -t district-heating -d
+miravo inject sub-hospital-001 valve_stuck
+```
+
+In the Console, open [**Assets**](/docs/console/assets) and select `sub-hospital-001`. To clear the fault, add `--clear` to the `miravo inject` command.
+
+## Readings and states
+
+| Value | Unit |
+| --- | --- |
+| Run command and running state | Boolean |
+| Occupancy | pu |
+| Outdoor, plant supply, primary and secondary temperatures | °C |
+| Secondary supply setpoint, exchanger approach and primary temperature difference | °C |
+| Space heating demand, total heat demand and heat delivered | kW |
+| Valve reference and position, circulation pump speed | % |
+| Primary flow | m³/h |
+| Heat delivered over time | kWh |
+| Fault count, active fault code, lifecycle and health | Boolean, count, states |
+
+## Failure modes
+
+- Heat exchanger fouling. The exchanger approach widens and the secondary supply cools.
+- Stuck valve. The control valve moves toward 40% and stays there for the fault.
+- Low temperature difference. Primary return temperature rises and the primary temperature drop shrinks.
+
+## Connections and settings
+
+Feed boiler supply temperature to each substation and set its pipe delay to see when a boiler fault reaches each customer. Without a connection, the model uses 92 °C. You can also share one outdoor temperature across customers.
+
+## Related pages
+
+<Cards>
+  <Card title="Models" href="/docs/models">
+    Find another piece of equipment for your plant.
+  </Card>
+  <Card title="Tags" href="/docs/console/tags">
+    Find the address your client needs to read.
+  </Card>
+  <Card title="Inspect the model" href="/docs/cli/reference#miravo-models-inspect">
+    Look up exact tag names, defaults and faults with `miravo models inspect heat-substation`.
+  </Card>
+  <Card title="Custom models" href="/docs/core/custom-content">
+    Copy this model into a template and adapt its behavior.
+  </Card>
+</Cards>

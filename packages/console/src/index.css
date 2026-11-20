@@ -1,0 +1,874 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@miravo/shared/src/brand.css";
+
+:root {
+  --background: var(--miravo-background);
+  --chrome: var(--miravo-chrome);
+  --foreground: var(--miravo-foreground);
+  --card: transparent;
+  --card-foreground: var(--miravo-foreground);
+  --popover: var(--miravo-card);
+  --popover-foreground: var(--miravo-foreground);
+
+  --primary: var(--miravo-primary);
+  --primary-foreground: var(--miravo-primary-foreground);
+
+  --secondary: var(--miravo-secondary);
+  --secondary-foreground: var(--miravo-foreground);
+  --muted: color-mix(
+    in srgb,
+    var(--miravo-primary) 3%,
+    var(--miravo-secondary)
+  );
+  --muted-foreground: var(--miravo-muted-foreground);
+  --accent: color-mix(
+    in srgb,
+    var(--miravo-primary) 6%,
+    var(--miravo-background)
+  );
+  --accent-foreground: var(--miravo-foreground);
+
+  --destructive: var(--miravo-destructive);
+
+  --border: var(--miravo-secondary);
+  --input: var(--miravo-secondary);
+  --ring: var(--miravo-ring);
+
+  --chart-1: var(--miravo-chart-1);
+  --chart-2: var(--miravo-chart-2);
+  --chart-3: var(--miravo-chart-3);
+  --chart-4: var(--miravo-chart-4);
+  --chart-5: var(--miravo-chart-5);
+
+  --font-heading: var(--miravo-font-heading);
+  --font-body: var(--miravo-font-body);
+  --font-mono: var(--miravo-font-mono);
+
+  --sidebar: var(--miravo-sidebar);
+  --sidebar-foreground: var(--miravo-foreground);
+  --sidebar-primary: var(--miravo-primary);
+  --sidebar-primary-foreground: var(--miravo-primary-foreground);
+  --sidebar-accent: color-mix(
+    in srgb,
+    var(--miravo-foreground) 6%,
+    var(--miravo-sidebar)
+  );
+  --sidebar-accent-foreground: var(--miravo-foreground);
+  --sidebar-border: var(--miravo-secondary);
+  --sidebar-ring: var(--miravo-ring);
+
+  --success: var(--miravo-success);
+  --warning: var(--miravo-warning);
+  --info: var(--miravo-info);
+
+  --tooltip: var(--miravo-gray-6);
+  --tooltip-foreground: var(--miravo-gray-2);
+  --tooltip-border: var(--miravo-gray-4);
+}
+
+
+@theme inline {
+  --font-sans: var(--font-body);
+  --font-mono: var(--miravo-font-mono);
+
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-chrome: var(--chrome);
+  --color-background: var(--background);
+  --color-tooltip-foreground: var(--tooltip-foreground);
+  --color-tooltip-border: var(--tooltip-border);
+  --color-tooltip: var(--tooltip);
+
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
+
+  --radius-sm: var(--miravo-radius-tight);
+  --radius-md: var(--miravo-radius-tight);
+  --radius-lg: var(--miravo-radius-stadium-sm);
+  --radius-xl: var(--miravo-radius-stadium-sm);
+  --radius-2xl: var(--miravo-radius-stadium-lg);
+  --radius-3xl: var(--miravo-radius-stadium-lg);
+  --radius-4xl: var(--miravo-radius-stadium-lg);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(
+        in srgb,
+        var(--muted-foreground) 30%,
+        transparent
+      )
+      transparent;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-family: var(--font-body);
+    font-weight: var(--miravo-weight-body);
+    line-height: 1.6;
+  }
+  html {
+    @apply font-sans;
+  }
+  h1 {
+    font-family: var(--font-heading);
+    font-size: 2.25rem;
+    line-height: 1.15;
+    letter-spacing: var(--miravo-tracking-heading);
+    font-weight: var(--miravo-weight-medium);
+  }
+  h2 {
+    font-family: var(--font-heading);
+    font-size: 1.875rem;
+    line-height: 1.2;
+    letter-spacing: var(--miravo-tracking-heading);
+    font-weight: var(--miravo-weight-medium);
+  }
+  h3 {
+    font-family: var(--font-heading);
+    font-size: 1.5rem;
+    line-height: 1.25;
+    letter-spacing: var(--miravo-tracking-heading);
+    font-weight: var(--miravo-weight-medium);
+  }
+  h4,
+  h5,
+  h6 {
+    font-family: var(--font-heading);
+    letter-spacing: -0.01em;
+  }
+  code,
+  pre {
+    font-family: var(--font-mono);
+  }
+  button,
+  [role="button"] {
+    cursor: pointer;
+  }
+}
+
+@layer components {
+  .asset-detail-page :focus:not(:focus-visible) {
+    outline: none;
+    --tw-ring-width: 0;
+    --tw-ring-offset-width: 0;
+  }
+}
+
+@layer utilities {
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.blueprint-card {
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 19px,
+      var(--miravo-gray-7) 19px,
+      var(--miravo-gray-7) 20px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      transparent,
+      transparent 19px,
+      var(--miravo-gray-7) 19px,
+      var(--miravo-gray-7) 20px
+    );
+  background-size: 20px 20px;
+}
+
+.miravo-shell-layout {
+  --header-height: 2.25rem;
+}
+.miravo-shell-layout [data-slot="sidebar-container"] {
+  top: var(--header-height);
+  height: calc(100svh - var(--header-height));
+}
+
+.catalog-card-frame {
+  --_frame: var(--miravo-primary);
+  border-color: color-mix(in srgb, var(--_frame) 18%, var(--miravo-secondary));
+  transition:
+    border-color var(--miravo-duration-base) var(--miravo-ease),
+    box-shadow var(--miravo-duration-base) var(--miravo-ease);
+}
+
+.catalog-card-frame::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1.5px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--_frame) 55%, transparent) 18%,
+    var(--_frame) 50%,
+    color-mix(in srgb, var(--_frame) 55%, transparent) 82%,
+    transparent
+  );
+  z-index: 2;
+  opacity: 0.45;
+  transition: opacity var(--miravo-duration-base) var(--miravo-ease);
+}
+
+.catalog-card-frame::after {
+  content: "";
+  position: absolute;
+  inset: 10px;
+  pointer-events: none;
+  z-index: 1;
+  background:
+    linear-gradient(var(--_frame), var(--_frame)) no-repeat 0 0 / 18px 1.5px,
+    linear-gradient(var(--_frame), var(--_frame)) no-repeat 0 0 / 1.5px 18px,
+    linear-gradient(var(--_frame), var(--_frame)) no-repeat
+      100% 0 / 18px 1.5px,
+    linear-gradient(var(--_frame), var(--_frame)) no-repeat 100% 0 / 1.5px 18px,
+    linear-gradient(var(--_frame), var(--_frame)) no-repeat
+      0 100% / 18px 1.5px,
+    linear-gradient(var(--_frame), var(--_frame)) no-repeat 0 100% / 1.5px 18px,
+    linear-gradient(var(--_frame), var(--_frame)) no-repeat
+      100% 100% / 18px 1.5px,
+    linear-gradient(var(--_frame), var(--_frame)) no-repeat 100% 100% / 1.5px
+      18px,
+    linear-gradient(var(--_frame), var(--_frame))
+      no-repeat 50% 0 / 1px 4px,
+    linear-gradient(var(--_frame), var(--_frame)) no-repeat 50% 100% / 1px 4px,
+    linear-gradient(var(--_frame), var(--_frame)) no-repeat 0 50% / 4px 1px,
+    linear-gradient(var(--_frame), var(--_frame)) no-repeat 100% 50% / 4px 1px;
+  opacity: 0.3;
+  transition:
+    opacity var(--miravo-duration-base) var(--miravo-ease),
+    background-size var(--miravo-duration-base) var(--miravo-ease);
+}
+
+.catalog-card-frame:hover {
+  border-color: color-mix(in srgb, var(--_frame) 35%, var(--miravo-secondary));
+  box-shadow:
+    0 0 24px -6px color-mix(in srgb, var(--_frame) 12%, transparent),
+    inset 0 0 30px -12px color-mix(in srgb, var(--_frame) 5%, transparent);
+}
+
+.catalog-card-frame:hover::before {
+  opacity: 0.85;
+}
+
+.catalog-card-frame:hover::after {
+  opacity: 0.6;
+  background-size:
+    26px 1.5px,
+    1.5px 26px,
+    26px 1.5px,
+    1.5px 26px,
+    26px 1.5px,
+    1.5px 26px,
+    26px 1.5px,
+    1.5px 26px,
+    1px 6px,
+    1px 6px,
+    6px 1px,
+    6px 1px;
+}
+
+.blueprint-title {
+  font-size: 0.875rem;
+  font-weight: var(--miravo-weight-strong);
+  text-transform: uppercase;
+  letter-spacing: var(--miravo-tracking-eyebrow);
+}
+
+.blueprint-stat {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.protocol-card-art {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--miravo-radius-stadium-sm);
+  border-color: color-mix(in srgb, var(--foreground) 7%, var(--border));
+  background: transparent;
+  transform: translateY(0);
+  will-change: transform;
+  transition:
+    border-color var(--miravo-duration-base) var(--miravo-ease),
+    box-shadow var(--miravo-duration-base) var(--miravo-ease),
+    transform var(--miravo-duration-base) var(--miravo-ease);
+}
+
+.protocol-card-art:hover {
+  border-color: color-mix(in srgb, var(--foreground) 22%, var(--border));
+  transform: translateY(-1px);
+  box-shadow:
+    0 14px 40px -20px color-mix(in srgb, var(--foreground) 12%, transparent),
+    inset 0 1px 0 var(--miravo-inset-highlight);
+}
+
+.protocol-card-live-dot {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: var(--miravo-radius-pill);
+  background: var(--success);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--success) 50%, transparent),
+    0 0 12px color-mix(in srgb, var(--success) 42%, transparent);
+  animation: protocol-card-live-dot 2.4s ease-in-out infinite;
+}
+
+.protocol-card-metric-readout {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  padding: 0.2rem 0.5rem;
+  border-radius: var(--miravo-radius-tight);
+  border: 1px solid var(--border);
+  background: transparent;
+  font-size: 0.6875rem;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.protocol-card-art-body {
+  position: relative;
+  z-index: 2;
+  border-top-color: var(--border);
+  background: transparent;
+}
+
+@keyframes protocol-card-live-dot {
+  0%,
+  100% {
+    opacity: 0.85;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+}
+
+.community-teaser {
+  --ct-glow: var(--miravo-primary);
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--ct-glow) 16%, var(--border));
+  transition: box-shadow var(--miravo-duration-base) var(--miravo-ease);
+}
+
+.blueprint-card.group:hover .community-teaser {
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--ct-glow) 28%, var(--border)),
+    0 0 28px -14px color-mix(in srgb, var(--ct-glow) 14%, transparent);
+}
+
+.community-teaser::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    linear-gradient(
+      118deg,
+      transparent 0%,
+      transparent 42%,
+      color-mix(in srgb, var(--ct-glow) 9%, transparent) 50%,
+      transparent 58%,
+      transparent 100%
+    ),
+    radial-gradient(
+      ellipse 75% 65% at 12% 48%,
+      color-mix(in srgb, var(--ct-glow) 11%, transparent),
+      transparent 58%
+    ),
+    radial-gradient(
+      ellipse 55% 50% at 92% 78%,
+      color-mix(in srgb, var(--miravo-warning) 5%, transparent),
+      transparent 55%
+    ),
+    radial-gradient(
+      ellipse 60% 80% at 50% 50%,
+      color-mix(in srgb, var(--ct-glow) 5%, transparent),
+      transparent
+    );
+  background-size:
+    220% 220%,
+    100% 100%,
+    100% 100%,
+    100% 100%;
+  background-position:
+    0% 50%,
+    center,
+    center,
+    center;
+  pointer-events: none;
+  animation: community-teaser-sweep 22s ease-in-out infinite alternate;
+}
+
+.community-teaser::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-image:
+    repeating-linear-gradient(
+      -12deg,
+      transparent,
+      transparent 14px,
+      color-mix(in srgb, var(--foreground) 2.5%, transparent) 14px,
+      color-mix(in srgb, var(--foreground) 2.5%, transparent) 15px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      transparent,
+      transparent 31px,
+      color-mix(in srgb, var(--ct-glow) 4%, transparent) 31px,
+      color-mix(in srgb, var(--ct-glow) 4%, transparent) 32px
+    );
+  opacity: 0.35;
+  pointer-events: none;
+  mask-image: radial-gradient(
+    ellipse 85% 75% at 50% 50%,
+    black 20%,
+    transparent 75%
+  );
+}
+
+.community-teaser-module {
+  clip-path: polygon(
+    0 10px,
+    10px 0,
+    calc(100% - 10px) 0,
+    100% 10px,
+    100% calc(100% - 10px),
+    calc(100% - 10px) 100%,
+    10px 100%,
+    0 calc(100% - 10px)
+  );
+}
+
+.community-teaser-module::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: 2px;
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--ct-glow) 35%, transparent),
+    transparent 40%,
+    transparent 60%,
+    color-mix(in srgb, var(--ct-glow) 18%, transparent)
+  );
+  opacity: 0.45;
+  z-index: 0;
+  animation: community-teaser-border-glow 5.5s ease-in-out infinite alternate;
+}
+
+.community-teaser-icon-ring {
+  animation: community-teaser-pulse 3.2s ease-in-out infinite;
+}
+
+.community-teaser-soon {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ct-glow) 25%, transparent);
+}
+
+@keyframes community-teaser-sweep {
+  0% {
+    background-position:
+      0% 40%,
+      center,
+      center,
+      center;
+  }
+  100% {
+    background-position:
+      100% 60%,
+      center,
+      center,
+      center;
+  }
+}
+
+@keyframes community-teaser-border-glow {
+  0% {
+    opacity: 0.28;
+  }
+  100% {
+    opacity: 0.55;
+  }
+}
+
+@keyframes community-teaser-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--ct-glow) 28%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 28px 2px color-mix(in srgb, var(--ct-glow) 12%, transparent);
+  }
+}
+
+.env-orbital {
+  --_status: var(--miravo-gray-4);
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--miravo-radius-stadium-sm);
+  border-color: color-mix(in srgb, var(--_status) 18%, var(--border));
+  background: var(--miravo-background);
+  transition:
+    border-color var(--miravo-duration-slow) var(--miravo-ease),
+    box-shadow var(--miravo-duration-slow) var(--miravo-ease);
+}
+
+.env-orbital::before {
+  content: "";
+  position: absolute;
+  inset: -30%;
+  background: radial-gradient(
+    ellipse 50% 45% at 50% 42%,
+    color-mix(in srgb, var(--_status) 10%, transparent),
+    transparent 70%
+  );
+  pointer-events: none;
+  z-index: 0;
+  transition: opacity var(--miravo-duration-slow) var(--miravo-ease);
+  opacity: 0.5;
+}
+
+.env-orbital:hover {
+  border-color: color-mix(in srgb, var(--_status) 35%, var(--border));
+  box-shadow:
+    0 0 32px -8px color-mix(in srgb, var(--_status) 16%, transparent),
+    inset 0 0 24px -12px color-mix(in srgb, var(--_status) 6%, transparent);
+}
+
+.env-orbital:hover::before {
+  opacity: 1;
+}
+
+.env-orbital-path {
+  border-top: 1px dashed color-mix(in srgb, var(--_status) 30%, var(--border));
+  transition: border-color var(--miravo-duration-slow) var(--miravo-ease);
+}
+
+.env-orbital:hover .env-orbital-path {
+  border-color: color-mix(in srgb, var(--_status) 55%, var(--border));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .community-teaser,
+  .protocol-card-art,
+  .env-orbital {
+    transition: none;
+  }
+
+  .protocol-card-art:hover {
+    transform: none;
+  }
+
+  .env-orbital::before {
+    transition: none;
+  }
+
+  .community-teaser::before,
+  .community-teaser-module::before,
+  .community-teaser-icon-ring {
+    animation: none;
+  }
+
+  .protocol-card-live-dot {
+    animation: none;
+  }
+}
+
+
+/* Suppress the browser default cross-fade on the root snapshot. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+@keyframes vt-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+::view-transition-new(.fade-in) {
+  animation: vt-fade-in var(--miravo-duration-fast) var(--miravo-ease) both;
+}
+
+@keyframes vt-slide-from-right {
+  from {
+    transform: translateX(28px);
+    opacity: 0;
+  }
+}
+
+@keyframes vt-slide-to-left {
+  to {
+    transform: translateX(-28px);
+    opacity: 0;
+  }
+}
+
+::view-transition-new(.slide-from-right) {
+  animation: vt-slide-from-right var(--miravo-duration-base) var(--miravo-ease)
+    both;
+}
+
+::view-transition-old(.slide-to-left) {
+  animation: vt-slide-to-left var(--miravo-duration-base) var(--miravo-ease)
+    both;
+}
+
+@keyframes vt-slide-from-left {
+  from {
+    transform: translateX(-28px);
+    opacity: 0;
+  }
+}
+
+@keyframes vt-slide-to-right {
+  to {
+    transform: translateX(28px);
+    opacity: 0;
+  }
+}
+
+::view-transition-new(.slide-from-left) {
+  animation: vt-slide-from-left var(--miravo-duration-base) var(--miravo-ease)
+    both;
+}
+
+::view-transition-old(.slide-to-right) {
+  animation: vt-slide-to-right var(--miravo-duration-base) var(--miravo-ease)
+    both;
+}
+
+@keyframes auth-loader-glow-a {
+  0%,
+  100% {
+    transform: translate(-50%, -50%) translate(0, 0) scale(1);
+    opacity: 0.45;
+  }
+  33% {
+    transform: translate(-50%, -50%) translate(8%, -10%) scale(1.08);
+    opacity: 0.6;
+  }
+  66% {
+    transform: translate(-50%, -50%) translate(-12%, 6%) scale(0.92);
+    opacity: 0.38;
+  }
+}
+
+@keyframes auth-loader-glow-b {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+    opacity: 0.35;
+  }
+  40% {
+    transform: translate(-14%, 8%) scale(1.12);
+    opacity: 0.5;
+  }
+  75% {
+    transform: translate(10%, -12%) scale(0.88);
+    opacity: 0.28;
+  }
+}
+
+@keyframes auth-loader-grid-drift {
+  from {
+    background-position:
+      0 0,
+      0 0;
+  }
+  to {
+    background-position:
+      48px 48px,
+      48px 48px;
+  }
+}
+
+@keyframes auth-loader-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.auth-screen-loader__glow {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(72px);
+  will-change: transform, opacity;
+}
+
+.auth-screen-loader__glow--amber {
+  left: 50%;
+  top: 42%;
+  width: min(78vw, 560px);
+  height: min(78vw, 560px);
+  transform: translate(-50%, -50%);
+  background: radial-gradient(
+    circle at 40% 40%,
+    color-mix(in srgb, var(--miravo-primary) 42%, transparent) 0%,
+    transparent 68%
+  );
+  animation: auth-loader-glow-a 16s ease-in-out infinite;
+}
+
+.auth-screen-loader__glow--cyan {
+  right: 6%;
+  bottom: 12%;
+  width: min(52vw, 380px);
+  height: min(52vw, 380px);
+  background: radial-gradient(
+    circle at 60% 50%,
+    color-mix(in srgb, var(--miravo-info) 28%, transparent) 0%,
+    transparent 72%
+  );
+  animation: auth-loader-glow-b 20s ease-in-out infinite;
+}
+
+.auth-screen-loader__grid {
+  position: absolute;
+  inset: -1px;
+  opacity: 0.055;
+  background-image:
+    linear-gradient(
+      color-mix(in srgb, var(--miravo-gray-3) 55%, transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--miravo-gray-3) 55%, transparent) 1px,
+      transparent 1px
+    );
+  background-size: 48px 48px;
+  animation: auth-loader-grid-drift 28s linear infinite;
+  mask-image: radial-gradient(
+    ellipse 85% 70% at 50% 45%,
+    black 15%,
+    transparent 72%
+  );
+}
+
+.auth-screen-loader__vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse 75% 65% at 50% 48%,
+    transparent 0%,
+    color-mix(in srgb, var(--miravo-background) 88%, transparent) 100%
+  );
+  pointer-events: none;
+}
+
+.auth-screen-loader__spinner {
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--miravo-radius-pill);
+  border: 2px solid color-mix(in srgb, var(--miravo-gray-4) 65%, transparent);
+  border-top-color: color-mix(in srgb, var(--miravo-primary) 92%, transparent);
+  border-right-color: color-mix(
+    in srgb,
+    var(--miravo-primary) 35%,
+    transparent
+  );
+  animation: auth-loader-spin 0.85s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: 0.01ms !important;
+  }
+
+  .auth-screen-loader__glow--amber,
+  .auth-screen-loader__glow--cyan {
+    animation: none;
+    opacity: 0.4;
+  }
+
+  .auth-screen-loader__grid {
+    animation: none;
+  }
+
+  .auth-screen-loader__spinner {
+    animation: none;
+    border-color: color-mix(in srgb, var(--miravo-gray-4) 65%, transparent);
+    border-top-color: color-mix(
+      in srgb,
+      var(--miravo-primary) 85%,
+      transparent
+    );
+  }
+}
+
+.conveyor-flow {
+  background-image: repeating-linear-gradient(
+    90deg,
+    var(--success) 0 6px,
+    transparent 6px 12px
+  );
+  background-size: 12px 100%;
+  opacity: 0.75;
+  animation: miravo-conveyor 0.9s linear infinite;
+}
+
+@keyframes miravo-conveyor {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 12px 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .conveyor-flow {
+    animation: none;
+  }
+}

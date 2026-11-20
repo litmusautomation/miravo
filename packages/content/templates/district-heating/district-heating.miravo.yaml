@@ -1,0 +1,281 @@
+# DISTRICT HEATING — Heat Plant, Trunk Network and Customer Substations
+#
+# A city heat plant feeding four customers through a trunk network.
+#
+# Plant: three gas hot-water boilers, two primary pumps and a 100 m3 thermal
+# accumulator that buffers the load. The boilers are one lead/lag group: they
+# fire to the heat the four substations actually take (about 6.1 MW of design
+# load against 3 x 2.5 MW). boiler-001 leads and never drops below its 40 %
+# base-load firing floor, so the network holds 90 degC overnight instead of
+# cooling; boiler-002 cuts in once the load passes 2.5 MW and boiler-003 once it
+# passes 5 MW, and the boilers that are not needed stand cold. Their return
+# temperature is the one the network sends back (university substation).
+#
+# Water balance: the four substations draw their primary flow out of the
+# accumulator, and the duty network pump delivers exactly that flow
+# (network-pump-001 duty, network-pump-002 standby). A level-controlled inlet
+# valve refills the accumulator as it falls and the duty primary pump
+# (primary-pump-001 duty, primary-pump-002 standby) delivers what the valve
+# passes, so the level breathes with the load and the plant never drains or
+# overflows. A standby pump starts only when its duty pump has tripped.
+#
+# Substations: a hospital, a university, a residential block and an office
+# park. Each has its own design load and pipe delay, so a plant supply change
+# reaches the hospital in 4 min and the far office park in 28 min. Outdoor
+# temperature runs a seasonal and daily cycle (t=0 is 1 January), so heat
+# demand follows the weather; all four share the hospital's weather, as one
+# city does. Use a high time multiplier to see winter and summer. Every
+# substation's network_supply_temp input is bound to the lead boiler's
+# supply_temperature, so a boiler fault or trip travels down the network and
+# shows up on each substation's primary supply after its pipe delay.
+#
+# 12 assets · 5 unique models
+
+kind: MiravoTemplate
+version: "1"
+name: "District Heating"
+description: "City district heating: three gas boilers, thermal accumulator, primary and trunk network pumps, and four customer substations (hospital, university, residential, office) with seasonal demand and different pipe delays."
+
+namespace:
+  enterprise: city-energy
+  site: north-network
+
+areas:
+  - name: heat-plant
+    lines:
+      - name: boilers
+        assets:
+          # Lead boiler (most hours); boiler-002 and boiler-003 are the lag boilers
+          - model: hot-water-boiler
+            id: boiler-001
+            starting_hours: 6500
+            variation: 0.03
+            parameters:
+              {
+                rated_output_kw: 2500,
+                supply_temp_setpoint_c: 90,
+                min_firing_pct: 40,
+                rated_pressure_bar: 6,
+                demand_follow: 1,
+                stage: 0,
+              }
+            inputs: &boiler-inputs
+              load_a_kw: { asset: sub-hospital-001, member: heat_delivered_kw }
+              load_b_kw: { asset: sub-university-001, member: heat_delivered_kw }
+              load_c_kw: { asset: sub-residential-001, member: heat_delivered_kw }
+              load_d_kw: { asset: sub-office-001, member: heat_delivered_kw }
+              loop_return_temp: { asset: sub-university-001, member: primary_return_temp }
+          - model: hot-water-boiler
+            id: boiler-002
+            starting_hours: 3000
+            variation: 0.03
+            parameters:
+              {
+                rated_output_kw: 2500,
+                supply_temp_setpoint_c: 90,
+                min_firing_pct: 40,
+                rated_pressure_bar: 6,
+                demand_follow: 1,
+                stage: 1,
+              }
+            inputs: *boiler-inputs
+          - model: hot-water-boiler
+            id: boiler-003
+            starting_hours: 200
+            variation: 0.03
+            parameters:
+              {
+                rated_output_kw: 2500,
+                supply_temp_setpoint_c: 90,
+                min_firing_pct: 40,
+                rated_pressure_bar: 6,
+                demand_follow: 1,
+                stage: 2,
+              }
+            inputs: *boiler-inputs
+      - name: primary-loop
+        assets:
+          # Primary pumps: duty + standby, each sized for the 150 m3/h peak. The duty pump delivers
+          # what the accumulator's inlet valve passes.
+          - model: centrifugal-pump
+            id: primary-pump-001
+            starting_hours: 4000
+            variation: 0.03
+            parameters:
+              {
+                rated_flow: 150,
+                rated_head: 25,
+                motor_power_kw: 15,
+                flow_follow: 1,
+                destination_low_pct: 88,
+                destination_high_pct: 99,
+              }
+            inputs:
+              flow_demand_lps: { asset: accumulator-001, member: inflow_rate }
+              destination_level_pct: { asset: accumulator-001, member: level_percent, pipe: false }
+          - model: centrifugal-pump
+            id: primary-pump-002
+            starting_hours: 1500
+            variation: 0.03
+            parameters:
+              {
+                rated_flow: 150,
+                rated_head: 25,
+                motor_power_kw: 15,
+                flow_follow: 1,
+                destination_low_pct: 88,
+                destination_high_pct: 99,
+                standby_unit: 1,
+              }
+            inputs:
+              flow_demand_lps: { asset: accumulator-001, member: inflow_rate }
+              destination_level_pct: { asset: accumulator-001, member: level_percent, pipe: false }
+              duty_speed_rpm: { asset: primary-pump-001, member: speed_feedback }
+              duty_fault_count: { asset: primary-pump-001, member: fault_count }
+          # 100 m3 accumulator: refilled through a level-controlled inlet valve, drawn by the four substations
+          - model: storage-tank
+            id: accumulator-001
+            starting_hours: 3000
+            variation: 0.02
+            parameters:
+              {
+                nameplate_volume_l: 100000,
+                nameplate_height_m: 8,
+                nameplate_diameter_m: 4,
+                inlet_control: 1,
+                max_inflow_lps: 50,
+                max_outflow_lps: 0,
+              }
+            inputs:
+              draw_a_m3h: { asset: sub-hospital-001, member: primary_flow, pipe: false }
+              draw_b_m3h: { asset: sub-university-001, member: primary_flow, pipe: false }
+              draw_c_m3h: { asset: sub-residential-001, member: primary_flow, pipe: false }
+              draw_d_m3h: { asset: sub-office-001, member: primary_flow, pipe: false }
+  - name: network
+    lines:
+      - name: trunk-main
+        assets:
+          # Trunk pumps: duty + standby; the duty pump delivers the flow the substations draw
+          - model: centrifugal-pump
+            id: network-pump-001
+            starting_hours: 4500
+            variation: 0.03
+            parameters: { rated_flow: 150, rated_head: 60, motor_power_kw: 55, flow_follow: 1 }
+            inputs:
+              flow_demand_lps: { asset: accumulator-001, member: outflow_rate }
+              source_level_pct: { asset: accumulator-001, member: level_percent, medium: heat }
+          - model: centrifugal-pump
+            id: network-pump-002
+            starting_hours: 800
+            variation: 0.03
+            parameters:
+              {
+                rated_flow: 150,
+                rated_head: 60,
+                motor_power_kw: 55,
+                flow_follow: 1,
+                standby_unit: 1,
+              }
+            inputs:
+              flow_demand_lps: { asset: accumulator-001, member: outflow_rate }
+              source_level_pct: { asset: accumulator-001, member: level_percent, medium: heat }
+              duty_speed_rpm: { asset: network-pump-001, member: speed_feedback }
+              duty_fault_count: { asset: network-pump-001, member: fault_count }
+  - name: customers
+    lines:
+      - name: hospital
+        assets:
+          # The hospital's weather is the city's weather
+          - {
+              model: heat-substation,
+              id: sub-hospital-001,
+              starting_hours: 2000,
+              variation: 0.03,
+              parameters: { design_load_kw: 1800, pipe_delay_min: 4 },
+              inputs: { network_supply_temp: { asset: boiler-001, member: supply_temperature } },
+            }
+      - name: university
+        assets:
+          - {
+              model: heat-substation,
+              id: sub-university-001,
+              starting_hours: 5000,
+              variation: 0.03,
+              parameters: { design_load_kw: 2500, pipe_delay_min: 10, shared_weather: 1 },
+              inputs:
+                {
+                  network_supply_temp: { asset: boiler-001, member: supply_temperature },
+                  weather_outdoor_temp: { asset: sub-hospital-001, member: outdoor_temperature },
+                },
+            }
+      - name: residential
+        assets:
+          - {
+              model: heat-substation,
+              id: sub-residential-001,
+              starting_hours: 8500,
+              variation: 0.03,
+              parameters: { design_load_kw: 1200, pipe_delay_min: 18, shared_weather: 1 },
+              inputs:
+                {
+                  network_supply_temp: { asset: boiler-001, member: supply_temperature },
+                  weather_outdoor_temp: { asset: sub-hospital-001, member: outdoor_temperature },
+                },
+            }
+      - name: office-park
+        assets:
+          - {
+              model: heat-substation,
+              id: sub-office-001,
+              starting_hours: 500,
+              variation: 0.03,
+              parameters: { design_load_kw: 600, pipe_delay_min: 28, shared_weather: 1 },
+              inputs:
+                {
+                  network_supply_temp: { asset: boiler-001, member: supply_temperature },
+                  weather_outdoor_temp: { asset: sub-hospital-001, member: outdoor_temperature },
+                },
+            }
+
+# Pipework the simulation does not bind. The primary pumps' level read and the substations' flows
+# on the accumulator are data only (pipe: false): the primary pumps feed the boilers, and the
+# substations are served through the network pumps. Supply: every boiler into the accumulator, the
+# accumulator (bound above) to the network pumps, both network pumps out along the trunk to every substation.
+# Return: every substation back along the trunk to both primary pumps, and both primary pumps to
+# every boiler.
+pipes:
+  - { from: boiler-001, to: accumulator-001, medium: heat }
+  - { from: boiler-002, to: accumulator-001, medium: heat }
+  - { from: boiler-003, to: accumulator-001, medium: heat }
+  - { from: network-pump-001, to: sub-hospital-001, medium: heat }
+  - { from: network-pump-001, to: sub-university-001, medium: heat }
+  - { from: network-pump-001, to: sub-residential-001, medium: heat }
+  - { from: network-pump-001, to: sub-office-001, medium: heat }
+  - { from: network-pump-002, to: sub-hospital-001, medium: heat }
+  - { from: network-pump-002, to: sub-university-001, medium: heat }
+  - { from: network-pump-002, to: sub-residential-001, medium: heat }
+  - { from: network-pump-002, to: sub-office-001, medium: heat }
+  - { from: sub-hospital-001, to: primary-pump-001, medium: heat }
+  - { from: sub-hospital-001, to: primary-pump-002, medium: heat }
+  - { from: sub-university-001, to: primary-pump-001, medium: heat }
+  - { from: sub-university-001, to: primary-pump-002, medium: heat }
+  - { from: sub-residential-001, to: primary-pump-001, medium: heat }
+  - { from: sub-residential-001, to: primary-pump-002, medium: heat }
+  - { from: sub-office-001, to: primary-pump-001, medium: heat }
+  - { from: sub-office-001, to: primary-pump-002, medium: heat }
+  - { from: primary-pump-001, to: boiler-001, medium: heat }
+  - { from: primary-pump-001, to: boiler-002, medium: heat }
+  - { from: primary-pump-001, to: boiler-003, medium: heat }
+  - { from: primary-pump-002, to: boiler-001, medium: heat }
+  - { from: primary-pump-002, to: boiler-002, medium: heat }
+  - { from: primary-pump-002, to: boiler-003, medium: heat }
+
+settings:
+  seed: 20261004
+  tick_interval_ms: 1000
+  time_multiplier: 1
+
+protocols:
+  mqtt: { embedded: true, port: 1883 }
+  opcua: { port: 4840 }
+  modbus: { port: 1502 }

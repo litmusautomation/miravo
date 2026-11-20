@@ -1,0 +1,59 @@
+{
+  "npm.packageManager": "bun",
+  "npm.scriptRunner": "bun",
+  "typescript.tsdk": "node_modules/typescript/lib",
+  "editor.formatOnSave": true,
+  "editor.codeActionsOnSave": {
+    "source.fixAll.biome": "explicit",
+    "source.organizeImports.biome": "explicit"
+  },
+  "biome.requireConfiguration": true,
+  "[javascript]": {
+    "editor.defaultFormatter": "biomejs.biome"
+  },
+  "[javascriptreact]": {
+    "editor.defaultFormatter": "biomejs.biome"
+  },
+  "[typescript]": {
+    "editor.defaultFormatter": "biomejs.biome"
+  },
+  "[typescriptreact]": {
+    "editor.defaultFormatter": "biomejs.biome"
+  },
+  "[json]": {
+    "editor.defaultFormatter": "biomejs.biome"
+  },
+  "[jsonc]": {
+    "editor.defaultFormatter": "biomejs.biome"
+  },
+  "workbench.colorCustomizations": {
+    "activityBar.activeBackground": "#ebb545",
+    "activityBar.background": "#ebb545",
+    "activityBar.foreground": "#15202b",
+    "activityBar.inactiveForeground": "#15202b99",
+    "activityBarBadge.background": "#0f9066",
+    "activityBarBadge.foreground": "#e7e7e7",
+    "commandCenter.border": "#15202b99",
+    "sash.hoverBorder": "#ebb545",
+    "statusBar.background": "#e5a218",
+    "statusBar.foreground": "#15202b",
+    "statusBarItem.hoverBackground": "#b78113",
+    "statusBarItem.remoteBackground": "#e2fcf4",
+    "statusBarItem.remoteForeground": "#15202b",
+    "titleBar.activeBackground": "#e5a218",
+    "titleBar.activeForeground": "#595959",
+    "titleBar.inactiveBackground": "#e5a21899",
+    "titleBar.inactiveForeground": "#15202b99",
+    "activityBar.activeBorder": "#15202b",
+    "activityBarTop.activeBackground": "#ebb545",
+    "activityBarTop.activeBorder": "#15202b",
+    "activityBarTop.background": "#ebb545",
+    "activityBarTop.foreground": "#15202b",
+    "activityBarTop.inactiveForeground": "#15202b99",
+    "commandCenter.foreground": "#595959",
+    "statusBar.debuggingBackground": "#e5a218",
+    "statusBar.debuggingForeground": "#15202b",
+    "statusBar.inactiveBackground": "#e5a218"
+  },
+  "peacock.color": "#e5a218"
+}

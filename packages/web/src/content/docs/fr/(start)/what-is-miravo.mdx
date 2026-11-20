@@ -1,0 +1,64 @@
+---
+title: "Qu'est-ce que Miravo ?"
+description: "Miravo est un simulateur d'usine open source : votre agent construit et lance l'usine, les machines s'usent et tombent en panne à la demande, et l'usine diffuse ses données en direct sur OPC UA, Modbus TCP, S7, MQTT et Sparkplug B."
+icon: Info
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Miravo (prononcé `mih-RAH-voh`) est un simulateur d'usine open source. Dites à votre agent l'usine qu'il vous faut : il la construit, la lance et vous donne les endpoints. Cassez ensuite une machine et regardez votre logiciel réagir.
+
+Chaque machine a sa place dans l'usine, s'use avec le temps et tombe en panne d'une façon qui se propage : un compresseur qui fuit prive d'air la presse en aval. Une seule usine en marche diffuse les mêmes valeurs en direct en OPC UA, Modbus TCP, Siemens S7, MQTT et Sparkplug B.
+
+{/* TODO: add the demo video URL */}
+{/* <HeroVideoDialog
+  className="my-8"
+  videoSrc=""
+  thumbnailSrc=""
+  thumbnailAlt="Vidéo de présentation Miravo"
+/> */}
+
+## Pourquoi Miravo
+
+Les logiciels qui utilisent des données industrielles sont développés avec des données factices. Les équipements réels sont inaccessibles, les pannes ne peuvent pas être déclenchées à la demande et l'usure met des mois à apparaître. Les équipes testent donc avec des tags aléatoires et des scripts maison, et découvrent les problèmes en production.
+
+Avec Miravo, vous décrivez l'usine et votre logiciel s'y connecte le jour même. Vous déclenchez la panne que vous devez tester, et vous accélérez le temps pour que l'usure apparaisse en quelques heures au lieu de plusieurs mois.
+
+Miravo s'adresse aux :
+
+- Tableaux de bord, historiens, pipelines UNS, applications MES et OEE qui ont besoin de données en direct structurées.
+- Intégrations d'alarmes, SCADA, IHM et GTB qui ont besoin de pannes auxquelles réagir.
+- Analyses edge et maintenance prédictive qui ont besoin d'usure et de défaillances.
+- Agents IA industriels qui lisent l'usine et agissent dessus, et ont besoin d'une usine où l'on sait ce qui s'est passé. Voir [Évaluer des agents industriels](/fr/docs/agent-testing).
+- Démos, tests CI et tests de charge qui ont besoin de la même usine à chaque exécution.
+
+## Ce que vous obtenez
+
+- **Une usine construite par votre agent.** [Décrivez-la](/fr/docs/agents) : l'agent écrit le YAML, lance l'usine et la modifie quand vous le demandez. Ou démarrez l'un des six templates intégrés : [Usine intelligente](/fr/docs/templates/smart-factory), [Station de traitement de l'eau](/fr/docs/templates/water-treatment), [Bâtiment commercial](/fr/docs/templates/commercial-building), [Installation d'alimentation de secours](/fr/docs/templates/backup-power), [Chauffage urbain](/fr/docs/templates/district-heating) et [Salle blanche pharmaceutique](/fr/docs/templates/pharma-cleanroom).
+- **Des pannes qui se propagent.** Les machines tournent par cycles, s'usent et font avancer les pièces sur la ligne. Dans l'Usine intelligente, la presse fonctionne avec l'air du compresseur : une fuite du compresseur arrête la presse.
+- **Tous les protocoles à la fois.** Une seule usine en marche diffuse en OPC UA, Modbus TCP, Siemens S7, MQTT et Sparkplug B.
+- **Des exécutions reproductibles.** Une nouvelle exécution avec le même build de Miravo, les mêmes modèles, le même template, la même graine, la même vitesse et le même tick donne les mêmes valeurs, ce qui convient à la CI.
+- **Prête pour Litmus Edge.** Votre agent exporte l'usine en marche vers [Litmus Edge](/fr/docs/integrations/litmus-edge) : chaque machine y arrive connectée et en contexte.
+- **Open source, sans télémétrie.** Apache 2.0. La CLI vérifie les mises à jour sur npm une fois par jour ; définissez `MIRAVO_NO_UPDATE_CHECK=1` pour le désactiver.
+
+Miravo sert au développement et au test, pas à la conduite opérationnelle.
+
+## Suite
+
+<Cards>
+  <Card title="Démarrage rapide" href="/fr/docs">
+    Collez un prompt, demandez une usine, regardez-la tourner.
+  </Card>
+  <Card title="Agents" href="/fr/docs/agents">
+    Cassez des machines, accélérez le temps et ajoutez des lignes en le demandant.
+  </Card>
+  <Card title="Templates" href="/fr/docs/templates">
+    Six usines intégrées, d'une ligne d'usinage à une salle blanche.
+  </Card>
+  <Card title="Modèles" href="/fr/docs/models">
+    19 machines prêtes à l'emploi, ou décrivez la vôtre.
+  </Card>
+  <Card title="Litmus Edge" href="/fr/docs/integrations/litmus-edge">
+    Chaque machine connectée, en contexte et analysée à l'edge.
+  </Card>
+</Cards>

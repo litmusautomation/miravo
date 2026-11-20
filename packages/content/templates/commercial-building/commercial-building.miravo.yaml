@@ -1,0 +1,174 @@
+# COMMERCIAL BUILDING — Building Management System (BMS)
+#
+# Simulates a three-floor office tower with per-floor HVAC rooftop
+# units, a central chilled water plant, a hot water heating loop,
+# and an emergency diesel generator.
+#
+# Each floor has its own RTU with occupancy-driven cooling. Floor 3
+# RTU is 12,000 hours old — expect elevated power draw and supply
+# air temp from lifecycle degradation. The boiler has 7000 hours
+# (degraded stage likely) with rising fuel consumption and CO.
+#
+# The diesel generator stays in standby (run_command=false) by
+# default — start it via the Start method to simulate a power outage.
+#
+# 10 assets · 6 unique models · ~130 tags
+
+kind: MiravoTemplate
+version: "1"
+name: "Commercial Building BMS"
+description: "Three-floor commercial building with rooftop HVAC per floor, chilled water plant, hot water heating loop, emergency backup generator, and mixed equipment ages."
+
+namespace:
+  enterprise: miravo-facilities
+  site: tower-a
+
+protocols:
+  opcua:
+    port: 4840
+  mqtt:
+    port: 1883
+  modbus:
+    port: 1502
+
+areas:
+  # ── HVAC ─────────────────────────────────────────────────────
+  # Each floor has a dedicated rooftop unit. Floor 1 is recently
+  # installed, floor 2 has moderate wear, floor 3 is aging and
+  # will show higher power draw and warmer supply air from
+  # degraded compressor performance.
+  - name: hvac
+    protocol_scope: [opcua] # BMS-connected rooftop units
+    lines:
+      - name: floor-1
+        assets:
+          - model: hvac-rtu # New unit — baseline performance
+            count: 1
+            variation: 0.03
+            parameters:
+              rated_airflow_cfm: 4500
+              cooling_capacity_kw: 32
+      - name: floor-2
+        assets:
+          - model: hvac-rtu # Moderate wear
+            count: 1
+            variation: 0.03
+            starting_hours: 8000
+            parameters:
+              rated_airflow_cfm: 5200
+              cooling_capacity_kw: 38
+      - name: floor-3
+        assets:
+          - model: hvac-rtu # Aging — degraded performance
+            count: 1
+            variation: 0.03
+            starting_hours: 12000
+            parameters:
+              rated_airflow_cfm: 5200
+              cooling_capacity_kw: 38
+
+  # ── CHILLED WATER ────────────────────────────────────────────
+  # Central chiller plant serving AHU coils across all floors.
+  # The chiller supplies 7°C chilled water; the pump circulates
+  # it through building risers. Pump has 4000 hours on it.
+  - name: chilled-water
+    protocol_scope: [opcua] # Chiller plant PLC
+    lines:
+      - name: plant
+        assets:
+          - model: industrial-chiller # Central chiller (35 hours)
+            id: commercial-building-chiller-001
+            count: 1
+            variation: 0.03
+            starting_hours: 35
+            parameters:
+              cooling_capacity_kw: 50
+              supply_temp_setpoint_c: 7
+          - model: centrifugal-pump # CHW circulation pump
+            id: commercial-building-pump-001
+            count: 1
+            variation: 0.04
+            starting_hours: 4000
+            parameters:
+              rated_flow: 40
+              rated_head: 20
+              motor_power_kw: 7.5
+
+  # ── HEATING ──────────────────────────────────────────────────
+  # Hot water boiler with circulation pump for perimeter heating
+  # radiators. The boiler has 7000 hours — expect degraded fuel
+  # efficiency and elevated CO. The circulation pump is newer.
+  - name: heating
+    protocol_scope: [opcua] # Boiler room on BMS PLC
+    lines:
+      - name: boiler-room
+        assets:
+          - model: hot-water-boiler # 2+ seasons of operation
+            id: commercial-building-boiler-001
+            count: 1
+            variation: 0.03
+            starting_hours: 7000
+            parameters:
+              rated_output_kw: 600
+              supply_temp_setpoint_c: 78
+              rated_pressure_bar: 3.5
+          - model: centrifugal-pump # Heating loop circulation
+            id: commercial-building-pump-002
+            protocol_scope: [mqtt] # IoT-connected circulator pump
+            count: 1
+            variation: 0.03
+            parameters:
+              rated_flow: 30
+              rated_head: 12
+              motor_power_kw: 4
+
+  # ── ELECTRICAL ───────────────────────────────────────────────
+  # Two AHU supply fan motors (5.5 kW each, aged) plus an
+  # emergency diesel generator in standby. The generator boots
+  # stopped — use the Start method to simulate emergency power.
+  - name: electrical
+    lines:
+      - name: ahu-fans
+        protocol_scope: [modbus] # Fan VFDs via Modbus TCP
+        assets:
+          - model: ac-induction-motor # AHU supply fan A (aged)
+            id: commercial-building-motor-001
+            count: 1
+            variation: 0.03
+            starting_hours: 5000
+            parameters:
+              rated_power_kw: 5.5
+              rated_rpm: 1450
+              rated_current: 11
+          - model: ac-induction-motor # AHU supply fan B (aged)
+            id: commercial-building-motor-002
+            count: 1
+            variation: 0.03
+            starting_hours: 5000
+            parameters:
+              rated_power_kw: 5.5
+              rated_rpm: 1450
+              rated_current: 11
+      - name: emergency-power
+        protocol_scope: [mqtt] # Remote genset monitoring gateway
+        assets:
+          - model: diesel-generator # Standby emergency genset
+            count: 1
+            variation: 0.02
+            parameters:
+              rated_power_kva: 500
+              fuel_capacity_l: 2000
+
+# Pipework the simulation does not bind: each circulation pump delivers into its source, and the
+# chilled-water loop runs from the chiller through both air-handler fans and back to its pump.
+pipes:
+  - { from: commercial-building-pump-001, to: commercial-building-chiller-001, medium: coolant }
+  - { from: commercial-building-pump-002, to: commercial-building-boiler-001, medium: heat }
+  - { from: commercial-building-chiller-001, to: commercial-building-motor-001, medium: coolant }
+  - { from: commercial-building-chiller-001, to: commercial-building-motor-002, medium: coolant }
+  - { from: commercial-building-motor-001, to: commercial-building-pump-001, medium: coolant }
+  - { from: commercial-building-motor-002, to: commercial-building-pump-001, medium: coolant }
+
+settings:
+  tick_interval_ms: 1000
+  time_multiplier: 1

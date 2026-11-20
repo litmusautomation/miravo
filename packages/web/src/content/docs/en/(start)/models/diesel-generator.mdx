@@ -1,0 +1,80 @@
+---
+title: "Diesel generator"
+description: "Test backup generation under load, fuel use and faults in the electrical output."
+icon: Zap
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="Diesel generator model illustration"
+    className="mx-auto block aspect-[3/2] h-auto max-h-[28rem] w-auto max-w-full rounded-[var(--miravo-radius-stadium-sm)] object-contain"
+    src="/maquette/spec-diesel-generator.webp"
+  />
+</div>
+
+The generator models voltage, frequency and fuel use as the electrical load changes. In [Backup Power Facility](/docs/templates/backup-power), three diesel generators provide standby power. The [Commercial Building](/docs/templates/commercial-building) uses a single emergency generator.
+
+## Model test
+
+Ask your agent to run the test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Start the backup power facility, then bring backup-power-generator-001 online. Trigger a governor fault on that generator and show me the voltage and frequency before and after the fault.
+```
+
+</div>
+
+To run the test yourself, [install Miravo](/docs#install-miravo-yourself) and run these commands in a terminal when the simulator is stopped.
+
+```bash
+miravo start -t backup-power -d
+miravo call backup-power-generator-001 Start
+miravo inject backup-power-generator-001 governor_fault
+```
+
+In the Console, open [**Assets**](/docs/console/assets) and select `backup-power-generator-001`. To clear the fault, add `--clear` to the `miravo inject` command.
+
+## Readings and states
+
+| Value | Unit |
+| --- | --- |
+| Run command and running state | Boolean |
+| Load setpoint, reference and actual load | kW |
+| Live and reported frequency | Hz |
+| Live, reported and battery voltage | V |
+| Fuel rate, total consumed and tank level | L/h, L, % |
+| Coolant and exhaust temperatures | °C |
+| Fault count, active fault code, lifecycle and health | Boolean, count, states |
+
+## Failure modes
+
+- Clogged fuel filter. Delivered load falls and the exhaust gets hotter.
+- Coolant leak. Coolant temperature rises and delivered load falls.
+- Governor fault. Frequency spikes and voltage rises.
+- Weak starter battery. Battery voltage drops.
+- Exhaust thermocouple failure. Exhaust temperature reads zero with bad quality.
+
+## Connections and settings
+
+The default rating is 500 kVA at 400 V and 50 Hz, with 1000 L of fuel. Use `SetLoadSetpoint` to request a load in kW. Fuel consumption rises with load and the fuel level falls over the run.
+
+## Related pages
+
+<Cards>
+  <Card title="Models" href="/docs/models">
+    Find another piece of equipment for your plant.
+  </Card>
+  <Card title="Tags" href="/docs/console/tags">
+    Find the address your client needs to read.
+  </Card>
+  <Card title="Inspect the model" href="/docs/cli/reference#miravo-models-inspect">
+    Look up exact tag names, defaults and faults with `miravo models inspect diesel-generator`.
+  </Card>
+  <Card title="Custom models" href="/docs/core/custom-content">
+    Copy this model into a template and adapt its behavior.
+  </Card>
+</Cards>

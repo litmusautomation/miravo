@@ -1,0 +1,29 @@
+{
+  "name": "@miravo/core",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Core engine, scheduler, generators, and content catalog for the Miravo factory simulator",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/litmusautomation/miravo.git",
+    "directory": "packages/core"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./lint/input-units": "./src/lint/input-units.ts",
+    "./lint/realism": "./src/lint/realism.ts",
+    "./lint/types": "./src/lint/types.ts",
+    "./test-tmp-utils": "./src/test-tmp-utils.ts"
+  },
+  "files": [
+    "src/"
+  ],
+  "dependencies": {
+    "@miravo/content": "workspace:*",
+    "@miravo/shared": "workspace:*",
+    "mitt": "^3.0.1",
+    "yaml": "^2.8.2"
+  }
+}

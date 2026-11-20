@@ -1,0 +1,87 @@
+---
+title: "Agents"
+description: "Décrivez l'usine qu'il vous faut. Votre agent la construit avec Miravo, la lance, la casse quand vous le demandez et vous donne les endpoints."
+icon: Sparkles
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Le skill Miravo apprend à votre agent à construire, lancer et casser des usines. Vous décrivez l'usine et le logiciel que vous voulez connecter. L'agent écrit le template, démarre l'usine et vérifie chaque endpoint. Il fonctionne avec Claude Code, Codex et tout agent qui charge les Agent Skills.
+
+## Configurer avec un seul prompt
+
+```text
+Set me up with Miravo. Fetch https://miravo.litmus.dev/agent-setup.md and follow it.
+```
+
+Votre agent installe Miravo et le skill, puis vous demande comment il peut vous aider, avec quatre points de départ concrets adaptés au projet que vous avez ouvert. Il lance ce que vous choisissez et vous donne le lien de la Console et tous les endpoints.
+
+## Demandez ce qu'il vous faut
+
+<div className="miravo-prompt-blocks">
+
+```text
+Construis une chocolaterie avec tempérage, enrobage, tunnel de refroidissement et une emballeuse qui se bloque toutes les quelques heures. Puis dessine-la en direct.
+```
+
+```text
+Simule une plateforme gazière offshore en OPC UA et fais pomper le compresseur d'export.
+```
+
+```text
+Lance 500 machines CNC en Modbus pour que je teste la charge de mon historien.
+```
+
+```text
+Fais tourner une brasserie pendant un mois simulé à 1000x et dis-moi quelle pompe lâche en premier.
+```
+
+```text
+Déclenche l'arrêt d'un groupe froid dans le data center et montre-moi à quelle vitesse les salles serveurs chauffent.
+```
+
+```text
+Voici notre P&ID. Construis l'usine à partir de lui et donne-moi les tags OPC UA.
+```
+
+</div>
+
+## Voyez votre usine en direct
+
+Demandez à la voir et votre agent dessine votre usine en vue de procédé en direct : machines dans l'ordre du flux, tuyauteries par fluide, KPI, alarmes et tendances. Déclenchez une panne depuis la vue et regardez ce qu'elle provoque en aval. Les usines intégrées ouvrent leur atelier dans la Console.
+
+## Ce que votre agent prend en charge
+
+- Construit des lignes et des usines entières, et écrit de nouveaux modèles de machines quand aucun ne convient.
+- Ajoute de l'usure et des pannes qui se propagent, et casse des machines quand vous le demandez.
+- Vérifie chaque endpoint avant de vous le donner.
+- Modifie l'usine en marche : vitesse, pannes, nouvelles lignes.
+- Exporte ou déploie l'usine vers [Litmus Edge](/fr/docs/integrations/litmus-edge).
+
+## Installer le skill vous-même
+
+```bash
+npx skills add litmusautomation/miravo --skill miravo
+```
+
+Le skill pilote la CLI `miravo` : [installez Miravo](/fr/docs#installer-miravo-vous-même) d'abord.
+
+## Pages liées
+
+<Cards>
+  <Card title="Évaluer des agents industriels" href="/fr/docs/agent-testing">
+    Mettez l'agent que vous développez sur une usine en direct et vérifiez ce qu'il a fait.
+  </Card>
+  <Card title="Templates" href="/fr/docs/templates">
+    Six usines intégrées, d'une ligne d'usinage à une salle blanche.
+  </Card>
+  <Card title="Modèles" href="/fr/docs/models">
+    19 machines prêtes à l'emploi, ou décrivez la vôtre.
+  </Card>
+  <Card title="Créer votre propre template" href="/fr/docs/core/custom-content">
+    Écrivez templates et modèles à la main.
+  </Card>
+  <Card title="Litmus Edge" href="/fr/docs/integrations/litmus-edge">
+    Chaque machine connectée, en contexte et analysée à l'edge.
+  </Card>
+</Cards>

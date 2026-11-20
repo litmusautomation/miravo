@@ -1,0 +1,42 @@
+kind: MiravoTemplate
+version: "1"
+name: "Stress Benchmark 100K"
+description: "Stress benchmark ~100k stream tags/s at 1s tick. Scale brokers or adapter limits for sustained runs."
+
+namespace:
+  enterprise: miravo-benchmark
+  site: stress-100k
+
+areas:
+  - name: benchmark
+    lines:
+      - name: line-1
+        assets:
+          - model: air-compressor
+            count: 592
+            variation: 0
+          - model: belt-conveyor
+            count: 592
+            variation: 0
+          - model: centrifugal-pump
+            count: 592
+            variation: 0
+          - model: cnc-spindle
+            count: 592
+            variation: 0
+          - model: ac-induction-motor
+            count: 592
+            variation: 0
+          - model: hydraulic-press
+            count: 592
+            variation: 0
+          - model: industrial-chiller
+            count: 592
+            variation: 0
+          - model: storage-tank
+            count: 592
+            variation: 0
+
+settings:
+  tick_interval_ms: 1000
+  time_multiplier: 1

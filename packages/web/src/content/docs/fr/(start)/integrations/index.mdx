@@ -1,0 +1,38 @@
+---
+title: "Intégrations"
+description: "Connectez une usine Miravo en marche à Litmus Edge et suivez les données des machines dans les Digital Twins et les analyses à la périphérie."
+icon: Boxes
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+## Connexion à Litmus Edge
+
+Connectez une usine en marche à Litmus Edge pour suivre les tags de chaque machine en direct et la situer sur la ligne. Analysez les arrêts à la périphérie et envoyez les événements de l'usine à vos tableaux de bord. Demandez à votre agent :
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance la démo AcmePrecision Detroit avec Litmus Edge et montre-moi où suivre les arrêts de la ligne dans Grafana.
+```
+
+</div>
+
+Pour connecter une usine vous-même, utilisez la Console ou la CLI. Ignition, AWS IoT SiteWise et Azure IoT sont au programme.
+
+## Guides de connexion
+
+<Cards>
+  <Card title="Litmus Edge" href="/fr/docs/integrations/litmus-edge">
+    Lancez la démo de Detroit ou connectez votre propre usine.
+  </Card>
+  <Card title="Intégrations dans la Console" href="/fr/docs/console/integrations">
+    Enregistrez une connexion et prévisualisez ce que Miravo crée dans Litmus Edge.
+  </Card>
+  <Card title="Intégrations en CLI" href="/fr/docs/cli/integrations/litmus-edge">
+    Prévisualisez, appliquez, exportez ou retirez le mapping depuis le terminal.
+  </Card>
+  <Card title="Protocoles" href="/fr/docs/protocols">
+    Récupérez l'endpoint et un exemple de tag pour votre client.
+  </Card>
+</Cards>

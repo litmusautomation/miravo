@@ -1,0 +1,12 @@
+name: Feature Request
+description: Suggest something new or an improvement.
+labels: ['enhancement']
+body:
+  - type: textarea
+    attributes:
+      label: What would you like?
+      description: The problem, the idea, or both. Mockups and references welcome.
+      placeholder: |
+        It would be nice if `miravo run` hot-reloaded model edits instead of restarting.
+    validations:
+      required: true

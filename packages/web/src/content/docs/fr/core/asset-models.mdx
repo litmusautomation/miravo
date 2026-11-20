@@ -1,0 +1,228 @@
+---
+title: "Modèles d'asset"
+description: "Définissez un type d'asset dans un fichier `.asset.yaml` : paramètres, membres, méthodes, cycle de vie et défauts."
+icon: Box
+---
+
+import { Callout } from "@/components/docs/mdx-primitives";
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Un modèle d'asset définit ce qu'une machine mesure, comment elle répond aux commandes et comment elle s'use. Choisissez un modèle intégré selon son comportement. Adaptez-le si le comportement doit changer, ou créez un modèle si le catalogue n'offre aucun point de départ adapté.
+
+## Définition du modèle
+
+<h3 id="minimal-model">Modèle minimal</h3>
+
+Demandez à votre agent de rédiger et d'inspecter le modèle :
+
+<div className="miravo-prompt-blocks">
+
+```text
+Crée un modèle de capteur de température avec des mesures centrées sur 22 °C et un écart type de 0,5 °C. Inspecte le modèle et montre-moi son membre de température.
+```
+
+</div>
+
+Pour l'écrire vous-même, partez de cet exemple :
+
+```yaml
+schema_version: "2"
+model:
+  name: my-sensor
+  description: "Temperature sensor"
+
+parameters:
+  temp_center:
+    type: float
+    default: 22
+    unit: degC
+
+members:
+  temperature:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    generator:
+      type: noise
+      center: "$param.temp_center"
+      stddev: 0.5
+```
+
+Enregistrez le fichier sous `my-sensor.asset.yaml`, puis inspectez-le avec [miravo models inspect](/fr/docs/cli/reference#miravo-models-inspect).
+
+```bash
+miravo models inspect ./my-sensor.asset.yaml
+```
+
+### Dépendances entre membres
+
+1. Renseignez `model.name` et les paramètres éventuels.
+2. Déclarez les membres dans l'ordre où ils doivent être évalués.
+3. Réglez `access` pour les membres modifiables. Ajoutez des méthodes pour les actions que les clients doivent appeler, comme la mise à jour des paramètres.
+4. Ajoutez les étapes de cycle de vie et les défauts une fois le chemin du process correct.
+
+Les membres sont évalués dans l'ordre de déclaration. Un membre peut lire un membre déclaré avant lui dans le même tick, mais pas un membre déclaré après.
+
+### Membres entiers
+
+Les membres dont le `data_type` est entier (`Int32`, `UInt16`, `UInt32`) publient des nombres entiers sur tous les protocoles et dans l'API admin. Les valeurs sont tronquées vers zéro et bornées à la plage du type. Les générateurs gardent leur propre état fractionnaire : un intégrateur accumule donc toujours en douceur.
+
+### Sources des valeurs
+
+| Besoin | À utiliser |
+| --- | --- |
+| Valeur de process qui change à chaque tick | `generator` |
+| État d'exécution, comme l'étape de cycle de vie ou la santé des défauts | `binding` |
+| Un point de commande modifiable | Membre `readwrite` ou `write` |
+| Métadonnée statique | Membre `property` |
+
+<h3 id="input-ports">Ports d'entrée</h3>
+
+Un modèle lit les autres assets par des ports d'entrée numériques. Déclarez le port dans le modèle, lisez-le avec `input: { port: name }`, puis reliez-le au membre source dans le template.
+
+```yaml
+inputs:
+  network_supply_temp:
+    default: 92
+    unit: degC
+    description: "Supply temperature leaving the plant."
+
+members:
+  primary_supply_temp:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    generator:
+      type: first-order-lag
+      tau: 60
+      input: { port: network_supply_temp }
+```
+
+- Un nom de port suit les règles des identifiants et ne peut pas reprendre le nom d'un membre ou d'un paramètre.
+- Un port relié lit la valeur de process du membre source (avant les effets d'observation) au sous-pas du scheduler précédent. Le résultat ne dépend pas de l'ordre des assets. Un cycle entre assets est valide et ajoute un sous-pas de retard.
+- Un port non relié lit `default`. C'est aussi le cas quand l'asset ou le membre source a disparu, par exemple après `miravo remove`. Au premier sous-pas, un port relié lit la valeur initiale de la source, si bien que les retards et les lissages démarrent sur le vrai signal.
+- `miravo spawn` laisse tous les ports non reliés. Les liaisons viennent du template (voir [Templates](/fr/docs/core/templates#wire-assets-together)).
+- `miravo models inspect <id>` liste les ports. L'API de détail d'un asset (`GET /api/assets/{id}`) renvoie la liaison et la valeur courante de chaque port.
+
+<h3 id="describe-drawing">Réglages d'affichage</h3>
+
+Un modèle peut choisir les mesures affichées en premier et signaler les entrées qui correspondent à un raccordement physique. Les deux blocs sont facultatifs.
+
+```yaml
+display:
+  headline: [flow_rate, discharge_pressure]
+
+inputs:
+  supply_a_m3h:
+    default: 0
+    unit: m3/h
+    flow: in
+    medium: water
+```
+
+- `display.headline` liste de 1 à 3 membres variables numériques distincts qu'une vue affiche en premier. Sans lui, la Console choisit ses lectures par défaut habituelles.
+- `flow: in` marque une entrée comme un port physique qui reçoit de l'asset lié. `flow: out` marque un port qui lui envoie. Le flux est le sens physique, quel que soit le sens de lecture de la donnée. Omettez `flow` pour un signal (demande, commande, état) : un signal n'est jamais dessiné.
+- `medium` est le fluide par défaut du port : `water`, `coolant`, `air`, `steam`, `heat`, `power`, `fuel` ou `hydraulic`. Il exige `flow`. Une liaison de template peut le remplacer.
+- Ne mettez `flow` que si les deux assets sont physiquement reliés. Les tuyaux sont déclarés, jamais devinés d'après les noms.
+- `miravo validate` et `miravo lint` signalent un `kind` ou un `medium` inconnu avec les valeurs permises, un `headline` qui n'est pas de 1 à 3 membres numériques (avec la liste des membres numériques), et un `medium` sans `flow`.
+
+### Liaisons au runtime
+
+```yaml
+fault_active:
+  kind: variable
+  data_type: Boolean
+  access: read
+  binding:
+    type: fault-active
+
+availability_state:
+  kind: variable
+  data_type: String
+  access: read
+  binding:
+    type: availability-state
+    member: speed_feedback
+    operator: ">"
+    threshold: 50
+```
+
+Le binding `availability-state` accepte aussi les libellés `running_state`, `stopped_state` et `faulted_state`. Leurs valeurs par défaut sont `running`, `stopped` et `faulted`.
+
+<h3 id="observation-effects">Effets d'observation sur les mesures</h3>
+
+```yaml
+discharge_pressure:
+  kind: variable
+  data_type: Double
+  access: read
+  unit: bar
+  eu_range: [0, 12]
+  generator:
+    type: correlated
+    source: speed_feedback
+    factor: 0.004
+    offset: 1.5
+  observation_effects:
+    - type: white_noise
+      strength: 0.01
+    - type: drift
+      tau: 1800
+      sigma: 0.02
+    - type: quantize
+      bits: 14
+    - type: deadband
+      absolute: 0.05
+```
+
+<Callout>
+  N'utilisez `observation_effects` que sur des variables numériques en `read`. Le schéma refuse les membres `readwrite` et `write`, ainsi que les types non numériques.
+</Callout>
+
+[Générateurs : effets d'observation](/fr/docs/core/generators#effets-dobservation) liste chaque type d'effet, ses paramètres, l'ordre exigé et les seuils du lint.
+
+### Durées du cycle de vie et des défauts
+
+Le cycle de vie et les défauts suivent le temps simulé. `lifecycle.running_member` peut désigner un membre Boolean dont la valeur au pas précédent conditionne les heures de fonctionnement. Les transitions d'étape se fondent sur 60 secondes simulées. Les défauts utilisent `trigger.rate_per_hour` et les champs d'effet `duration_s`, `onset_s` et `recovery_s`. Voir [Cycle de vie et défauts](/fr/docs/core/lifecycle-and-faults) pour les taux et les rampes.
+
+### Effets de production sur les stations
+
+Un défaut peut définir `production_effect` à `stop`, `{ derate: 0.5 }` (un facteur dans ]0, 1]) ou `{ scrap: 0.3 }` (un ajout dans [0, 1]). Une étape de cycle de vie peut définir `scrap_rate_add >= 0`. Ces réglages n'agissent sur la production que pour les assets configurés comme [stations de ligne](/fr/docs/core/production-lines).
+
+Miravo ajoute les membres de station à chaque instance de station, pas au modèle partagé. Ne déclarez pas ces noms de membres dans votre modèle.
+
+## Référence
+
+| Champ ou bloc | Notes |
+| --- | --- |
+| `schema_version` | Doit valoir `"2"` |
+| `model` | `name` (identifiant), `description` et `namespace` en option |
+| `parameters` | Types `float`, `int`, `string`, `bool`, chacun avec un `default` |
+| `inputs` | Ports d'entrée numériques facultatifs, avec `default`, et `unit` et `description` en option, ainsi que `flow` (`in` ou `out`) et `medium` pour les ports physiques. Lus avec `input: { port: name }`. |
+| `display` | `headline` (1 à 3 noms de membres numériques), facultatif. Voir [Réglages d'affichage](#describe-drawing). |
+| `members` | Au moins un. L'ordre de déclaration compte. |
+| `methods` | Actions d'exécution : `set-members`, `set-parameters`, `clear-faults`, `reset-lifecycle` |
+| `binding.type` | `threshold`, `lifecycle-stage`, `health-state`, `fault-active`, `fault-count`, `active-fault-code`, `availability-state` |
+| `observation_effects.type` | `white_noise`, `drift`, `outlier`, `gap`, `noise_burst`, `quantize`, `deadband`, `stuck` |
+
+## Pages liées
+
+<Cards>
+  <Card title="Templates" href="/fr/docs/core/templates">
+    Placez les assets dans l'usine et raccordez leurs ports d'entrée.
+  </Card>
+  <Card title="miravo models inspect" href="/fr/docs/cli/reference#miravo-models-inspect">
+    Inspectez un modèle depuis le shell.
+  </Card>
+  <Card title="Générateurs" href="/fr/docs/core/generators">
+    Choisissez un générateur et consultez ses paramètres.
+  </Card>
+  <Card title="Catalogue de modèles" href="/fr/docs/models">
+    Trouvez un modèle intégré par type d'équipement.
+  </Card>
+  <Card title="Moteur à induction AC" href="/fr/docs/models/ac-induction-motor">
+    Consultez les mesures, les commandes et les méthodes de maintenance du moteur.
+  </Card>
+</Cards>

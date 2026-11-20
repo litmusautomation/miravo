@@ -1,0 +1,237 @@
+---
+title: "Générateurs"
+description: "Choisissez le générateur qui correspond au comportement d'un membre : un signal source, une transformation d'une autre valeur ou une réponse qui dépend du cycle de vie."
+icon: Waves
+---
+
+import { Callout } from "@/components/docs/mdx-primitives";
+import { Card, Cards } from "fumadocs-ui/components/card";
+import { Tab, Tabs } from "fumadocs-ui/components/tabs";
+
+Un générateur fait varier la valeur d'un membre pendant la simulation. Pour un membre `Boolean`, utilisez `gate`, une liaison `threshold` à un membre numérique, ou un `default` fixe. Le schéma rejette les autres générateurs sur les membres `Boolean`.
+
+Pour préparer une chaîne de générateurs, demandez à votre agent :
+
+<div className="miravo-prompt-blocks">
+
+```text
+Modélise un moteur dont la vitesse suit un horaire quotidien et varie progressivement. Montre-moi le YAML de la consigne et du retour de vitesse.
+```
+
+</div>
+
+Les exemples ci-dessous montrent comment écrire le YAML vous-même.
+
+## Entrées des générateurs
+
+### Sources des entrées
+
+<Tabs items={["Tick courant", "Tick précédent", "Paramètre", "Autre asset", "Générateur en ligne"]}>
+  <Tab value="Tick courant">
+
+```yaml
+generator:
+  type: first-order-lag
+  tau: 30
+  input: { member: "speed_feedback" }
+```
+
+  </Tab>
+  <Tab value="Tick précédent">
+
+```yaml
+generator:
+  type: transport-delay
+  delay: 15
+  initial_value: 0
+  input: { previous_member: "entry_signal" }
+```
+
+  </Tab>
+  <Tab value="Paramètre">
+
+```yaml
+generator:
+  type: noise
+  center: "$param.rated_rpm"
+  stddev: 5
+```
+
+  </Tab>
+  <Tab value="Autre asset">
+
+```yaml
+inputs:
+  network_supply_temp: { default: 92, unit: degC }
+# ...
+generator:
+  type: transport-delay
+  delay: "$param.pipe_delay_min * 60"
+  input: { port: "network_supply_temp" }
+```
+
+Un port d'entrée lit un membre d'un autre asset. Le template le relie avec `inputs:` sur l'affectation d'assets. Voir [Modèles d'asset](/fr/docs/core/asset-models#input-ports).
+
+  </Tab>
+  <Tab value="Générateur en ligne">
+
+```yaml
+generator:
+  type: weighted-sum
+  terms:
+    - input:
+        generator:
+          type: noise
+          center: 0
+          stddev: 0.2
+      weight: 1
+```
+
+  </Tab>
+</Tabs>
+
+### Expressions
+
+Une `expression` combine plusieurs valeurs dans une formule quand `weighted-sum` exigerait des termes imbriqués. Miravo analyse la formule au chargement et l'évalue à chaque sous-pas. Le langage accepte les nombres, `+ - * /`, le moins unaire, les parenthèses, `min(a, b, ...)`, `max(a, b, ...)`, `clamp(x, lo, hi)`, `sqrt(x)` et `pow(base, exposant)`.
+
+```yaml
+generator:
+  type: expression
+  expression: "max(0, $param.design_load_kw * (18 - outdoor_temperature) / (18 - $param.design_outdoor_temp_c))"
+  min: 0
+  max: 6000
+```
+
+| Référence | Lit |
+| --- | --- |
+| `name` | La valeur d'un membre au tick courant. Déclarez ce membre plus haut, comme pour `input.member`. |
+| `$prev.name` | La valeur de process d'un membre au sous-pas précédent, comme `previous_member`. Avant la première évaluation, lit la valeur initialisée du membre, y compris sur les stations de ligne. Les auto-références sont prises en charge. |
+| `$param.name` | Un paramètre numérique. |
+| `$port.name` | Un port d'entrée déclaré. |
+
+Les noms utilisent des lettres, des chiffres et des tirets bas, donc `a-b` est une soustraction. Les Booleans valent 0 et 1. Un résultat non fini, comme une division par zéro, lève une erreur. Protégez les dénominateurs avec `max(..., 0.001)`. Les champs `min` et `max` bornent le résultat et acceptent des nombres ou des expressions `$param`. La validation au chargement vérifie la syntaxe, l'existence des membres, paramètres et ports, et l'ordre des membres.
+
+### Chaîne de générateurs
+
+```yaml
+speed_setpoint:
+  kind: variable
+  data_type: Double
+  access: readwrite
+  unit: rpm
+  generator:
+    type: timetable
+    repeat: true
+    interpolation: step
+    points:
+      - { time: 0, value: 0 }
+      - { time: 21600, value: 1200 }
+      - { time: 64800, value: 900 }
+
+speed_feedback:
+  kind: variable
+  data_type: Double
+  access: read
+  unit: rpm
+  generator:
+    type: slew-rate-limiter
+    input: { member: "speed_setpoint" }
+    rate_up: 220
+    rate_down: 320
+    min: 0
+    max: 1850
+```
+
+<Callout>
+  Un générateur qui lit une valeur courante doit trouver le membre source plus haut dans le modèle.
+</Callout>
+
+### Taux et durées
+
+- Les transitions de `state-machine` acceptent un `rate_per_hour` facultatif. Sans taux, la transition se déclenche si l'état `from` correspond et que l'éventuelle condition `on: fault` est satisfaite. Cette condition exige un défaut actif.
+- `impulse` prend soit `rate_per_hour`, soit `interval` (secondes simulées), plus `duration_s` et un facteur `decay` par seconde simulée.
+- Les taux utilisent `p = 1 - exp(-rate_per_hour * dt / 3600)` par pas.
+- Les incréments de `random-walk` sont proportionnels à `sqrt(dt)`, donc la variance suit le temps simulé.
+- `noise` tire un échantillon indépendant à chaque évaluation. Ce n'est pas un taux d'événements. Pour une variation corrélée dans le temps, utilisez `mean-reverting-noise`.
+- Avec des sous-pas, les entrées `previous_member` lisent le sous-pas précédent.
+
+### Valeurs initiales issues des paramètres
+
+L'`initial_value` de `first-order-lag`, `second-order`, `integrator` et `slew-rate-limiter` accepte un nombre ou une expression `$param`, résolue au premier tick. Un lissage avec `initial_value: "$param.supply_temp_setpoint_c"` démarre à sa consigne au lieu d'y monter progressivement : une installation déjà en marche démarre donc en régime établi.
+
+## Référence
+
+| Rôle | Types de générateurs |
+| --- | --- |
+| Source (valeur autonome) | `sine`, `noise`, `random-walk`, `step`, `ramp`, `mean-reverting-noise`, `timetable`, `state-machine`, `waveform`, `chirp`, `impulse` |
+| Transformateur (autre valeur en entrée) | `first-order-lag`, `integrator`, `transport-delay`, `slew-rate-limiter`, `second-order`, `hysteresis-relay`, `weighted-sum`, `expression`, `gate` |
+| Selon le signal ou le stade | `correlated`, `health-dependent` |
+
+### Paramètres par générateur
+
+`first-order-lag`, `integrator`, `transport-delay`, `slew-rate-limiter`, `second-order`, `hysteresis-relay` et `gate` acceptent un `input`. Chaque terme de `weighted-sum` a son propre `input`. Le générateur `expression` lit les références de sa formule.
+
+| Générateur | Paramètres clés | Produit |
+| --- | --- | --- |
+| `sine` | `center`, `amplitude`, `period` | Une oscillation lisse |
+| `noise` | `center`, `stddev` | Des échantillons gaussiens indépendants à chaque évaluation |
+| `random-walk` | `min`, `max`, `step` | Une valeur bornée qui dérive |
+| `step` | `values[]`, `interval` | Un parcours cyclique de valeurs fixes |
+| `ramp` | `start_value`, `rate`, `duration`, `start_time`, `min`, `max` | Une variation linéaire dans le temps, puis un maintien |
+| `mean-reverting-noise` | `mean`, `tau`, `sigma`, `initial_value`, `min`, `max` | Une variation corrélée autour d'une moyenne |
+| `timetable` | `points[{time, value}]`, `repeat`, `interpolation` (`linear` ou `step`) | Un profil planifié |
+| `state-machine` | `states[]`, `initial`, `transitions[{from, to, rate_per_hour, on}]` | Des libellés d'état discrets |
+| `waveform` | `shape` (`sawtooth`, `triangle`, `square`, `pulse`), `center`, `amplitude`, `period`, `duty_cycle` | Un signal périodique non sinusoïdal |
+| `chirp` | `center`, `amplitude`, `start_freq_hz`, `end_freq_hz`, `sweep_duration`, `sweep` (`linear` ou `exponential`), `repeat` | Un balayage de fréquence |
+| `impulse` | `baseline`, `amplitude`, `rate_per_hour` ou `interval`, `duration_s`, `decay` | Des pics aléatoires ou périodiques |
+| `first-order-lag` | `tau`, `initial_value`, `gain`, `bias`, `min`, `max` | Une entrée lissée avec une inertie thermique ou mécanique |
+| `integrator` | `gain`, `bias_rate`, `initial_value`, `min`, `max`, `wrap`, `wrap_at` | Le cumul d'un débit ou d'une vitesse |
+| `transport-delay` | `delay`, `initial_value`, `interpolation` (`linear` ou `zoh`) | L'entrée décalée dans le temps |
+| `slew-rate-limiter` | `rate_up`, `rate_down` (égal à `rate_up` par défaut), `initial_value`, `min`, `max` | Une entrée dont la vitesse de variation est limitée |
+| `second-order` | `natural_freq_hz`, `damping_ratio`, `initial_velocity`, `initial_value`, `gain`, `bias`, `min`, `max` | Une réponse oscillante avec dépassement |
+| `hysteresis-relay` | `on_threshold`, `off_threshold`, `output_on`, `output_off`, `initial_state` (`on` ou `off`), `mode` (`rising` ou `falling`) | Un tout-ou-rien avec zone morte |
+| `weighted-sum` | `terms[{weight, input}]`, `bias`, `min`, `max` | Un mélange de plusieurs entrées |
+| `expression` | `expression`, `min`, `max` | Une formule sur les membres, `$prev`, `$param` et `$port` |
+| `gate` | `enabled_member`, `input`, `disabled_value` | L'entrée tant qu'un membre Boolean est vrai, sinon une valeur de repli |
+| `correlated` | `source`, `factor`, `offset`, `power` | `factor * source^power + offset`, avec `power` entier positif |
+| `health-dependent` | `stages{stage: generator}` | Un générateur source différent par étape de cycle de vie |
+
+### Coefficients `$param`
+
+Ces champs acceptent une expression `$param` au lieu d'un nombre : `center` (`sine`, `noise`, `waveform`, `chirp`), `mean` (`mean-reverting-noise`), `factor` et `offset` (`correlated`), `initial_value`, `gain` et `bias` (`first-order-lag` et `second-order`), `initial_value` et `gain` (`integrator`), `initial_value` (`slew-rate-limiter`), `delay` (`transport-delay`), les seuils de `hysteresis-relay`, `bias`, les poids, `min` et `max` de `weighted-sum`, et `min` et `max` de `expression`.
+
+Un champ `$param` est une expression sur des nombres et `$param.X` uniquement. Il accepte `+ - * /`, les parenthèses, `min`, `max` et `clamp`. Exemples : `factor: "$param.rated_voltage_v / $param.rated_frequency_hz"` ou `max: "($param.rated_frequency_hz + 2) * 1.01"`. Miravo calcule les coefficients à partir des paramètres de chaque asset. La validation au chargement refuse les références à un membre, à `$prev` ou à `$port` dans ces champs. Pour ces références, utilisez un générateur `expression`.
+
+## Effets d'observation
+
+Les effets d'observation modifient la mesure publiée après le calcul de la valeur de procédé. Ils figurent dans `observation_effects` sur une variable numérique en `read`. Les effets relatifs de bruit et de dérive utilisent l'étendue `eu_range` du membre, sauf si l'effet définit un `scale`.
+
+| Effet | Paramètres | Qualité | Rôle |
+| --- | --- | --- | --- |
+| `white_noise` | `strength` (0 à 1, de l'échelle) | `good` | Plancher de bruit de mesure |
+| `drift` | `tau` (secondes), `sigma` (0 à 1, de l'échelle) | `good` | Dérive lente du capteur |
+| `outlier` | `probability`, `magnitude` (multiple de l'échelle) | `uncertain` | Pics occasionnels |
+| `gap` | `probability`, `duration` (ticks, 10 par défaut) | `bad` | Perte de capteur. La valeur et l'horodatage se figent. |
+| `noise_burst` | `probability`, `duration` (ticks, 5 par défaut), `strength` | `uncertain` | Interférences intermittentes |
+| `quantize` | `resolution`, ou `bits` (8 à 24, exige `eu_range`) | `good` | Résolution du CAN ou de l'afficheur |
+| `deadband` | `absolute`, ou `percent` de l'étendue `eu_range` | `good` | Conserve la mesure publiée jusqu'à ce que la variation dépasse le seuil |
+| `stuck` | `probability`, `duration_s` (nombre ou `[min, max]`), `quality` | `good` ou `uncertain` | Transmetteur figé. L'horodatage continue d'avancer. |
+
+Déclarez d'abord `white_noise`, `drift`, `outlier` et `noise_burst`, dans n'importe quel ordre. Puis `quantize`, puis `deadband` et `stuck`. `gap` peut figurer n'importe où dans cet ordre. Le schéma refuse les autres ordres. `miravo lint` avertit quand un pas de quantification dépasse 1 % de l'étendue `eu_range` ou qu'une bande morte dépasse 5 %. Voir [Modèles d'asset](/fr/docs/core/asset-models#observation-effects) pour un exemple complet de membre.
+
+## Pages liées
+
+<Cards>
+  <Card title="Modèles d'asset" href="/fr/docs/core/asset-models">
+    Où se placent les générateurs dans un fichier `.asset.yaml`.
+  </Card>
+  <Card title="Cycle de vie et défauts" href="/fr/docs/core/lifecycle-and-faults">
+    Ajoutez des effets d'usure et de panne aux valeurs de procédé.
+  </Card>
+  <Card title="Catalogue de modèles" href="/fr/docs/models">
+    Trouvez des exemples de chaînes de générateurs dans les modèles intégrés.
+  </Card>
+  <Card title="miravo models inspect" href="/fr/docs/cli/reference#miravo-models-inspect">
+    Inspectez la définition d'un modèle depuis le shell.
+  </Card>
+</Cards>

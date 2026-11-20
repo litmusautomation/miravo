@@ -1,0 +1,80 @@
+---
+title: "Evaluate Industrial Agents"
+description: "Run the industrial AI agent you are building against a live Miravo plant over industrial protocols, with faults you place, a fixed seed and an event log of what happened."
+icon: FlaskConical
+---
+
+import { Callout } from "@/components/docs/mdx-primitives";
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Miravo gives the industrial AI agent you are building a live plant to work on. The agent reads tags over OPC UA, MQTT, Modbus TCP, Siemens S7 or Sparkplug B, and it can write setpoints and run maintenance the way it would on a real line. Miravo supplies the plant, the faults and a record of what happened. You supply the task, a log of what the agent did, and the scoring.
+
+<Callout>
+  Two agents take part. Your coding agent, such as Claude Code or Codex, builds and runs Miravo. The agent you are testing connects to the plant's protocol endpoints like any other client.
+</Callout>
+
+## Start a test plant
+
+<div className="miravo-prompt-blocks">
+
+```text title="Ask your agent"
+Start a fresh smart factory at 15x with seed 42, start a slow valve leak on compressor-001, and give me the OPC UA endpoint for the agent I'm testing.
+```
+
+</div>
+
+Or from the shell:
+
+```bash
+miravo start -t smart-factory --fresh --seed 42 --speed 15 -d
+miravo inject compressor-001 valve_leak --gradual
+```
+
+The leak builds for 30 simulated minutes, about two minutes at 15x, before the compressor fails. The press and the robot run on its air, so a missed leak stops them.
+
+## What you can test
+
+| Task | How to set up the plant | Where the right answer comes from |
+| --- | --- | --- |
+| Answer questions about the line | Any template. Topics and nodes follow the plant hierarchy | `miravo status --json`: station states, good and scrap counts, run and scheduled time. Compute OEE from them, as in the [OEE example](https://github.com/litmusautomation/miravo/tree/main/examples/oee-reference) |
+| Tell planned stops from faults | `smart-factory` runs shifts, breaks and changeovers | The station's stop reason in `miravo status --json` |
+| Diagnose faults and failures that spread | Place a fault with `miravo inject`. Some faults mark a sensor's value as bad data | Fault events in `miravo logs --channels faults --no-follow --json` |
+| Catch wear early | `inject --gradual`, or start a machine late in its life | Lifecycle events in `miravo logs`, with the time of each stage change |
+| Operate equipment | Writable tags over OPC UA, Modbus TCP, S7 or Sparkplug B. Methods such as `Maintain` and `ResetFault` over OPC UA | The machine's state after each action, from `GET /api/assets/<id>`. Maintenance and cleared faults also appear in the event log |
+| Cut wasted energy or downtime | Two fresh runs with the same seed: a baseline, then one with the agent | Counts and energy at the same simulated time in both runs. Energy counters exist on motors, drives, HVAC units and rooms |
+| Work across many machines | Raise `count` on an assignment. Hundreds of machines run on one plant | The same sources as above |
+
+## Keep each run fair
+
+**Lock the run.** Start fresh with the same Miravo version, models, template, seed, speed and tick. Set `settings: { random_faults: false }` so only the faults you place happen.
+
+**Place faults at a known time.** Pause at an exact simulated time with `--run-for`, inject, then `miravo resume`. A fault sent after a wall-clock wait can land on a different tick.
+
+**Keep the answer out of reach.** Fault and health tags, such as `fault_active` or a lifecycle stage, give the answer away. Filter them from the agent's tools, fork the model without them, or test during the slow build-up of a `--gradual` fault, before the fault becomes active.
+
+**Log what the agent does.** The event log records faults, lifecycle changes and maintenance. It does not record tag writes or other method calls, so record those in your harness.
+
+**Expect writes to change the run.** From the agent's first write, the plant differs from the baseline. That difference is what you measure.
+
+**Run it in CI.** Give each test its own `MIRAVO_HOME`, set `MIRAVO_NO_UPDATE_CHECK=1`, and start with `--no-ui -d --json --auto-ports`.
+
+## Limits
+
+Miravo simulates plant behavior for testing. It is not a physics-grade model, and it does not score the agent.
+
+## Related pages
+
+<Cards>
+  <Card title="Agents" href="/docs/agents">
+    Build and run plants by asking your coding agent.
+  </Card>
+  <Card title="Protocols" href="/docs/protocols">
+    Endpoints, addresses and how to check that values flow.
+  </Card>
+  <Card title="Faults and lifecycle" href="/docs/core/lifecycle-and-faults">
+    How faults, wear and gradual failures work.
+  </Card>
+  <Card title="CLI reference" href="/docs/cli/reference#miravo-start">
+    Seeds, speed, pausing and injecting from the shell.
+  </Card>
+</Cards>

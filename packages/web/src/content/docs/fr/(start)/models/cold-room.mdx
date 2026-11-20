@@ -1,0 +1,86 @@
+---
+title: "Chambre froide"
+description: "Comparez les températures de l'air et des produits quand la porte s'ouvre, pendant le dégivrage ou lors d'une panne de froid."
+icon: Snowflake
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="Illustration du modèle Chambre froide"
+    className="mx-auto block aspect-[3/2] h-auto max-h-[28rem] w-auto max-w-full rounded-[var(--miravo-radius-stadium-sm)] object-contain"
+    src="/maquette/spec-cold-room.webp"
+  />
+</div>
+
+La chambre froide simule les apports de chaleur du quai, du bâtiment et des produits entrants. L'air humide admis par la porte ajoute du givre à l'évaporateur. Le givre réduit le froid disponible jusqu'au dégivrage. La température des produits change plus lentement que celle de l'air.
+
+## Test du modèle
+
+Demandez à votre agent de tester le modèle seul.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance une chambre froide seule sous l'identifiant freezer-001. Laisse la porte de quai ouverte et montre-moi l'état de la porte, la charge thermique due aux entrées d'air et l'écart qui se creuse entre les températures de l'air et des produits.
+```
+
+</div>
+
+Pour faire le test vous-même, [installez Miravo](/fr/docs#installer-miravo-vous-même) et lancez ces commandes depuis le terminal quand le simulateur est à l'arrêt.
+
+```bash
+miravo start -t none -d
+miravo spawn cold-room --id freezer-001
+miravo inject freezer-001 door_left_open
+```
+
+Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `freezer-001`. Pour annuler le défaut, ajoutez `--clear` à la commande `miravo inject`.
+
+## Mesures et états
+
+| Valeur | Unité |
+| --- | --- |
+| Commande et état de marche, états de porte, de dégivrage et d'alarme | Booléen |
+| Températures de l'air ambiant, de la chambre, des produits et de l'évaporateur, consigne et écart | °C |
+| Ouvertures de porte et durée d'ouverture | Nombre, min |
+| Signaux de porte, de dégivrage et de marche, disponibilité du froid et givre | pu |
+| Vitesse du ventilateur d'évaporateur et taux de marche du froid | % |
+| Capacité disponible, froid fourni et charge frigorifique totale | kW |
+| Apports de la porte, de l'enveloppe, des sources internes, du dégivrage et des produits | kW |
+| Humidité relative | % |
+| Excursions de température | Nombre |
+| Puissances du compresseur et totale, énergie | kW, kWh |
+| Numéro de série, numéro de modèle et fabricant | Texte |
+| Défaut actif, nombre et code des défauts, cycle de vie, santé et disponibilité | Booléen, nombre, états |
+
+## Modes de panne
+
+- Porte laissée ouverte. La porte reste ouverte et les entrées d'air apportent plus de chaleur.
+- Panne de dégivrage. Le dégivrage ne se fait plus et le givre continue de limiter le froid.
+- Panne du ventilateur d'évaporateur. Le ventilateur s'arrête et la chambre reçoit moins de froid.
+- Perte du froid. La disponibilité du froid tombe à zéro et la chambre se réchauffe.
+
+## Raccordements et réglages
+
+La chambre seule vise -20 °C avec une puissance frigorifique de 40 kW. Par défaut, le dégivrage dure 20 minutes toutes les huit heures. Décalez le début du cycle pour échelonner le dégivrage des chambres.
+
+Raccordez la température du quai, la disponibilité du froid sur une échelle de 0 à 1 et la chaleur des produits entrants en kW. Renvoyez la charge frigorifique à la centrale pour qu'elle tienne compte de la demande. Utilisez `SetTemperatureSetpoint` pour modifier la consigne.
+
+## Pages liées
+
+<Cards>
+  <Card title="Modèles" href="/fr/docs/models">
+    Choisissez un autre équipement pour votre usine.
+  </Card>
+  <Card title="Tags" href="/fr/docs/console/tags">
+    Trouvez l'adresse que votre client doit lire.
+  </Card>
+  <Card title="Inspecter le modèle" href="/fr/docs/cli/reference#miravo-models-inspect">
+    Vérifiez les noms des tags, les valeurs par défaut et les défauts avec `miravo models inspect cold-room`.
+  </Card>
+  <Card title="Modèles personnalisés" href="/fr/docs/core/custom-content">
+    Copiez ce modèle dans un template et adaptez son comportement.
+  </Card>
+</Cards>

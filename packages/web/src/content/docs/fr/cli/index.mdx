@@ -1,0 +1,41 @@
+---
+title: "Miravo CLI"
+description: "Démarrez une usine, consultez les valeurs en direct et pilotez Miravo depuis un terminal ou la CI."
+icon: Terminal
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Votre agent de code peut lancer Miravo et vous donner le lien de la Console et les endpoints des protocoles. Si Miravo n'est pas installé, suivez le [Démarrage rapide](/fr/docs).
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance la smart factory et donne-moi le lien de la Console et les endpoints des protocoles.
+```
+
+</div>
+
+## Commandes de l'usine
+
+Dans un terminal, [`miravo start`](/fr/docs/cli/reference#miravo-start) démarre une usine. [`miravo status`](/fr/docs/cli/reference#miravo-status) affiche ses équipements et ses connexions. Utilisez [`miravo models inspect`](/fr/docs/cli/reference#miravo-models-inspect) pour lire un modèle et [`miravo templates inspect`](/fr/docs/cli/reference#miravo-templates-inspect) pour examiner un template avant de le lancer. Consultez les [Templates personnalisés](/fr/docs/core/custom-content) pour écrire le vôtre.
+
+## Pages liées
+
+<Cards>
+  <Card title="Référence CLI" href="/fr/docs/cli/reference">
+    Retrouvez les commandes, les flags et les codes de sortie.
+  </Card>
+  <Card title="Docker" href="/fr/docs/cli/docker#run-in-a-container">
+    Lancez un conteneur et publiez les ports utilisés par vos clients.
+  </Card>
+  <Card title="Variables d'environnement" href="/fr/docs/cli/environment-variables#runtime-variables">
+    Réglez les valeurs par défaut du démarrage et des connexions.
+  </Card>
+  <Card title="Journaux" href="/fr/docs/cli/logging">
+    Consultez les journaux de Miravo et suivez les événements de l'usine.
+  </Card>
+  <Card title="Intégrations CLI" href="/fr/docs/cli/integrations">
+    Connectez les machines simulées à Litmus Edge et créez des jumeaux numériques pour analyser leurs données à l'edge.
+  </Card>
+</Cards>

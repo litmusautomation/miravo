@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentation
+    url: https://miravo.litmus.dev/docs
+    about: Check the docs before opening an issue.
+  - name: Questions & Discussions
+    url: https://github.com/litmusautomation/miravo/discussions
+    about: Ask questions, share ideas, or start a conversation.

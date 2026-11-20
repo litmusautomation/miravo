@@ -1,0 +1,145 @@
+---
+title: "Persistance"
+description: "Ce que Miravo sauvegarde, quand il restaure un template et comment repartir de zéro."
+icon: Database
+---
+
+import { Callout } from "@/components/docs/mdx-primitives";
+import { Card, Cards } from "fumadocs-ui/components/card";
+import { File, Files, Folder } from "fumadocs-ui/components/files";
+import { Tab, Tabs } from "fumadocs-ui/components/tabs";
+
+## État sauvegardé de l'usine
+
+### Emplacement des snapshots
+
+<Files>
+  <Folder name="~/.miravo" defaultOpen>
+    <Folder name="state" defaultOpen>
+      <File name="my-sim.json" />
+    </Folder>
+  </Folder>
+</Files>
+
+Les snapshots se trouvent sous `$MIRAVO_HOME/state/`. Le répertoire de base par défaut est `~/.miravo`. Le nom du fichier est le nom de l'usine : `my-sim` ci-dessus correspond à une usine démarrée avec `--name my-sim`. Sans nom, chaque démarrage utilise l'usine par défaut du répertoire (`$MIRAVO_HOME/factory-name`) et reprend donc le même snapshot, quel que soit le template passé.
+
+### Contenu du snapshot et réglages des adaptateurs
+
+Miravo sauvegarde les templates chargés dans l'usine, ainsi que les assets avec leurs IDs et leurs chemins de navigation, les paramètres, les heures de fonctionnement, l'étape de cycle de vie, les défauts actifs, les liaisons d'entrée, le périmètre de protocoles, le template propriétaire et la configuration des adaptateurs actifs et désactivés.
+
+La configuration des adaptateurs est sauvegardée via une liste d'autorisation : seuls les réglages non secrets documentés des adaptateurs MQTT, Sparkplug, OPC UA, Modbus et S7 intégrés (ports, hôtes, réglages de performance, options de reconnexion et RBE) sont écrits, et un adaptateur personnalisé ne sauvegarde aucune configuration. Le `username` et le `password` MQTT ne sont jamais écrits, et l'URL de broker `external` est sauvegardée avec le schéma, l'hôte et le chemin uniquement (sans identifiants, requête ni fragment) ; Miravo enregistre ce qui a été retiré.
+
+À la restauration, ces valeurs viennent de l'environnement actuel (`MIRAVO_MQTT_USERNAME`, `MIRAVO_MQTT_PASSWORD`, `MIRAVO_MQTT_URL`) ou du template, et l'URL du broker n'est utilisée que si son schéma, son hôte et son chemin correspondent à ceux sauvegardés. Un broker externe sauvegardé exige toujours cette URL au démarrage, et si l'URL sauvegardée contenait des identifiants, l'URL au démarrage doit en contenir aussi. Miravo refuse d'activer un adaptateur dont le secret ou l'URL de broker sauvegardés manquent, ou dont le broker diffère, avec un avertissement qui le nomme ; le snapshot conserve l'état actif ou désactivé enregistré de l'adaptateur ; ses réglages peuvent être restaurés dès que vous fournissez le réglage manquant et redémarrez, sauf si vous le désactivez explicitement : il est alors sauvegardé comme désactivé.
+
+Un fichier d'état qui liste deux fois le même adaptateur est rejeté et mis de côté. Les identifiants Sparkplug suivent la même règle avec `MIRAVO_SPARKPLUG_USERNAME`, `MIRAVO_SPARKPLUG_PASSWORD` et `MIRAVO_SPARKPLUG_URL` ; ses IDs de groupe, de nœud et de Primary Host facultatif sont sauvegardés. Il ne persiste pas les valeurs courantes des membres, le trafic protocole en cours ni la position exacte du flux de nombres aléatoires.
+
+Pour les écouteurs locaux, la persistance sauvegarde le port réellement ouvert. `start --auto-ports` remplace les ports locaux sauvegardés avant la restauration des adaptateurs pour cette invocation, sauf si un port CLI explicite ou une variable d'environnement de port prime. Les adaptateurs désactivés et les destinations des brokers externes restent inchangés. Sans ce flag, la priorité normale de restauration s'applique.
+
+S7 sauvegarde son hôte, son port et son identité d'allocation dans la configuration de l'adaptateur. Son registre d'adresses cumulatif réside séparément dans `$MIRAVO_HOME/protocol-state/s7/`, survit à `--fresh` et doit être inclus dans les sauvegardes. Un registre existant invalide bloque le démarrage S7 ; restaurez sa sauvegarde ou choisissez un nouveau nom d'usine et reconfigurez les clients.
+
+Le snapshot stocke le nom de l'usine dans `factoryName`, les templates chargés dans `templates` (id, nom, chemin du fichier d'entrée et hash du fichier d'entrée) et les enregistrements d'assets dans `assets`. Chaque asset nomme son template avec `templateId` ; les assets créés isolément n'en ont pas.
+
+Miravo écrit un snapshot après la réconciliation du démarrage et avant le premier tick. Les écritures suivantes sont temporisées et sérialisées pour éviter toute course. Charger un template, en décharger un ou lancer `miravo reset` met aussi le snapshot à jour.
+
+Effacer explicitement les identifiants du broker ou le Primary Host Sparkplug facultatif dans [Console Control](/fr/docs/console/control) sauvegarde cette suppression. La restauration de ce snapshot ne réintroduit pas les champs effacés depuis les valeurs par défaut du démarrage.
+
+### Règles de redémarrage
+
+Chaque template sauvegardé est rechargé depuis son fichier d'entrée. Miravo décide ensuite template par template :
+
+- **Inchangé** (même chemin, même hash) : son état sauvegardé est restauré.
+- **Modifié** (le fichier a été édité) : le template est chargé à neuf depuis le fichier, et son état sauvegardé est abandonné.
+- **Introuvable** (le fichier a disparu) : le template est abandonné.
+
+Un template passé avec `-t` qui ne figure pas dans le snapshot est ajouté à neuf. `-t a,b` et les templates chargés à l'exécution avec `miravo load` survivent à un redémarrage de la même façon. Les assets isolés sont restaurés tels quels. Si un template `-t` définit un ID d'asset que possède un asset isolé sauvegardé ou un autre template sauvegardé, le template `-t` n'est pas chargé et un avertissement nomme l'ID : l'état sauvegardé l'emporte. `miravo reset` sauvegarde une usine vide. Si la sauvegarde échoue, la commande signale l'erreur et l'ancien snapshot reste en place. Un template sélectionné au prochain démarrage est chargé à neuf s'il est absent de l'état sauvegardé. Une usine démarrée avec `--template none` fonctionne sans état sauvegardé. Sa réinitialisation laisse intact tout snapshot du même nom.
+
+Le hash couvre tout le fichier d'entrée, octet par octet. Toute modification compte comme un changement, y compris un commentaire ou un changement d'espaces. Les modèles et autres fichiers référencés par le template ne font pas partie du hash.
+
+Un template lu depuis stdin (`miravo load -t -`) est stocké dans un fichier temporaire que Miravo supprime ensuite ; il ne peut donc pas être rechargé et est signalé comme introuvable au démarrage suivant. Enregistrez-le dans un fichier et chargez ce fichier.
+
+Sans `-t`, `miravo start` privilégie un bundle unique dans le répertoire courant, puis un bundle local unique. S'il reste plusieurs bundles locaux admissibles, indiquez lequel utiliser avec `-t`. En l'absence de bundle local, Miravo propose les templates intégrés dans un terminal interactif ou choisit Smart Factory par défaut en mode non interactif. Le choix du template précède la restauration du snapshot.
+
+`miravo start` affiche une ligne pour chaque cas, aussi dans le résumé de `start -d` :
+
+```text
+Restored saved state: 8 assets (from <path>). Start fresh with --fresh.
+Saved state discarded for template 'smart-factory': template file changed since it was saved. Loaded fresh.
+Saved state discarded for template 'smart-factory': template file not found at <path>.
+```
+
+Un snapshot qui n'est pas du JSON valide, qui a une version inattendue ou qui échoue à la validation du schéma est renommé en `<factory>.json.corrupt`, et Miravo repart de zéro. Cela inclut les snapshots écrits par d'anciennes versions.
+
+### Nouveau démarrage et réinitialisation de l'usine
+
+Demandez à votre agent de repartir de zéro si vous voulez supprimer l'état précédent :
+
+<div className="miravo-prompt-blocks">
+
+```text
+Relance la Smart Factory de zéro avec --fresh. Supprime le snapshot enregistré pour cette usine et donne-moi le lien de la Console quand elle est prête.
+```
+
+</div>
+
+Pour repartir de zéro ou vider une usine en marche vous-même, utilisez la CLI ou l'API admin comme ci-dessous.
+
+<Tabs items={["CLI", "API admin"]}>
+  <Tab value="CLI">
+
+Supprimez le snapshot sauvegardé et repartez de zéro.
+
+```bash
+miravo start --fresh
+```
+
+Videz l'usine en marche et mettez à jour son snapshot. Pour une usine sans état sauvegardé (`--template none`), la réinitialisation laisse intact le snapshot existant.
+
+```bash
+miravo reset
+```
+
+  </Tab>
+  <Tab value="API admin">
+
+Videz l'usine via l'API admin. La route exige des identifiants, sauf si Miravo tourne avec `--no-auth`. Cet exemple utilise `admin:admin`, la valeur par défaut.
+
+```bash
+curl -s -u admin:admin http://127.0.0.1:8080/api/commands \
+  -H 'content-type: application/json' \
+  -d '{"type":"resetFactory"}'
+```
+
+  </Tab>
+</Tabs>
+
+<Callout>
+  La Console ne lit pas les fichiers de snapshot. Elle obtient l'état opérateur en direct depuis `/api/bootstrap` et `/api/ws`.
+</Callout>
+
+## Référence
+
+| Chemin, option ou règle | Notes |
+| --- | --- |
+| `MIRAVO_HOME` | Répertoire de base des bundles de template personnels, de l'authentification, des cibles d'intégration et de l'état |
+| `$MIRAVO_HOME/state/<factory>.json` | Chemin du snapshot |
+| `miravo start --fresh` | Supprime le snapshot sauvegardé, puis repart de zéro |
+| `miravo reset` | Vide l'usine et enregistre l'état vide (une usine `--template none` laisse le snapshot existant intact) |
+| Règle de restauration | Chaque template sauvegardé est rechargé. Un template inchangé restaure son état sauvegardé, un template modifié est chargé à neuf (y compris quand le fichier donne désormais un autre id de template), un template introuvable est abandonné. Chaque cas affiche une notice. |
+| Non persisté | Les valeurs courantes des membres, le curseur du flux aléatoire, les abonnements en direct, les messages en transit |
+
+## Pages liées
+
+<Cards>
+  <Card title="Architecture" href="/fr/docs/core/architecture">
+    Suivez les valeurs en direct du runtime aux clients et à la Console.
+  </Card>
+  <Card title="Créer votre propre template" href="/fr/docs/core/custom-content">
+    Déplacer les bundles de template personnels et l'état.
+  </Card>
+  <Card title="miravo reset" href="/fr/docs/cli/reference#miravo-reset">
+    Réinitialiser l'usine.
+  </Card>
+  <Card title="Templates" href="/fr/docs/templates">
+    Choisissez une usine intégrée pour repartir de zéro.
+  </Card>
+</Cards>

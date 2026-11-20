@@ -1,0 +1,86 @@
+---
+title: "Modbus TCP"
+description: "Interrogez les registres holding d'une usine Miravo en marche et trouvez l'adresse et le type de chaque tag."
+icon: Cable
+---
+
+import { ProtocolBadge } from "@/components/docs/mdx-primitives";
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<ProtocolBadge protocol="Modbus TCP" />
+
+## Connexion Modbus TCP
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance la smart factory en Modbus TCP. Lis la consigne de vitesse de la broche CNC et donne-moi l'endpoint, l'adresse du registre holding et le type de donnée pour mon client.
+```
+
+</div>
+
+Pour lancer l'usine vous-même, exécutez `miravo start -t smart-factory`. Les templates intégrés activent Modbus TCP. Pour un template personnalisé, ajoutez `protocols.modbus` ou passez `--modbus` à [`miravo start`](/fr/docs/cli/reference#miravo-start).
+
+Connectez-vous à `127.0.0.1:1502`. Utilisez `--modbus-port` ou `--modbus-host` pour modifier l'endpoint. Réglez le client pour utiliser les adresses de registres holding en base zéro. Un float32 ou un entier sur 32 bits occupe deux registres, avec les mots et les octets en ordre big-endian (`AB CD`). Désactivez l'inversion des mots. Le serveur accepte les identifiants d'unité de `0` à `255`.
+
+Pour un client sur une autre machine, lisez d'abord la page [Sécurité](/fr/docs/cli/security). Modbus TCP fonctionne sans authentification. Un client qui atteint le port peut lire les valeurs et écrire dans les tags modifiables. Sur un réseau isolé, passez `--modbus-host 0.0.0.0` ou définissez une adresse d'écoute accessible avec `MIRAVO_MODBUS_HOST` ou `protocols.modbus.host`.
+
+## Registres de la Smart Factory
+
+| Équipement et tag | Adresse | Registres | Accès |
+| --- | --- | --- | --- |
+| `cnc-001` · `run_command` | `0` | 1 booléen | Lecture et écriture |
+| `cnc-001` · `spindle_speed_setpoint` | `1` | 2 float32 | Lecture seule |
+| `cnc-001` · `spindle_speed_feedback` | `5` | 2 float32 | Lecture seule |
+| `cnc-001` · `running` | `7` | 1 booléen | Lecture seule |
+| `wash-001` · `run_command` | `112` | 1 booléen | Lecture et écriture |
+
+Consultez le plan d'adressage avec `miravo adapter inspect modbus --json`, dans **Tags** dans la Console ou sur `GET /api/manifest`. Les adresses restent stables tant que l'adaptateur tourne. Un redémarrage reconstruit le plan d'adressage. Des changements au template ou aux modèles peuvent donc décaler les adresses. Si vous atteignez la limite de 65 536 registres, réduisez le nombre d'équipements ou lisez toute l'usine via MQTT ou OPC UA. Ces protocoles donnent aussi accès aux textes comme les motifs d'arrêt de production.
+
+<h2 id="how-to-know-it-worked">Lecture de la vitesse de broche</h2>
+
+Lisez deux registres holding à l'adresse `1` avec FC03. Décodez `0x45FA 0x0000` comme un seul float32 pour obtenir `8000.0` tr/min. Exécutez cet exemple avec Python 3 :
+
+```bash
+python3 - <<'EOF'
+import socket, struct
+
+def read(n):
+    data = b""
+    while len(data) < n:
+        chunk = s.recv(n - len(data))
+        if not chunk:
+            raise SystemExit("connection closed")
+        data += chunk
+    return data
+
+s = socket.create_connection(("127.0.0.1", 1502), timeout=5)
+s.sendall(struct.pack(">HHHBBHH", 1, 0, 6, 1, 3, 1, 2))  # unit 1, FC03, address 1, 2 registers
+_, _, length = struct.unpack(">HHH", read(6))  # MBAP header: transaction, protocol, length
+pdu = read(length)  # unit, function code, byte count, data
+if pdu[1] & 0x80:
+    raise SystemExit(f"Modbus exception {pdu[2]:02d}")
+print(struct.unpack(">f", pdu[3:7])[0])
+EOF
+```
+
+Le script affiche la consigne actuelle, par exemple `8000.0`. La consigne varie de 7500 à 11000 tr/min sur un cycle de 600 secondes simulées. Comparez le résultat à la consigne dans la Console. Si le serveur ne répond pas, le délai expire après cinq secondes. Exécutez `miravo status` pour voir les connexions ouvertes ou les lectures réussies. Dans un script, utilisez `GET /api/metrics`. Certains clients ouvrent une nouvelle connexion à chaque lecture.
+
+FC04 lit les mêmes valeurs que FC03. Utilisez FC06 pour écrire dans un registre ou FC16 pour écrire dans plusieurs registres. Une écriture doit couvrir la valeur entière d'un tag modifiable. Si une lecture renvoie l'exception `02`, vérifiez l'adresse et attendez le premier tick. Consultez le [dépannage Modbus](/fr/docs/troubleshooting#modbus-renvoie-une-exception) pour les autres exceptions et les limites des requêtes.
+
+## Étapes suivantes
+
+<Cards>
+  <Card title="Tags dans la Console" href="/fr/docs/console/tags">
+    Trouvez les adresses des registres et téléchargez le plan d'adressage en CSV.
+  </Card>
+  <Card title="Sonde CLI" href="/fr/docs/cli/reference#miravo-probe">
+    Vérifiez les lectures sur un endpoint Modbus TCP local.
+  </Card>
+  <Card title="Lignes de production" href="/fr/docs/core/production-lines">
+    Comprenez les états, les compteurs et les durées des postes.
+  </Card>
+  <Card title="Litmus Edge" href="/fr/docs/integrations/litmus-edge">
+    Interrogez les registres holding et analysez les valeurs des machines dans leur contexte, en périphérie.
+  </Card>
+</Cards>

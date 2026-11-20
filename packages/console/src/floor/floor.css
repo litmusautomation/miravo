@@ -1,0 +1,508 @@
+@import "./kit/kit.css";
+
+@keyframes floor-flow {
+  to {
+    stroke-dashoffset: -32;
+  }
+}
+@keyframes floor-pulse {
+  0%,
+  100% {
+    opacity: 0.18;
+  }
+  12% {
+    opacity: 1;
+  }
+  40% {
+    opacity: 0.18;
+  }
+}
+.floor-scene .iso-line[data-flow] {
+  animation: floor-flow 1600ms linear infinite;
+}
+.floor-scene .iso-dots circle[data-pulse] {
+  animation: floor-pulse 1600ms steps(1, end) infinite;
+  animation-delay: var(--pulse-at, 0ms);
+}
+.floor-scene .sf-hmi {
+  fill: #06080a;
+}
+.floor-scene .sf-hmi-head {
+  fill: #10151a;
+}
+.floor-scene .sf-hmi-head[data-s="a"] {
+  fill: var(--warning);
+}
+.floor-scene .sf-hmi-tick {
+  fill: none;
+  stroke: var(--foreground-subtle);
+  stroke-width: 0.5;
+  opacity: 0.5;
+  stroke-linecap: round;
+}
+.floor-scene .sf-hmi-grid {
+  fill: none;
+  stroke: #1a2126;
+  stroke-width: 0.25;
+}
+.floor-scene .sf-spark {
+  fill: none;
+  stroke: var(--info);
+  stroke-width: 0.55;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  opacity: 0.9;
+}
+.floor-scene .sf-spark-fill {
+  fill: var(--info);
+  opacity: 0.12;
+}
+.floor-scene .sf-hmi-dot {
+  fill: var(--foreground-subtle);
+}
+.floor-scene .sf-hmi-dot[data-s="g"] {
+  fill: var(--success);
+}
+.sf-hmi-dot[data-s="a"] {
+  fill: var(--warning);
+}
+.sf-hmi-dot[data-s="r"] {
+  fill: var(--error);
+}
+.floor-scene .sf-lamp .iso-shade,
+.floor-scene .sf-lamp .iso-top {
+  transition: fill 320ms var(--ease);
+}
+.floor-scene .sf-lamp[data-c="g"] {
+  --c: var(--success);
+}
+.sf-lamp[data-c="a"] {
+  --c: var(--warning);
+}
+.sf-lamp[data-c="r"] {
+  --c: var(--error);
+}
+.floor-scene .sf-lamp .iso-shade {
+  fill: color-mix(in srgb, var(--c) 10%, var(--anatomy-shade-1));
+}
+.floor-scene .sf-lamp .iso-top {
+  fill: color-mix(in srgb, var(--c) 14%, var(--anatomy-top));
+}
+.floor-scene .sf-lamp[data-on] .iso-shade {
+  fill: color-mix(in srgb, var(--c) 70%, #000);
+}
+.floor-scene .sf-lamp[data-on] .iso-top {
+  fill: var(--c);
+}
+.floor-scene .sf-lamp[data-on] .iso-edge {
+  stroke: var(--c);
+}
+.floor-scene .sf-lamp[data-on] {
+  filter: drop-shadow(0 0 3px var(--c));
+}
+.floor-scene .sf-part,
+.floor-scene .sf-work,
+.floor-scene .sf-eye {
+  transition: opacity 320ms var(--ease);
+}
+.floor-scene .sf-part:not([data-on]),
+.floor-scene .sf-work:not([data-on]) {
+  opacity: 0;
+}
+.floor-scene .sf-eye:not([data-on]) .iso-top,
+.floor-scene .sf-eye:not([data-on]) .iso-shade {
+  fill: var(--anatomy-shade-2);
+}
+.floor-scene .sf-eye:not([data-on]) .iso-edge {
+  stroke: var(--anatomy-mid);
+}
+.floor-scene .sf-void {
+  fill: #06080a;
+}
+.floor-scene .sf-needle {
+  stroke-width: 1.1;
+}
+.floor-scene .sf-plate {
+  fill: #0b0e10;
+}
+.floor-scene .sf-pipe[data-medium="coolant"],
+.floor-scene .sf-glint[data-medium="coolant"] {
+  --m: var(--chart-3);
+}
+.floor-scene .sf-pipe[data-medium="air"],
+.floor-scene .sf-glint[data-medium="air"] {
+  --m: var(--info);
+}
+.floor-scene .sf-pipe[data-medium="hyd"],
+.floor-scene .sf-glint[data-medium="hyd"] {
+  --m: var(--chart-2);
+}
+.floor-scene .sf-pipe[data-medium="water"],
+.floor-scene .sf-glint[data-medium="water"] {
+  --m: var(--chart-3);
+}
+.floor-scene .sf-pipe[data-medium="dosing"],
+.floor-scene .sf-glint[data-medium="dosing"] {
+  --m: var(--chart-5);
+}
+.floor-scene .sf-pipe[data-medium="sludge"],
+.floor-scene .sf-glint[data-medium="sludge"] {
+  --m: color-mix(in srgb, var(--chart-1) 55%, #5a3418);
+}
+.floor-scene .sf-pipe[data-medium] .tb-body {
+  fill: color-mix(in srgb, var(--m) 20%, #101416);
+}
+.floor-scene .sf-pipe[data-medium] .tb-shine {
+  fill: color-mix(in srgb, var(--m) 34%, #1b2023);
+}
+.floor-scene .sf-pipe[data-medium] .tb-shade {
+  fill: color-mix(in srgb, var(--m) 10%, #0a0d0f);
+}
+.floor-scene .sf-pipe[data-medium] .tb-edge {
+  stroke: color-mix(in srgb, var(--m) 52%, #3a4045);
+}
+.floor-scene .sf-glint[data-medium] {
+  fill: color-mix(in srgb, var(--m) 82%, #ffffff);
+}
+.floor-scene .sf-robot {
+  --anatomy-paper: #1e1606;
+  --anatomy-shade-0: #2c2106;
+  --anatomy-shade-1: #3a2b07;
+  --anatomy-shade-2: #4a3708;
+  --anatomy-shade-3: #5a430a;
+  --anatomy-top: #6b500c;
+  --anatomy-mid: #b98207;
+  --anatomy-lo: #6b500c;
+  --anatomy-faint: #4a3708;
+  --anatomy-hi: #e9aa3f;
+}
+.floor-scene .sf-steel {
+  --anatomy-paper: #131719;
+  --anatomy-shade-0: #0f1214;
+  --anatomy-shade-1: #14181b;
+  --anatomy-shade-2: #191e21;
+  --anatomy-shade-3: #1e2427;
+  --anatomy-top: #232a2e;
+  --anatomy-mid: #8b9094;
+  --anatomy-lo: #44484c;
+  --anatomy-hi: #d5d9dc;
+}
+.floor-scene .sf-dial-face {
+  fill: #0c0f11;
+}
+.floor-scene .sf-hatch {
+  stroke: var(--warning);
+  opacity: 0.28;
+}
+.floor-scene .sf-hatch-edge {
+  stroke: var(--warning);
+  opacity: 0.55;
+}
+.floor-scene .sf-walk {
+  stroke: var(--warning);
+  opacity: 0.3;
+}
+.floor-scene .sf-aisle {
+  stroke: var(--warning);
+  opacity: 0.22;
+}
+.floor-scene .sf-joint {
+  stroke: #1a2024;
+  opacity: 0.9;
+}
+.floor-scene .sf-led {
+  fill: var(--error);
+  opacity: 0.55;
+}
+.floor-scene .sf-bore {
+  fill: #140f05;
+  stroke: color-mix(in srgb, var(--primary) 70%, #000);
+  stroke-width: 0.35;
+}
+.floor-scene .sf-yellow {
+  --anatomy-paper: #2a2008;
+  --anatomy-shade-0: #3d2f0a;
+  --anatomy-shade-1: #52400d;
+  --anatomy-shade-2: #675010;
+  --anatomy-shade-3: #7a5f13;
+  --anatomy-top: var(--warning);
+  --anatomy-mid: var(--warning);
+  --anatomy-faint: #52400d;
+}
+.floor-scene .sf-green {
+  --anatomy-paper: #0f2216;
+  --anatomy-shade-0: #14301e;
+  --anatomy-shade-1: #1a3e27;
+  --anatomy-shade-2: #204c30;
+  --anatomy-shade-3: #265a39;
+  --anatomy-top: var(--success);
+  --anatomy-mid: var(--success);
+  --anatomy-faint: #1a3e27;
+}
+.floor-scene .sf-water {
+  fill: color-mix(in srgb, var(--chart-3) 14%, #07090b);
+  opacity: 0.9;
+}
+.floor-scene .sf-cable {
+  fill: none;
+  stroke: #07090b;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.floor-scene .sf-cable-hi {
+  fill: none;
+  stroke: #3a4045;
+  stroke-width: 0.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transform: translate(-0.25px, -0.3px);
+}
+.floor-scene .sf-clip {
+  fill: #191e21;
+  stroke: #646a6f;
+  stroke-width: 0.3;
+}
+.floor-scene .sf-chevron {
+  fill: #e9eef1;
+  opacity: 0.55;
+}
+.floor-scene .sf-red {
+  --anatomy-paper: #2a0e10;
+  --anatomy-shade-0: #3d1316;
+  --anatomy-shade-1: #521a1d;
+  --anatomy-shade-2: #672124;
+  --anatomy-shade-3: #7a282c;
+  --anatomy-top: #8c3034;
+  --anatomy-mid: var(--error);
+  --anatomy-faint: #521a1d;
+}
+.floor-scene .sf-sign {
+  fill: color-mix(in srgb, var(--error) 70%, #000);
+}
+.floor-scene .sf-sign-mark {
+  fill: #f3f5f7;
+  opacity: 0.85;
+}
+.floor-scene .sf-pilot {
+  fill: var(--success);
+  filter: drop-shadow(0 0 2px var(--success));
+}
+.floor-scene .sf-pilot-off {
+  fill: #3a2a12;
+  filter: none;
+}
+.floor-scene .sf-glow {
+  fill: transparent;
+  filter: blur(3px);
+  mix-blend-mode: screen;
+  opacity: 0;
+  transition:
+    opacity 320ms var(--ease),
+    fill 320ms var(--ease);
+}
+.floor-scene .sf-glow[data-c="g"] {
+  fill: var(--success);
+  opacity: 0.22;
+}
+.sf-glow[data-c="a"] {
+  fill: var(--warning);
+  opacity: 0.22;
+}
+.sf-glow[data-c="r"] {
+  fill: var(--error);
+  opacity: 0.3;
+}
+.floor-scene .sf-wheel .iso-line {
+  stroke: var(--anatomy-hi);
+  opacity: 0.7;
+}
+.floor-scene .sf-contact {
+  opacity: 0.55;
+  filter: blur(5px);
+}
+.floor-scene .sf-bar-track {
+  fill: #151a1d;
+}
+.floor-scene .sf-bar {
+  fill: var(--foreground-subtle);
+  transition: d 320ms var(--ease);
+}
+.floor-scene .sf-bar[data-s="hi"] {
+  fill: var(--warning);
+}
+.floor-scene .sf-screw {
+  fill: var(--anatomy-dot);
+  opacity: 0.4;
+}
+.floor-scene .sf-mist {
+  fill: #cfe6ef;
+}
+.floor-scene .sf-fx {
+  pointer-events: none;
+}
+.floor-scene [data-tote-full]:not([data-on]) {
+  display: none;
+}
+.floor-scene [data-tote-amr]:not([data-on]) {
+  display: none;
+}
+.floor-scene .sf-amr-led {
+  fill: #3a3020;
+}
+.floor-scene .sf-amr-led[data-s="live"] {
+  fill: var(--success);
+  filter: drop-shadow(0 0 1.2px var(--success));
+}
+.floor-scene .sf-amr-led[data-s="warn"] {
+  fill: var(--warning);
+}
+.floor-scene .sf-amr-led[data-s="fault"] {
+  fill: var(--destructive);
+  filter: drop-shadow(0 0 1.2px var(--destructive));
+}
+.floor-scene .sf-scan {
+  fill: var(--warning);
+  stroke: var(--warning);
+  stroke-width: 0.3;
+  fill-opacity: 0.35;
+  pointer-events: none;
+}
+.floor-scene .sf-scan-beam {
+  fill: none;
+  stroke: var(--warning);
+  stroke-width: 0.6;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 1px var(--warning));
+  pointer-events: none;
+}
+.floor-scene .sf-flaps {
+  fill: none;
+  stroke: #3a4a55;
+  stroke-width: 1.1;
+  stroke-linecap: round;
+  opacity: 0.85;
+}
+.floor-scene .sf-drip-w {
+  fill: #8fd3ef;
+  opacity: 0;
+}
+.floor-scene .sf-drain-led {
+  fill: #2a3a2e;
+}
+.floor-scene .sf-drain-led[data-on] {
+  fill: var(--success);
+  filter: drop-shadow(0 0 1px var(--success));
+}
+.floor-scene .sf-shadow {
+  fill: #000;
+  filter: blur(0.9px);
+}
+.floor-scene .sf-j1 {
+  fill: none;
+  stroke: #1e1606;
+  stroke-width: 0.7;
+  stroke-linecap: round;
+}
+.floor-scene .sf-gled {
+  fill: #3a3020;
+}
+.floor-scene .sf-gled[data-s="g"] {
+  fill: var(--success);
+  filter: drop-shadow(0 0 1.2px var(--success));
+}
+.floor-scene .sf-gled[data-s="a"] {
+  fill: var(--warning);
+  opacity: 0.85;
+}
+.floor-scene .sf-hose {
+  fill: none;
+  stroke: #0d1013;
+  stroke-width: 0.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.floor-scene .sf-puddle {
+  fill: #4a300c;
+  stroke: #c98a2a;
+  stroke-width: 0.45;
+  opacity: 0.92;
+}
+.floor-scene .sf-puddle-sheen {
+  fill: #f0b54a;
+  opacity: 0.32;
+}
+.floor-scene .sf-drip {
+  fill: #a87116;
+}
+.floor-scene .sf-splash {
+  fill: none;
+  stroke: #c98a1c;
+  stroke-width: 0.4;
+  opacity: 0.6;
+}
+.floor-scene .sf-hiss {
+  fill: #dfe7ec;
+  filter: blur(1.2px);
+}
+.floor-scene .sf-hiss.sf-frost {
+  fill: #cfe9ff;
+}
+.floor-scene .sf-spark {
+  fill: none;
+  stroke: #ffe2a3;
+  stroke-width: 0.8;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 1.2px #ffb02e);
+}
+.floor-scene .sf-heat {
+  fill: none;
+  stroke: var(--error);
+  stroke-width: 0.6;
+  stroke-linecap: round;
+  filter: blur(0.4px);
+}
+.floor-scene .sf-grime {
+  fill: #4a4535;
+  opacity: 0;
+  mix-blend-mode: normal;
+  transition: opacity 1.2s var(--ease);
+  fill-opacity: 0.4;
+}
+.floor-scene .sf-bubble {
+  fill: rgb(207 230 239 / 0.16);
+  stroke: #cfe6ef;
+  stroke-width: 0.3;
+}
+.floor-scene .sf-steam {
+  fill: #c9d2d8;
+  filter: blur(2.5px);
+}
+.floor-scene .sf-glint {
+  fill: #e9eef1;
+}
+.floor-scene .sf-beam {
+  fill: none;
+  stroke: var(--error);
+  stroke-width: 0.3;
+  opacity: 0.035;
+  vector-effect: non-scaling-stroke;
+  transition: opacity 120ms linear;
+}
+.floor-scene .sf-beam[data-on] {
+  opacity: 0.6;
+  stroke-width: 0.5;
+}
+.floor-scene .sf-flash {
+  fill: #f3f5f7;
+  filter: blur(3px);
+  opacity: 0;
+  mix-blend-mode: screen;
+}
+.floor-scene .sf-oil {
+  fill: color-mix(in srgb, var(--chart-2) 46%, #14110d);
+}
+.floor-scene .sf-hiss.sf-smoke {
+  fill: #3a3f44;
+  opacity: 0.8;
+}

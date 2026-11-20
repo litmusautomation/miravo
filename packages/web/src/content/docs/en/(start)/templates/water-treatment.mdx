@@ -1,0 +1,74 @@
+---
+title: "Water Treatment"
+description: "Run a municipal water plant and watch the standby pumps take over when a duty pump trips."
+icon: Droplets
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="Water Treatment template illustration"
+    className="mx-auto block aspect-[3/2] h-auto max-h-[28rem] w-auto max-w-full rounded-[var(--miravo-radius-stadium-sm)] object-contain"
+    src="/maquette/water-treatment-hero.webp"
+  />
+</div>
+
+## Start the water plant
+
+<div className="miravo-prompt-blocks">
+
+```text
+Start the water-treatment template and open its live floor. In the simulation, trip the duty intake pump and show me when the standby pump takes over.
+```
+
+</div>
+
+To start the plant yourself, run:
+
+```bash
+miravo start -t water-treatment
+```
+
+If Miravo is already running, find `water-treatment` in the Console **Template Catalog** and select **Launch**.
+
+## The live floor
+
+On **Factory**, select **Open floor** on the template's card. The distribution pumps draw from the clear well. As demand changes, follow the water levels back through the clarifier to the intake tank.
+
+<Figure caption="The water plant from raw water intake to clean water distribution.">
+  <img
+    alt="Water Treatment floor in the Miravo Console"
+    className="w-full rounded-[var(--miravo-radius-stadium-sm)]"
+    src="/floors/water-treatment.webp"
+  />
+</Figure>
+
+The template runs at 30x when you start it from the shell. To test failover, run `miravo inject water-treatment-pump-001 bearing_seizure` and watch `flow_rate` on the standby pump `water-treatment-pump-002`. Clear the fault with `miravo inject water-treatment-pump-001 bearing_seizure --clear`.
+
+## Data connections
+
+Ask your agent for tag addresses or look them up in [**Tags**](/docs/console/tags). The machines publish on different protocols:
+
+| Protocol | Equipment |
+| --- | --- |
+| OPC UA | Intake, aeration and mixing |
+| Modbus TCP | Clarifier and distribution pumps |
+| MQTT | Dosing pump and clear well |
+
+For example, subscribe to the clear well level in MQTT:
+
+```text
+municipal-water/north-plant/distribution/clear-well/water-treatment-tank-003/level_percent
+```
+
+## Related pages
+
+<Cards>
+  <Card title="Protocol connections" href="/docs/protocols">
+    Find the endpoint and check that your client reads live values.
+  </Card>
+  <Card title="Litmus Edge" href="/docs/integrations/litmus-edge">
+    Connect the plant, model pumps and tanks in context and analyze flows at the edge.
+  </Card>
+</Cards>

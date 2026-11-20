@@ -1,0 +1,196 @@
+# BACKUP POWER — Data Center Critical Infrastructure
+#
+# Simulates a Tier III data center backup power plant with N+1
+# diesel generation, dual cooling, and fuel storage.
+#
+# Three 1000 kVA gensets: A (primary, 14000 hours — near degraded),
+# B (secondary, 6000 hours), C (reserve, new). All boot in standby
+# — use Start method to bring online.
+#
+# Fuel system: 20,000 L bulk tank feeds a 3,000 L day tank that
+# provides immediate fuel buffer for the generators.
+#
+# Cooling: dual industrial chillers (N+1) supply 12°C chilled water
+# to CRAC units via two circulation pumps. One chiller has 50 hours.
+#
+# Support: start-air compressor (3000 hours) for diesel cranking
+# and a ventilation motor for the generator hall.
+
+kind: MiravoTemplate
+version: "1"
+name: "Backup Power Facility"
+description: "Data center backup power with N+1 diesel generation, bulk fuel storage, dual chiller cooling plant, and start-air compressor. Genset A has high runtime hours."
+
+namespace:
+  enterprise: resilience-campus
+  site: data-center-1
+
+protocols:
+  opcua:
+    port: 4840
+  mqtt:
+    port: 1883
+  modbus:
+    port: 1502
+
+areas:
+  # ── GENERATION ───────────────────────────────────────────────
+  # Three gensets in N+1 configuration. Genset A has been the
+  # primary unit for years — its fuel efficiency is declining
+  # and coolant temperature runs higher than B or C. All three
+  # boot in standby (run_command=false by design).
+  - name: power
+    protocol_scope: [modbus] # Generator controllers (ComAp/DEIF) via Modbus TCP
+    lines:
+      - name: gensets
+        assets:
+          - model: diesel-generator # Genset A — primary (aging)
+            id: backup-power-generator-001
+            count: 1
+            variation: 0.02
+            starting_hours: 14000
+            parameters:
+              rated_power_kva: 1000
+              fuel_capacity_l: 4000
+          - model: diesel-generator # Genset B — secondary
+            id: backup-power-generator-002
+            count: 1
+            variation: 0.02
+            starting_hours: 6000
+            parameters:
+              rated_power_kva: 1000
+              fuel_capacity_l: 4000
+          - model: diesel-generator # Genset C — reserve (new)
+            id: backup-power-generator-003
+            count: 1
+            variation: 0.02
+            parameters:
+              rated_power_kva: 1000
+              fuel_capacity_l: 4000
+
+  # ── FUEL ─────────────────────────────────────────────────────
+  # Two-tier fuel storage: the bulk tank (20,000 L) is the main
+  # reservoir; the day tank (3,000 L) provides immediate buffer
+  # and is automatically refilled from bulk via level control.
+  - name: fuel
+    protocol_scope: [mqtt] # Wireless fuel level sensors
+    lines:
+      - name: storage
+        assets:
+          - model: storage-tank # Bulk fuel storage
+            id: backup-power-tank-001
+            count: 1
+            variation: 0.01
+            parameters:
+              nameplate_volume_l: 20000
+              nameplate_diameter_m: 2.6
+              nameplate_height_m: 3.8
+              max_inflow_lps: 8
+              max_outflow_lps: 5
+              level_high_pct: 95
+              level_low_pct: 25
+          - model: storage-tank # Day tank (immediate buffer)
+            id: backup-power-tank-002
+            count: 1
+            variation: 0.01
+            parameters:
+              nameplate_volume_l: 3000
+              nameplate_diameter_m: 1.2
+              nameplate_height_m: 2.65
+              max_inflow_lps: 4
+              max_outflow_lps: 2
+              level_high_pct: 90
+              level_low_pct: 30
+
+  # ── COOLING ──────────────────────────────────────────────────
+  # Dual chillers keep the data hall at 12°C supply water. One
+  # chiller has 50 hours (approaching early wear). Two pumps
+  # circulate chilled water through the CRAC units — both have
+  # 4000 hours of runtime.
+  - name: cooling
+    protocol_scope: [opcua] # Chiller plant PLCs
+    lines:
+      - name: chiller-plant
+        assets:
+          - model: industrial-chiller # Chiller A (50 hours)
+            id: backup-power-chiller-001
+            count: 1
+            variation: 0.03
+            starting_hours: 50
+            parameters:
+              cooling_capacity_kw: 70
+              supply_temp_setpoint_c: 12
+          - model: industrial-chiller # Chiller B (new)
+            id: backup-power-chiller-002
+            count: 1
+            variation: 0.03
+            parameters:
+              cooling_capacity_kw: 70
+              supply_temp_setpoint_c: 12
+      - name: chilled-water
+        assets:
+          - model: centrifugal-pump # CHW circulation pump 1 (aged)
+            id: backup-power-pump-001
+            count: 1
+            variation: 0.03
+            starting_hours: 4000
+            parameters:
+              rated_flow: 45
+              rated_head: 18
+              motor_power_kw: 7.5
+          - model: centrifugal-pump # CHW circulation pump 2 (aged)
+            id: backup-power-pump-002
+            count: 1
+            variation: 0.03
+            starting_hours: 4000
+            parameters:
+              rated_flow: 45
+              rated_head: 18
+              motor_power_kw: 7.5
+
+  # ── SUPPORT ──────────────────────────────────────────────────
+  # Start-air compressor provides compressed air for diesel
+  # cranking (10 bar). Ventilation motor exhausts heat from
+  # the generator hall.
+  - name: support
+    protocol_scope: [opcua] # BMS-integrated start-air and ventilation
+    lines:
+      - name: start-air
+        assets:
+          - model: air-compressor # Start air (3000 hours)
+            id: backup-power-compressor-001
+            count: 1
+            variation: 0.02
+            starting_hours: 3000
+            parameters:
+              rated_cfm: 60
+              rated_pressure: 10
+              motor_power_kw: 11
+      - name: ventilation
+        assets:
+          - model: ac-induction-motor # Hall ventilation fan
+            count: 1
+            variation: 0.02
+            parameters:
+              rated_power_kw: 7.5
+              rated_rpm: 1450
+
+# Pipework the simulation does not bind: fuel from the bulk tank to the day tank and on to every
+# genset, start air from the compressor to every genset, and chilled water from both circulation
+# pumps into both chillers.
+pipes:
+  - { from: backup-power-tank-001, to: backup-power-tank-002, medium: fuel }
+  - { from: backup-power-tank-002, to: backup-power-generator-001, medium: fuel }
+  - { from: backup-power-tank-002, to: backup-power-generator-002, medium: fuel }
+  - { from: backup-power-tank-002, to: backup-power-generator-003, medium: fuel }
+  - { from: backup-power-compressor-001, to: backup-power-generator-001, medium: air }
+  - { from: backup-power-compressor-001, to: backup-power-generator-002, medium: air }
+  - { from: backup-power-compressor-001, to: backup-power-generator-003, medium: air }
+  - { from: backup-power-pump-001, to: backup-power-chiller-001, medium: coolant }
+  - { from: backup-power-pump-001, to: backup-power-chiller-002, medium: coolant }
+  - { from: backup-power-pump-002, to: backup-power-chiller-001, medium: coolant }
+  - { from: backup-power-pump-002, to: backup-power-chiller-002, medium: coolant }
+
+settings:
+  tick_interval_ms: 1000
+  time_multiplier: 1

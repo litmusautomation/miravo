@@ -1,0 +1,23 @@
+{
+  "name": "@miravo/s7",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Classic S7 absolute DB protocol adapter for Miravo",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "src/",
+    "native/"
+  ],
+  "dependencies": {
+    "@miravo/shared": "workspace:*",
+    "@miravo/core": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "nodes7": "0.3.18"
+  }
+}

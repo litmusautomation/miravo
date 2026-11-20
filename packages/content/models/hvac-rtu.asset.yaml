@@ -1,0 +1,751 @@
+schema_version: "2"
+model:
+  name: hvac-rtu
+  namespace: com.miravo.industrial.hvac
+  description: "Cooling-focused commercial rooftop unit with explicit occupancy and compressor state, mixed-air blending, and surfaced fault health"
+
+display:
+  headline: [supply_air_temp, zone_temperature, power_draw]
+
+parameters:
+  cooling_capacity_kw:
+    type: float
+    default: 35
+    min: 5
+    max: 200
+    unit: kW
+  rated_airflow_cfm:
+    type: float
+    default: 5000
+    min: 500
+    max: 50000
+    unit: cfm
+  zone_setpoint_cool_c:
+    type: float
+    default: 24
+    min: 18
+    max: 30
+    unit: degC
+  outdoor_air_fraction:
+    type: float
+    default: 0.2
+    min: 0.1
+    max: 1.0
+    unit: pu
+  return_air_fraction:
+    type: float
+    default: 0.8
+    min: 0
+    max: 0.9
+    unit: pu
+  stage2_setpoint_cool_c:
+    type: float
+    default: 28.5
+    min: 18
+    max: 35
+    unit: degC
+
+methods:
+  Start:
+    description: "Start the rooftop unit."
+    runtime:
+      type: set-members
+      writes:
+        - member: run_command
+          value: true
+        - member: occupied_command
+          value: true
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the start request is accepted."
+  Stop:
+    description: "Stop the rooftop unit."
+    runtime:
+      type: set-members
+      writes:
+        - member: run_command
+          value: false
+        - member: occupied_command
+          value: false
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the stop request is accepted."
+  ResetFault:
+    description: "Reset the active rooftop unit fault."
+    runtime:
+      type: clear-faults
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the reset request is accepted."
+  SetOccupiedMode:
+    description: "Set occupied or unoccupied mode."
+    input_arguments:
+      occupied:
+        data_type: Boolean
+        description: "Requested occupancy mode."
+    runtime:
+      type: set-members
+      writes:
+        - member: occupied_command
+          argument: occupied
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the occupancy request is accepted."
+  SetCoolingSetpoint:
+    description: "Set the occupied cooling setpoint."
+    input_arguments:
+      zone_setpoint_cool:
+        data_type: Double
+        unit: degC
+        description: "Requested occupied cooling setpoint."
+    runtime:
+      type: set-parameters
+      writes:
+        - parameter: zone_setpoint_cool_c
+          argument: zone_setpoint_cool
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the setpoint request is accepted."
+
+members:
+  # Identity and nameplate
+  serial_number:
+    kind: property
+    data_type: String
+    access: read
+    default: "SN-0000"
+
+  model_number:
+    kind: property
+    data_type: String
+    access: read
+    default: "RTU-35"
+
+  manufacturer:
+    kind: property
+    data_type: String
+    access: read
+    default: "Miravo Industrial"
+
+  # Occupancy and process
+  run_command:
+    kind: variable
+    data_type: Boolean
+    access: readwrite
+    default: true
+
+  occupied_command:
+    kind: variable
+    data_type: Boolean
+    access: readwrite
+    default: true
+
+  occupied:
+    kind: variable
+    data_type: Boolean
+    access: read
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: false
+      input:
+        member: occupied_command
+    default: true
+
+  # Internal heat gain from people, equipment, and lighting — breaks smooth
+  # sinusoidal outdoor pattern with realistic step-changes at shift boundaries
+  internal_heat_gain:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 20]
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: 1.0
+          input:
+            generator:
+              type: timetable
+              repeat: true
+              interpolation: step
+              points:
+                - { time: 0, value: 2 } # overnight — minimal
+                - { time: 25200, value: 8 } # 7am — morning startup
+                - { time: 32400, value: 12 } # 9am — full occupancy
+                - { time: 43200, value: 14 } # noon — peak (lunch equipment)
+                - { time: 50400, value: 11 } # 2pm — afternoon
+                - { time: 64800, value: 5 } # 6pm — wind-down
+                - { time: 75600, value: 2 } # 9pm — overnight
+                - { time: 86400, value: 2 }
+        - weight: 1.0
+          input:
+            generator:
+              type: mean-reverting-noise
+              mean: 0
+              tau: 1800
+              sigma: 1.5
+              initial_value: 0
+              min: -4
+              max: 4
+      min: 0
+      max: 20
+
+  outdoor_air_temp:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [-40, 50]
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: 1.0
+          input:
+            generator:
+              type: sine
+              center: 22
+              amplitude: 8
+              period: 86400
+        - weight: 1.0
+          input:
+            generator:
+              type: mean-reverting-noise
+              mean: 0
+              tau: 3600
+              sigma: 1
+      min: -10
+      max: 45
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+      - type: drift
+        tau: 900
+        sigma: 0.001
+      - type: quantize
+        bits: 14
+      - type: deadband
+        absolute: 0.2
+
+  zone_temperature:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [10, 40]
+    default: 25
+    generator:
+      type: first-order-lag
+      tau: 600
+      initial_value: 25
+      gain: 1
+      bias: 0
+      min: 16
+      max: 32
+      input:
+        generator:
+          type: weighted-sum
+          bias: 16
+          terms:
+            - weight: 0.42
+              input:
+                member: outdoor_air_temp
+            - weight: 2.5
+              input:
+                member: occupied
+            - weight: -0.55
+              input:
+                generator:
+                  type: weighted-sum
+                  bias: 0
+                  terms:
+                    - weight: 1.0
+                      input:
+                        previous_member: zone_temperature
+                    - weight: -1.0
+                      input:
+                        previous_member: supply_air_temp
+                  min: 0
+                  max: 20
+            - weight: 0.15
+              input:
+                member: internal_heat_gain
+            - weight: 1.0
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 0
+                  tau: 900
+                  sigma: 0.4
+          min: 14
+          max: 34
+    observation_effects:
+      - type: white_noise
+        strength: 0.003
+      - type: drift
+        tau: 900
+        sigma: 0.001
+      - type: quantize
+        bits: 14
+      - type: stuck
+        probability: 2.0e-5
+        duration_s: [600, 3600]
+
+  return_air_temp:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [10, 40]
+    generator:
+      type: first-order-lag
+      tau: 180
+      initial_value: 23
+      gain: 1
+      bias: 0
+      min: 16
+      max: 32
+      input:
+        member: zone_temperature
+    observation_effects:
+      - type: white_noise
+        strength: 0.003
+      - type: drift
+        tau: 900
+        sigma: 0.001
+      - type: quantize
+        bits: 14
+
+  mixed_air_temp:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [-10, 40]
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: "$param.outdoor_air_fraction"
+          input:
+            member: outdoor_air_temp
+        - weight: "$param.return_air_fraction"
+          input:
+            member: return_air_temp
+      min: -10
+      max: 40
+    observation_effects:
+      - type: white_noise
+        strength: 0.003
+      - type: drift
+        tau: 900
+        sigma: 0.001
+      - type: quantize
+        bits: 14
+
+  # --- Compressor staging (must be declared before supply_air_temp so
+  #     the chiller coil can read compressor tags) ---
+  compressor_stage1_demand_tag:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: hysteresis-relay
+      mode: rising
+      on_threshold: "$param.zone_setpoint_cool_c"
+      off_threshold: "$param.zone_setpoint_cool_c - 1"
+      output_on: 1
+      output_off: 0
+      initial_state: off
+      input:
+        member: zone_temperature
+
+  compressor_stage1_tag:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        member: compressor_stage1_demand_tag
+
+  compressor_stage2_demand_tag:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: hysteresis-relay
+      mode: rising
+      on_threshold: "$param.stage2_setpoint_cool_c"
+      off_threshold: "min($param.zone_setpoint_cool_c, $param.stage2_setpoint_cool_c) - 1"
+      output_on: 1
+      output_off: 0
+      initial_state: off
+      input:
+        member: zone_temperature
+
+  compressor_stage2_tag:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        member: compressor_stage2_demand_tag
+
+  compressor_stage1_active:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: threshold
+      member: compressor_stage1_tag
+      operator: ">"
+      threshold: 0.5
+    default: false
+
+  compressor_stage2_active:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: threshold
+      member: compressor_stage2_tag
+      operator: ">"
+      threshold: 0.5
+    default: false
+
+  # --- Supply air with chiller coil ---
+  # Compressor DX cooling subtracts a delta-T that scales with cooling capacity
+  # and supply airflow. More capacity deepens the coil drop; more airflow warms
+  # the leaving air toward mixed-air temperature.
+  # from mixed air through the evaporator coil. Typical RTU supply air
+  # is 12-16°C when cooling, ~mixed_air when compressors are off.
+  supply_air_temp:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [5, 45]
+    default: 20
+    generator:
+      type: first-order-lag
+      tau: 15
+      initial_value: 0
+      gain: 1
+      bias: 0
+      min: 10
+      max: 40
+      input:
+        generator:
+          type: weighted-sum
+          bias: 0
+          terms:
+            - weight: 1.0
+              input:
+                member: mixed_air_temp
+            - weight: "$param.cooling_capacity_kw"
+              input:
+                generator:
+                  type: correlated
+                  source: compressor_stage1_tag
+                  factor: -0.3
+                  offset: 0
+            - weight: "$param.rated_airflow_cfm"
+              input:
+                generator:
+                  type: correlated
+                  source: compressor_stage1_tag
+                  factor: 0.0005
+                  offset: 0
+            - weight: "$param.cooling_capacity_kw"
+              input:
+                generator:
+                  type: correlated
+                  source: compressor_stage2_tag
+                  factor: -0.22
+                  offset: 0
+            - weight: "$param.rated_airflow_cfm"
+              input:
+                generator:
+                  type: correlated
+                  source: compressor_stage2_tag
+                  factor: 0.00034
+                  offset: 0
+          min: 8
+          max: 40
+    observation_effects:
+      - type: white_noise
+        strength: 0.003
+      - type: drift
+        tau: 900
+        sigma: 0.001
+      - type: quantize
+        bits: 14
+
+  supply_fan_speed:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 110]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: weighted-sum
+          bias: 0
+          terms:
+            - weight: 30
+              input:
+                member: occupied
+            - weight: 35
+              input:
+                member: compressor_stage1_tag
+            - weight: 25
+              input:
+                member: compressor_stage2_tag
+            - weight: 1.0
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 0
+                  tau: 120
+                  sigma: 2.0
+                  initial_value: 0
+                  min: -5
+                  max: 5
+          min: 0
+          max: 100
+    observation_effects:
+      - type: white_noise
+        strength: 0.004
+        scale: 55
+
+  supply_airflow_cfm:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: cfm
+    eu_range: [0, 50000]
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: "$param.rated_airflow_cfm"
+          input:
+            generator:
+              type: correlated
+              source: supply_fan_speed
+              factor: 0.01
+              offset: 0
+      min: 0
+      max: 50000
+
+  power_draw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 250]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: weighted-sum
+          bias: 0
+          terms:
+            - weight: "$param.cooling_capacity_kw"
+              input:
+                generator:
+                  type: correlated
+                  source: compressor_stage1_tag
+                  factor: 0.17
+                  offset: 0
+            - weight: "$param.cooling_capacity_kw"
+              input:
+                generator:
+                  type: correlated
+                  source: compressor_stage2_tag
+                  factor: 0.12
+                  offset: 0
+            - weight: 0.0012
+              input:
+                member: supply_airflow_cfm
+          min: 0
+          max: 250
+    observation_effects:
+      - type: white_noise
+        strength: 0.006
+        scale: 125
+      - type: drift
+        tau: 600
+        sigma: 0.002
+        scale: 125
+
+  energy_total:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kWh
+    eu_range: [0, 1000000]
+    generator:
+      type: integrator
+      initial_value: 0
+      gain: 0.00027778
+      bias_rate: 0
+      min: 0
+      max: 1000000
+      wrap: false
+      wrap_at: null
+      input:
+        member: power_draw
+
+  # Explicit state and health surfaces
+  running:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: threshold
+      member: supply_fan_speed
+      operator: ">"
+      threshold: 5
+    default: true
+
+  fault_active:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: fault-active
+    default: false
+
+  fault_count:
+    kind: variable
+    data_type: UInt16
+    access: read
+    unit: count
+    binding:
+      type: fault-count
+    default: 0
+
+  active_fault_code:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [none, refrigerant_leak, dirty_filter, compressor_failure]
+    binding:
+      type: active-fault-code
+      fallback: none
+    default: "none"
+
+  lifecycle_stage:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [healthy, early_wear, degraded, advanced_wear, critical]
+    binding:
+      type: lifecycle-stage
+    default: "healthy"
+
+  health_state:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [healthy, early_wear, degraded, advanced_wear, critical, faulted]
+    binding:
+      type: health-state
+    default: "healthy"
+
+  availability_state:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [stopped, running, faulted]
+    binding:
+      type: availability-state
+      member: supply_fan_speed
+      operator: ">"
+      threshold: 5
+    default: "running"
+
+faults:
+  - name: refrigerant_leak
+    trigger:
+      lifecycle_stage: degraded
+      condition: "supply_fan_speed > 5 AND supply_air_temp > 18"
+      rate_per_hour: 1.26
+    effects:
+      supply_air_temp: { multiplier: 1.08, duration_s: 500 }
+      compressor_stage1_tag: { multiplier: 1.0, duration_s: 500 }
+      power_draw: { offset: 2.5, duration_s: 500 }
+
+  - name: dirty_filter
+    trigger:
+      lifecycle_stage: early_wear
+      condition: "supply_fan_speed > 5"
+      rate_per_hour: 2.16
+    effects:
+      supply_fan_speed: { offset: 10, duration_s: 400 }
+      power_draw: { offset: 1.2, duration_s: 400 }
+
+  - name: compressor_failure
+    trigger:
+      lifecycle_stage: degraded
+      condition: "compressor_stage1_tag > 0.5 AND power_draw > 15"
+      rate_per_hour: 0.54
+    effects:
+      compressor_stage1_tag: { multiplier: 0, duration_s: 300 }
+      compressor_stage2_tag: { multiplier: 0, duration_s: 300 }
+
+lifecycle:
+  running_member: running
+  stages:
+    - name: healthy
+      duration_hours: [7000, 11000]
+      effects: {}
+    - name: early_wear
+      duration_hours: [1500, 2500]
+      effects:
+        power_draw: { multiplier: 1.05 }
+        supply_air_temp: { offset: 0.5 }
+    - name: degraded
+      duration_hours: [1000, 1800]
+      effects:
+        power_draw: { multiplier: 1.1 }
+        supply_air_temp: { offset: 1.5 }
+    - name: advanced_wear
+      duration_hours: [400, 800]
+      effects:
+        power_draw: { multiplier: 1.15 }
+        supply_air_temp: { offset: 2 }
+        zone_temperature: { offset: 0.8 }
+    - name: critical
+      duration_hours: [200, 600]
+      effects:
+        power_draw: { multiplier: 1.2 }
+        zone_temperature: { offset: 1.5 }

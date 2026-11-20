@@ -1,0 +1,55 @@
+---
+title: "Console"
+description: "Suivez votre usine simulée, testez des pannes et trouvez les adresses dont votre logiciel a besoin."
+icon: PanelsTopLeft
+---
+
+import { Callout } from "@/components/docs/mdx-primitives";
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+## Ouvrir la Console
+
+Après avoir [configuré votre agent](/fr/docs/agents), demandez-lui d'ouvrir une usine en marche dans votre navigateur.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance la smart factory et ouvre la vue de l'atelier en direct dans la Console.
+```
+
+</div>
+
+Pour démarrer l'usine vous-même, lancez la commande suivante.
+
+```bash
+miravo start --template smart-factory
+```
+
+Ouvrez l'URL affichée par Miravo, normalement `http://127.0.0.1:8080`. Au premier démarrage avec les réglages par défaut, connectez-vous avec `admin` comme identifiant et mot de passe, puis choisissez un nouveau mot de passe. Pour ouvrir la Console sans vous identifier lors d'un essai local, ajoutez `--no-auth --admin-host 127.0.0.1`.
+
+<Callout title="Accès à la Console depuis une autre machine">
+  Lisez la page [Sécurité](/fr/docs/cli/security) avant d'autoriser l'accès à distance. Gardez l'authentification activée et utilisez `--admin-host 0.0.0.0` pour écouter sur toutes les interfaces. Avec Docker, voyez comment [publier le port de la Console (`8080`)](/fr/docs/cli/docker#ports).
+</Callout>
+
+## Pour aller plus loin
+
+<Cards>
+  <Card title="Factory" href="/fr/docs/console/factory">
+    Ouvrez l'atelier en direct ou copiez un endpoint pour votre client.
+  </Card>
+  <Card title="Opérations courantes" href="/fr/docs/console/tasks">
+    Demandez à votre agent de suivre une machine, de tester une panne ou d'accélérer l'horloge.
+  </Card>
+  <Card title="Templates et modèles" href="/fr/docs/console/catalog">
+    Ajoutez une usine entière ou une machine à votre simulation.
+  </Card>
+  <Card title="Tags" href="/fr/docs/console/tags">
+    Trouvez l'adresse d'une valeur en direct ou téléchargez la liste des tags.
+  </Card>
+  <Card title="Integrations" href="/fr/docs/console/integrations">
+    Connectez vos machines simulées à Litmus Edge sous forme de Digital Twins.
+  </Card>
+  <Card title="Dépannage" href="/fr/docs/troubleshooting">
+    Résolvez les problèmes de ports occupés, de mots de passe refusés et d'état obsolète.
+  </Card>
+</Cards>

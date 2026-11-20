@@ -1,0 +1,55 @@
+---
+title: "Console"
+description: "Watch your simulated factory, test faults and find the addresses your software needs."
+icon: PanelsTopLeft
+---
+
+import { Callout } from "@/components/docs/mdx-primitives";
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+## Open the Console
+
+After [setting up your agent](/docs/agents), ask it to open a live factory in your browser.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Start the smart factory and open its live floor in the Console.
+```
+
+</div>
+
+To start the factory yourself, run:
+
+```bash
+miravo start --template smart-factory
+```
+
+Open the URL Miravo prints, normally `http://127.0.0.1:8080`. On a default first run, sign in with `admin` as both username and password, then choose a new password. To skip sign-in for a local run, add `--no-auth --admin-host 127.0.0.1`.
+
+<Callout title="Console access from another machine">
+  Read [Security](/docs/cli/security) before allowing remote access. Keep sign-in enabled and use `--admin-host 0.0.0.0` to listen on all interfaces. With Docker, see how to [publish the Console port (`8080`)](/docs/cli/docker#ports).
+</Callout>
+
+## Where to go next
+
+<Cards>
+  <Card title="Factory" href="/docs/console/factory">
+    Open a live floor or copy a protocol endpoint for your client.
+  </Card>
+  <Card title="Common workflows" href="/docs/console/tasks">
+    Ask your agent to watch a machine, test a fault or speed up the clock.
+  </Card>
+  <Card title="Templates and Models" href="/docs/console/catalog">
+    Add a whole plant or an individual machine to your run.
+  </Card>
+  <Card title="Tags" href="/docs/console/tags">
+    Find the address of a live value or download the tag list.
+  </Card>
+  <Card title="Integrations" href="/docs/console/integrations">
+    Connect your simulated machines to Litmus Edge as Digital Twins.
+  </Card>
+  <Card title="Troubleshooting" href="/docs/troubleshooting">
+    Fix busy ports, rejected passwords and stale state.
+  </Card>
+</Cards>

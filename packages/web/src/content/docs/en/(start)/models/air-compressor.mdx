@@ -1,0 +1,80 @@
+---
+title: "Air compressor"
+description: "Test how a reciprocating compressor holds air pressure and what happens when it leaks."
+icon: Wind
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="Air compressor model illustration"
+    className="mx-auto block aspect-[3/2] h-auto max-h-[28rem] w-auto max-w-full rounded-[var(--miravo-radius-stadium-sm)] object-contain"
+    src="/maquette/spec-air-compressor.webp"
+  />
+</div>
+
+The compressor loads and unloads to hold header pressure. In the [Smart Factory](/docs/templates/smart-factory), it supplies the press and the fixed robots. It also models the aeration blower in [Water Treatment Plant](/docs/templates/water-treatment) and start air in [Backup Power Facility](/docs/templates/backup-power).
+
+## Model test
+
+Ask your agent to run the test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Start the smart factory. Trigger a valve leak gradually on compressor-001 and show me how falling air pressure affects the press and robot stations.
+```
+
+</div>
+
+To run the test yourself, [install Miravo](/docs#install-miravo-yourself) and run these commands in a terminal when the simulator is stopped.
+
+```bash
+miravo start -t smart-factory -d
+miravo inject compressor-001 valve_leak --gradual
+```
+
+In the Console, open [**Assets**](/docs/console/assets) and select `compressor-001`. To clear the fault, add `--clear` to the `miravo inject` command and remove `--gradual`.
+
+## Readings and states
+
+| Value | Unit |
+| --- | --- |
+| Run command, running state, load demand and actual load | Boolean, pu |
+| Header pressure and target, oil pressure | bar |
+| Discharge flow | cfm |
+| Discharge and oil temperatures | °C |
+| Motor current | A |
+| Vibration | mm/s |
+| Operating time and load cycles | h, count |
+| Serial number, model number and manufacturer | Text |
+| Fault flag, count and code, lifecycle, health and availability | Boolean, count, states |
+
+## Failure modes
+
+- Valve leak. Header pressure starts falling 30 simulated minutes before the leak takes effect. The active leak cuts pressure further and raises motor current.
+- Bearing wear. Vibration spikes and oil temperature rises.
+- Oil degradation. Oil runs hotter and loses pressure.
+- Bearing seizure. Vibration and oil temperature rise first. The compressor then unloads and header pressure falls. The failure stays active until cleared.
+
+## Connections and settings
+
+The default pressure band is 7.5 to 8.5 bar. Use `SetPressureBand` to change the loading and unloading thresholds. Feed the measured header pressure to the downstream machine's air supply so low pressure can stop it.
+
+## Related pages
+
+<Cards>
+  <Card title="Models" href="/docs/models">
+    Find another piece of equipment for your plant.
+  </Card>
+  <Card title="Tags" href="/docs/console/tags">
+    Find the address your client needs to read.
+  </Card>
+  <Card title="Inspect the model" href="/docs/cli/reference#miravo-models-inspect">
+    Look up exact tag names, defaults and faults with `miravo models inspect air-compressor`.
+  </Card>
+  <Card title="Custom models" href="/docs/core/custom-content">
+    Copy this model into a template and adapt its behavior.
+  </Card>
+</Cards>

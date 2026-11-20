@@ -1,0 +1,99 @@
+---
+title: "Logging"
+description: "Choose a log level and format, and follow events from a running factory."
+icon: FileText
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+import { Tab, Tabs } from "fumadocs-ui/components/tabs";
+
+Ask your agent to read recent factory events.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Show me the fault and lifecycle events from the last 50 factory events.
+```
+
+</div>
+
+From the shell, Miravo writes process logs to stderr. Command results go to stdout, so you can pipe them to `jq`.
+
+## Log levels
+
+| Level | Flag | Output |
+| --- | --- | --- |
+| `debug` | `--log-level debug` or `-v, --verbose` | Tick, protocol and startup details |
+| `info` | Default | Startup, shutdown, state changes, periodic summaries |
+| `warn` | `--log-level warn` | Warnings and errors |
+| `error` | `--log-level error` or `-q, --quiet` | Errors |
+
+Precedence is `--quiet`, then `--log-level`, then `--verbose`. `--log-level <level>`, `--verbose` and `--log-format` are `start` flags. `NO_COLOR=1` removes ANSI styling. `--plain` also keeps the text layout stable. Use `MIRAVO_DEBUG=1` or `--debug` for stack traces on unexpected failures.
+
+## Output format
+
+<Tabs items={["Pretty", "JSON"]}>
+  <Tab value="Pretty">
+
+Each line has an optional level word, the source, and the message.
+
+```text
+start Engine: Starting Miravo...
+success Engine: Factory started.
+Engine: 5s · 1.0 ticks/s · 0 data points
+```
+
+```bash
+miravo start --log-level info
+```
+
+  </Tab>
+  <Tab value="JSON">
+
+With `--log-format json`, Miravo writes one JSON object per log line.
+
+```json
+{"ts":"2026-10-05T12:28:10.438Z","level":"success","type":"success","tag":"config","message":"Dry-run validation passed."}
+```
+
+```bash
+miravo start --log-format json
+```
+
+  </Tab>
+</Tabs>
+
+## Event streaming
+
+`miravo logs` reads events from a running factory. Select the `engine` channel for state changes and `engine:error` events. Look for tick overruns in the process log.
+
+| Command | Result |
+| --- | --- |
+| `miravo logs` | Stream all channels except `tick` |
+| `miravo logs --tail 50` | Print up to 50 recent events, then stream |
+| `miravo logs --no-follow` | Print up to 50 recent events and exit |
+| `miravo logs --channels faults,lifecycle` | Stream only the selected channels |
+| `miravo logs --json` | Emit NDJSON on stdout |
+
+With `--json`, each line identifies its `source` as `history` or `live` and carries an `event`, such as `{"type":"fault:triggered","assetId":"pump-001","fault":"cavitation"}`. History events include the tick and the time of the event.
+
+```bash
+miravo logs --channels faults --json | jq -c '.event'
+```
+
+## Next
+
+<Cards>
+  <Card title="miravo logs" href="/docs/cli/reference#miravo-logs">
+    Look up flags for history and live events.
+  </Card>
+  <Card title="Docker" href="/docs/cli/docker">
+    Send container logs to your log collector.
+  </Card>
+  <Card title="Environment variables" href="/docs/cli/environment-variables">
+    Set defaults for debug output and color.
+  </Card>
+  <Card title="Console events" href="/docs/console/events">
+    Follow factory events in the browser.
+  </Card>
+</Cards>

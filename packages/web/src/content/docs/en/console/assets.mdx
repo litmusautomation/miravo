@@ -1,0 +1,53 @@
+---
+title: "Assets"
+description: "Find a running machine and follow its health, readings and production counts."
+icon: LayoutDashboard
+---
+
+import { Figure } from "@/components/docs/mdx-primitives";
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Ask your agent to check a running machine.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Check press-001 in the running smart factory. Show me its clamp pressure and tell me whether the station is making parts or stopped.
+```
+
+</div>
+
+## Find a machine
+
+Open **Factory**, then **Assets** (`/?tab=assets`). Press `/` to search or filter by template, model or status. Choose **Standalone** in the template filter for machines added from a model. Use **Faults** in the status strip to jump to faulted assets.
+
+## Asset detail
+
+Select a row. **HMI** shows live readings and recent trends. **Operating age** includes the machine's starting hours and the time it has run. A [production line](/docs/core/production-lines) station also shows good and scrap counts and why it stopped.
+
+<Figure caption="Follow the selected machine's live readings and recent trends.">
+  <img
+    alt="Miravo Console asset detail"
+    className="w-full rounded-[var(--miravo-radius-stadium-sm)]"
+    src="/screenshots/console/asset-detail.png"
+  />
+</Figure>
+
+In **Operate**, you can write setpoints, run commands and trigger or clear faults. To take a machine out, click **Remove**, then **Remove asset**. Its template stays loaded. To take out a production line station, unload its template from **Factory**.
+
+## Where to go next
+
+<Cards>
+  <Card title="Events" href="/docs/console/events">
+    See when a machine failed or recovered.
+  </Card>
+  <Card title="Tags" href="/docs/console/tags">
+    Find the address your client needs for a reading.
+  </Card>
+  <Card title="Control" href="/docs/console/control">
+    Trigger a fault and see what happens elsewhere in the factory.
+  </Card>
+  <Card title="CLI reference" href="/docs/cli/reference#miravo-status">
+    Check the health of running machines from the shell.
+  </Card>
+</Cards>

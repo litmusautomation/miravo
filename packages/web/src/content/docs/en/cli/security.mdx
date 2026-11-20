@@ -1,0 +1,94 @@
+---
+title: "Security"
+description: "Keep Miravo on a test network and control access to its ports and credentials."
+icon: Shield
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Run Miravo on your machine, in CI or on an isolated lab network. Keep it off the internet and production OT networks. Ask your agent to check what's accessible before you connect another machine.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Check which ports my running Miravo factory uses and tell me which ones listen beyond localhost. Leave the settings unchanged.
+```
+
+</div>
+
+## Bind defaults
+
+| Service | Default address | Setting for remote access |
+| --- | --- | --- |
+| Admin API and Console | `127.0.0.1:8080` | `--admin-host` or `MIRAVO_ADMIN_HOST` |
+| Embedded MQTT broker | `127.0.0.1:1883` | `--mqtt-host`, `MIRAVO_MQTT_HOST` or template `protocols.mqtt.host` |
+| OPC UA | `127.0.0.1:4840` | `--opcua-host`, `MIRAVO_OPCUA_HOST` or template `protocols.opcua.host` |
+| Modbus TCP | `127.0.0.1:1502` | `--modbus-host`, `MIRAVO_MODBUS_HOST` or template `protocols.modbus.host` |
+| Siemens S7 | `127.0.0.1:1102` | `--s7-host`, `MIRAVO_S7_HOST` or template `protocols.s7.host` |
+| Embedded Sparkplug B broker | `127.0.0.1:1884` | `--sparkplug-host` or `MIRAVO_SPARKPLUG_HOST` |
+
+Keep the local defaults unless a remote client needs to connect. A specific interface address limits where the service listens. `0.0.0.0` listens on every interface. Use an isolated network or a firewall that limits which clients can connect.
+
+## Endpoint access
+
+- OPC UA accepts anonymous sessions. Signing and encryption with the server's self-signed certificate still allow anonymous clients.
+- Modbus TCP accepts connections without authentication. Siemens S7 has neither authentication nor encryption. On OPC UA, Modbus and S7, clients can change setpoints and states marked `readwrite` where the protocol supports the member type.
+- Any client that reaches the embedded MQTT broker can subscribe and publish without authentication or TLS. MQTT JSON publishes factory values. It does not write them back to the simulation.
+- The admin API uses Basic Auth. Before making it reachable from another machine, set `MIRAVO_ADMIN_PASSWORD` to replace the default `admin` password. Admin sign-in does not protect protocol ports.
+
+## External-view controls
+
+Keep admin authentication enabled when browsing untrusted sites with a factory running. Local views can control a loopback factory started with `--no-auth` without signing in. Browser origin checks alone do not isolate the factory.
+
+With authentication enabled, use `miravo status --json` to copy the connection details directly to the clipboard for **Connection**. Treat that output as a secret. The read-only token opens the stream at `/api/ws?token=<token>` and expires when the factory restarts. A client with admin access can get the connection details from `GET /api/bootstrap`. The separate control token allows member and parameter changes, methods and fault controls through `POST /api/view/commands` on loopback only. A non-loopback admin bind returns `VIEW_LOCAL_ONLY`.
+
+**Forget tokens** removes the saved credentials from your browser. The control token survives restarts, including `--fresh`. To replace it, stop the factory, remove only `$MIRAVO_HOME/control-token`, start again and paste fresh connection details.
+
+## Docker
+
+The image listens on `0.0.0.0` inside the container. A bare `-p 1883:1883` publishes the port on every host interface. To limit access to the host, use loopback mappings.
+
+```yaml
+ports:
+  - "127.0.0.1:1883:1883"
+  - "127.0.0.1:8080:8080"
+```
+
+## Secrets
+
+Pass credentials through environment variables or stdin. Values typed into commands can appear in shell history and process listings.
+
+- For `le apply` and `le cleanup`, set `LITMUS_EDGE_API_TOKEN` or use a saved target. `le target add` and `le target update` accept `--api-token-stdin`. `le target add` uses a hidden prompt on a terminal if you omit the flag.
+- For an external MQTT broker, supply `MIRAVO_MQTT_PASSWORD` and `MIRAVO_MQTT_USERNAME` again on restart. Miravo leaves restored MQTT disabled when required credentials are missing. An explicit `--mqtt-*` flag selects a new configuration.
+- `le target inspect` masks the saved token. `--show-token` prints it in full.
+
+```bash
+printf %s "$LE_TOKEN" | miravo le target add --label demo --hostname 10.0.0.20 --source-hostname 172.17.0.1 --api-token-stdin
+```
+
+## Outbound traffic
+
+Miravo sends no telemetry. Its optional update check contacts `registry.npmjs.org` over HTTPS for the latest `@litmusio/miravo` version. The user agent includes `miravo/<version>`.
+
+The check runs at most once every 24 hours. It skips runs without a terminal on stdout and stderr, CI, `--quiet`, JSON output and `completion`. Disable it with `MIRAVO_NO_UPDATE_CHECK=1`. The Docker image sets that by default.
+
+## Sparkplug B
+
+The embedded Sparkplug B broker accepts clients without authentication or TLS. For a secured external broker, Sparkplug B supports MQTT over TLS and WebSocket over TLS. Supply credentials with `MIRAVO_SPARKPLUG_USERNAME` and `MIRAVO_SPARKPLUG_PASSWORD`. Use the broker's access controls to restrict publication on `NCMD` and `DCMD`. Those topics can request a rebirth or change writable members. Admin sign-in does not control these commands.
+
+## Related pages
+
+<Cards>
+  <Card title="Docker" href="/docs/cli/docker#ports">
+    Publish only the ports your clients need.
+  </Card>
+  <Card title="Environment variables" href="/docs/cli/environment-variables">
+    Set listen addresses and credentials.
+  </Card>
+  <Card title="Sparkplug B" href="/docs/protocols/sparkplug">
+    Connect to an external broker and check live data.
+  </Card>
+  <Card title="Litmus Edge targets" href="/docs/cli/reference#miravo-le-target">
+    Save, test or update a connection.
+  </Card>
+</Cards>

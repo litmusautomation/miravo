@@ -1,0 +1,581 @@
+schema_version: "2"
+model:
+  name: belt-conveyor
+  namespace: com.miravo.industrial.conveyor
+  description: "Belt conveyor with explicit run state, material presence surfaces, startup ramp, and surfaced fault health"
+
+display:
+  headline: [speed_feedback, motor_current]
+
+parameters:
+  belt_length_m:
+    type: float
+    default: 20
+    min: 1
+    max: 500
+    unit: m
+  design_speed_mps:
+    type: float
+    default: 1.5
+    min: 0.1
+    max: 10
+    unit: m/s
+  travel_time_s:
+    type: float
+    default: 13.3
+    min: 0.5
+    max: 120
+    unit: s
+  motor_power_kw:
+    type: float
+    default: 5.5
+    min: 0.5
+    max: 200
+    unit: kW
+
+methods:
+  Start:
+    description: "Start the conveyor."
+    runtime:
+      type: set-members
+      writes:
+        - member: run_command
+          value: true
+        - member: speed_setpoint
+          value: 1.5
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the start request is accepted."
+  Stop:
+    description: "Stop the conveyor."
+    runtime:
+      type: set-members
+      writes:
+        - member: run_command
+          value: false
+        - member: speed_setpoint
+          value: 0
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the stop request is accepted."
+  ResetFault:
+    description: "Reset the active conveyor fault."
+    runtime:
+      type: clear-faults
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the reset request is accepted."
+  Maintain:
+    description: "Service the conveyor: restore the lifecycle to the healthy stage and clear faults."
+    runtime:
+      type: reset-lifecycle
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the maintenance request is accepted."
+  SetSpeed:
+    description: "Set the conveyor speed reference."
+    input_arguments:
+      speed_mps:
+        data_type: Double
+        unit: m/s
+        description: "Requested belt speed."
+    runtime:
+      type: set-members
+      writes:
+        - member: speed_setpoint
+          argument: speed_mps
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the speed request is accepted."
+
+members:
+  # Identity and nameplate
+  serial_number:
+    kind: property
+    data_type: String
+    access: read
+    default: "SN-0000"
+
+  model_number:
+    kind: property
+    data_type: String
+    access: read
+    default: "BC-20"
+
+  manufacturer:
+    kind: property
+    data_type: String
+    access: read
+    default: "Miravo Industrial"
+
+  # Commands and process
+  run_command:
+    kind: variable
+    data_type: Boolean
+    access: readwrite
+    default: true
+
+  speed_setpoint:
+    kind: variable
+    data_type: Double
+    access: readwrite
+    unit: m/s
+    eu_range: [0, 10]
+    generator:
+      type: step
+      values: [1.5, 1.5, 1.5, 0]
+      interval: 900
+
+  speed_reference:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: m/s
+    eu_range: [0, 10]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        member: speed_setpoint
+
+  speed_feedback:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: m/s
+    eu_range: [0, 10]
+    generator:
+      type: slew-rate-limiter
+      rate_up: 0.5
+      rate_down: 0.8
+      initial_value: 1.5
+      min: 0
+      max: 2.0
+      input:
+        member: speed_reference
+
+  running:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: threshold
+      member: speed_feedback
+      operator: ">"
+      threshold: 0.05
+    default: false
+
+  motor_current:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: A
+    eu_range: [0, 40]
+    generator:
+      type: gate
+      enabled_member: running
+      disabled_value: 0
+      input:
+        generator:
+          # I = friction bias + speed² viscous drag + material load variation + noise
+          # At 1.5 m/s: 1.8 + 1.5×1.5² + 5.5×0.68 = 1.8+3.375+3.74 ≈ 8.9A
+          type: weighted-sum
+          bias: 1.8
+          terms:
+            - weight: 1.5
+              input:
+                generator:
+                  type: correlated
+                  source: speed_feedback
+                  factor: 1.0
+                  offset: 0
+                  power: 2
+            - weight: "$param.motor_power_kw"
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 0.68
+                  tau: 120
+                  sigma: 0.06
+                  initial_value: 0.65
+                  min: 0.3
+                  max: 1.0
+            - weight: 1.0
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 0
+                  tau: 60
+                  sigma: 0.3
+                  initial_value: 0
+                  min: -1
+                  max: 1
+          min: 0
+          max: 40
+    observation_effects:
+      - type: white_noise
+        strength: 0.003
+      - type: drift
+        tau: 900
+        sigma: 0.001
+      - type: noise_burst
+        probability: 0.002
+        duration: 4
+        strength: 0.04
+
+  head_pulley_temp:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [0, 150]
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: 1.0
+          input:
+            generator:
+              type: first-order-lag
+              tau: 240
+              initial_value: 32
+              gain: 6.5
+              bias: 22
+              min: 15
+              max: 120
+              input:
+                member: speed_feedback
+        - weight: 1.0
+          input:
+            generator:
+              type: mean-reverting-noise
+              mean: 0
+              tau: 60
+              sigma: 1.2
+              initial_value: 0
+              min: -4
+              max: 4
+      min: 15
+      max: 150
+    observation_effects:
+      - type: white_noise
+        strength: 0.004
+        scale: 75
+      - type: drift
+        tau: 900
+        sigma: 0.002
+        scale: 75
+      - type: quantize
+        bits: 14
+
+  belt_tension:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: N
+    eu_range: [0, 5000]
+    generator:
+      type: gate
+      enabled_member: running
+      disabled_value: 200
+      input:
+        generator:
+          # Tension = static pretension + speed-driven dynamic component + noise
+          # At 1.5 m/s: 1500 + 333×1.5 ≈ 2000 N (matches original)
+          type: weighted-sum
+          bias: 1500
+          terms:
+            - weight: 333
+              input:
+                member: speed_feedback
+            - weight: 1.0
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 0
+                  tau: 30
+                  sigma: 50
+                  initial_value: 0
+                  min: -150
+                  max: 150
+          min: 1200
+          max: 3200
+    observation_effects:
+      - type: white_noise
+        strength: 0.004
+        scale: 2500
+
+  product_presence_entry_tag:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: step
+      values: [0, 0, 1, 1, 0, 0, 1, 0]
+      interval: 15
+
+  product_transfer_tag:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: gate
+      enabled_member: running
+      disabled_value: 0
+      input:
+        member: product_presence_entry_tag
+
+  product_presence_exit_tag:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: transport-delay
+      delay: "$param.travel_time_s"
+      initial_value: 0
+      interpolation: zoh
+      input:
+        member: product_transfer_tag
+
+  product_present_entry:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: threshold
+      member: product_presence_entry_tag
+      operator: ">"
+      threshold: 0.5
+    default: false
+
+  product_present_exit:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: threshold
+      member: product_presence_exit_tag
+      operator: ">"
+      threshold: 0.5
+    default: false
+
+  vibration_bearing:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: mm/s
+    eu_range: [0, 15]
+    generator:
+      type: gate
+      enabled_member: running
+      disabled_value: 0
+      input:
+        generator:
+          type: weighted-sum
+          bias: 0
+          terms:
+            - weight: 1.0
+              input:
+                generator:
+                  type: health-dependent
+                  stages:
+                    healthy:
+                      type: mean-reverting-noise
+                      mean: 0.6
+                      tau: 120
+                      sigma: 0.1
+                      min: 0
+                      max: 2
+                    early_wear:
+                      type: mean-reverting-noise
+                      mean: 1.0
+                      tau: 105
+                      sigma: 0.2
+                      min: 0
+                      max: 3
+                    degraded:
+                      type: mean-reverting-noise
+                      mean: 1.5
+                      tau: 90
+                      sigma: 0.3
+                      min: 0
+                      max: 5
+                    advanced_wear:
+                      type: mean-reverting-noise
+                      mean: 2.3
+                      tau: 75
+                      sigma: 0.4
+                      min: 0
+                      max: 7
+                    critical:
+                      type: mean-reverting-noise
+                      mean: 3.2
+                      tau: 60
+                      sigma: 0.5
+                      min: 0
+                      max: 10
+            - weight: 0.3
+              input:
+                member: speed_feedback
+          min: 0
+          max: 15
+    observation_effects:
+      - type: white_noise
+        strength: 0.004
+      - type: drift
+        tau: 1200
+        sigma: 0.002
+
+  runtime_hours:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: h
+    eu_range: [0, 200000]
+    generator:
+      type: integrator
+      initial_value: 0
+      gain: 0.000185
+      bias_rate: 0
+      min: 0
+      max: 200000
+      wrap: false
+      input:
+        member: speed_feedback
+
+  # Explicit state and health surfaces
+  fault_active:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: fault-active
+    default: false
+
+  fault_count:
+    kind: variable
+    data_type: UInt16
+    access: read
+    unit: count
+    binding:
+      type: fault-count
+    default: 0
+
+  active_fault_code:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [none, belt_misalignment, belt_slip, bearing_failure, drive_failure]
+    binding:
+      type: active-fault-code
+      fallback: none
+    default: "none"
+
+  lifecycle_stage:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [healthy, early_wear, degraded, advanced_wear, critical]
+    binding:
+      type: lifecycle-stage
+    default: "healthy"
+
+  health_state:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [healthy, early_wear, degraded, advanced_wear, critical, faulted]
+    binding:
+      type: health-state
+    default: "healthy"
+
+lifecycle:
+  running_member: running
+  hours_member: runtime_hours
+  stages:
+    - name: healthy
+      duration_hours: [4500, 7000]
+      effects: {}
+    - name: early_wear
+      duration_hours: [1200, 1800]
+      effects:
+        belt_tension: { offset: 50 }
+        motor_current: { multiplier: 1.05 }
+    - name: degraded
+      duration_hours: [600, 1200]
+      effects:
+        belt_tension: { offset: 120 }
+        motor_current: { multiplier: 1.1 }
+    - name: advanced_wear
+      duration_hours: [250, 500]
+      effects:
+        speed_feedback: { multiplier: 0.95 }
+        belt_tension: { offset: 160 }
+        head_pulley_temp: { offset: 4 }
+    - name: critical
+      duration_hours: [100, 400]
+      effects:
+        speed_feedback: { multiplier: 0.9 }
+        head_pulley_temp: { offset: 8 }
+
+faults:
+  - name: belt_misalignment
+    trigger:
+      condition: "vibration_bearing > 2 AND speed_feedback > 0.1"
+      rate_per_hour: 0.288
+    # Motor current and belt tension drift up for 15 simulated minutes before the misalignment activates
+    precursor:
+      duration_s: 900
+      effects:
+        motor_current: { offset: 0.8 }
+        belt_tension: { multiplier: 1.05 }
+    effects:
+      belt_tension: { spike: 1.2, duration_s: 200 }
+      motor_current: { offset: 2, duration_s: 200 }
+
+  - name: belt_slip
+    trigger:
+      lifecycle_stage: degraded
+      condition: "head_pulley_temp > 45 AND speed_feedback > 0.1"
+      rate_per_hour: 1.44
+    effects:
+      speed_feedback: { multiplier: 0.85, duration_s: 120 }
+      motor_current: { spike: 1.4, duration_s: 120 }
+
+  - name: bearing_failure
+    production_effect: stop
+    trigger:
+      lifecycle_stage: degraded
+      condition: "vibration_bearing > 2.5 AND speed_feedback > 0.1"
+      rate_per_hour: 0.9
+    effects:
+      head_pulley_temp: { offset: 10, duration_s: 300 }
+      belt_tension: { offset: 150, duration_s: 300 }
+
+  # Terminal failure: a conveyor left in critical loses its drive (gearbox/motor seizure).
+  # Stays stopped (no duration_s) until ResetFault / Maintain / inject --clear.
+  - name: drive_failure
+    production_effect: stop
+    trigger:
+      lifecycle_stage: critical
+      rate_per_hour: 0.05
+    precursor:
+      duration_s: 900
+      effects:
+        motor_current: { multiplier: 1.15 }
+        head_pulley_temp: { offset: 5 }
+    effects:
+      speed_feedback: { multiplier: 0, onset_s: 10 }
+      head_pulley_temp: { offset: 15 }

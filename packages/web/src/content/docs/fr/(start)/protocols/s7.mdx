@@ -1,0 +1,104 @@
+---
+title: "Siemens S7"
+description: "Lisez et écrivez les valeurs Miravo depuis un client S7 classique avec des adresses absolues de blocs de données."
+icon: Cable
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+## Connexion S7
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance une pompe centrifuge simulée sur Siemens S7 classique. Lis sa pression de refoulement et donne-moi l'endpoint et les adresses DB absolues de la pression et de la commande de marche.
+```
+
+</div>
+
+Pour configurer vous-même la pompe, lancez une usine vide et ajoutez la pompe :
+
+```bash
+miravo start --template none --name s7-demo --no-mqtt --s7 -d
+miravo spawn centrifugal-pump --protocols s7
+```
+
+Après le prochain tick, relevez les adresses :
+
+```bash
+miravo adapter inspect s7 --json
+```
+
+Le même plan d'adressage est disponible dans **Tags** et sur `GET /api/manifest`.
+
+| Réglage du client | Valeur |
+| --- | --- |
+| Endpoint | `127.0.0.1:1102` |
+| Mode | S7 classique avec adressage absolu des DB |
+| Rack et slot | Commencez par le rack `0` et le slot `2` si le pilote les demande |
+| Zone de données | `DB` |
+
+Pour les pilotes S7-300, S7-400, S7-1200 ou S7-1500, sélectionnez le mode S7 classique avec les adresses absolues. Vérifiez le mode du pilote avant de tester les tags. Choisissez un pilote qui se connecte avec les adresses DB absolues du serveur S7 classique.
+
+Lisez la page [Sécurité](/fr/docs/cli/security) avant d'ouvrir S7 à d'autres machines. Tout client qui atteint le port peut lire les tags exposés et écrire dans les tags modifiables. Utilisez `--s7-host` pour écouter sur une interface accessible. Autorisez le port utilisé dans le pare-feu. Un client dans un conteneur doit disposer d'une route vers l'hôte Miravo. Son adresse de bouclage atteint uniquement le conteneur.
+
+## Réglages du template et du port
+
+Pour exposer un template existant comme `smart-factory` via S7, ajoutez ce bloc à ses protocoles. `--s7` ouvre le port. Vérifiez que la [portée des protocoles](/fr/docs/core/templates#choisir-les-protocoles-et-leur-périmètre) inclut les équipements dont vous avez besoin. `--no-s7` désactive l'adaptateur.
+
+```yaml
+protocols:
+  s7:
+    host: 127.0.0.1
+    port: 1102
+```
+
+Utilisez `--s7-host` et `--s7-port` ou `MIRAVO_S7_HOST` et `MIRAVO_S7_PORT` pour modifier l'endpoint. Utilisez le port `102` si le pilote l'exige et si l'hôte l'autorise. Pour choisir un port libre, définissez le port du template ou `--s7-port` sur `0`, définissez `MIRAVO_S7_PORT=0` ou utilisez `--auto-ports` sans indiquer de port. Retrouvez le port choisi dans le résumé de démarrage ou sur `GET /api/state`.
+
+## Lectures et écritures S7
+
+Relevez le numéro du DB, le décalage en octets et le type dans le plan d'adressage. Miravo attribue un DB à chaque équipement. Les adresses ci-dessous illustrent le format. Utilisez la syntaxe de votre pilote et les décalages de votre usine.
+
+| Tag | Exemple d'adresse | Type client |
+| --- | --- | --- |
+| Mesure | `DB1,LREAL0` | `LREAL`, 8 octets |
+| Commande | `DB1,X8.0` | `BOOL`, octet 8 bit 0 |
+
+1. Lisez la mesure et comparez-la à la valeur affichée dans la Console. Si le pilote lit des octets bruts, décodez les huit octets en float64 big-endian.
+2. Notez la valeur d'origine de la commande. Écrivez `true` ou `false` comme valeur booléenne. Si le pilote attend un indice de bit absolu, l'octet `8` et le bit `0` donnent `8 × 8 + 0 = 64`.
+3. Relisez la commande et vérifiez l'équipement dans la Console. Rétablissez la valeur d'origine après le test.
+
+| Type Miravo | Représentation S7 |
+| --- | --- |
+| `Boolean` | Un octet, valeur au bit `0` |
+| `UInt16` | Entier non signé de 16 bits, big-endian |
+| `Int32`, `UInt32` | Entier de 32 bits, big-endian |
+| `Float`, `Double` | Float32 ou float64, big-endian |
+| `String` | `STRING[254]` en Latin-1, avec octets de capacité et de longueur |
+
+Utilisez MQTT ou OPC UA pour les chaînes qui dépassent la limite S7 de 254 caractères Latin-1.
+
+## Dépannage des adresses et de la connexion
+
+- Si S7 ne se charge pas, réinstallez le [paquet complet](/fr/docs) adapté à votre système d'exploitation et à votre processeur. Avec une archive, gardez `native/` à côté de l'exécutable. Depuis les sources, exécutez `bun run scripts/build-s7-native.ts`.
+- Si le port ne s'ouvre pas, vérifiez que l'adresse d'écoute appartient à l'hôte et que le port est libre. Utilisez `1102` si le système refuse le port `102`.
+- En cas d'échec de lecture, vérifiez que l'équipement est exposé via S7. Confirmez le numéro du DB, le type et l'unité du décalage. En cas d'échec d'écriture, choisissez un tag modifiable et envoyez sa valeur complète. Pour un booléen, utilisez le bit `0` de son octet.
+- Pour conserver les adresses après un redémarrage, réutilisez le nom de l'usine et sauvegardez `$MIRAVO_HOME/protocol-state/s7/`. Conservez cette sauvegarde avec `--fresh`. Les équipements et tags supprimés gardent leurs adresses réservées.
+- Si S7 signale une erreur d'attribution d'adresse, vérifiez les droits d'écriture et restaurez les données d'adressage endommagées depuis une sauvegarde. Un nouveau nom d'usine crée un nouveau plan d'adressage. Mettez à jour le client si vous changez ce nom. En cas d'erreur sur les données, vérifiez que les valeurs respectent les types ci-dessus.
+
+## Étapes suivantes
+
+<Cards>
+  <Card title="Tags dans la Console" href="/fr/docs/console/tags">
+    Trouvez les adresses DB S7 et exportez une liste de tags.
+  </Card>
+  <Card title="Sonde CLI" href="/fr/docs/cli/reference#miravo-probe">
+    Vérifiez les lectures sur un endpoint S7 local.
+  </Card>
+  <Card title="Dépannage" href="/fr/docs/troubleshooting">
+    Libérez les ports occupés et vérifiez quelle adresse d'écoute le client peut atteindre.
+  </Card>
+  <Card title="Litmus Edge" href="/fr/docs/integrations/litmus-edge">
+    Connectez les machines S7 et analysez leurs valeurs dans leur contexte. Exportez leurs adresses avec `miravo le export tags --device my-device --protocol s7`.
+  </Card>
+</Cards>

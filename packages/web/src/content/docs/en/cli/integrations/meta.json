@@ -1,0 +1,5 @@
+{
+  "title": "Integrations",
+  "description": "Provision integration resources from scripts, CI, and headless workflows.",
+  "pages": ["litmus-edge"]
+}

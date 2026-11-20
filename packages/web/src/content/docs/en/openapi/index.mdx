@@ -1,0 +1,44 @@
+---
+title: "OpenAPI"
+description: "Fetch Miravo's generated admin API contract from a running factory or from the repository, and reuse the schema in your tooling."
+icon: Code
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Miravo generates one OpenAPI document for the admin API. The same contract backs the live `/api/openapi.json` route, the checked-in `docs/api/openapi.json` file, and the Console's generated admin client.
+
+## Fetch the live document
+
+```bash
+curl -s http://127.0.0.1:8080/api/openapi.json | jq .
+```
+
+- `GET /api/openapi.json` does not require authentication.
+- Standalone binaries serve an embedded copy of the document.
+- The default admin server listens on port `8080`.
+
+## Regenerate from source
+
+```bash
+bun run gen:openapi
+```
+
+- Route metadata lives in `packages/shared/src/admin/endpoints.ts`.
+- Schema registration lives in `packages/shared/src/admin/openapi-registry.ts`.
+- The command writes the document to `docs/api/openapi.json`.
+- It also refreshes `packages/console/src/lib/admin-client.generated.ts`.
+
+## Related pages
+
+<Cards>
+  <Card title="Admin API" href="/docs/openapi/admin-api">
+    Route groups, authentication, and runtime behavior.
+  </Card>
+  <Card title="Docker" href="/docs/cli/docker">
+    Publish the admin port and fetch the spec from a container.
+  </Card>
+  <Card title="CLI ⭢ miravo start" href="/docs/cli/reference#miravo-start">
+    Admin host, port, detached mode, and runtime flags.
+  </Card>
+</Cards>

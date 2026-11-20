@@ -1,0 +1,42 @@
+kind: MiravoTemplate
+version: "1"
+name: "Stress Benchmark 10K"
+description: "Stress benchmark ~10k stream tags/s at 1s tick."
+
+namespace:
+  enterprise: miravo-benchmark
+  site: stress-10k
+
+areas:
+  - name: benchmark
+    lines:
+      - name: line-1
+        assets:
+          - model: air-compressor
+            count: 59
+            variation: 0
+          - model: belt-conveyor
+            count: 59
+            variation: 0
+          - model: centrifugal-pump
+            count: 59
+            variation: 0
+          - model: cnc-spindle
+            count: 59
+            variation: 0
+          - model: ac-induction-motor
+            count: 59
+            variation: 0
+          - model: hydraulic-press
+            count: 59
+            variation: 0
+          - model: industrial-chiller
+            count: 59
+            variation: 0
+          - model: storage-tank
+            count: 59
+            variation: 0
+
+settings:
+  tick_interval_ms: 1000
+  time_multiplier: 1

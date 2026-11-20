@@ -1,0 +1,43 @@
+services:
+  miravo:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: miravo:latest
+    init: true
+    command: ["start", "--log-format", "json"]
+    environment:
+      MIRAVO_ADMIN_PORT: 8080
+      # Set MIRAVO_ADMIN_PASSWORD to override the default admin/admin credentials
+    ports:
+      - "127.0.0.1:1883:1883"
+      - "127.0.0.1:8080:8080"
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    stop_grace_period: 30s
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget -qO- http://127.0.0.1:$${MIRAVO_ADMIN_PORT:-8080}/api/healthz > /dev/null || exit 1",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    restart: "on-failure:5"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    deploy:
+      resources:
+        limits:
+          cpus: "4"
+          memory: 4G

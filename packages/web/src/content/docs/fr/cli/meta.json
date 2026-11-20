@@ -1,0 +1,19 @@
+{
+  "root": true,
+  "title": "Miravo CLI",
+  "description": "Référence CLI complète, Docker, variables d'environnement et automatisation.",
+  "icon": "Terminal",
+  "pages": [
+    "index",
+    "---Pour commencer---",
+    "reference",
+    "---Intégrations---",
+    "integrations",
+    "---Déploiement---",
+    "docker",
+    "---Configuration---",
+    "environment-variables",
+    "logging",
+    "security"
+  ]
+}

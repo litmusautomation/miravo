@@ -1,0 +1,24 @@
+{
+  "name": "@miravo/sparkplug",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Sparkplug B Edge Node adapter for Miravo",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "src/"
+  ],
+  "dependencies": {
+    "@miravo/mqtt": "workspace:*",
+    "@miravo/shared": "workspace:*",
+    "mqtt": "^5.16.1",
+    "protobufjs": "^8.8.1",
+    "@miravo/core": "workspace:*"
+  },
+  "devDependencies": {
+    "aedes": "^0.51.3"
+  }
+}

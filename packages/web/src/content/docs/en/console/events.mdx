@@ -1,0 +1,46 @@
+---
+title: "Events"
+description: "Find when a fault started, what followed and when the machine recovered."
+icon: Activity
+---
+
+import { Figure } from "@/components/docs/mdx-primitives";
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Ask your agent to put the events from a test in order.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Read the recent events from the running smart factory. Tell me when compressor-001 and press-001 faulted or recovered, in the order it happened.
+```
+
+</div>
+
+## Fault history
+
+In the Console, open **Events**. The newest events appear first. Filter by asset or event type, such as **Fault Triggered** or **Fault Cleared**. The log also shows maintenance, lifecycle changes and machines joining or leaving the factory.
+
+<Figure caption="A compressor leak drops the press's air pressure before both machines recover.">
+  <img
+    alt="Miravo Console event log"
+    className="w-full rounded-[var(--miravo-radius-stadium-sm)]"
+    src="/screenshots/console/events.png"
+  />
+</Figure>
+
+Open the bell in the header for **Alerts**. Use it to check what's active now, such as a fault or a disconnected protocol.
+
+## Where to go next
+
+<Cards>
+  <Card title="Control" href="/docs/console/control#operate">
+    Trigger a fault to test your alarms.
+  </Card>
+  <Card title="Assets" href="/docs/console/assets">
+    Open the affected machine and follow its readings.
+  </Card>
+  <Card title="CLI reference" href="/docs/cli/reference#miravo-logs">
+    Read and filter factory events from the shell.
+  </Card>
+</Cards>

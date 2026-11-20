@@ -1,0 +1,53 @@
+---
+title: "Assets"
+description: "Trouvez une machine en marche et suivez son état, ses valeurs et ses compteurs de production."
+icon: LayoutDashboard
+---
+
+import { Figure } from "@/components/docs/mdx-primitives";
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Demandez à votre agent de vérifier une machine en marche.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Vérifie press-001 dans la smart factory en marche. Montre-moi sa pression de serrage et dis-moi si le poste produit des pièces ou s'il est à l'arrêt.
+```
+
+</div>
+
+## Trouver une machine
+
+Ouvrez **Factory**, puis **Assets** (`/?tab=assets`). Appuyez sur `/` pour rechercher ou filtrez par template, modèle ou état. Dans le filtre des templates, choisissez **Standalone** pour afficher les machines ajoutées à partir d'un modèle. Utilisez **Faults** dans la barre d'état pour accéder aux assets en défaut.
+
+## Fiche d'un asset
+
+Sélectionnez une ligne. **HMI** affiche les valeurs en direct et leur évolution récente. **Operating age** inclut les heures de fonctionnement initiales de la machine et celles accumulées depuis. Pour un poste sur une [ligne de production](/fr/docs/core/production-lines), la fiche affiche aussi les compteurs de pièces bonnes et de rebuts, ainsi que le motif d'arrêt.
+
+<Figure caption="Suivez les valeurs en direct et l'évolution récente de la machine sélectionnée.">
+  <img
+    alt="Fiche d'un asset dans la Console Miravo"
+    className="w-full rounded-[var(--miravo-radius-stadium-sm)]"
+    src="/screenshots/console/asset-detail.png"
+  />
+</Figure>
+
+Dans **Operate**, vous pouvez écrire des consignes, lancer des commandes et déclencher ou effacer des défauts. Pour retirer une machine, cliquez sur **Remove**, puis sur **Remove asset**. Son template reste chargé. Pour retirer un poste d'une ligne de production, déchargez son template depuis **Factory**.
+
+## Pour aller plus loin
+
+<Cards>
+  <Card title="Events" href="/fr/docs/console/events">
+    Voyez quand une machine est tombée en panne ou a repris.
+  </Card>
+  <Card title="Tags" href="/fr/docs/console/tags">
+    Trouvez l'adresse dont votre client a besoin pour lire une valeur.
+  </Card>
+  <Card title="Control" href="/fr/docs/console/control">
+    Déclenchez une panne et observez ses effets dans le reste de l'usine.
+  </Card>
+  <Card title="Référence CLI" href="/fr/docs/cli/reference#miravo-status">
+    Vérifiez l'état des machines en marche depuis le terminal.
+  </Card>
+</Cards>

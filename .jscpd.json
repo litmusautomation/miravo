@@ -1,0 +1,19 @@
+{
+  "threshold": 0.7,
+  "reporters": ["console"],
+  "output": "./jscpd-report",
+  "ignore": [
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/coverage/**",
+    "**/*.json",
+    "**/*.md",
+    "**/*.yaml",
+    "**/__snapshots__/**"
+  ],
+  "absolute": false,
+  "gitignore": true,
+  "minLines": 5,
+  "minTokens": 100,
+  "format": "typescript"
+}

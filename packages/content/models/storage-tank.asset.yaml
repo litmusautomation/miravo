@@ -1,0 +1,633 @@
+schema_version: "2"
+model:
+  name: storage-tank
+  namespace: com.miravo.industrial.tank
+  description: "Liquid storage tank with explicit fill state, level control surfaces, surfaced fault health, and nameplate geometry metadata"
+
+display:
+  headline: [level_percent, inflow_rate, outflow_rate]
+
+parameters:
+  nameplate_volume_l:
+    type: float
+    default: 10000
+    min: 100
+    max: 1000000
+    unit: L
+  nameplate_height_m:
+    type: float
+    default: 3.0
+    min: 0.5
+    max: 30
+    unit: m
+  nameplate_diameter_m:
+    type: float
+    default: 2.0
+    min: 0.3
+    max: 20
+    unit: m
+  max_inflow_lps:
+    type: float
+    default: 5.0
+    min: 0.1
+    max: 100
+    unit: L/s
+  # Capacity of the scheduled outlet valve. 0 for a tank whose outlet is carried entirely by
+  # downstream draws (the draw_* inputs).
+  max_outflow_lps:
+    type: float
+    default: 3.0
+    min: 0
+    max: 100
+    unit: L/s
+  level_high_pct:
+    type: float
+    default: 85
+    min: 50
+    max: 99
+    unit: "%"
+  level_low_pct:
+    type: float
+    default: 15
+    min: 1
+    max: 50
+    unit: "%"
+  # 0 = inlet driven by fill_command (operator filling); 1 = gravity-fed through a level
+  # controlled inlet valve that opens fully at level_low_pct and closes at level_high_pct,
+  # passing up to max_inflow_lps. The upstream line is expected to supply what it passes
+  # (bind the upstream tank's draw_lps to this tank's inflow_rate).
+  inlet_control:
+    type: int
+    default: 0
+    min: 0
+    max: 1
+  # Where the controlled inlet shuts and overflow starts, when below level_high_pct: a closed loop's
+  # make-up valve holds its level here, so the high-level switch stays an alarm, not a standing state.
+  inlet_close_pct:
+    type: float
+    default: 100
+    min: 10
+    max: 100
+    unit: "%"
+
+# Flows wired in from other assets. All default to 0 (nothing wired): the tank then behaves as a
+# stand-alone vessel filled by fill_command and drained by its outlet valve.
+inputs:
+  supply_a_m3h:
+    default: 0
+    unit: m3/h
+    flow: in
+    medium: water
+    description: "flow_rate of a pump delivering into this tank. Adds to inflow_rate."
+  supply_b_m3h:
+    default: 0
+    unit: m3/h
+    flow: in
+    medium: water
+    description: "flow_rate of a second pump delivering into this tank (a duty/standby pair)."
+  draw_a_m3h:
+    default: 0
+    unit: m3/h
+    flow: out
+    medium: water
+    description: "flow_rate of a pump drawing from this tank. Adds to outflow_rate."
+  draw_b_m3h:
+    default: 0
+    unit: m3/h
+    flow: out
+    medium: water
+    description: "flow_rate of a second pump drawing from this tank (a duty/standby pair)."
+  draw_c_m3h:
+    default: 0
+    unit: m3/h
+    flow: out
+    medium: water
+    description: "flow_rate of a third consumer drawing from this tank (a customer or a pump). Adds to outflow_rate."
+  draw_d_m3h:
+    default: 0
+    unit: m3/h
+    flow: out
+    medium: water
+    description: "flow_rate of a fourth consumer drawing from this tank. Adds to outflow_rate."
+  draw_lps:
+    default: 0
+    unit: L/s
+    flow: out
+    medium: water
+    description: "Flow a downstream vessel takes from this tank by gravity, typically that tank's inflow_rate. Adds to outflow_rate."
+
+methods:
+  StartFill:
+    description: "Start the inlet pump to fill the tank."
+    runtime:
+      type: set-members
+      writes:
+        - member: fill_command
+          value: true
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the fill request is accepted."
+  StopFill:
+    description: "Stop the inlet pump."
+    runtime:
+      type: set-members
+      writes:
+        - member: fill_command
+          value: false
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the stop request is accepted."
+  SetOutletValvePosition:
+    description: "Set the outlet valve position."
+    input_arguments:
+      position_percent:
+        data_type: Double
+        unit: "%"
+        description: "Requested outlet valve opening."
+    runtime:
+      type: set-members
+      writes:
+        - member: outlet_valve_position
+          argument: position_percent
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the valve request is accepted."
+  ResetFault:
+    description: "Reset the active storage tank fault."
+    runtime:
+      type: clear-faults
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the reset request is accepted."
+
+members:
+  # Identity and nameplate
+  serial_number:
+    kind: property
+    data_type: String
+    access: read
+    default: "SN-0000"
+
+  model_number:
+    kind: property
+    data_type: String
+    access: read
+    default: "TK-10000"
+
+  manufacturer:
+    kind: property
+    data_type: String
+    access: read
+    default: "Miravo Industrial"
+
+  # --- Commands (evaluated first, like pump run_command) ---
+  # fill_command gates the inlet pump. Set via StartFill/StopFill methods.
+  fill_command:
+    kind: variable
+    data_type: Boolean
+    access: readwrite
+    default: false
+
+  # outlet_valve_position is timetable-driven; starts closed (0%) for idle safety
+  outlet_valve_position:
+    kind: variable
+    data_type: Double
+    access: readwrite
+    unit: "%"
+    eu_range: [0, 100]
+    generator:
+      type: slew-rate-limiter
+      rate_up: 10
+      rate_down: 12
+      initial_value: 0
+      min: 0
+      max: 100
+      input:
+        generator:
+          # Demand schedule + MRN for downstream consumption variation (±4%)
+          type: weighted-sum
+          bias: 0
+          terms:
+            - weight: 1.0
+              input:
+                generator:
+                  type: step
+                  values: [0, 35, 45, 55, 40, 30]
+                  interval: 1800
+            - weight: 1.0
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 0
+                  tau: 600
+                  sigma: 4
+                  initial_value: 0
+                  min: -10
+                  max: 10
+          min: 0
+          max: 100
+
+  # --- Process layer ---
+  inflow_fraction:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: mean-reverting-noise
+      mean: 0.4
+      tau: 120
+      sigma: 0.1
+      initial_value: 0.4
+      min: 0
+      max: 1.0
+
+  # inflow_rate: operator fill (gated on fill_command: zero when the inlet pump is off), plus a
+  # level-controlled gravity inlet (inlet_control: fully open at or below level_low_pct, shut at or
+  # above the lower of level_high_pct and inlet_close_pct), plus any pumps wired in through supply_a_m3h / supply_b_m3h
+  inflow_rate:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: L/s
+    eu_range: [0, 100]
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: 1.0
+          input:
+            generator:
+              type: gate
+              enabled_member: fill_command
+              disabled_value: 0
+              input:
+                generator:
+                  type: correlated
+                  source: inflow_fraction
+                  factor: "$param.max_inflow_lps"
+                  offset: 0
+        - weight: "$param.inlet_control * $param.max_inflow_lps"
+          input:
+            generator:
+              type: expression
+              expression: "clamp((min($param.level_high_pct, $param.inlet_close_pct) - $prev.level_percent) / max(1, min($param.level_high_pct, $param.inlet_close_pct) - $param.level_low_pct), 0, 1)"
+        - weight: 0.27778
+          input:
+            port: supply_a_m3h
+        - weight: 0.27778
+          input:
+            port: supply_b_m3h
+      min: 0
+      max: 100
+
+  outlet_valve_fraction:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: correlated
+      source: outlet_valve_position
+      factor: 0.01
+      offset: 0
+
+  # outflow_rate is proportional to outlet_valve_position:
+  # outflow ≈ max_outflow × valve_fraction + process noise,
+  # plus whatever downstream draws (draw_a..d_m3h pumps or consumers, draw_lps gravity line).
+  # Draws starve as the tank runs dry: full above level_low_pct, none below a third of it.
+  outflow_rate:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: L/s
+    eu_range: [0, 100]
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: "$param.max_outflow_lps"
+          input:
+            member: outlet_valve_fraction
+        - weight: 1.0
+          input:
+            generator:
+              type: mean-reverting-noise
+              mean: 0
+              tau: 90
+              sigma: 0.08
+              initial_value: 0
+              min: -0.25
+              max: 0.25
+        - weight: 1.0
+          input:
+            generator:
+              type: expression
+              expression: "(($port.draw_a_m3h + $port.draw_b_m3h + $port.draw_c_m3h + $port.draw_d_m3h) / 3.6 + $port.draw_lps) * clamp(($prev.level_percent - $param.level_low_pct / 3) / max(0.5, $param.level_low_pct * 2 / 3), 0, 1)"
+        # Level-controlled inlet tanks also overflow: above their shut level the excess drains at up to
+        # max_inflow_lps (full 10 % above), so a loop with only noise to move its level cannot ratchet up
+        - weight: 1.0
+          input:
+            generator:
+              type: expression
+              expression: "$param.inlet_control * $param.max_inflow_lps * clamp(($prev.level_percent - min($param.level_high_pct, $param.inlet_close_pct)) / 10, 0, 1)"
+              min: 0
+              max: 100
+      min: 0
+      max: 100
+
+  net_flow:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: L/s
+    eu_range: [-100, 100]
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: 1.0
+          input:
+            member: inflow_rate
+        - weight: -1.0
+          input:
+            member: outflow_rate
+      min: -100
+      max: 100
+    observation_effects:
+      - type: white_noise
+        strength: 0.0002
+        scale: 12
+      - type: drift
+        tau: 600
+        sigma: 0.002
+        scale: 12
+
+  level_percent:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 100]
+    default: 50
+    generator:
+      type: integrator
+      initial_value: 50
+      # 1 L/s net flow at 1s tick = 1 L; 1 L / nameplate_volume_l × 100 %
+      # (0.01 %/L at the 10,000 L default)
+      gain: "100 / $param.nameplate_volume_l"
+      bias_rate: 0
+      min: 0
+      max: 100
+      wrap: false
+      wrap_at: null
+      input:
+        member: net_flow
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+      - type: drift
+        tau: 1200
+        sigma: 0.001
+      - type: quantize
+        bits: 16
+      - type: deadband
+        absolute: 0.2
+
+  # --- Control status (evaluated after level_percent) ---
+  inlet_pump_demand_tag:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: hysteresis-relay
+      mode: falling
+      on_threshold: "$param.level_low_pct"
+      off_threshold: "$param.level_high_pct"
+      output_on: 1
+      output_off: 0
+      initial_state: off
+      input:
+        member: level_percent
+
+  inlet_pump_running:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: threshold
+      member: inflow_rate
+      operator: ">"
+      threshold: 0.02
+    default: false
+
+  level_switch_high_tag:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: hysteresis-relay
+      mode: rising
+      on_threshold: "$param.level_high_pct"
+      off_threshold: "$param.level_low_pct"
+      output_on: 1
+      output_off: 0
+      initial_state: off
+      input:
+        member: level_percent
+
+  level_switch_high:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: threshold
+      member: level_switch_high_tag
+      operator: ">"
+      threshold: 0.5
+    default: false
+
+  liquid_temperature:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [5, 45]
+    generator:
+      type: first-order-lag
+      tau: 3600
+      initial_value: 22
+      gain: 0.85
+      bias: 3
+      min: 5
+      max: 45
+      input:
+        generator:
+          type: weighted-sum
+          bias: 0
+          terms:
+            - weight: 1.0
+              input:
+                generator:
+                  type: sine
+                  center: 22
+                  amplitude: 5
+                  period: 86400
+            - weight: 1.0
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 0
+                  tau: 1800
+                  sigma: 0.6
+          min: -5
+          max: 45
+    observation_effects:
+      - type: white_noise
+        strength: 0.003
+      - type: drift
+        tau: 900
+        sigma: 0.002
+      - type: quantize
+        bits: 14
+      - type: stuck
+        probability: 2.0e-5
+        duration_s: [600, 3600]
+
+  # --- Explicit state and health surfaces ---
+  running:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: threshold
+      member: inflow_rate
+      operator: ">"
+      threshold: 0.02
+    default: false
+
+  fault_active:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: fault-active
+    default: false
+
+  fault_count:
+    kind: variable
+    data_type: UInt16
+    access: read
+    unit: count
+    binding:
+      type: fault-count
+    default: 0
+
+  active_fault_code:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [none, level_sensor_drift, inlet_valve_stuck, outlet_leak, overflow]
+    binding:
+      type: active-fault-code
+      fallback: none
+    default: "none"
+
+  lifecycle_stage:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [healthy, degraded, critical]
+    binding:
+      type: lifecycle-stage
+    default: "healthy"
+
+  health_state:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [healthy, degraded, critical, faulted]
+    binding:
+      type: health-state
+    default: "healthy"
+
+  availability_state:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [steady, filling, faulted]
+    binding:
+      type: availability-state
+      member: inflow_rate
+      operator: ">"
+      threshold: 0.02
+      running_state: filling
+      stopped_state: steady
+      faulted_state: faulted
+    default: "steady"
+
+faults:
+  - name: level_sensor_drift
+    trigger:
+      lifecycle_stage: degraded
+      rate_per_hour: 0.36
+    effects:
+      level_percent: { offset: 4, duration_s: 1000 }
+
+  - name: inlet_valve_stuck
+    trigger:
+      lifecycle_stage: degraded
+      condition: "inflow_rate > 0.02"
+      rate_per_hour: 0.9
+    effects:
+      inflow_rate: { multiplier: 0.2, duration_s: 300 }
+      level_percent: { offset: -2, duration_s: 300 }
+
+  - name: outlet_leak
+    trigger:
+      lifecycle_stage: degraded
+      rate_per_hour: 0.432
+    effects:
+      outflow_rate: { offset: 1.8, duration_s: 600 }
+      level_percent: { multiplier: 0.98, duration_s: 600 }
+
+  - name: overflow
+    trigger:
+      condition: "level_percent > 95 AND inflow_rate > 0.02"
+      rate_per_hour: 0.72
+    effects:
+      inflow_rate: { offset: 1.5, duration_s: 180 }
+      outflow_rate: { multiplier: 0.9, duration_s: 180 }
+
+  - name: temperature_transmitter_failure
+    trigger:
+      rate_per_hour: 0.05
+    effects:
+      # Open-circuit RTD: reading collapses to the bottom of the range, flagged Bad.
+      liquid_temperature: { multiplier: 0, quality: bad, duration_s: 900 }
+
+lifecycle:
+  stages:
+    - name: healthy
+      duration_hours: [10000, 18000]
+      effects: {}
+    - name: degraded
+      duration_hours: [2000, 4000]
+      effects:
+        liquid_temperature: { offset: 1.5 }
+        level_percent: { offset: 1.0 }
+    - name: critical
+      duration_hours: [500, 1200]
+      effects:
+        level_percent: { offset: 3.0 }
+        outflow_rate: { multiplier: 1.05 }

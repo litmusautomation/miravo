@@ -1,0 +1,41 @@
+---
+title: "Concepts"
+description: "Le vocabulaire des templates, des modèles d'asset, des lignes de production et du comportement des machines."
+icon: Compass
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Un template de boucle d'eau peut utiliser un modèle de pompe centrifuge et un modèle de réservoir. Dans l'usine en marche, `pump-001` est un asset issu du modèle de pompe. Une deuxième pompe peut utiliser le même modèle avec ses propres réglages et heures de fonctionnement.
+
+## Termes
+
+| Terme | Sens |
+| --- | --- |
+| Usine | Une simulation en cours. La Console et les protocoles actifs lisent ses valeurs en direct. |
+| Template | Un fichier `.miravo.yaml` qui définit les zones, les lignes, les assets et les réglages d'une usine. |
+| Bundle de template | Un template regroupé avec les modèles personnalisés ou modifiés qu'il utilise. |
+| Modèle d'asset | Un fichier `.asset.yaml` qui définit les mesures, les commandes et le comportement d'un type d'équipement. |
+| Asset | Une instance d'un modèle dans une usine en marche. |
+| Station | Un asset qui reçoit ou produit des pièces dans le flux en série d'une ligne de production. Voir [Lignes de production](/fr/docs/core/production-lines). |
+| Catalogue | La bibliothèque des templates et modèles intégrés. Vous pouvez afficher son contenu, lancer un template ou copier un template ou un modèle pour le modifier. |
+| Générateur | La règle qui donne sa valeur à une mesure ou la fait évoluer dans le temps. Voir [Générateurs](/fr/docs/core/generators). |
+| Cycle de vie | Les étapes d'usure d'un asset au fil de ses heures de fonctionnement. |
+| Défaut | Un mode de panne nommé, avec un déclencheur et des effets. Voir [Cycle de vie et défauts](/fr/docs/core/lifecycle-and-faults). |
+
+## Pages liées
+
+<Cards>
+  <Card title="Modèles d'asset" href="/fr/docs/core/asset-models">
+    Définissez les mesures et les commandes d'un type d'asset.
+  </Card>
+  <Card title="Templates" href="/fr/docs/core/templates">
+    Placez les assets dans les zones et les lignes, puis choisissez ce que chaque protocole publie.
+  </Card>
+  <Card title="Créer votre propre template" href="/fr/docs/core/custom-content">
+    Vérifiez où Miravo cherche un bundle et quels modèles il utilise.
+  </Card>
+  <Card title="Architecture" href="/fr/docs/core/architecture">
+    Vérifiez quels clients partagent les mesures en direct et où chercher les erreurs.
+  </Card>
+</Cards>

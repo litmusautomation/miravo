@@ -1,0 +1,87 @@
+---
+title: "Agents"
+description: "Describe the plant you need. Your agent builds it with Miravo, runs it, breaks it when you ask and hands you the endpoints."
+icon: Sparkles
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+The Miravo skill teaches your agent to build, run and break factories. You describe the plant and the software you want to connect. The agent writes the template, starts the factory and checks every endpoint. It works with Claude Code, Codex and any agent that loads Agent Skills.
+
+## Set up with one prompt
+
+```text
+Set me up with Miravo. Fetch https://miravo.litmus.dev/agent-setup.md and follow it.
+```
+
+Your agent installs Miravo and the skill, then asks how it can help with four concrete places to start, tailored to the project you have open. It runs what you pick and hands you the Console link and every endpoint.
+
+## Ask for anything
+
+<div className="miravo-prompt-blocks">
+
+```text
+Build a chocolate factory with tempering, enrobing, a cooling tunnel and a wrapper that jams every few hours. Then draw it live.
+```
+
+```text
+Simulate an offshore gas platform on OPC UA and make the export compressor surge.
+```
+
+```text
+Spin up 500 CNC machines on Modbus so I can load-test my historian.
+```
+
+```text
+Run a brewery for a simulated month at 1000x and tell me which pump fails first.
+```
+
+```text
+Trip a chiller in the data-center cooling plant and show me how fast the server rooms heat up.
+```
+
+```text
+Here's our P&ID. Build the plant from it and give me the OPC UA tags.
+```
+
+</div>
+
+## See your plant live
+
+Ask to see it and your agent draws your plant as a live process view: machines in flow order, pipes by medium, KPIs, alarms and trends. Trigger a fault from the view and watch what it does downstream. Built-in plants open their floor in the Console.
+
+## What your agent handles
+
+- Builds lines and whole plants, and writes new machine models when none fit.
+- Adds wear and faults that spread, and breaks machines when you ask.
+- Checks every endpoint before it hands them to you.
+- Changes the running factory: speed, faults, new lines.
+- Exports or deploys the factory to [Litmus Edge](/docs/integrations/litmus-edge).
+
+## Install the skill yourself
+
+```bash
+npx skills add litmusautomation/miravo --skill miravo
+```
+
+The skill drives the `miravo` CLI, so [install Miravo](/docs#install-miravo-yourself) first.
+
+## Related pages
+
+<Cards>
+  <Card title="Evaluate Industrial Agents" href="/docs/agent-testing">
+    Put the agent you're building on a live plant and check what it did.
+  </Card>
+  <Card title="Templates" href="/docs/templates">
+    Six built-in plants, from a machining line to a cleanroom.
+  </Card>
+  <Card title="Models" href="/docs/models">
+    19 machines ready to use, or describe your own.
+  </Card>
+  <Card title="Build your own template" href="/docs/core/custom-content">
+    Write templates and models by hand.
+  </Card>
+  <Card title="Litmus Edge" href="/docs/integrations/litmus-edge">
+    Every machine connected, in context and analyzed at the edge.
+  </Card>
+</Cards>

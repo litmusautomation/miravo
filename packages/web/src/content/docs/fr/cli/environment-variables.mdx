@@ -1,0 +1,86 @@
+---
+title: "Variables d'environnement"
+description: "Valeurs par défaut et priorités des variables d'environnement MIRAVO_* et LITMUS_EDGE_*."
+icon: Settings
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Demandez à votre agent de régler les valeurs de démarrage de votre conteneur, de votre service ou de votre tâche CI. Pour les régler vous-même, définissez les variables dans le processus qui lance Miravo.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Configure mon conteneur Miravo pour lancer water-treatment et ouvrir la Console sur le port 9090. Montre-moi les variables à définir.
+```
+
+</div>
+
+<h2 id="runtime-variables">Variables</h2>
+
+| Nom | Défaut | Rôle |
+| --- | --- | --- |
+| `MIRAVO_NAME` | L'usine par défaut du répertoire (`$MIRAVO_HOME/factory-name`) | Nom de l'usine pour `start` |
+| `MIRAVO_TEMPLATE` | Auto-détecté | Id, nom, chemin ou liste séparée par des virgules d'un template |
+| `MIRAVO_HOME` | `~/.miravo` | Dossier de l'état sauvegardé, des templates personnalisés, des réglages de connexion et des cibles d'intégration. Un dossier par usine |
+| `MIRAVO_MQTT_PORT` | `1883` | Port du broker MQTT |
+| `MIRAVO_MQTT_HOST` | `127.0.0.1` | Hôte de bind MQTT |
+| `MIRAVO_MQTT_MODE` | `embedded` | Mode MQTT : `embedded` ou `external` |
+| `MIRAVO_MQTT_URL` | Non défini | URL du broker externe, pour le mode `external`. Ses identifiants, sa query et son fragment ne sont jamais sauvegardés : définissez-la à chaque démarrage |
+| `MIRAVO_MQTT_USERNAME` | Non défini | Nom d'utilisateur du broker externe. Jamais sauvegardé : définissez-le à chaque démarrage |
+| `MIRAVO_MQTT_PASSWORD` | Non défini | Mot de passe du broker externe. Variable uniquement : il n'y a pas de flag. Jamais sauvegardé : définissez-le à chaque démarrage |
+| `MIRAVO_MQTT_DRAIN_BUDGET` | `16384` | Nombre maximal de messages publiés par cycle pour MQTT intégré |
+| `MIRAVO_MQTT_BATCH_SIZE` | `2048` | Taille des lots de publication du MQTT intégré |
+| `MIRAVO_MQTT_BROKER_CONCURRENCY` | `500` | Limite d'opérations simultanées du broker MQTT intégré |
+| `MIRAVO_SPARKPLUG_PORT` | `1884` | Port du broker Sparkplug intégré |
+| `MIRAVO_SPARKPLUG_HOST` | `127.0.0.1` | Hôte de bind Sparkplug intégré |
+| `MIRAVO_SPARKPLUG_URL` | Non défini | URL du broker Sparkplug externe ; à fournir à chaque redémarrage |
+| `MIRAVO_SPARKPLUG_GROUP` | `Miravo` | ID du groupe Sparkplug |
+| `MIRAVO_SPARKPLUG_NODE` | Nom de l'usine | ID de l'Edge Node Sparkplug |
+| `MIRAVO_SPARKPLUG_PRIMARY_HOST` | Non défini | ID du Primary Host ; les naissances attendent STATE online |
+| `MIRAVO_SPARKPLUG_USERNAME` | Non défini | Identifiant Sparkplug externe ; jamais sauvegardé |
+| `MIRAVO_SPARKPLUG_PASSWORD` | Non défini | Mot de passe Sparkplug externe ; variable uniquement, jamais sauvegardé |
+| `MIRAVO_OPCUA_PORT` | `4840` | Port du serveur OPC UA |
+| `MIRAVO_OPCUA_HOST` | `127.0.0.1` | Hôte de bind OPC UA |
+| `MIRAVO_OPCUA_WRITE_BUDGET` | `8192` | Nombre maximal d'écritures client OPC UA traitées par cycle |
+| `MIRAVO_S7_PORT` | `1102` | Port du serveur S7 classique ; `0` sélectionne un port automatique. Une valeur explicite prime sur `--auto-ports` |
+| `MIRAVO_S7_HOST` | `127.0.0.1` | Hôte de bind S7 classique |
+| `MIRAVO_MODBUS_PORT` | `1502` | Port du serveur Modbus TCP |
+| `MIRAVO_MODBUS_HOST` | `127.0.0.1` | Hôte de bind Modbus TCP |
+| `MIRAVO_ADMIN_HOST` | `127.0.0.1` | Adresse d'écoute de l'API admin. S'applique uniquement à `start` |
+| `MIRAVO_ADMIN_PORT` | `8080` | Port de bind admin pour `start`. Les commandes client l'ignorent |
+| `MIRAVO_ADMIN_URL` | Non défini | URL admin complète pour les commandes client. Prime sur l'usine active dans `MIRAVO_HOME` |
+| `MIRAVO_ADMIN_PASSWORD` | Non défini (le mot de passe est `admin`) | Mot de passe admin pour l'authentification Basic de la CLI et la connexion à la Console |
+| `MIRAVO_ANONYMOUS_LOGIN` | Non défini | Définissez-le à `true` pour désactiver l'auth admin, comme `--no-auth` |
+| `MIRAVO_SOURCE_HOSTNAME` | Non défini | Hostname qu'une intégration utilise pour atteindre les endpoints de protocole de Miravo |
+| `LITMUS_EDGE_HOSTNAME` | Non défini | Hostname ou IP Litmus Edge pour `le apply` et `le cleanup` |
+| `LITMUS_EDGE_API_TOKEN` | Non défini | Token API Litmus Edge pour `le apply` et `le cleanup`. Variable uniquement : il n'y a pas de flag. Une cible enregistrée peut le contenir à la place |
+| `MIRAVO_DEBUG` | Non défini | Définissez-le à `1` pour afficher les stack traces |
+| `MIRAVO_NO_UPDATE_CHECK` | Non défini (`1` dans l'image Docker) | Définissez-le à `1` pour désactiver la vérification de mise à jour, exécutée au plus une fois toutes les 24 heures. Miravo n'envoie aucune télémétrie. Voir [Sécurité](/fr/docs/cli/security#trafic-sortant) |
+| `NO_COLOR` | Non défini | Toute valeur non vide désactive les couleurs ANSI |
+
+L'[image Docker](/fr/docs/cli/docker#ports) fixe les six adresses d'écoute à `0.0.0.0` et `MIRAVO_HOME` à `/data/miravo`.
+
+<h2 id="resolution-order">Priorité des réglages</h2>
+
+- **Démarrage.** Un flag explicite prime sur sa variable d'environnement. Sans l'un ni l'autre, Miravo utilise la valeur du template ou la valeur intégrée. Lors d'un redémarrage, Miravo peut aussi restaurer les réglages sauvegardés. Voir [`miravo start`](/fr/docs/cli/reference#miravo-start).
+- **Usine active.** Miravo utilise `--admin-url`, puis `MIRAVO_ADMIN_URL`, puis l'usine active dans `MIRAVO_HOME`. Si aucun n'est disponible, Miravo renvoie une erreur. Il ne se rabat pas sur le port `8080`.
+- **Connexion à Litmus Edge.** `--target` fournit le nom d'hôte et le token. `--le-hostname` peut remplacer le nom d'hôte. Sans `--target`, le nom d'hôte vient de `--le-hostname`, de `LITMUS_EDGE_HOSTNAME` ou de la dernière cible utilisée, dans cet ordre. Le token vient de `LITMUS_EDGE_API_TOKEN` ou de cette cible enregistrée.
+- **Adresse de Miravo pour Litmus Edge.** Miravo vérifie `--source-hostname`, `MIRAVO_SOURCE_HOSTNAME`, la cible nommée, puis la dernière cible utilisée.
+
+## Suite
+
+<Cards>
+  <Card title="miravo start" href="/fr/docs/cli/reference#miravo-start">
+    Retrouvez les flags de démarrage et leurs valeurs par défaut.
+  </Card>
+  <Card title="Docker" href="/fr/docs/cli/docker">
+    Passez les réglages à Compose ou à `docker run`.
+  </Card>
+  <Card title="Journalisation" href="/fr/docs/cli/logging">
+    Affichez les traces d'erreur ou désactivez les couleurs dans les journaux.
+  </Card>
+  <Card title="Sécurité" href="/fr/docs/cli/security">
+    Gardez les ports locaux et transmettez les identifiants en sécurité.
+  </Card>
+</Cards>

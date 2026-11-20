@@ -1,0 +1,64 @@
+---
+title: "What is Miravo?"
+description: "Miravo is an open-source factory simulator: your agent builds and runs the factory, machines wear and fail on demand, and the factory serves its live data over OPC UA, Modbus TCP, S7, MQTT and Sparkplug B."
+icon: Info
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Miravo (pronounced `mih-RAH-voh`) is an open-source factory simulator. Tell your agent the plant you need and it builds it, runs it and hands you the endpoints. Then break a machine and watch your software react.
+
+Every machine has its place in the plant, wears with use and fails in ways that spread: a leaking compressor starves the press downstream. One running factory serves the same live values over OPC UA, Modbus TCP, Siemens S7, MQTT and Sparkplug B.
+
+{/* TODO: add the demo video URL */}
+{/* <HeroVideoDialog
+  className="my-8"
+  videoSrc=""
+  thumbnailSrc=""
+  thumbnailAlt="Miravo overview video"
+/> */}
+
+## Why Miravo
+
+Software that runs on industrial data gets built against fake data. Real equipment is off-limits, failures can't be triggered on demand, and wear takes months to show up. So teams test against random tags and homemade scripts, and find the problems in production.
+
+With Miravo, you describe the plant and your software connects to it the same day. You trigger the failure you need to test, and you speed up the clock so wear shows in hours instead of months.
+
+It is built for:
+
+- Dashboards, historians, UNS pipelines, MES and OEE apps that need structured live data.
+- Alarm, SCADA, HMI and BMS integrations that need faults to react to.
+- Edge analytics and predictive maintenance that need wear and failures.
+- Industrial AI agents that read the plant and act on it, and need a plant where you know what happened. See [Evaluate Industrial Agents](/docs/agent-testing).
+- Demos, CI tests and load tests that need the same plant every run.
+
+## What you get
+
+- **A plant your agent builds.** [Describe it](/docs/agents) and the agent writes the YAML, runs the factory and changes it when you ask. Or start one of the six built-in templates: [Smart Factory](/docs/templates/smart-factory), [Water Treatment Plant](/docs/templates/water-treatment), [Commercial Building](/docs/templates/commercial-building), [Backup Power Facility](/docs/templates/backup-power), [District Heating](/docs/templates/district-heating) and [Pharma Cleanroom](/docs/templates/pharma-cleanroom).
+- **Faults that spread.** Machines cycle, wear and move parts down the line. In the Smart Factory, the press runs on the compressor's air, so a compressor leak stops the press.
+- **Every protocol at once.** One running factory serves OPC UA, Modbus TCP, Siemens S7, MQTT and Sparkplug B.
+- **Repeatable runs.** A fresh run with the same Miravo build, models, template, seed, speed and tick gives the same values, which suits CI.
+- **Ready for Litmus Edge.** Your agent exports the running factory to [Litmus Edge](/docs/integrations/litmus-edge), so every machine arrives connected and in context.
+- **Open source, no telemetry.** Apache 2.0. The CLI checks npm for updates once a day; set `MIRAVO_NO_UPDATE_CHECK=1` to turn that off.
+
+Miravo is for development and testing, not for operational control.
+
+## Next
+
+<Cards>
+  <Card title="Quick Start" href="/docs">
+    Paste one prompt, ask for a factory, watch it run.
+  </Card>
+  <Card title="Agents" href="/docs/agents">
+    Break machines, speed up time and add lines by asking.
+  </Card>
+  <Card title="Templates" href="/docs/templates">
+    Six built-in plants, from a machining line to a cleanroom.
+  </Card>
+  <Card title="Models" href="/docs/models">
+    19 machines ready to use, or describe your own.
+  </Card>
+  <Card title="Litmus Edge" href="/docs/integrations/litmus-edge">
+    Every machine connected, in context and analyzed at the edge.
+  </Card>
+</Cards>

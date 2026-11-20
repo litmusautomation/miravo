@@ -1,0 +1,76 @@
+---
+title: "OPC UA"
+description: "Parcourez une usine Miravo en marche dans un client OPC UA. Lisez les valeurs, abonnez-vous aux changements et appelez les méthodes des équipements."
+icon: Layers
+---
+
+import { ProtocolBadge } from "@/components/docs/mdx-primitives";
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<ProtocolBadge protocol="OPC UA" />
+
+## Connexion OPC UA
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance la smart factory en OPC UA. Lis la vitesse mesurée de la broche CNC et donne-moi l'endpoint et le NodeId pour mon historien.
+```
+
+</div>
+
+Pour lancer l'usine vous-même, exécutez `miravo start -t smart-factory`. Les templates intégrés activent OPC UA. Pour un template personnalisé, ajoutez `protocols.opcua` ou passez `--opcua` à [`miravo start`](/fr/docs/cli/reference#miravo-start).
+
+| Réglage du client | Par défaut |
+| --- | --- |
+| Endpoint | `opc.tcp://127.0.0.1:4840` |
+| Mode de sécurité | `None` |
+| Connexion | Anonyme |
+| Espace de noms | `urn:miravo:server` (index `1`) |
+
+Utilisez `--opcua-port` ou `--opcua-host` pour modifier l'endpoint. Pour un client sur une autre machine, lisez d'abord la page [Sécurité](/fr/docs/cli/security). Un client qui atteint le serveur peut ouvrir une session anonyme et écrire dans les tags modifiables. Sur un réseau isolé, passez `--opcua-host 0.0.0.0` ou définissez une adresse d'écoute accessible avec `MIRAVO_OPCUA_HOST` ou `protocols.opcua.host`.
+
+## Tags de la broche CNC
+
+1. Connectez [UaExpert](https://www.unified-automation.com/products/development-tools/uaexpert.html) ou [Prosys OPC UA Browser](https://prosysopc.com/products/opc-ua-browser/) à `opc.tcp://localhost:4840` avec les réglages ci-dessus.
+2. Depuis `Root/Objects`, ouvrez `MiravoWorks / smart-factory / production / machining / cnc-001`.
+3. Abonnez-vous à `spindle_speed_feedback`. La broche suit un programme dont les consignes vont de 7500 à 11000 tr/min sur un cycle de 600 secondes simulées.
+
+Les identifiants de nœud suivent le format `ns=1;s=<chemin>/<membre>`. La consigne de la broche est de type `Double` et `AnalogItemType`. Son unité `EngineeringUnits` est `rpm` et sa plage `EURange` va de `0` à `12000`.
+
+```text
+ns=1;s=MiravoWorks/smart-factory/production/machining/cnc-001/spindle_speed_setpoint
+```
+
+Exécutez `miravo adapter inspect opcua` ou ouvrez **Tags** dans la Console pour trouver les autres identifiants de nœud. `ServerStatus/BuildInfo` indique le nom `Miravo` et la version du serveur. L'URI de l'application est `urn:miravo:server`.
+
+<h2 id="verifiez-la-surface">Lectures et écritures</h2>
+
+Comparez la valeur lue par le client à celle du même tag dans la Console. Exécutez `miravo status` pour voir les sessions OPC UA ouvertes. Dans un script, utilisez `GET /api/metrics`. Un serveur à l'écoute peut n'avoir aucune session ouverte.
+
+Une écriture dans un tag modifiable change la valeur affichée dans la Console. Une écriture refusée laisse la valeur inchangée.
+
+| Statut | Vérification |
+| --- | --- |
+| `BadTypeMismatch` | Respectez le type du tag et utilisez un nombre fini pour une écriture numérique. |
+| `BadOutOfRange` | Respectez la plage `EURange` du tag. |
+| `BadNotWritable` | Choisissez un tag modifiable. |
+
+Appelez les méthodes de l'équipement, comme `Start` ou `Stop`. Consultez `InputArguments` pour les paramètres requis et `OutputArguments` pour les résultats déclarés. Si une méthode expose `accepted`, un argument hors plage comme `SetSpeed(1000)` pour une consigne limitée à `[0, 10]` renvoie `accepted = false`.
+
+## Étapes suivantes
+
+<Cards>
+  <Card title="Tags dans la Console" href="/fr/docs/console/tags">
+    Trouvez les identifiants de nœud et exportez les listes de tags.
+  </Card>
+  <Card title="Sonde CLI" href="/fr/docs/cli/reference#miravo-probe">
+    Vérifiez les lectures sur un endpoint OPC UA local.
+  </Card>
+  <Card title="Dépannage" href="/fr/docs/troubleshooting">
+    Résolvez les problèmes d'endpoint OPC UA absent, de ports occupés et de nodesets manquants.
+  </Card>
+  <Card title="Litmus Edge" href="/fr/docs/integrations/litmus-edge">
+    Connectez les machines OPC UA et analysez leurs valeurs en direct dans leur contexte, en périphérie.
+  </Card>
+</Cards>

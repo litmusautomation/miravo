@@ -1,0 +1,68 @@
+---
+title: "Integrations"
+description: "Connectez votre usine simulée à Litmus Edge et créez des devices, des tags et des Digital Twins à partir de l'usine en marche."
+icon: Plug
+---
+
+import { Callout, Figure } from "@/components/docs/mdx-primitives";
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Demandez à votre agent de prévisualiser les changements sur une cible Litmus Edge enregistrée.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Prévisualise le déploiement de la smart factory en marche sur ma cible Litmus Edge enregistrée sous le nom demo. Montre-moi quels devices, tags et Digital Twins changeraient. Attends mon accord avant de les appliquer.
+```
+
+</div>
+
+## Enregistrer une cible
+
+Dans la barre latérale de la Console, ouvrez **Integrations**, puis **Targets**. Cliquez sur **Add Target** et renseignez les champs suivants.
+
+- **Label** : un nom pour reconnaître la cible, comme `demo`.
+- **Hostname** : l'adresse de Litmus Edge.
+- **Source host (Miravo)** : l'adresse que Litmus Edge utilise pour joindre Miravo. Vérifiez que les ports des protocoles sont accessibles depuis Litmus Edge. Lisez la page [Sécurité](/fr/docs/cli/security) avant d'ouvrir des ports.
+- **API token** : le token Litmus Edge.
+
+Cliquez sur **Test connection**, puis sur **Add Target**. Pour prévisualiser les changements depuis le terminal, lancez `miravo le apply --target demo -t smart-factory --dry-run`.
+
+## Envoyer vers Litmus Edge
+
+1. Ouvrez **Factory**, puis son onglet **Integrations**. Sélectionnez **Litmus Edge**.
+2. Dans **Deployments**, trouvez le template ou la machine autonome sur la carte de la cible. Cliquez sur **Apply**, ou sur **Retry** après un échec.
+3. Vérifiez les changements. Dépliez les groupes concernés pour voir ce qui changerait ou serait ignoré. Utilisez **Advanced** pour limiter la portée ou modifier les ports utilisés par Litmus Edge.
+4. Confirmez avec le bouton qui indique le nombre de changements, comme **Apply 23 changes**. Si l'aperçu ne montre aucun changement, le bouton affiche **Re-apply anyway**. Suivez la progression jusqu'à ce que la ligne affiche **Applied**.
+
+<Figure caption="Vérifiez l'état de chaque déploiement sur la carte de sa cible.">
+  <img
+    alt="Onglet Integrations de la page Factory avec les déploiements Litmus Edge"
+    className="w-full rounded-[var(--miravo-radius-stadium-sm)]"
+    src="/screenshots/console/factory-integrations.png"
+  />
+</Figure>
+
+Miravo connecte les devices et les tags et les relie aux Digital Twins. Utilisez ces valeurs en direct dans Litmus Edge pour analyser la ligne et diffuser les résultats dans vos tableaux de bord. Si vous préférez importer un fichier, utilisez [**Export** dans **Tags**](/fr/docs/console/tags#export-des-tags).
+
+## Retirer un déploiement
+
+Utilisez **Clean up** dans le menu **⋯** de la ligne, ou sur l'entrée sous **No longer running** si vous avez déjà déchargé le template. Vérifiez les suppressions proposées avant de confirmer. Pour vérifier le résultat ou comprendre un échec, ouvrez **Integrations** dans la barre latérale et dépliez l'opération dans **Activity**.
+
+<Callout type="warn" title="Portée du nettoyage sur une cible partagée">
+  Par défaut, le nettoyage retire les ressources que cette instance de Miravo a créées pour le template ou la machine sélectionnés. L'option **All Miravo instances** dans **Advanced** retire aussi celles créées par d'autres instances de Miravo pour ce template ou cette machine. Les deux options laissent intactes les ressources créées en dehors de Miravo.
+</Callout>
+
+## Pour aller plus loin
+
+<Cards>
+  <Card title="Démo Litmus Edge" href="/fr/docs/integrations/litmus-edge">
+    Connectez une ligne d'usinage, analysez ses arrêts et diffusez les événements dans les tableaux de bord.
+  </Card>
+  <Card title="CLI pour Litmus Edge" href="/fr/docs/cli/integrations/litmus-edge">
+    Prévisualisez, appliquez et nettoyez un déploiement depuis le terminal.
+  </Card>
+  <Card title="Tags" href="/fr/docs/console/tags">
+    Exportez un CSV filtré pour un device Litmus Edge.
+  </Card>
+</Cards>

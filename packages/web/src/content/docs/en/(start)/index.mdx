@@ -1,0 +1,157 @@
+---
+title: "Quick Start"
+description: "Paste one prompt into your agent. It installs Miravo, starts a factory on your machine and hands you the Console link and every endpoint."
+icon: Rocket
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+import { Tab, Tabs } from "fumadocs-ui/components/tabs";
+
+## 1. Paste the setup prompt
+
+```text
+Set me up with Miravo. Fetch https://miravo.litmus.dev/agent-setup.md and follow it.
+```
+
+Your agent installs Miravo, then asks how it can help with four places to start: break a live production line, simulate the plant you run, run it through Litmus Edge, or feed your own software. Already know what you want? Say it in the same prompt.
+
+Works with Claude Code, Codex and any agent that loads Agent Skills. No agent? [Start a template yourself](#start-a-template-yourself).
+
+## 2. Describe the factory you need
+
+Answer in plain language, the way you would brief a colleague. For example:
+
+<div className="miravo-prompt-blocks">
+
+```text title="Simulate the plant you actually have"
+Build me a cold-storage warehouse with ammonia compressors, evaporators and dock doors. Serve it on Modbus and draw it live.
+```
+
+```text title="Watch one fault spread"
+Start the smart factory on MQTT, jam the press valve and show me everything that broke downstream.
+```
+
+```text title="Catch a failure before it happens"
+Run the commercial building at 100x until a supply fan bearing fails, then tell me which value warned first.
+```
+
+</div>
+
+Your agent uses a built-in plant when one fits and writes the missing machine models when none does. Then keep talking to it: break a machine, run the clock faster, add a line or stop the factory. More in [Agents](/docs/agents).
+
+## 3. Watch it in the Console
+
+Your agent opens the Console in your browser. On a built-in plant, **Open floor** draws the line live: machines move with the values your software reads, and a fault shows up on the machine where it happens. **Assets** lists every live value.
+
+<img
+  alt="Smart Factory floor in the Miravo Console"
+  className="w-full rounded-[var(--miravo-radius-stadium-sm)]"
+  src="/floors/smart-factory.webp"
+/>
+
+A factory your agent starts needs no login. One you start yourself asks you to sign in, see [Console](/docs/console).
+
+## Start a template yourself
+
+No agent? Install Miravo, then start one of the six built-in templates from the shell.
+
+### Install Miravo yourself
+
+<span id="1-install-miravo" />
+
+<Tabs items={["Linux/macOS", "Windows", "npm", "Docker"]}>
+  <Tab value="Linux/macOS">
+
+```bash
+curl -fsSL https://miravo.litmus.dev/install | bash
+```
+
+On Alpine and other musl Linux, install `libstdc++` and `libgcc` first: `apk add libstdc++ libgcc`.
+
+  </Tab>
+  <Tab value="Windows">
+
+In PowerShell (x64):
+
+```powershell
+irm https://miravo.litmus.dev/install.ps1 | iex
+```
+
+  </Tab>
+  <Tab value="npm">
+
+```npm
+npm install -g @litmusio/miravo
+```
+
+Needs Node.js 18 or later. Works on macOS, Linux and Windows x64.
+
+  </Tab>
+  <Tab value="Docker">
+
+```bash
+docker run --rm -p 127.0.0.1:8080:8080 -p 127.0.0.1:1883:1883 -p 127.0.0.1:4840:4840 -p 127.0.0.1:1502:1502 ghcr.io/litmusautomation/miravo:latest
+```
+
+The container starts `smart-factory` and publishes the Console, MQTT, OPC UA and Modbus TCP on this machine only. For Compose, volumes and health probes, see [Docker](/docs/cli/docker#run-in-a-container).
+
+  </Tab>
+</Tabs>
+
+### Start a factory
+
+```bash
+miravo start -t smart-factory
+```
+
+`smart-factory` is the default template: a machining line with its utilities, ten assets in total. To run another one, pass its name, for example `-t water-treatment`. See [Templates](/docs/templates) for the list.
+
+Miravo prints the Console link and the endpoints: OPC UA on `4840`, Modbus TCP on `1502`, MQTT on `1883` and the Console on `8080`, all on `127.0.0.1`. Add `-d` to run it in the background. Every flag is in [miravo start](/docs/cli/reference#miravo-start), and [Troubleshooting](/docs/troubleshooting) covers busy ports and other failures.
+
+## Connect your software
+
+Your agent hands you every endpoint. Each protocol page shows the address, an example from `smart-factory` and how to check that values flow.
+
+<Cards>
+  <Card title="OPC UA" href="/docs/protocols/opcua">
+    A browsable address space for SCADA, HMI and OPC UA clients.
+  </Card>
+  <Card title="Modbus TCP" href="/docs/protocols/modbus">
+    A fixed register map for polling clients.
+  </Card>
+  <Card title="MQTT" href="/docs/protocols/mqtt">
+    A topic tree for any MQTT client.
+  </Card>
+  <Card title="Sparkplug B" href="/docs/protocols/sparkplug">
+    An Edge Node with a Device per asset. Start it with `--sparkplug`.
+  </Card>
+  <Card title="Siemens S7" href="/docs/protocols/s7">
+    Classic S7 data blocks per asset. Turn it on in the template.
+  </Card>
+  <Card title="Litmus Edge" href="/docs/integrations/litmus-edge">
+    Every machine connected, in context and analyzed at the edge.
+  </Card>
+</Cards>
+
+## Where to go next
+
+<Cards>
+  <Card title="Agents" href="/docs/agents">
+    Break machines, speed up time and add lines by asking.
+  </Card>
+  <Card title="Templates" href="/docs/templates">
+    Six built-in plants, from a machining line to a cleanroom.
+  </Card>
+  <Card title="Models" href="/docs/models">
+    19 machines ready to use, or describe your own.
+  </Card>
+  <Card title="Console" href="/docs/console">
+    Live values, faults and tag addresses in your browser.
+  </Card>
+  <Card title="CLI reference" href="/docs/cli/reference#miravo-start">
+    Start, inspect and script factories from the shell.
+  </Card>
+  <Card title="Troubleshooting" href="/docs/troubleshooting">
+    Busy ports, sign-in and stale state.
+  </Card>
+</Cards>

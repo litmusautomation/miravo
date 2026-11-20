@@ -1,0 +1,88 @@
+---
+title: "Zone de salle blanche"
+description: "Testez la pression, le suivi des particules et les alarmes d'environnement d'une salle blanche."
+icon: AirVent
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="Illustration du modèle Zone de salle blanche"
+    className="mx-auto block aspect-[3/2] h-auto max-h-[28rem] w-auto max-w-full rounded-[var(--miravo-radius-stadium-sm)] object-contain"
+    src="/maquette/spec-cleanroom-zone.webp"
+  />
+</div>
+
+La zone simule une salle blanche et sa centrale de traitement d'air. Les équipes et les ouvertures de porte modifient la pression et le comptage des particules en suspension. Le template de la [Salle blanche pharmaceutique](/fr/docs/templates/pharma-cleanroom) inclut des zones de grade B, C et D et un sas d'habillage.
+
+## Test du modèle
+
+Demandez à votre agent de lancer le test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance la salle blanche pharmaceutique. Déclenche un colmatage du filtre HEPA sur zone-b-001 et montre-moi la perte de charge du filtre, le débit d'air soufflé et les éventuelles alarmes de la salle.
+```
+
+</div>
+
+Pour faire le test vous-même, [installez Miravo](/fr/docs#installer-miravo-vous-même) et lancez ces commandes depuis le terminal quand le simulateur est à l'arrêt.
+
+```bash
+miravo start -t pharma-cleanroom -d
+miravo inject zone-b-001 hepa_filter_loading
+```
+
+Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `zone-b-001`. Pour annuler le défaut, ajoutez `--clear` à la commande `miravo inject`.
+
+## Mesures et états
+
+| Valeur | Unité |
+| --- | --- |
+| Commande et état de marche, présence du personnel et état de la porte | Booléen |
+| Activité des équipes, signal de porte, fractions de débit et entrée d'air du couloir | pu |
+| Demande et sortie du ventilateur et de l'humidificateur | % |
+| Débit d'air soufflé et renouvellements d'air par heure | m³/h, ACH |
+| Consigne de pression, pression différentielle et perte de charge du filtre HEPA | Pa |
+| Température de la salle, écart de température et point de rosée de l'air soufflé | °C |
+| Humidité relative et écart | % |
+| Cibles, comptages et seuils d'action pour les particules ≥ 0,5 µm et ≥ 5 µm | Nombre/m³ |
+| Rapport au seuil de particules et signal d'activité | pu |
+| Alarmes de pression, de température et d'humidité, alertes et actions liées aux particules | Booléen |
+| État et comptage des excursions, dont les comptages par cause | Booléen, nombre |
+| Puissance et énergie | kW, kWh |
+| Numéro de série, numéro de modèle et fabricant | Texte |
+| Défaut actif, nombre et code des défauts, cycle de vie, santé et disponibilité | Booléen, nombre, états |
+
+## Modes de panne
+
+- Colmatage du filtre HEPA. La perte de charge du filtre augmente et le débit d'air soufflé baisse.
+- Perte de la cascade de pression. La consigne de pression différentielle de la salle baisse.
+- Panne de l'humidificateur. L'humidification s'arrête, puis reprend après le défaut.
+- Porte laissée ouverte. L'air du couloir peut entrer quand la pression de la salle baisse.
+- Dégradation du ventilateur de soufflage. La vitesse du ventilateur et le débit d'air soufflé baissent.
+- Déclenchement de l'humidificateur. L'humidification s'arrête moins longtemps que dans le scénario de panne.
+- Perte de refroidissement. L'air de la salle se réchauffe.
+
+## Raccordements et réglages
+
+Reliez la température d'air neuf de la centrale de traitement d'air. La [référence des réglages de salle blanche](/fr/docs/models/settings#alarmes-de-salle-blanche-et-seuils-de-particules) donne les seuils de particules par grade et explique quand les alarmes se déclenchent et s'effacent.
+
+## Pages liées
+
+<Cards>
+  <Card title="Modèles" href="/fr/docs/models">
+    Choisissez un autre équipement pour votre usine.
+  </Card>
+  <Card title="Tags" href="/fr/docs/console/tags">
+    Trouvez l'adresse que votre client doit lire.
+  </Card>
+  <Card title="Inspecter le modèle" href="/fr/docs/cli/reference#miravo-models-inspect">
+    Vérifiez les noms des tags, les valeurs par défaut et les défauts avec `miravo models inspect cleanroom-zone`.
+  </Card>
+  <Card title="Modèles personnalisés" href="/fr/docs/core/custom-content">
+    Copiez ce modèle dans un template et adaptez son comportement.
+  </Card>
+</Cards>

@@ -1,0 +1,86 @@
+---
+title: "Cold room"
+description: "Compare air and product temperatures during door openings, defrost and cooling faults."
+icon: Snowflake
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="Cold room model illustration"
+    className="mx-auto block aspect-[3/2] h-auto max-h-[28rem] w-auto max-w-full rounded-[var(--miravo-radius-stadium-sm)] object-contain"
+    src="/maquette/spec-cold-room.webp"
+  />
+</div>
+
+The cold room models heat from the dock, the building and incoming product. Moist air from door openings adds frost to the coil, reducing available cooling until defrost. Product temperature changes more slowly than room air.
+
+## Model test
+
+Ask your agent to test the model on its own.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Run a standalone cold room as freezer-001. Leave the dock door open and show me the door state, infiltration load, and how the air and product temperatures diverge.
+```
+
+</div>
+
+To run the test yourself, [install Miravo](/docs#install-miravo-yourself) and run these commands in a terminal when the simulator is stopped.
+
+```bash
+miravo start -t none -d
+miravo spawn cold-room --id freezer-001
+miravo inject freezer-001 door_left_open
+```
+
+In the Console, open [**Assets**](/docs/console/assets) and select `freezer-001`. To clear the fault, add `--clear` to the `miravo inject` command.
+
+## Readings and states
+
+| Value | Unit |
+| --- | --- |
+| Run command, door, defrost, alarm and running states | Boolean |
+| Ambient, room, product and coil temperatures, setpoint and deviation | °C |
+| Door openings and time open | count, min |
+| Door and defrost signals, operating state, refrigeration availability and frost | pu |
+| Evaporator fan speed and refrigeration duty | % |
+| Available capacity, delivered cooling and total cooling load | kW |
+| Door, envelope, internal, defrost and product loads | kW |
+| Relative humidity | % |
+| Temperature excursions | count |
+| Compressor and total power, energy | kW, kWh |
+| Serial number, model number and manufacturer | Text |
+| Fault flag, count and code, lifecycle, health and availability | Boolean, count, states |
+
+## Failure modes
+
+- Door left open. The door stays open and infiltration heat rises.
+- Defrost failure. Defrost is suppressed and frost keeps limiting cooling.
+- Evaporator fan failure. Fan speed drops to zero and less cooling reaches the room.
+- Refrigeration loss. Cooling availability drops to zero and the room warms.
+
+## Connections and settings
+
+The standalone freezer targets -20 °C with 40 kW of refrigeration. By default, defrost runs for 20 minutes every eight hours. Offset the start of the cycle to stagger defrost across rooms.
+
+Connect dock temperature, refrigeration availability from 0 to 1 and inbound product heat in kW. Send the cooling load back to the plant to account for demand from the room. Use `SetTemperatureSetpoint` to change the temperature target.
+
+## Related pages
+
+<Cards>
+  <Card title="Models" href="/docs/models">
+    Find another piece of equipment for your plant.
+  </Card>
+  <Card title="Tags" href="/docs/console/tags">
+    Find the address your client needs to read.
+  </Card>
+  <Card title="Inspect the model" href="/docs/cli/reference#miravo-models-inspect">
+    Look up exact tag names, defaults and faults with `miravo models inspect cold-room`.
+  </Card>
+  <Card title="Custom models" href="/docs/core/custom-content">
+    Copy this model into a template and adapt its behavior.
+  </Card>
+</Cards>

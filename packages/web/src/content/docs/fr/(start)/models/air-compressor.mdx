@@ -1,0 +1,80 @@
+---
+title: "Compresseur d'air"
+description: "Testez la régulation de la pression d'air et l'effet d'une fuite sur un compresseur à pistons."
+icon: Wind
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="Illustration du modèle Compresseur d'air"
+    className="mx-auto block aspect-[3/2] h-auto max-h-[28rem] w-auto max-w-full rounded-[var(--miravo-radius-stadium-sm)] object-contain"
+    src="/maquette/spec-air-compressor.webp"
+  />
+</div>
+
+Le compresseur alterne entre charge et décharge pour maintenir la pression du collecteur. Dans l'[Usine intelligente](/fr/docs/templates/smart-factory), il alimente la presse et les robots fixes. Il simule aussi le surpresseur d'aération de la [Station de traitement de l'eau](/fr/docs/templates/water-treatment) et l'air de démarrage de l'[Installation d'alimentation de secours](/fr/docs/templates/backup-power).
+
+## Test du modèle
+
+Demandez à votre agent de lancer le test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance la smart factory. Déclenche progressivement une fuite de vanne sur compressor-001 et montre-moi l'effet de la baisse de pression d'air sur la presse et les postes robotisés.
+```
+
+</div>
+
+Pour faire le test vous-même, [installez Miravo](/fr/docs#installer-miravo-vous-même) et lancez ces commandes depuis le terminal quand le simulateur est à l'arrêt.
+
+```bash
+miravo start -t smart-factory -d
+miravo inject compressor-001 valve_leak --gradual
+```
+
+Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `compressor-001`. Pour annuler le défaut, ajoutez `--clear` à la commande `miravo inject` et retirez `--gradual`.
+
+## Mesures et états
+
+| Valeur | Unité |
+| --- | --- |
+| Commande et état de marche, demande de charge et charge réelle | Booléen, pu |
+| Pression du collecteur et sa consigne, pression d'huile | bar |
+| Débit de refoulement | cfm |
+| Températures de refoulement et d'huile | °C |
+| Courant moteur | A |
+| Vibration | mm/s |
+| Temps de fonctionnement et cycles de charge | h, nombre |
+| Numéro de série, numéro de modèle et fabricant | Texte |
+| Défaut actif, nombre et code des défauts, cycle de vie, santé et disponibilité | Booléen, nombre, états |
+
+## Modes de panne
+
+- Fuite de vanne. La pression du collecteur commence à baisser 30 minutes simulées avant la panne. La fuite active accentue la baisse et augmente le courant moteur.
+- Usure du roulement. La vibration présente un pic et l'huile chauffe.
+- Dégradation de l'huile. L'huile chauffe et perd de la pression.
+- Grippage du roulement. La vibration et la température d'huile augmentent d'abord. Le compresseur se décharge ensuite et la pression du collecteur baisse. Le défaut reste actif jusqu'à son effacement.
+
+## Raccordements et réglages
+
+La plage de pression par défaut va de 7,5 à 8,5 bar. Utilisez `SetPressureBand` pour changer les seuils de charge et de décharge. Reliez la pression mesurée au collecteur à l'alimentation en air de l'équipement en aval pour qu'une baisse de pression puisse l'arrêter.
+
+## Pages liées
+
+<Cards>
+  <Card title="Modèles" href="/fr/docs/models">
+    Choisissez un autre équipement pour votre usine.
+  </Card>
+  <Card title="Tags" href="/fr/docs/console/tags">
+    Trouvez l'adresse que votre client doit lire.
+  </Card>
+  <Card title="Inspecter le modèle" href="/fr/docs/cli/reference#miravo-models-inspect">
+    Vérifiez les noms des tags, les valeurs par défaut et les défauts avec `miravo models inspect air-compressor`.
+  </Card>
+  <Card title="Modèles personnalisés" href="/fr/docs/core/custom-content">
+    Copiez ce modèle dans un template et adaptez son comportement.
+  </Card>
+</Cards>

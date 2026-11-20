@@ -1,0 +1,89 @@
+---
+title: "Tour de refroidissement"
+description: "Vérifiez la température d'eau du condenseur, les cycles du ventilateur et le bilan d'eau du bassin."
+icon: Fan
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="Illustration du modèle Tour de refroidissement"
+    className="mx-auto block aspect-[3/2] h-auto max-h-[28rem] w-auto max-w-full rounded-[var(--miravo-radius-stadium-sm)] object-contain"
+    src="/maquette/spec-cooling-tower.webp"
+  />
+</div>
+
+Cette tour à tirage induit refroidit l'eau d'une boucle de condensation. Le ventilateur module sa vitesse pour tenir la consigne de départ. Par temps chaud, l'eau peut continuer à se réchauffer même à pleine vitesse. L'évaporation et la purge abaissent le niveau du bassin. L'eau d'appoint le rétablit.
+
+## Test du modèle
+
+Demandez à votre agent de tester le modèle seul.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance une tour de refroidissement seule sous l'identifiant tower-001. Déclenche l'arrêt du moteur du ventilateur et montre-moi sa vitesse et la température d'eau froide avant, pendant et après la panne.
+```
+
+</div>
+
+Pour faire le test vous-même, [installez Miravo](/fr/docs#installer-miravo-vous-même) et lancez ces commandes depuis le terminal quand le simulateur est à l'arrêt.
+
+```bash
+miravo start -t none -d
+miravo spawn cooling-tower --id tower-001
+miravo inject tower-001 fan_motor_trip
+```
+
+Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `tower-001`. Pour annuler le défaut, ajoutez `--clear` à la commande `miravo inject`.
+
+## Mesures et états
+
+| Valeur | Unité |
+| --- | --- |
+| Commande et état de marche, état du ventilateur et niveau bas du bassin | Booléen |
+| Température humide, consigne de départ, températures d'eau de départ et de retour | °C |
+| Chute de température de l'eau et approche de la température humide | Écart en °C |
+| Débits de condenseur, d'évaporation, de purge et d'appoint, bilan du bassin | m³/h |
+| Charge thermique, chaleur rejetée et puissance du ventilateur | kW |
+| Vitesse du ventilateur et niveau du bassin | % |
+| Demande et autorisation du ventilateur, charge de base, encrassement et état de la purge | pu |
+| Vibration du ventilateur | mm/s |
+| Conductivité du bassin | µS/cm |
+| Cycles de concentration | pu |
+| Volume total d'eau d'appoint | m³ |
+| Temps de fonctionnement et démarrages du ventilateur | h, nombre |
+| Numéro de série, numéro de modèle et fabricant | Texte |
+| Défaut actif, nombre et code des défauts, cycle de vie, santé et disponibilité | Booléen, nombre, états |
+
+## Modes de panne
+
+- Garnissage encrassé. L'eau froide ressort à une température plus éloignée de la température humide.
+- Déséquilibre du ventilateur. La vibration et la puissance du ventilateur augmentent.
+- Déclenchement du moteur du ventilateur. Le ventilateur s'arrête temporairement.
+- Vanne d'appoint bloquée. Le débit d'appoint s'arrête et le niveau du bassin baisse.
+- Panne du réducteur. Le ventilateur reste arrêté jusqu'à l'effacement du défaut.
+
+## Raccordements et réglages
+
+La cellule par défaut rejette 500 kW dans ses conditions nominales et vise un départ à 29,4 °C. Par défaut, la vanne de purge s'ouvre à 1800 µS/cm et se ferme 150 µS/cm sous ce seuil.
+
+Pour un [groupe froid industriel](/fr/docs/models/industrial-chiller) refroidi par eau, reliez la température d'eau froide de la tour à l'entrée du condenseur. Activez le suivi de charge de la tour et fournissez-lui la charge frigorifique et la puissance électrique du groupe froid. Plusieurs cellules peuvent partager la même mesure de température humide.
+
+## Pages liées
+
+<Cards>
+  <Card title="Modèles" href="/fr/docs/models">
+    Choisissez un autre équipement pour votre usine.
+  </Card>
+  <Card title="Tags" href="/fr/docs/console/tags">
+    Trouvez l'adresse que votre client doit lire.
+  </Card>
+  <Card title="Inspecter le modèle" href="/fr/docs/cli/reference#miravo-models-inspect">
+    Vérifiez les noms des tags, les valeurs par défaut et les défauts avec `miravo models inspect cooling-tower`.
+  </Card>
+  <Card title="Modèles personnalisés" href="/fr/docs/core/custom-content">
+    Copiez ce modèle dans un template et adaptez son comportement.
+  </Card>
+</Cards>

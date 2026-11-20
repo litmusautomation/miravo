@@ -1,0 +1,83 @@
+---
+title: "Centrifugal pump"
+description: "Follow a variable-speed pump's flow, pressure and bearing wear."
+icon: Droplets
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="Centrifugal pump model illustration"
+    className="mx-auto block aspect-[3/2] h-auto max-h-[28rem] w-auto max-w-full rounded-[var(--miravo-radius-stadium-sm)] object-contain"
+    src="/maquette/spec-centrifugal-pump.webp"
+  />
+</div>
+
+The pump models flow and head at different speeds, with separate axial and radial vibration readings. In the [Water Treatment Plant](/docs/templates/water-treatment), duty and standby pumps serve the intake and distribution stages. The other five built-in templates also use this model.
+
+## Model test
+
+Ask your agent to run the test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Start the water treatment plant. Trigger bearing wear gradually on water-treatment-pump-001 and show me the axial vibration, radial vibration and bearing temperature before and after the fault activates.
+```
+
+</div>
+
+To run the test yourself, [install Miravo](/docs#install-miravo-yourself) and run these commands in a terminal when the simulator is stopped.
+
+```bash
+miravo start -t water-treatment -d
+miravo inject water-treatment-pump-001 bearing_wear --gradual
+```
+
+In the Console, open [**Assets**](/docs/console/assets) and select `water-treatment-pump-001`. To clear the fault, add `--clear` to the `miravo inject` command and remove `--gradual`.
+
+## Readings and states
+
+| Value | Unit |
+| --- | --- |
+| Run and priming commands, running state | Boolean |
+| Speed command, reference and feedback | rpm |
+| Discharge pressure and differential head | bar, m |
+| Flow | m³/h |
+| Motor current | A |
+| Baseline, axial and radial vibration | mm/s |
+| Bearing temperature | °C |
+| Operating time | h |
+| Serial number, model number and manufacturer | Text |
+| Fault flag, count and code, lifecycle, health and availability | Boolean, count, states |
+
+## Failure modes
+
+- Bearing wear. Axial and radial vibration and bearing temperature rise for 30 simulated minutes before they rise further.
+- Cavitation. Radial vibration spikes. Flow, discharge pressure and head fall as current rises.
+- Impeller imbalance. Axial and radial vibration and motor current rise.
+- Bearing seizure. Radial vibration and bearing temperature rise first. Speed then falls to zero over 20 seconds and production stops until the fault is cleared.
+
+## Connections and settings
+
+A standby pump starts to take over when the duty pump has an active fault and drops below 100 rpm. With tank levels connected, a filling pump slows as the destination rises from 15% to 85% by default. A drawing pump stops at a source level of 5% or lower by default.
+
+The pump can follow a flow demand or a [variable frequency drive](/docs/models/variable-frequency-drive) instead of its own schedule. See the [pump settings and bindings](/docs/models/settings#pump-failover-and-flow) for standby, tank and flow connections. The [drive wiring example](/docs/models/settings#motor-and-drive-connections) also covers pumps.
+
+## Related pages
+
+<Cards>
+  <Card title="Models" href="/docs/models">
+    Find another piece of equipment for your plant.
+  </Card>
+  <Card title="Tags" href="/docs/console/tags">
+    Find the address your client needs to read.
+  </Card>
+  <Card title="Inspect the model" href="/docs/cli/reference#miravo-models-inspect">
+    Look up exact tag names, defaults and faults with `miravo models inspect centrifugal-pump`.
+  </Card>
+  <Card title="Custom models" href="/docs/core/custom-content">
+    Copy this model into a template and adapt its behavior.
+  </Card>
+</Cards>

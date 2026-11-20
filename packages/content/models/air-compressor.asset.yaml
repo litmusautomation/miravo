@@ -1,0 +1,640 @@
+schema_version: "2"
+model:
+  name: air-compressor
+  namespace: com.miravo.industrial.compressor
+  description: "Reciprocating air compressor with explicit load state, thermal lubrication response, and surfaced fault health"
+
+display:
+  headline: [header_pressure, discharge_flow, motor_current]
+
+parameters:
+  rated_cfm:
+    type: float
+    default: 100
+    min: 10
+    max: 1000
+    unit: cfm
+  rated_pressure:
+    type: float
+    default: 8.0
+    min: 2
+    max: 20
+    unit: bar
+  load_pressure:
+    type: float
+    default: 7.5
+    min: 0.5
+    max: 20
+    unit: bar
+  unload_pressure:
+    type: float
+    default: 8.5
+    min: 0.5
+    max: 20
+    unit: bar
+  motor_power_kw:
+    type: float
+    default: 22
+    min: 1
+    max: 500
+    unit: kW
+
+methods:
+  Start:
+    description: "Start the compressor package."
+    runtime:
+      type: set-members
+      writes:
+        - member: run_command
+          value: true
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the start request is accepted."
+  Stop:
+    description: "Stop the compressor package."
+    runtime:
+      type: set-members
+      writes:
+        - member: run_command
+          value: false
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the stop request is accepted."
+  ResetFault:
+    description: "Reset the active compressor fault."
+    runtime:
+      type: clear-faults
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the reset request is accepted."
+  Maintain:
+    description: "Service the compressor: restore the lifecycle to the healthy stage and clear faults."
+    runtime:
+      type: reset-lifecycle
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the maintenance request is accepted."
+  SetPressureBand:
+    description: "Update the load and unload pressure targets."
+    input_arguments:
+      load_pressure_bar:
+        data_type: Double
+        unit: bar
+        description: "Lower pressure threshold where the compressor loads."
+      unload_pressure_bar:
+        data_type: Double
+        unit: bar
+        description: "Upper pressure threshold where the compressor unloads."
+    runtime:
+      type: set-parameters
+      writes:
+        - parameter: load_pressure
+          argument: load_pressure_bar
+        - parameter: unload_pressure
+          argument: unload_pressure_bar
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the setpoint request is accepted."
+
+members:
+  # Identity and nameplate
+  serial_number:
+    kind: property
+    data_type: String
+    access: read
+    default: "SN-0000"
+
+  model_number:
+    kind: property
+    data_type: String
+    access: read
+    default: "RC-100"
+
+  manufacturer:
+    kind: property
+    data_type: String
+    access: read
+    default: "Miravo Industrial"
+
+  # Process
+  run_command:
+    kind: variable
+    data_type: Boolean
+    access: readwrite
+    default: true
+
+  compressor_demand_tag:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: hysteresis-relay
+      mode: falling
+      on_threshold: "$param.load_pressure"
+      off_threshold: "$param.unload_pressure"
+      output_on: 1
+      output_off: 0
+      initial_state: on
+      input:
+        previous_member: header_pressure
+
+  compressor_load_tag:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    default: 0
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        member: compressor_demand_tag
+
+  running:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: threshold
+      member: compressor_load_tag
+      operator: ">"
+      threshold: 0.5
+    default: false
+
+  # The header settles between the load and unload setpoints, so every pressure level scales with
+  # the span between them: 5.8 bar stopped, 7.0 bar unloaded and 9.0 bar loaded at the 7.5 / 8.5 bar
+  # defaults (a 1 bar span), 1.4 / 2.2 bar at a 1.6 / 2.0 bar low-pressure setpoint pair.
+  header_pressure_target:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: bar
+    eu_range: [0, 20]
+    generator:
+      type: weighted-sum
+      bias: "$param.load_pressure - 1.7 * ($param.unload_pressure - $param.load_pressure)"
+      terms:
+        - weight: "1.2 * ($param.unload_pressure - $param.load_pressure)"
+          input:
+            member: run_command
+        - weight: "2.0 * ($param.unload_pressure - $param.load_pressure)"
+          input:
+            member: compressor_load_tag
+        - weight: "$param.unload_pressure - $param.load_pressure"
+          input:
+            generator:
+              type: mean-reverting-noise
+              mean: 0
+              tau: 240
+              sigma: 0.15
+              initial_value: 0
+              min: -0.4
+              max: 0.4
+      min: "$param.load_pressure - 2.3 * ($param.unload_pressure - $param.load_pressure)"
+      max: "$param.load_pressure + 1.7 * ($param.unload_pressure - $param.load_pressure)"
+
+  header_pressure:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: bar
+    eu_range: [0, 20]
+    default: 7.8
+    generator:
+      type: first-order-lag
+      tau: 45
+      initial_value: "$param.load_pressure + 0.3 * ($param.unload_pressure - $param.load_pressure)"
+      gain: 1
+      bias: 0
+      input:
+        member: header_pressure_target
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+      - type: drift
+        tau: 300
+        sigma: 0.001
+      - type: quantize
+        bits: 12
+
+  discharge_flow:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: cfm
+    eu_range: [0, 1200]
+    generator:
+      type: gate
+      enabled_member: running
+      disabled_value: 0
+      input:
+        generator:
+          type: correlated
+          source: compressor_load_tag
+          factor: "$param.rated_cfm"
+          offset: 0
+    observation_effects:
+      - type: white_noise
+        strength: 0.008
+        scale: 300
+      - type: outlier
+        probability: 0.002
+        magnitude: 0.012
+        scale: 300
+      - type: quantize
+        bits: 12
+
+  motor_current:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: A
+    eu_range: [0, 60]
+    generator:
+      type: gate
+      enabled_member: running
+      disabled_value: 0
+      input:
+        generator:
+          # I = no-load current + load-driven draw + noise
+          # At full load: 3.5 + 22×1.0 + ~0 = 25.5A
+          type: weighted-sum
+          bias: 3.5
+          terms:
+            - weight: "$param.motor_power_kw"
+              input:
+                member: compressor_load_tag
+            - weight: 1.0
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 0
+                  tau: 30
+                  sigma: 0.5
+                  initial_value: 0
+                  min: -1.5
+                  max: 1.5
+          min: 0
+          max: 60
+    observation_effects:
+      - type: white_noise
+        strength: 0.003
+      - type: drift
+        tau: 600
+        sigma: 0.001
+
+  runtime_hours:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: h
+    eu_range: [0, 300000]
+    generator:
+      type: integrator
+      initial_value: 0
+      gain: 0.00027778
+      bias_rate: 0
+      min: 0
+      max: 300000
+      wrap: false
+      wrap_at: null
+      input:
+        member: compressor_load_tag
+
+  # Counts load transitions: rising edges of the compressor load tag.
+  load_cycles:
+    kind: variable
+    data_type: UInt32
+    access: read
+    unit: count
+    default: 0
+    generator:
+      type: expression
+      expression: "$prev.load_cycles + max(0, compressor_load_tag - $prev.compressor_load_tag)"
+      min: 0
+      max: 999999
+
+  # Condition
+  discharge_temperature:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [0, 200]
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: 1.0
+          input:
+            generator:
+              type: first-order-lag
+              tau: 60
+              initial_value: 63
+              gain: 38
+              bias: 25
+              min: 20
+              max: 180
+              input:
+                member: compressor_load_tag
+        - weight: 1.0
+          input:
+            generator:
+              type: mean-reverting-noise
+              mean: 0
+              tau: 120
+              sigma: 1.5
+              initial_value: 0
+              min: -5
+              max: 5
+      min: 20
+      max: 180
+    observation_effects:
+      - type: white_noise
+        strength: 0.004
+        scale: 100
+      - type: drift
+        tau: 900
+        sigma: 0.002
+        scale: 100
+      - type: quantize
+        bits: 14
+
+  oil_temperature:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [0, 160]
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: 1.0
+          input:
+            generator:
+              type: first-order-lag
+              tau: 300
+              initial_value: 46
+              gain: 24
+              bias: 30
+              min: 20
+              max: 140
+              input:
+                member: compressor_load_tag
+        - weight: 1.0
+          input:
+            generator:
+              type: mean-reverting-noise
+              mean: 0
+              tau: 240
+              sigma: 0.8
+              initial_value: 0
+              min: -3
+              max: 3
+      min: 20
+      max: 140
+    observation_effects:
+      - type: white_noise
+        strength: 0.004
+        scale: 80
+      - type: drift
+        tau: 900
+        sigma: 0.002
+        scale: 80
+      - type: quantize
+        bits: 14
+
+  oil_pressure:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: bar
+    eu_range: [0, 6]
+    generator:
+      type: correlated
+      source: compressor_load_tag
+      factor: 2.6
+      offset: 0.7
+    observation_effects:
+      - type: white_noise
+        strength: 0.003
+      - type: drift
+        tau: 300
+        sigma: 0.002
+      - type: quantize
+        bits: 12
+
+  vibration:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: mm/s
+    eu_range: [0, 15]
+    generator:
+      type: gate
+      enabled_member: running
+      disabled_value: 0
+      input:
+        generator:
+          # Vibration = health baseline + load correlation (loaded > unloaded)
+          type: weighted-sum
+          bias: 0
+          terms:
+            - weight: 1.0
+              input:
+                generator:
+                  type: health-dependent
+                  stages:
+                    healthy:
+                      type: mean-reverting-noise
+                      mean: 1.1
+                      tau: 120
+                      sigma: 0.2
+                      min: 0
+                      max: 3
+                    early_wear:
+                      type: mean-reverting-noise
+                      mean: 1.7
+                      tau: 105
+                      sigma: 0.3
+                      min: 0
+                      max: 4.5
+                    degraded:
+                      type: mean-reverting-noise
+                      mean: 2.4
+                      tau: 90
+                      sigma: 0.4
+                      min: 0
+                      max: 6
+                    advanced_wear:
+                      type: mean-reverting-noise
+                      mean: 3.4
+                      tau: 75
+                      sigma: 0.6
+                      min: 0
+                      max: 9
+                    critical:
+                      type: mean-reverting-noise
+                      mean: 4.5
+                      tau: 60
+                      sigma: 0.8
+                      min: 0
+                      max: 12
+            - weight: 0.4
+              input:
+                member: compressor_load_tag
+          min: 0
+          max: 15
+    observation_effects:
+      - type: white_noise
+        strength: 0.005
+      - type: drift
+        tau: 600
+        sigma: 0.002
+
+  # Explicit state and health surfaces
+
+  fault_active:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: fault-active
+    default: false
+
+  fault_count:
+    kind: variable
+    data_type: UInt16
+    access: read
+    unit: count
+    binding:
+      type: fault-count
+    default: 0
+
+  active_fault_code:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [none, valve_leak, bearing_wear, oil_degradation, bearing_seizure]
+    binding:
+      type: active-fault-code
+      fallback: none
+    default: "none"
+
+  lifecycle_stage:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [healthy, early_wear, degraded, advanced_wear, critical]
+    binding:
+      type: lifecycle-stage
+    default: "healthy"
+
+  health_state:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [healthy, early_wear, degraded, advanced_wear, critical, faulted]
+    binding:
+      type: health-state
+    default: "healthy"
+
+  availability_state:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [stopped, running, faulted]
+    binding:
+      type: availability-state
+      member: compressor_load_tag
+      operator: ">"
+      threshold: 0.5
+    default: "stopped"
+
+lifecycle:
+  running_member: run_command
+  hours_member: runtime_hours
+  stages:
+    - name: healthy
+      duration_hours: [4000, 7000]
+      effects: {}
+    - name: early_wear
+      duration_hours: [800, 1200]
+      effects:
+        vibration: { multiplier: 1.2 }
+        oil_temperature: { offset: 2 }
+    - name: degraded
+      duration_hours: [500, 1000]
+      effects:
+        vibration: { multiplier: 1.4 }
+        oil_temperature: { offset: 5 }
+    - name: advanced_wear
+      duration_hours: [200, 500]
+      effects:
+        vibration: { multiplier: 1.8 }
+        oil_temperature: { offset: 7 }
+        discharge_temperature: { offset: 3 }
+    - name: critical
+      duration_hours: [100, 400]
+      effects:
+        vibration: { multiplier: 2.2 }
+        discharge_temperature: { offset: 7 }
+
+faults:
+  - name: valve_leak
+    trigger:
+      lifecycle_stage: degraded
+      condition: "compressor_load_tag > 0.5 AND header_pressure < 6.2"
+      rate_per_hour: 1.44
+    # Header pressure sags slowly for 30 simulated minutes before the leak activates
+    precursor:
+      duration_s: 1800
+      effects:
+        header_pressure: { multiplier: 0.95 }
+    effects:
+      motor_current: { offset: 2, duration_s: 240 }
+      header_pressure: { multiplier: 0.4, onset_s: 30, duration_s: 240 }
+
+  - name: bearing_wear
+    trigger:
+      lifecycle_stage: early_wear
+      condition: "vibration > 2.5 AND compressor_load_tag > 0.5"
+      rate_per_hour: 0.9
+    effects:
+      vibration: { spike: 2.0, duration_s: 360 }
+      oil_temperature: { offset: 6, duration_s: 360 }
+
+  - name: oil_degradation
+    trigger:
+      lifecycle_stage: degraded
+      condition: "oil_temperature > 55 AND compressor_load_tag > 0.5"
+      rate_per_hour: 1.08
+    effects:
+      oil_temperature: { offset: 8, duration_s: 500 }
+      oil_pressure: { multiplier: 0.85, duration_s: 500 }
+
+  # Terminal failure: a compressor left in critical seizes a bearing and trips. Stays
+  # tripped (no duration_s) until ResetFault / Maintain / inject --clear.
+  - name: bearing_seizure
+    production_effect: stop
+    trigger:
+      lifecycle_stage: critical
+      rate_per_hour: 0.05
+    precursor:
+      duration_s: 1800
+      effects:
+        vibration: { multiplier: 1.3 }
+        oil_temperature: { offset: 4 }
+    effects:
+      compressor_load_tag: { multiplier: 0, onset_s: 30 }
+      header_pressure: { multiplier: 0.5, onset_s: 600 }

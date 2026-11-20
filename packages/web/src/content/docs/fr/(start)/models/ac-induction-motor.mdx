@@ -1,0 +1,81 @@
+---
+title: "Moteur à induction AC"
+description: "Simulez la vitesse, la charge électrique et l'usure des roulements d'un moteur."
+icon: Zap
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<div className="mb-8">
+  <img
+    alt="Illustration du modèle Moteur à induction AC"
+    className="mx-auto block aspect-[3/2] h-auto max-h-[28rem] w-auto max-w-full rounded-[var(--miravo-radius-stadium-sm)] object-contain"
+    src="/maquette/spec-ac-induction-motor.webp"
+  />
+</div>
+
+Ce moteur autonome permet de tester la surveillance d'un mélangeur ou d'un ventilateur. Dans le [Bâtiment commercial](/fr/docs/templates/commercial-building), il entraîne les ventilateurs de soufflage. Dans la [Station de traitement de l'eau](/fr/docs/templates/water-treatment), il entraîne le mélangeur rapide. Dans l'[Installation d'alimentation de secours](/fr/docs/templates/backup-power), il ventile la salle des groupes électrogènes.
+
+## Test du modèle
+
+Demandez à votre agent de lancer le test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance le bâtiment commercial. Déclenche progressivement un défaut de bague intérieure du roulement sur commercial-building-motor-001 et montre-moi comment la vibration et la température du roulement évoluent avant l'apparition de la panne.
+```
+
+</div>
+
+Pour faire le test vous-même, [installez Miravo](/fr/docs#installer-miravo-vous-même) et lancez ces commandes depuis le terminal quand le simulateur est à l'arrêt.
+
+```bash
+miravo start -t commercial-building -d
+miravo inject commercial-building-motor-001 bearing_defect_inner_race --gradual
+```
+
+Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `commercial-building-motor-001`. Pour annuler le défaut, ajoutez `--clear` à la commande `miravo inject` et retirez `--gradual`.
+
+## Mesures et états
+
+| Valeur | Unité |
+| --- | --- |
+| Consigne, référence et vitesse mesurée | tr/min |
+| Commande de marche et état de marche | Booléen |
+| Charge rapportée à la charge nominale | pu |
+| Courant de la phase A | A |
+| Puissance et énergie | kW, kWh |
+| Vitesse de vibration | mm/s |
+| Températures du bobinage et du roulement côté entraînement | °C |
+| Temps de fonctionnement | h |
+| Numéro de série, numéro de modèle et fabricant | Texte |
+| Défaut actif, nombre et code des défauts, cycle de vie, santé et disponibilité | Booléen, nombre, états |
+
+## Modes de panne
+
+- Défaut de bague intérieure du roulement. La vibration et la température du roulement augmentent pendant 20 minutes simulées avant la panne.
+- Déséquilibre du rotor. La vibration et le courant augmentent.
+- Défaut d'isolation du bobinage. Le bobinage chauffe et le courant augmente.
+- Bobinage grillé. La température du bobinage et le courant augmentent pendant 20 minutes simulées. Le moteur perd ensuite sa vitesse en 15 secondes et la production s'arrête. Effacez le défaut pour lever le déclenchement ou utilisez `Maintain` pour effacer le défaut et remettre l'usure à zéro.
+
+## Raccordements et réglages
+
+Le moteur est donné par défaut pour 7,5 kW, 400 V et 1750 tr/min. S'il suit un [variateur de fréquence](/fr/docs/models/variable-frequency-drive), le moteur ralentit en roue libre quand le variateur déclenche. Consultez l'[exemple de raccordement du moteur et du variateur](/fr/docs/models/settings#raccordement-du-moteur-et-du-variateur) pour le réglage requis et les deux connexions.
+
+## Pages liées
+
+<Cards>
+  <Card title="Modèles" href="/fr/docs/models">
+    Choisissez un autre équipement pour votre usine.
+  </Card>
+  <Card title="Tags" href="/fr/docs/console/tags">
+    Trouvez l'adresse que votre client doit lire.
+  </Card>
+  <Card title="Inspecter le modèle" href="/fr/docs/cli/reference#miravo-models-inspect">
+    Vérifiez les noms des tags, les valeurs par défaut et les défauts avec `miravo models inspect ac-induction-motor`.
+  </Card>
+  <Card title="Modèles personnalisés" href="/fr/docs/core/custom-content">
+    Copiez ce modèle dans un template et adaptez son comportement.
+  </Card>
+</Cards>

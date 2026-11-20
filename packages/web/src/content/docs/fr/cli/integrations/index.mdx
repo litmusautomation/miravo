@@ -1,0 +1,38 @@
+---
+title: "Intégrations"
+description: "Connectez une usine simulée à Litmus Edge depuis un terminal ou la CI."
+icon: Boxes
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Connectez les machines à Litmus Edge, utilisez les jumeaux numériques pour mettre leurs tags en contexte et analysez les données en direct à l'edge. Demandez à votre agent de préparer les fichiers d'import.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Exporte la smart factory pour Litmus Edge et dis-moi où importer les fichiers.
+```
+
+</div>
+
+## Commandes Litmus Edge
+
+Utilisez `le apply` pour créer ou mettre à jour les ressources, `le cleanup` pour les supprimer et `le export` pour écrire les fichiers d'import. `le target` enregistre la connexion pour l'application et le nettoyage.
+
+## Pages liées
+
+<Cards>
+  <Card title="CLI Litmus Edge" href="/fr/docs/cli/integrations/litmus-edge">
+    Prévisualisez les changements, appliquez un template ou exportez les fichiers d'import.
+  </Card>
+  <Card title="Configuration de Litmus Edge" href="/fr/docs/integrations/litmus-edge">
+    Connectez l'usine en marche et vérifiez ses tags dans Litmus Edge.
+  </Card>
+  <Card title="Intégrations dans la Console" href="/fr/docs/console/integrations">
+    Gérez les cibles enregistrées et créez ou supprimez les ressources depuis le navigateur.
+  </Card>
+  <Card title="miravo le apply" href="/fr/docs/cli/reference#miravo-le-apply">
+    Retrouvez les flags, les valeurs par défaut et les codes de sortie.
+  </Card>
+</Cards>

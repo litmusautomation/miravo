@@ -1,0 +1,30 @@
+{
+  "pages": [
+    "---Rotating equipment---",
+    "ac-induction-motor",
+    "air-compressor",
+    "cnc-spindle",
+    "industrial-chiller",
+    "variable-frequency-drive",
+    "---Fluid systems---",
+    "centrifugal-pump",
+    "storage-tank",
+    "flow-control-valve",
+    "---Discrete and assembly---",
+    "hydraulic-press",
+    "belt-conveyor",
+    "industrial-robot",
+    "---Thermal---",
+    "hvac-rtu",
+    "hot-water-boiler",
+    "heat-substation",
+    "cleanroom-zone",
+    "cooling-tower",
+    "cold-room",
+    "dry-room",
+    "---Power---",
+    "diesel-generator",
+    "---Reference---",
+    "settings"
+  ]
+}

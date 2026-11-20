@@ -1,0 +1,41 @@
+---
+title: "Concepts"
+description: "Terms for templates, asset models, production lines and machine behavior."
+icon: Compass
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+A water-loop template can use a centrifugal pump model and a storage tank model. In the running factory, `pump-001` is an asset made from the pump model. A second pump can use the same model with its own settings and operating hours.
+
+## Terms
+
+| Term | Meaning |
+| --- | --- |
+| Factory | One running simulation. The Console and enabled protocols read its live values. |
+| Template | A `.miravo.yaml` file that defines the areas, lines, assets and settings of a plant. |
+| Template bundle | A template packaged with any custom models or model overrides it uses. |
+| Asset model | An `.asset.yaml` file that defines the readings, controls and behavior of a type of equipment. |
+| Asset | One instance of a model in a running factory. |
+| Station | An asset that receives or produces parts in a production line's serial flow. See [Production lines](/docs/core/production-lines). |
+| Catalog | The library of built-in templates and models. You can list its contents, run a template or copy a template or model for editing. |
+| Generator | The rule that gives a reading its value or changes it over time. See [Generators](/docs/core/generators). |
+| Lifecycle | The stages of wear an asset passes through as it accumulates operating hours. |
+| Fault | A named failure with a trigger and effects. See [Lifecycle and faults](/docs/core/lifecycle-and-faults). |
+
+## Related pages
+
+<Cards>
+  <Card title="Asset models" href="/docs/core/asset-models">
+    Define the readings and controls for an asset type.
+  </Card>
+  <Card title="Templates" href="/docs/core/templates">
+    Place assets in areas and lines, then set protocol coverage.
+  </Card>
+  <Card title="Build your own template" href="/docs/core/custom-content">
+    Check where Miravo looks for a bundle and which models it uses.
+  </Card>
+  <Card title="Architecture" href="/docs/core/architecture">
+    Check which clients share live readings and where to look for errors.
+  </Card>
+</Cards>
