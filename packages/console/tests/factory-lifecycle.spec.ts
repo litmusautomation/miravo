@@ -24,7 +24,6 @@ test.describe("factory lifecycle", () => {
     await expect(dialog).toBeHidden();
 
     await expect(page).toHaveURL(/\/\?highlight=water-treatment/);
-    await expect(page.getByText("Next: connect a client")).toBeVisible();
 
     const factoryCard = page.getByRole("region", { name: /Water Treatment/ });
     await expect(factoryCard).toBeVisible();

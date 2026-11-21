@@ -4,7 +4,6 @@ import { EyeIcon, LayoutDashboardIcon, PlayIcon, RocketIcon, SearchIcon } from "
 import { AnimatePresence, motion } from "motion/react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { toast } from "sonner";
 import { QueryFetchError } from "@/components/query-fetch-error";
 import { RuntimeCommandNotice } from "@/components/runtime-command-notice";
 import { TemplateInspectSheet } from "@/components/template-inspect-sheet";
@@ -89,7 +88,6 @@ function CatalogPage() {
     setLaunching(templateId);
     try {
       await commandMutation.mutateAsync({ type: "loadTemplate", templatePath: templateId });
-      toast("Next: connect a client");
       void navigate(`/?highlight=${encodeURIComponent(templateId)}`);
       return true;
     } catch {
