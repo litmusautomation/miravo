@@ -509,23 +509,36 @@ jobs:
             fi
           done < "$RUNNER_TEMP/publish-order.txt"
       # jsDelivr serves the version-less install script URLs from cache for up
-      # to 7 days. Purge them, then check they serve this release's scripts
-      # before the release goes public.
+      # to 7 days, resolves "latest" from npm only after the registry catches
+      # up, and throttles repeated purges of a path for about an hour. Wait for
+      # it to resolve this release, purge each script once, then check they
+      # serve this release's scripts before the release goes public.
       - name: Purge jsDelivr cache
         if: ${{ !contains(needs.validate.outputs.version, '-') }}
         env:
           VERSION: ${{ needs.validate.outputs.version }}
         run: |
+          for attempt in $(seq 1 20); do
+            resolved="$(curl -fsSL --retry 3 https://data.jsdelivr.com/v1/packages/npm/@litmusio/miravo/resolved | jq -r .version || true)"
+            [ "$resolved" = "$VERSION" ] && break
+            [ "$attempt" = 20 ] && { echo "::error::jsDelivr still resolves @litmusio/miravo to '$resolved', not $VERSION, after 10 minutes. Re-run this job."; exit 1; }
+            sleep 30
+          done
           for file in install.sh install.ps1; do
-            for attempt in 1 2 3 4 5 6; do
-              curl -fsS --retry 3 "https://purge.jsdelivr.net/npm/@litmusio/miravo/$file" >/dev/null || true
+            purge="$(curl -fsS --retry 3 "https://purge.jsdelivr.net/npm/@litmusio/miravo/$file" || true)"
+            if [ "$(jq -r '[.paths[]?.throttled] | any' <<<"$purge" 2>/dev/null)" = "true" ]; then
+              echo "::warning::jsDelivr throttled the $file purge: $purge"
+            fi
+          done
+          for file in install.sh install.ps1; do
+            for attempt in $(seq 1 20); do
               if pinned="$(curl -fsSL --retry 3 "https://cdn.jsdelivr.net/npm/@litmusio/miravo@$VERSION/$file" | sha256sum)" &&
                 latest="$(curl -fsSL --retry 3 "https://cdn.jsdelivr.net/npm/@litmusio/miravo/$file" | sha256sum)" &&
                 [ "$pinned" = "$latest" ]; then
                 echo "$file: version-less URL serves $VERSION"
                 continue 2
               fi
-              [ "$attempt" = 6 ] && { echo "::error::cdn.jsdelivr.net/npm/@litmusio/miravo/$file still serves an older script. Re-run this job."; exit 1; }
+              [ "$attempt" = 20 ] && { echo "::error::cdn.jsdelivr.net/npm/@litmusio/miravo/$file still serves an older script after 10 minutes. If the purge was throttled, wait out the reset it printed, then re-run this job."; exit 1; }
               sleep 30
             done
           done
