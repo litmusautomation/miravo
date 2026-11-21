@@ -129,8 +129,13 @@ export function buildMQTTEndpoint(config: ProtocolConfig, boundPort?: number | u
   return embedded ? `mqtt://${host}:${port}` : (external as string);
 }
 
-/** Derive the OPC UA endpoint string from a resolved adapter config. */
-export function buildOPCUAEndpoint(config: ProtocolConfig, boundPort?: number | undefined): string {
+/** Derive the OPC UA endpoint string, preferring the server's advertised URL when it parses. */
+export function buildOPCUAEndpoint(
+  config: ProtocolConfig,
+  boundPort?: number | undefined,
+  advertised?: string | undefined,
+): string {
+  if (advertised !== undefined && URL.canParse(advertised)) return advertised;
   const cfg = config as Record<string, unknown>;
   const port = boundPort ?? cfg["port"] ?? DEFAULT_OPCUA_PORT;
   const host = cfg["host"] ?? "127.0.0.1";
