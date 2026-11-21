@@ -594,7 +594,7 @@ export const homeCopy: Record<Locale, HomeCopy> = {
         },
       ],
       bottom: {
-        copyright: "© 2026 Miravo · Open source",
+        copyright: "Apache-2.0 · © 2026 The Miravo Authors",
       },
       credit: {
         lead: "Created by",
@@ -1108,7 +1108,7 @@ export const homeCopy: Record<Locale, HomeCopy> = {
         },
       ],
       bottom: {
-        copyright: "© 2026 Miravo · Open source",
+        copyright: "Apache-2.0 · © 2026 The Miravo Authors",
       },
       credit: {
         lead: "Créé par",
