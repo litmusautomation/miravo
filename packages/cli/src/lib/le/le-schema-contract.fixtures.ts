@@ -113,7 +113,8 @@ scalar UUID
 scalar Empty
 
 type Item { Name: String! Value: String! }
-type Driver { ID: UUID! Name: String! }
+type InputProperty { Name: String! }
+type Driver { ID: UUID! Name: String! DeviceProperties: [InputProperty!]! }
 type DriverGroup { ID: UUID! Name: String! Drivers: [Driver!] }
 type Device {
   ID: UUID!

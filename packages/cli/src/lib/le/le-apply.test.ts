@@ -1458,7 +1458,7 @@ describe("buildApplyPlan unchanged resources", () => {
   }[] = [
     {
       name: "a device setting differs",
-      device: { Properties: [{ Name: "BrokerAddress", Value: "stale-host" }] },
+      device: { Properties: [{ Name: "Address", Value: "stale-host" }] },
     },
     {
       name: "a device marker differs",
@@ -1489,7 +1489,7 @@ describe("buildApplyPlan unchanged resources", () => {
               ...desired,
               devices: desired.devices.map((d) => ({
                 ...d,
-                properties: [{ Key: "BrokerAddress", Value: "miravo.local" }],
+                properties: [{ Key: "Address", Value: "miravo.local" }],
               })),
             };
 

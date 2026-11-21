@@ -7,6 +7,7 @@ import {
 } from "./le-client.ts";
 import { formatThrownError, pMap } from "./le-concurrency.ts";
 import type { LEDevice, LEDeviceHub, LEItem, LEItemOutput, LERegister } from "./le-devicehub.ts";
+import { keepDeclaredProperties } from "./le-devicehub-properties.ts";
 import type { LEDigitalTwins, LEInstance, LEModel } from "./le-digital-twins.ts";
 import { getDriverName } from "./le-drivers.ts";
 import { formatEndpoint } from "./le-endpoint.ts";
@@ -297,6 +298,25 @@ function itemsMatch(desired: readonly LEItem[], current: readonly LEItemOutput[]
   return desired.every((item) => byName.get(item.Key) === item.Value);
 }
 
+async function fitDevicesToDrivers(
+  hub: LEDeviceHub,
+  devices: readonly DesiredDevice[],
+  opts: ApplyOptions,
+): Promise<readonly DesiredDevice[]> {
+  if (devices.length === 0) return devices;
+  let declared: ReadonlyMap<string, ReadonlySet<string>>;
+  try {
+    declared = await hub.listDriverPropertyNames(opts.signal ? { signal: opts.signal } : {});
+  } catch (err) {
+    if (isOperationAbort(err, opts.signal) || isRetryableLEError(err)) throw err;
+    return devices;
+  }
+  return devices.map((dev) => ({
+    ...dev,
+    properties: keepDeclaredProperties(dev.properties, declared.get(getDriverName(dev.protocol))),
+  }));
+}
+
 function deviceDescription(dev: DesiredDevice): string {
   return `Miravo managed: ${dev.assetId}`;
 }
@@ -436,7 +456,7 @@ export async function buildApplyPlan(
   const unchangedDevices = new Set<string>();
   if (needDevices) {
     await pMap(
-      desired.devices,
+      await fitDevicesToDrivers(hub, desired.devices, opts),
       async (dev) => {
         const existing = deviceByName.get(dev.deviceName);
         if (!existing || !parseDeviceMarkers(existing.MetaData)) return;
@@ -757,7 +777,10 @@ export async function executePlan(
 
   const { deviceByName, modelsByName, instanceByName, driverIdByProtocol } = snapshot;
 
-  const desiredDeviceByName = new Map(desired.devices.map((d) => [d.deviceName, d]));
+  const devices = plan.entries.some((e) => e.resourceType === "device")
+    ? await fitDevicesToDrivers(hub, desired.devices, opts)
+    : desired.devices;
+  const desiredDeviceByName = new Map(devices.map((d) => [d.deviceName, d]));
   const desiredModelByName = new Map(desired.models.map((m) => [m.name, m]));
   const desiredAssetByName = new Map(desired.assets.map((i) => [i.dtInstanceName, i]));
 

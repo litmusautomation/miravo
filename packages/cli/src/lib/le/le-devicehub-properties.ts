@@ -23,8 +23,12 @@ export function buildLeDeviceHubDeviceProperties(
       ];
     case "mqtt":
       return [
+        // MQTT Client driver versions name the broker field differently; apply keeps the declared one.
+        { Key: "Address", Value: sourceHostname },
         { Key: "BrokerAddress", Value: sourceHostname },
         { Key: "Port", Value: String(endpointPort) },
+        // The MQTT Client driver reads EnableTLS inverted: "1" turns TLS off.
+        { Key: "EnableTLS", Value: "1" },
       ];
     case "s7":
       // Slot 1 is the S7-1200/1500 convention (rack 0).
@@ -42,4 +46,13 @@ export function buildLeDeviceHubDeviceProperties(
       throw new Error(`Unknown protocol: ${_never}`);
     }
   }
+}
+
+/** Keeps the settings the device's driver declares; all of them when the driver declares none. */
+export function keepDeclaredProperties(
+  properties: readonly { Key: string; Value: string }[],
+  declared: ReadonlySet<string> | undefined,
+): readonly { Key: string; Value: string }[] {
+  if (declared === undefined || declared.size === 0) return properties;
+  return properties.filter((p) => declared.has(p.Key));
 }

@@ -4671,10 +4671,12 @@
             "uns_path": "AcmePrecision/Detroit/Production/Line-1/conveyor-inspect"
           },
           "settings": {
+            "Address": "mqtt.det.acme.internal",
             "BrokerAddress": "mqtt.det.acme.internal",
             "ClientAuthentication": "0",
             "ClientID": "",
             "ConnectTimeout": "10",
+            "EnableTLS": "1",
             "KeepAlivePeriod": "30",
             "PersistentSession": "1",
             "Port": "1883",
@@ -7916,10 +7918,12 @@
             "uns_path": "AcmePrecision/Detroit/Utilities/Process-Cooling/pump-coolant"
           },
           "settings": {
+            "Address": "mqtt.det.acme.internal",
             "BrokerAddress": "mqtt.det.acme.internal",
             "ClientAuthentication": "0",
             "ClientID": "",
             "ConnectTimeout": "10",
+            "EnableTLS": "1",
             "KeepAlivePeriod": "30",
             "PersistentSession": "1",
             "Port": "1883",
