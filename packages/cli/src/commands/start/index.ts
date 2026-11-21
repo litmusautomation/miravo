@@ -840,7 +840,7 @@ async function startAction(options: StartOptions): Promise<void> {
         await adapter.start(config);
         return {
           adapter,
-          endpoint: adapter.endpointUrl ?? buildOPCUAEndpoint(config, adapter.port),
+          endpoint: buildOPCUAEndpoint(config, adapter.port, adapter.endpointUrl),
           boundPort: adapter.port,
         };
       },

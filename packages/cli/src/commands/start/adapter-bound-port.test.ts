@@ -247,3 +247,19 @@ describeIfTcp("start adapter bound ports", () => {
     expect(available?.boundPort).toBeUndefined();
   });
 });
+
+describe("buildOPCUAEndpoint", () => {
+  const wildcard = { name: "opcua", enabled: true, host: "0.0.0.0", port: 4840 } as ProtocolConfig;
+
+  test("keeps the server's advertised URL when it parses", () => {
+    expect(buildOPCUAEndpoint(wildcard, 4840, "opc.tcp://plant-pc.local:4840")).toBe(
+      "opc.tcp://plant-pc.local:4840",
+    );
+  });
+
+  test("falls back to the bound address when the advertised hostname is not a valid URL host", () => {
+    expect(buildOPCUAEndpoint(wildcard, 4841, "opc.tcp://02:00:5e:10:00:01:4841")).toBe(
+      "opc.tcp://127.0.0.1:4841",
+    );
+  });
+});

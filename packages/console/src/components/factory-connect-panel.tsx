@@ -17,7 +17,7 @@ function FactoryConnectPanel() {
   const { adapters, metrics } = useEngineStore(
     useShallow((s) => ({ adapters: s.availableAdapters, metrics: s.adapterMetrics })),
   );
-  const serving = adapters.filter((a) => a.enabled && !a.pending && a.endpoint);
+  const serving = adapters.filter((a) => a.enabled && !a.pending);
   const off = adapters.filter((a) => !serving.includes(a));
   const clientsOf = (name: string) =>
     metrics.find((m) => m.name === name)?.metrics.clients?.active ?? 0;
@@ -81,12 +81,14 @@ function FactoryConnectPanel() {
                 connected
               </span>
             </div>
-            <div className="flex min-w-0 items-center gap-1 pl-3.5">
-              <code className="min-w-0 truncate font-mono text-xs text-muted-foreground">
-                {a.endpoint}
-              </code>
-              <CopyButton value={a.endpoint ?? ""} label={`Copy ${label} endpoint`} />
-            </div>
+            {a.endpoint && (
+              <div className="flex min-w-0 items-center gap-1 pl-3.5">
+                <code className="min-w-0 truncate font-mono text-xs text-muted-foreground">
+                  {a.endpoint}
+                </code>
+                <CopyButton value={a.endpoint} label={`Copy ${label} endpoint`} />
+              </div>
+            )}
           </div>
         );
       })}
