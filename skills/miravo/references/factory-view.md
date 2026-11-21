@@ -13,14 +13,18 @@ Keep the factory running while anyone watches (SKILL.md step 8). For a non-built
 
 1. Create `$MIRAVO_HOME/templates/<name>/miravo-view` beside the template, not in the working directory, and copy both kit files into it.
 2. Write `miravo-view/view.html` from the closest example: [examples/water-treatment.html](../examples/water-treatment.html) (continuous process) or [examples/smart-factory.html](../examples/smart-factory.html) (discrete line). Keep the page to the mount call and its config.
-3. Set `port: <admin-port>` in the mount config from the first start's `adminUrl`. Build one absolute `file:///.../miravo-view/view.html` link from `realpath` output and open it once: in your own browser if you have one, and then nowhere else; only without one, use `open` (macOS), `xdg-open` (Linux) or `start` (Windows). A bare file URL connects; `?port=` is only an optional override, not the handoff.
+3. Set `port: <admin-port>` in the mount config from the first start's `adminUrl`. Serve the folder on loopback in the background (browsers, agents' included, block `file://` pages), then read the port it prints:
+   ```bash
+   python3 -m http.server 0 --bind 127.0.0.1 --directory "$MIRAVO_HOME/templates/<name>/miravo-view"
+   ```
+   Open `http://127.0.0.1:<served-port>/view.html` once: in your own browser if you have one, and then nowhere else; only without one, use `open` (macOS), `xdg-open` (Linux) or `start` (Windows). Keep the server running while the factory runs and reuse it for later changes; stop it with the factory. No `python3`: open the absolute `file://` link built from `realpath` with `open`, `xdg-open` or `start` instead.
 4. Local loopback `--no-auth` controls work immediately: no token, paste or Connection step. With auth on, copy `miravo status --json` directly to the clipboard (`| pbcopy`, `| xclip -selection clipboard`, or `| clip`) for one paste in Connection. The kit remembers tokens per admin URL; **Forget tokens** removes them. The control token survives restarts in the same home; the view token rotates, so paste again when read access expires. Omit `controlToken` for read-only with auth on. Never put tokens in files, URLs or chat.
 
 After adding or changing faults or methods, update the existing view's inspector controls to match their declared names. After runtime loads, update a filtered view to include the new equipment or omit `template`. Observe the new equipment in authoritative state before suggesting refresh. With no config the kit shows all loaded templates and engine-reported facts only. Your judgment goes into the config:
 
 | Field | What to decide |
 |---|---|
-| `port` | Admin port from the first ready start JSON; always set it so opening the file without a query works. Neither config nor query set: fallback 8080 with connection help. |
+| `port` | Admin port from the first ready start JSON; always set it so opening the view without a query works. Neither config nor query set: fallback 8080 with connection help. |
 | `title` | The plant's name as the user says it. |
 | `template` | Optional id or name to filter one template. Omit to show all loaded templates, including runtime loads and unloads after snapshot/resync. |
 | `kpis` | The 3 to 6 numbers that tell this plant's story: `{kind: "member", label, asset, member}` (with a sparkline), `{kind: "line", label, line, metric: "good" \| "scrap"}`, `{kind: "running"}`, `{kind: "faults"}`. Default: running, faults, and good and scrap for the first two lines. |
@@ -44,8 +48,8 @@ The view reads data from a running factory. A teammate needs network reach to yo
 
 ## Faults while someone watches
 
-For the lean check, accelerate your test fault, observe cause → effect, clear it and restore the user's speed. Leave user-requested failures and drifts active until recovery is requested; for a live demonstration, use the user's viewing speed. Give the `--clear` command without running it.
+For the lean check, accelerate your test fault, observe cause → effect, clear it and restore the user's speed. Leave user-requested failures and drifts active until recovery is requested; for a live demonstration, use the user's viewing speed. Offer the recovery as a **Try next** prompt in the user's voice (“Fix the press.”) instead of a command to run.
 
 ## Final answer
 
-Follow SKILL.md's final-answer format. Cover outcome, one absolute file link, checks and limits. Say you opened it only if you did. Local `--no-auth` controls need no setup. With auth on, say you copied Connection JSON only if you did and ask for one paste (remembered afterward). End with exactly three goal-specific follow-up prompts in the user's voice, without a lead-in label.
+Follow SKILL.md's final-answer format, with the view's `http://127.0.0.1` link as the one link. Local `--no-auth` controls need no setup. With auth on, say you copied Connection JSON only if you did and ask for one paste (remembered afterward).

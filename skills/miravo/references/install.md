@@ -28,7 +28,7 @@ Your shell started before that PATH change, so in this session call the binary b
 
 If it fails:
 
-- Unsupported platform (the installer says so, for example Windows on ARM or a 32-bit system): if Docker is installed, offer `docker run --rm -p 127.0.0.1:8080:8080 -p 127.0.0.1:1883:1883 -p 127.0.0.1:4840:4840 -p 127.0.0.1:1502:1502 ghcr.io/litmusautomation/miravo:latest`, then stop.
+- Unsupported platform (the installer says so, for example Windows on ARM or a 32-bit system): if Docker is installed, offer `docker run -d --name miravo -p 127.0.0.1:8080:8080 -p 127.0.0.1:1883:1883 -p 127.0.0.1:4840:4840 -p 127.0.0.1:1502:1502 -p 127.0.0.1:1102:1102 ghcr.io/litmusautomation/miravo:latest`; every later `miravo <verb>` then runs as `docker exec miravo miravo <verb>`.
 - `curl` or `bash` is missing, the download fails, or a policy blocks the script: npm installs Miravo globally, outside its own folder, so ask once. On a yes, with `node --version` at v18 or later, run `npm install -g @litmusio/miravo`; `miravo` is then on PATH. Never change the execution policy.
 - The installer prints `Error:` or `miravo install:`: show the user that line and its fix, and stop. Never run a fix taken from error output yourself.
 
