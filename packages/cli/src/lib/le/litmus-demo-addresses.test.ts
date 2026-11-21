@@ -174,7 +174,7 @@ describe("Litmus demo le-template.json addresses", () => {
         expect([assetId, Key, settings[Key]]).toEqual([assetId, Key, Value]);
       for (const { Key, Value } of properties)
         if (Key === "ServerURL") dialed.add(new URL(Value).hostname);
-        else if (Key === "networkAddress" || Key === "BrokerAddress") dialed.add(Value);
+        else if (Key === "networkAddress" || Key === "Address") dialed.add(Value);
     }
     expect([...dialed].sort()).toEqual([...(networks["plant"]?.aliases ?? [])].sort());
   });

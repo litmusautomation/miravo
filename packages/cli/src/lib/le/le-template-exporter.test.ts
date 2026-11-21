@@ -76,7 +76,7 @@ function makeMqttDevice(): ApplyDesiredState["devices"][number] {
     browsePath: "area/line/motor-001",
     endpoint: { host: "miravo.local", port: 1883 },
     properties: [
-      { Key: "BrokerAddress", Value: "miravo.local" },
+      { Key: "Address", Value: "miravo.local" },
       { Key: "Port", Value: "1883" },
     ],
     tags: [

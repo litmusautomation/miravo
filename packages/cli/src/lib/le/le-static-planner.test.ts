@@ -153,8 +153,10 @@ areas:
     expect(mqttDevice?.tags[0]?.unsPath).toBe("area_a/line_a/scope-template-pump-001/rpm");
     expect(mqttDevice?.tags[0]?.access).toBe("read");
     expect(mqttDevice?.properties).toEqual([
+      { Key: "Address", Value: "source.example.local" },
       { Key: "BrokerAddress", Value: "source.example.local" },
       { Key: "Port", Value: "1883" },
+      { Key: "EnableTLS", Value: "1" },
     ]);
 
     const modbusDevice = result.desired.devices.find(
@@ -252,7 +254,7 @@ areas:
         "pump-a.plant.internal",
         { Key: "ServerURL", Value: "opc.tcp://pump-a.plant.internal:4840" },
       ],
-      ["pump-b", "mqtt.plant.internal", { Key: "BrokerAddress", Value: "mqtt.plant.internal" }],
+      ["pump-b", "mqtt.plant.internal", { Key: "Address", Value: "mqtt.plant.internal" }],
     ]);
   });
 
@@ -987,8 +989,10 @@ areas:
       port: 1884,
     });
     expect(result.desired.devices[0]?.properties).toEqual([
+      { Key: "Address", Value: "source.example.local" },
       { Key: "BrokerAddress", Value: "source.example.local" },
       { Key: "Port", Value: "1884" },
+      { Key: "EnableTLS", Value: "1" },
     ]);
     expect(result.portDecisions).toEqual([
       { protocol: "mqtt", port: 1884, source: "live", templatePort: 1883 },

@@ -54,6 +54,12 @@ const LIST_DRIVER_GROUPS = `query {
   }
 }`;
 
+const LIST_DRIVER_PROPERTIES = `query {
+  ListDriverGroups(input: {}) {
+    Drivers { Name DeviceProperties { Name } }
+  }
+}`;
+
 const LIST_DEVICES = `query {
   ListDevices { ID Name DriverID Properties { Name Value } MetaData { Name Value } Description }
 }`;
@@ -103,6 +109,7 @@ const DELETE_DEVICE_REGISTERS = `mutation DeleteDeviceRegisters($deviceId: UUID!
 /** Every GraphQL document sent to DeviceHub, for the schema contract test. */
 export const DH_OPERATIONS: readonly string[] = [
   LIST_DRIVER_GROUPS,
+  LIST_DRIVER_PROPERTIES,
   LIST_DEVICES,
   LIST_REGISTERS,
   CREATE_DEVICE,
@@ -129,6 +136,22 @@ export class LEDeviceHub {
       options,
     );
     return data.ListDriverGroups;
+  }
+
+  /** Device setting names each driver declares, keyed by driver name. */
+  async listDriverPropertyNames(
+    options: LERequestOptions = {},
+  ): Promise<ReadonlyMap<string, ReadonlySet<string>>> {
+    const data = await this.client.gql<{
+      ListDriverGroups: {
+        Drivers: { Name: string; DeviceProperties: { Name: string }[] | null }[] | null;
+      }[];
+    }>("/devicehub/v2", LIST_DRIVER_PROPERTIES, undefined, options);
+    const names = new Map<string, ReadonlySet<string>>();
+    for (const group of data.ListDriverGroups)
+      for (const driver of group.Drivers ?? [])
+        names.set(driver.Name, new Set((driver.DeviceProperties ?? []).map((p) => p.Name)));
+    return names;
   }
 
   async resolveDriverByName(name: string, options: LERequestOptions = {}): Promise<LEDriver> {
