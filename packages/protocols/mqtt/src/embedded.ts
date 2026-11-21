@@ -1,9 +1,8 @@
 import type { Server, Socket } from "node:net";
 import { createServer } from "node:net";
 import { getNodeErrorCode, ProtocolAdapterError, toError } from "@miravo/shared";
-import type Aedes from "aedes";
 import type { PublishPacket } from "aedes";
-import { createBroker } from "aedes";
+import { Aedes } from "aedes";
 
 /**
  * Default aedes internal message-processing concurrency. Controls how many
@@ -75,7 +74,7 @@ class EmbeddedBroker {
       );
     }
 
-    const broker = createBroker({
+    const broker = await Aedes.createBroker({
       concurrency: concurrency ?? DEFAULT_EMBEDDED_BROKER_CONCURRENCY,
     });
     this.#trackClientSubscriptions(broker);
