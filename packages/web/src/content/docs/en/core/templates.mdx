@@ -169,6 +169,15 @@ Matching seeds alone do not make runs with different `--speed` or `--tick` setti
 
 Each substep evaluates every asset, so CPU cost grows with `n`. For large templates at high speed, raise `max_step_s` to trade accuracy for throughput.
 
+## Asset ids
+
+In the running factory, every asset id starts with the template id. An `id: cnc-001` in the `smart-factory` template runs as `smart-factory-cnc-001`, and an id that already starts with the template id is kept as written. Two templates can therefore use the same ids and run side by side.
+
+- MQTT topics and OPC UA paths end with the id as you wrote it: `MiravoWorks/smart-factory/production/machining/cnc-001`.
+- The Console, Sparkplug B, Modbus, S7 and Litmus Edge use the full id.
+- Commands accept the id as you wrote it (`miravo inject cnc-001 ...`) while only one loaded template uses it. Once two do, use the full id; the error lists the choices.
+- A load fails, naming each clash and the template that owns it, when an id or a topic path is already in use.
+
 ## Reference
 
 | Field or block | Notes |

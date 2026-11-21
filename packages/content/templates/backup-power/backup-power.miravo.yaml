@@ -45,7 +45,7 @@ areas:
       - name: gensets
         assets:
           - model: diesel-generator # Genset A — primary (aging)
-            id: backup-power-generator-001
+            id: generator-001
             count: 1
             variation: 0.02
             starting_hours: 14000
@@ -53,7 +53,7 @@ areas:
               rated_power_kva: 1000
               fuel_capacity_l: 4000
           - model: diesel-generator # Genset B — secondary
-            id: backup-power-generator-002
+            id: generator-002
             count: 1
             variation: 0.02
             starting_hours: 6000
@@ -61,7 +61,7 @@ areas:
               rated_power_kva: 1000
               fuel_capacity_l: 4000
           - model: diesel-generator # Genset C — reserve (new)
-            id: backup-power-generator-003
+            id: generator-003
             count: 1
             variation: 0.02
             parameters:
@@ -78,7 +78,7 @@ areas:
       - name: storage
         assets:
           - model: storage-tank # Bulk fuel storage
-            id: backup-power-tank-001
+            id: tank-001
             count: 1
             variation: 0.01
             parameters:
@@ -90,7 +90,7 @@ areas:
               level_high_pct: 95
               level_low_pct: 25
           - model: storage-tank # Day tank (immediate buffer)
-            id: backup-power-tank-002
+            id: tank-002
             count: 1
             variation: 0.01
             parameters:
@@ -113,7 +113,7 @@ areas:
       - name: chiller-plant
         assets:
           - model: industrial-chiller # Chiller A (50 hours)
-            id: backup-power-chiller-001
+            id: chiller-001
             count: 1
             variation: 0.03
             starting_hours: 50
@@ -121,7 +121,7 @@ areas:
               cooling_capacity_kw: 70
               supply_temp_setpoint_c: 12
           - model: industrial-chiller # Chiller B (new)
-            id: backup-power-chiller-002
+            id: chiller-002
             count: 1
             variation: 0.03
             parameters:
@@ -130,7 +130,7 @@ areas:
       - name: chilled-water
         assets:
           - model: centrifugal-pump # CHW circulation pump 1 (aged)
-            id: backup-power-pump-001
+            id: pump-001
             count: 1
             variation: 0.03
             starting_hours: 4000
@@ -139,7 +139,7 @@ areas:
               rated_head: 18
               motor_power_kw: 7.5
           - model: centrifugal-pump # CHW circulation pump 2 (aged)
-            id: backup-power-pump-002
+            id: pump-002
             count: 1
             variation: 0.03
             starting_hours: 4000
@@ -158,7 +158,7 @@ areas:
       - name: start-air
         assets:
           - model: air-compressor # Start air (3000 hours)
-            id: backup-power-compressor-001
+            id: compressor-001
             count: 1
             variation: 0.02
             starting_hours: 3000
@@ -179,17 +179,17 @@ areas:
 # genset, start air from the compressor to every genset, and chilled water from both circulation
 # pumps into both chillers.
 pipes:
-  - { from: backup-power-tank-001, to: backup-power-tank-002, medium: fuel }
-  - { from: backup-power-tank-002, to: backup-power-generator-001, medium: fuel }
-  - { from: backup-power-tank-002, to: backup-power-generator-002, medium: fuel }
-  - { from: backup-power-tank-002, to: backup-power-generator-003, medium: fuel }
-  - { from: backup-power-compressor-001, to: backup-power-generator-001, medium: air }
-  - { from: backup-power-compressor-001, to: backup-power-generator-002, medium: air }
-  - { from: backup-power-compressor-001, to: backup-power-generator-003, medium: air }
-  - { from: backup-power-pump-001, to: backup-power-chiller-001, medium: coolant }
-  - { from: backup-power-pump-001, to: backup-power-chiller-002, medium: coolant }
-  - { from: backup-power-pump-002, to: backup-power-chiller-001, medium: coolant }
-  - { from: backup-power-pump-002, to: backup-power-chiller-002, medium: coolant }
+  - { from: tank-001, to: tank-002, medium: fuel }
+  - { from: tank-002, to: generator-001, medium: fuel }
+  - { from: tank-002, to: generator-002, medium: fuel }
+  - { from: tank-002, to: generator-003, medium: fuel }
+  - { from: compressor-001, to: generator-001, medium: air }
+  - { from: compressor-001, to: generator-002, medium: air }
+  - { from: compressor-001, to: generator-003, medium: air }
+  - { from: pump-001, to: chiller-001, medium: coolant }
+  - { from: pump-001, to: chiller-002, medium: coolant }
+  - { from: pump-002, to: chiller-001, medium: coolant }
+  - { from: pump-002, to: chiller-002, medium: coolant }
 
 settings:
   tick_interval_ms: 1000

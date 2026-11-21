@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { bootTemplate, builtinTemplatePath } from "../template-stack.ts";
 
-const RAW = { duty: "water-treatment-pump-001", standby: "water-treatment-pump-002" };
-const DIST = { duty: "water-treatment-pump-005", standby: "water-treatment-pump-006" };
-const SLUDGE = "water-treatment-pump-004";
-const RAW_TANK = "water-treatment-tank-001";
-const CLARIFIER = "water-treatment-tank-002";
-const CLEAR_WELL = "water-treatment-tank-003";
+const RAW = { duty: "pump-001", standby: "pump-002" };
+const DIST = { duty: "pump-005", standby: "pump-006" };
+const SLUDGE = "pump-004";
+const RAW_TANK = "tank-001";
+const CLARIFIER = "tank-002";
+const CLEAR_WELL = "tank-003";
 const M3H_PER_LPS = 3.6;
 
 async function boot() {

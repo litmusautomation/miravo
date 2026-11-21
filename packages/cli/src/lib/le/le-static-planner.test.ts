@@ -250,11 +250,11 @@ areas:
       ]),
     ).toEqual([
       [
-        "pump-a",
+        "hosts-pump-a",
         "pump-a.plant.internal",
         { Key: "ServerURL", Value: "opc.tcp://pump-a.plant.internal:4840" },
       ],
-      ["pump-b", "mqtt.plant.internal", { Key: "Address", Value: "mqtt.plant.internal" }],
+      ["hosts-pump-b", "mqtt.plant.internal", { Key: "Address", Value: "mqtt.plant.internal" }],
     ]);
   });
 

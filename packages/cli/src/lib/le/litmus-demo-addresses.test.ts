@@ -133,8 +133,8 @@ async function committedAddresses(
 
 describe("Litmus demo le-template.json addresses", () => {
   test.each([
-    ["modbus", ["compressor-001", "genset-001", "vfd-001"]],
-    ["s7", ["chiller-001", "press-op40"]],
+    ["modbus", ["acme-detroit-compressor-001", "acme-detroit-genset-001", "acme-detroit-vfd-001"]],
+    ["s7", ["acme-detroit-chiller-001", "acme-detroit-press-op40"]],
   ] as const)(
     "committed %s registers match the planner's address map",
     async (protocol, devices) => {

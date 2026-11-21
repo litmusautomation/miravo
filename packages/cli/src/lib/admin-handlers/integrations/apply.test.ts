@@ -188,13 +188,16 @@ describe("integration apply of a running template", () => {
 
   test("applies only the live assets and records factory, template and target", async () => {
     const runningEngine = {
-      getState: () => ({ factoryName: "factory-a", assets: [{ id: "pump-a", model: "pump" }] }),
+      getState: () => ({
+        factoryName: "factory-a",
+        assets: [{ id: "smart-factory-pump-a", model: "pump" }],
+      }),
       getLoadedTemplates: () => [
         {
           templateId: "smart-factory",
           templateName: "Smart Factory",
           templatePath: join(work, "smart.miravo.yaml"),
-          assetIds: ["pump-a"],
+          assetIds: ["smart-factory-pump-a"],
           models: [],
           areas: [],
         },
@@ -247,7 +250,10 @@ describe("integration apply of a running template", () => {
       }),
     );
     const racingEngine = {
-      getState: () => ({ factoryName: "factory-a", assets: [{ id: "pump-a", model: "pump" }] }),
+      getState: () => ({
+        factoryName: "factory-a",
+        assets: [{ id: "smart-factory-pump-a", model: "pump" }],
+      }),
       getLoadedTemplates: () =>
         loaded
           ? [
@@ -255,7 +261,7 @@ describe("integration apply of a running template", () => {
                 templateId: "smart-factory",
                 templateName: "Smart Factory",
                 templatePath: join(work, "smart.miravo.yaml"),
-                assetIds: ["pump-a"],
+                assetIds: ["smart-factory-pump-a"],
                 models: [],
                 areas: [],
               },

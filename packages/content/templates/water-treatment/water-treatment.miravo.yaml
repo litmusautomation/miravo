@@ -55,7 +55,7 @@ areas:
       - name: raw-inlet
         assets:
           - model: centrifugal-pump # Pump A — duty (aged)
-            id: water-treatment-pump-001
+            id: pump-001
             variation: 0.03
             starting_hours: 6000
             parameters:
@@ -65,9 +65,9 @@ areas:
               destination_low_pct: 25
               destination_high_pct: 90
             inputs:
-              destination_level_pct: { asset: water-treatment-tank-001, member: level_percent }
+              destination_level_pct: { asset: tank-001, member: level_percent }
           - model: centrifugal-pump # Pump B — standby (overhauled)
-            id: water-treatment-pump-002
+            id: pump-002
             variation: 0.03
             starting_hours: 2000
             parameters:
@@ -78,11 +78,11 @@ areas:
               destination_high_pct: 90
               standby_unit: 1
             inputs:
-              destination_level_pct: { asset: water-treatment-tank-001, member: level_percent }
-              duty_speed_rpm: { asset: water-treatment-pump-001, member: speed_feedback }
-              duty_fault_count: { asset: water-treatment-pump-001, member: fault_count }
+              destination_level_pct: { asset: tank-001, member: level_percent }
+              duty_speed_rpm: { asset: pump-001, member: speed_feedback }
+              duty_fault_count: { asset: pump-001, member: fault_count }
           - model: storage-tank # 60,000 L raw water holding, filled by the raw pumps
-            id: water-treatment-tank-001
+            id: tank-001
             variation: 0.02
             parameters:
               nameplate_volume_l: 60000
@@ -92,9 +92,9 @@ areas:
               level_low_pct: 25
               level_high_pct: 90
             inputs:
-              supply_a_m3h: { asset: water-treatment-pump-001, member: flow_rate }
-              supply_b_m3h: { asset: water-treatment-pump-002, member: flow_rate }
-              draw_lps: { asset: water-treatment-tank-002, member: inflow_rate }
+              supply_a_m3h: { asset: pump-001, member: flow_rate }
+              supply_b_m3h: { asset: pump-002, member: flow_rate }
+              draw_lps: { asset: tank-002, member: inflow_rate }
 
   # ── TREATMENT ────────────────────────────────────────────────
   # Four process stages:
@@ -113,7 +113,7 @@ areas:
       - name: aeration
         assets:
           - model: air-compressor # Aeration blower (low pressure)
-            id: water-treatment-compressor-001
+            id: compressor-001
             variation: 0.03
             starting_hours: 4500
             parameters:
@@ -126,7 +126,7 @@ areas:
         protocol_scope: [mqtt] # Standalone IoT dosing controller
         assets:
           - model: centrifugal-pump # Dosing pump approximation (minimum supported 10 m³/h, 1 kW)
-            id: water-treatment-pump-003
+            id: pump-003
             variation: 0.03
             parameters:
               rated_flow: 10
@@ -135,7 +135,7 @@ areas:
       - name: mixing
         assets:
           - model: ac-induction-motor # Flash mixer drive (aged)
-            id: water-treatment-motor-001
+            id: motor-001
             variation: 0.03
             starting_hours: 5000
             parameters:
@@ -146,7 +146,7 @@ areas:
         protocol_scope: [modbus] # Sludge pump VFD + basin level via Modbus
         assets:
           - model: centrifugal-pump # Sludge return pump (3000 hrs)
-            id: water-treatment-pump-004
+            id: pump-004
             variation: 0.03
             starting_hours: 3000
             parameters:
@@ -154,9 +154,9 @@ areas:
               rated_head: 12
               motor_power_kw: 2.2
             inputs:
-              source_level_pct: { asset: water-treatment-tank-002, member: level_percent }
+              source_level_pct: { asset: tank-002, member: level_percent }
           - model: storage-tank # 40,000 L clarifier basin, gravity-fed from the raw tank
-            id: water-treatment-tank-002
+            id: tank-002
             variation: 0.02
             parameters:
               nameplate_volume_l: 40000
@@ -166,8 +166,8 @@ areas:
               max_outflow_lps: 0 # outlet is the clear well's inlet draw plus the sludge pump
               inlet_control: 1
             inputs:
-              draw_a_m3h: { asset: water-treatment-pump-004, member: flow_rate }
-              draw_lps: { asset: water-treatment-tank-003, member: inflow_rate }
+              draw_a_m3h: { asset: pump-004, member: flow_rate }
+              draw_lps: { asset: tank-003, member: inflow_rate }
 
   # ── DISTRIBUTION ─────────────────────────────────────────────
   # Treated water is stored in an 80,000 L clear well, then
@@ -182,7 +182,7 @@ areas:
         protocol_scope: [mqtt] # Wireless level transmitter
         assets:
           - model: storage-tank # 80,000 L clear water storage, drawn by the distribution pumps
-            id: water-treatment-tank-003
+            id: tank-003
             variation: 0.02
             parameters:
               nameplate_volume_l: 80000
@@ -192,21 +192,21 @@ areas:
               max_outflow_lps: 0 # outlet is the distribution pumps
               inlet_control: 1
             inputs:
-              draw_a_m3h: { asset: water-treatment-pump-005, member: flow_rate }
-              draw_b_m3h: { asset: water-treatment-pump-006, member: flow_rate }
+              draw_a_m3h: { asset: pump-005, member: flow_rate }
+              draw_b_m3h: { asset: pump-006, member: flow_rate }
       - name: distribution-pumps
         assets:
           - model: centrifugal-pump # Distribution pump A (new) — duty
-            id: water-treatment-pump-005
+            id: pump-005
             variation: 0.03
             parameters:
               rated_flow: 120
               rated_head: 25
               motor_power_kw: 22
             inputs:
-              source_level_pct: { asset: water-treatment-tank-003, member: level_percent }
+              source_level_pct: { asset: tank-003, member: level_percent }
           - model: centrifugal-pump # Distribution pump B (new) — standby
-            id: water-treatment-pump-006
+            id: pump-006
             variation: 0.03
             parameters:
               rated_flow: 120
@@ -214,16 +214,16 @@ areas:
               motor_power_kw: 22
               standby_unit: 1
             inputs:
-              source_level_pct: { asset: water-treatment-tank-003, member: level_percent }
-              duty_speed_rpm: { asset: water-treatment-pump-005, member: speed_feedback }
-              duty_fault_count: { asset: water-treatment-pump-005, member: fault_count }
+              source_level_pct: { asset: tank-003, member: level_percent }
+              duty_speed_rpm: { asset: pump-005, member: speed_feedback }
+              duty_fault_count: { asset: pump-005, member: fault_count }
 
 # Pipework the simulation does not bind: the blower aerates the raw water tank (a clarifier settles
 # still water, so no air goes there), and the dosing pump adds coagulant at the clarifier inlet.
 # The flash mixer is shaft-driven: no pipe.
 pipes:
-  - { from: water-treatment-compressor-001, to: water-treatment-tank-001, medium: air }
-  - { from: water-treatment-pump-003, to: water-treatment-tank-002, medium: water }
+  - { from: compressor-001, to: tank-001, medium: air }
+  - { from: pump-003, to: tank-002, medium: water }
 
 settings:
   tick_interval_ms: 1000

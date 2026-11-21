@@ -36,6 +36,19 @@ function standaloneAssets(data: StatusData): readonly AssetState[] {
   return data.state.assets.filter((asset) => !templated.has(asset.id));
 }
 
+function resolveAssetId(data: StatusData, assetId: string): string {
+  if (data.state.assets.some((a) => a.id === assetId)) return assetId;
+  const matches = data.templates.flatMap((t) =>
+    t.assetIds.filter((id) => id === `${t.templateId}-${assetId}`),
+  );
+  if (matches.length > 1)
+    throw new UsageError(
+      `Asset "${assetId}" is in more than one loaded template: ${matches.join(", ")}.`,
+      `Use the full id, for example "${matches[0]}".`,
+    );
+  return matches[0] ?? assetId;
+}
+
 function templateIdOf(data: StatusData, assetId: string): string | null {
   return data.templates.find((template) => template.assetIds.includes(assetId))?.templateId ?? null;
 }
@@ -57,7 +70,8 @@ export function buildAssetPayload(
   data: StatusData,
   assetId: string,
 ): { readonly payload: unknown; readonly found: boolean } {
-  const asset = data.state.assets.find((a) => a.id === assetId);
+  const resolvedId = resolveAssetId(data, assetId);
+  const asset = data.state.assets.find((a) => a.id === resolvedId);
   if (!asset) {
     return {
       payload: {
@@ -68,7 +82,7 @@ export function buildAssetPayload(
     };
   }
   return {
-    payload: { metrics: data.metrics.core, asset, templateId: templateIdOf(data, assetId) },
+    payload: { metrics: data.metrics.core, asset, templateId: templateIdOf(data, resolvedId) },
     found: true,
   };
 }
@@ -277,7 +291,8 @@ export function renderAssetDetail(
   assetId: string,
   context: StatusRenderContext,
 ): void {
-  const asset = data.state.assets.find((i) => i.id === assetId);
+  const resolvedId = resolveAssetId(data, assetId);
+  const asset = data.state.assets.find((i) => i.id === resolvedId);
   if (!asset) {
     const available = data.state.assets.map((i) => i.id).join(", ");
     throw new UsageError(

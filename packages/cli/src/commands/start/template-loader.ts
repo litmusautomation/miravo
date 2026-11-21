@@ -26,8 +26,10 @@ import {
   MiravoError,
   resolveProtocolScope,
   resolveTemplateLimits,
+  scopeTemplateAssetIds,
   TEMPLATE_FILE_EXTENSION,
   templateAlreadyLoadedError,
+  writtenAssetIds,
 } from "@miravo/shared";
 import { isTemplatePathLike, listCatalogTemplates } from "../../lib/template-locator.ts";
 import {
@@ -130,6 +132,35 @@ export async function registerCatalogModelFromCatalog(
   runtime.registerModel(await loadAssetModel(modelPath));
 }
 
+function assertNoAssetClashes(
+  template: MiravoTemplate,
+  written: ReadonlyMap<string, string>,
+  runtime: AssetRuntime,
+): void {
+  const ownerOf = (templateId: string | undefined) =>
+    templateId === undefined ? "a standalone asset" : `template "${templateId}"`;
+  const ownerByPath = new Map<string, string>();
+  for (const asset of runtime.getAssets().values())
+    ownerByPath.set(asset.browsePath.join("/"), ownerOf(asset.templateId));
+  const clashes: string[] = [];
+  forEachAssetAssignment(template, (area, line, assignment) => {
+    if (!assignment.id) return;
+    const owner = runtime.getAssets().get(assignment.id);
+    if (owner) {
+      clashes.push(`id "${assignment.id}" (${ownerOf(owner.templateId)})`);
+      return;
+    }
+    const path = `${buildUNSBasePath(template, area.name, line.name)}/${written.get(assignment.id)}`;
+    const pathOwner = ownerByPath.get(path);
+    if (pathOwner) clashes.push(`path "${path}" (${pathOwner})`);
+  });
+  if (clashes.length === 0) return;
+  throw new MiravoError(
+    `Asset ids or paths already in use: ${clashes.join(", ")}.`,
+    "Rename these ids in your template, or unload the template that owns them.",
+  );
+}
+
 export function createRuntimeTemplateLoader(
   bundles: Map<string, RuntimeTemplateBundle>,
 ): TemplateLoaderFn {
@@ -144,8 +175,10 @@ export function createRuntimeTemplateLoader(
 
     return runtime.loadAtomically(() => {
       const entryText = readTemplateText(templatePath);
-      const template = parseTemplateText(entryText, templatePath);
-      const templateId = templateIdForEntry(templatePath, template, catalogBundleId);
+      const parsed = parseTemplateText(entryText, templatePath);
+      const templateId = templateIdForEntry(templatePath, parsed, catalogBundleId);
+      const template = scopeTemplateAssetIds(parsed, templateId);
+      const written = writtenAssetIds(parsed, templateId);
       const existing = loaded.get(templateId);
       if (existing) {
         throw templateAlreadyLoadedError(templateId, {
@@ -157,18 +190,8 @@ export function createRuntimeTemplateLoader(
       assertTemplateAssignments(templatePath, template, referencedModels, modelRoots);
 
       const allAssetIds: string[] = [];
+      assertNoAssetClashes(template, written, runtime);
       runtime.lines.validate(template);
-      const explicitIds = new Set<string>();
-      forEachAssetAssignment(template, (_area, _line, assignment) => {
-        if (!assignment.id) return;
-        if (runtime.hasAsset(assignment.id) || explicitIds.has(assignment.id)) {
-          throw new MiravoError(
-            `Asset ID "${assignment.id}" already exists.`,
-            "Unload the template that owns it or choose unique explicit asset ids.",
-          );
-        }
-        explicitIds.add(assignment.id);
-      });
       for (const area of template.areas)
         for (const line of area.lines)
           for (const station of line.flow?.stations ?? []) {
@@ -183,7 +206,7 @@ export function createRuntimeTemplateLoader(
         const unsBasePath = buildUNSBasePath(template, area.name, line.name);
         const spawned = runtime.spawn(assignment.model, assignment.count, {
           ...(assignment.id
-            ? { assetName: assignment.id }
+            ? { assetName: assignment.id, browseName: written.get(assignment.id) }
             : { assetPrefix: buildTemplateAssetPrefix(templateId, assignment.model) }),
           variation: assignment.variation,
           unsBasePath,

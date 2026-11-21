@@ -94,7 +94,7 @@ A rejected write or method call changes nothing and returns an actionable error.
 
 | Goal | How |
 |---|---|
-| Load template | `miravo load -t <path-or-id> [--dry-run] --yes`. A template loads once: a second load fails with `Template '<id>' is already loaded`. Assets are `<templateId>-<model>-NNN` unless an assignment sets `id:`; explicit station ids must be new; failed loads roll back. No `-c`/`--name-prefix`/`-n`. Template id: catalog id, the file stem when the file is the only `.miravo.yaml` in its folder, else the slug of `name`. |
+| Load template | `miravo load -t <path-or-id> [--dry-run] --yes`. A template loads once: a second load fails with `Template '<id>' is already loaded`. Assets are `<templateId>-<model>-NNN`; an assignment's `id: cnc-001` runs as `<templateId>-cnc-001`, and MQTT/OPC UA paths keep `cnc-001`. Two templates may share ids. Commands accept `cnc-001` while one loaded template has it; otherwise use the full id the error lists. A load fails, listing each clash, when an id or topic path is taken; failed loads roll back. No `-c`/`--name-prefix`/`-n`. Template id: catalog id, the file stem when the file is the only `.miravo.yaml` in its folder, else the slug of `name`. |
 | Spawn | `miravo spawn <model> --id <assetId>` or `--prefix p -c n`; `--protocols mqtt,opcua` |
 | Remove | `miravo remove <id> --yes` (not flow stations) |
 | Unload a template | `miravo unload <template> --yes` (ids from `miravo status`); `--json`, `--admin-url`, `--timeout` also work |
