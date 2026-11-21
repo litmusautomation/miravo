@@ -20,12 +20,12 @@
   ],
   "dependencies": {
     "@miravo/shared": "workspace:*",
-    "node-opcua-address-space": "2.169.0",
-    "node-opcua-crypto": "^5.3.5",
-    "node-opcua-server": "2.169.0",
-    "node-opcua-status-code": "2.169.0",
-    "node-opcua-types": "2.169.0",
-    "node-opcua-variant": "2.169.0",
+    "node-opcua-address-space": "2.187.32",
+    "node-opcua-crypto": "^6.2.5",
+    "node-opcua-server": "2.187.32",
+    "node-opcua-status-code": "2.187.28",
+    "node-opcua-types": "2.187.32",
+    "node-opcua-variant": "2.187.32",
     "zod": "^4.6.7"
   },
   "devDependencies": {

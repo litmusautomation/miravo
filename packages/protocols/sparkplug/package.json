@@ -19,6 +19,6 @@
     "@miravo/core": "workspace:*"
   },
   "devDependencies": {
-    "aedes": "^0.51.3"
+    "aedes": "^1.2.0"
   }
 }

@@ -19,7 +19,7 @@
   "dependencies": {
     "@miravo/core": "workspace:*",
     "@miravo/shared": "workspace:*",
-    "aedes": "^0.51.3",
+    "aedes": "^1.2.0",
     "mqtt": "^5.16.1"
   }
 }

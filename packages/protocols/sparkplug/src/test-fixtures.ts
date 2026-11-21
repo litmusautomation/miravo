@@ -7,7 +7,7 @@ import {
   FaultEngine,
   LifecycleEngine,
 } from "@miravo/core";
-import { type Client, createBroker } from "aedes";
+import { Aedes, type Client } from "aedes";
 import { connectAsync, type MqttClient } from "mqtt";
 import protobuf from "protobufjs";
 import type { SparkplugAdapter } from "./adapter.ts";
@@ -76,7 +76,7 @@ export function runtimeStack() {
 }
 
 export async function externalBroker() {
-  const broker = createBroker();
+  const broker = await Aedes.createBroker();
   const server = createServer(broker.handle);
   const clients = new Map<string, Client>();
   const connects: { clean: boolean; willQos: number; willRetain: boolean; bdSeq: number }[] = [];
