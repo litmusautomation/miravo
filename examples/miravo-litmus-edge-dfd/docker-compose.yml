@@ -19,7 +19,7 @@ services:
   # Miravo: the plant
   # -------------------------------------------------------------------------
   miravo:
-    image: ${MIRAVO_IMAGE:-ghcr.io/litmusautomation/miravo:${MIRAVO_VERSION:-0.16.0}}
+    image: ${MIRAVO_IMAGE:-ghcr.io/litmusautomation/miravo:${MIRAVO_VERSION:-0.16.1}}
     container_name: miravo
     hostname: miravo
     init: true
@@ -117,7 +117,7 @@ services:
   # le-setup: first-boot provisioning of Litmus Edge (runs once, exits 0)
   # -------------------------------------------------------------------------
   le-setup:
-    image: ${LE_SETUP_IMAGE:-ghcr.io/litmusautomation/miravo-le-setup:${MIRAVO_VERSION:-0.16.0}}
+    image: ${LE_SETUP_IMAGE:-ghcr.io/litmusautomation/miravo-le-setup:${MIRAVO_VERSION:-0.16.1}}
     # Compose tries the image first and falls back to building from this checkout.
     build: ./le-setup
     container_name: le-setup
