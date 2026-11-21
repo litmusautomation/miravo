@@ -60,12 +60,16 @@ test("static LE ids match runtime for a bundle identified by its file stem", asy
     const loaded = await e.execute({ type: "loadTemplate", templatePath });
 
     expect(loaded.success).toBe(true);
-    const assetIds = ["station", `${templateId}-conveyor-001`, `${templateId}-conveyor-002`];
+    const assetIds = [
+      `${templateId}-station`,
+      `${templateId}-conveyor-001`,
+      `${templateId}-conveyor-002`,
+    ];
     expect(e.getLoadedTemplates()[0]?.templateId).toBe(templateId);
     expect(e.getLoadedTemplates()[0]?.assetIds).toEqual(assetIds);
     expect(plan.desired.devices.map((device) => device.assetId)).toEqual(assetIds);
     for (let i = 0; i < 20; i++) e.scheduler.tick();
-    expect(e.runtime.getAsset("station")?.members.get("good_count")?.value).toBe(2);
+    expect(e.runtime.getAsset(`${templateId}-station`)?.members.get("good_count")?.value).toBe(2);
     expect(e.runtime.getAsset(`${templateId}-conveyor-001`)?.members.get("speed")?.value).toBe(10);
   } finally {
     await rm(root, { recursive: true, force: true });

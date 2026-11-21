@@ -16,8 +16,8 @@ describe("Smart factory: coolant pump", () => {
       const loop = stack.read("chiller-001", "coolant_flow_rate") * M3H_PER_LPM;
       expect(loop).toBeGreaterThan(4.5);
       expect(loop).toBeLessThan(6.5);
-      expect(Math.abs(stack.read("smart-factory-pump-001", "flow_rate") - loop)).toBeLessThan(1.5);
-      expect(stack.read("smart-factory-pump-001", "speed_feedback")).toBeGreaterThan(800);
+      expect(Math.abs(stack.read("pump-001", "flow_rate") - loop)).toBeLessThan(1.5);
+      expect(stack.read("pump-001", "speed_feedback")).toBeGreaterThan(800);
     }
   });
 });

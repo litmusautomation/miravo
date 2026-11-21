@@ -1352,7 +1352,7 @@ describeIfTcp("admin server", () => {
             import.meta.dir,
             "../../../content/templates/smart-factory/smart-factory.miravo.yaml",
           ),
-          assetIds: ["compressor-001"],
+          assetIds: ["smart-factory-compressor-001"],
           models: [],
           areas: [],
           pipes: [],

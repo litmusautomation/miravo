@@ -559,7 +559,9 @@ function createEngine(options: EngineOptions): Engine {
       });
     },
     getAssetDetail(id: string): AssetDetail | undefined {
-      return getAssetDetail({ id, graph, runtime, scheduler });
+      const [resolved, ...others] = runtime.assetIdCandidates(id);
+      if (resolved === undefined || others.length > 0) return undefined;
+      return getAssetDetail({ id: resolved, graph, runtime, scheduler });
     },
     getAssetDetails(): AssetDetailSnapshot[] {
       return getAssetDetails(graph, runtime);

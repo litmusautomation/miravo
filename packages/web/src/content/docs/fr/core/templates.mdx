@@ -169,6 +169,15 @@ Une graine identique ne suffit pas pour comparer des exécutions dont les régla
 
 Chaque sous-pas évalue tous les assets : le coût CPU croît avec `n`. Pour de grands templates à grande vitesse, augmentez `max_step_s` pour échanger de la précision contre du débit.
 
+## ID des assets
+
+Dans l'usine en marche, chaque ID d'asset commence par l'ID du template. Un `id: cnc-001` dans le template `smart-factory` tourne sous le nom `smart-factory-cnc-001`, et un id qui commence déjà par l'ID du template reste tel quel. Deux templates peuvent donc utiliser les mêmes ID et tourner côte à côte.
+
+- Les topics MQTT et les chemins OPC UA se terminent par l'id tel que vous l'avez écrit : `MiravoWorks/smart-factory/production/machining/cnc-001`.
+- La Console, Sparkplug B, Modbus, S7 et Litmus Edge utilisent l'ID complet.
+- Les commandes acceptent l'id tel que vous l'avez écrit (`miravo inject cnc-001 ...`) tant qu'un seul template chargé l'utilise. Dès que deux l'utilisent, donnez l'ID complet ; l'erreur liste les choix.
+- Un chargement échoue, en nommant chaque conflit et le template qui le possède, quand un ID ou un chemin de topic est déjà utilisé.
+
 ## Référence
 
 | Champ ou bloc | Notes |

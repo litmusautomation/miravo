@@ -411,7 +411,10 @@ class AssetRuntime {
         }
       }
 
-      const browsePath = options?.unsBasePath ? [...options.unsBasePath.split("/"), id] : [id];
+      const browseName = options?.browseName ?? id;
+      const browsePath = options?.unsBasePath
+        ? [...options.unsBasePath.split("/"), browseName]
+        : [browseName];
 
       const members = buildMemberDefaults(compiled.members, parameters);
 
@@ -849,6 +852,16 @@ class AssetRuntime {
 
   hasAsset(id: string): boolean {
     return this.#assets.has(id);
+  }
+
+  /** Full ids `id` names: itself when loaded, else assets whose template wrote it as their id. */
+  assetIdCandidates(id: string): readonly string[] {
+    if (this.#assets.has(id)) return [id];
+    const candidates: string[] = [];
+    for (const asset of this.#assets.values())
+      if (asset.templateId !== undefined && asset.id === `${asset.templateId}-${id}`)
+        candidates.push(asset.id);
+    return candidates;
   }
 
   getAssets(): ReadonlyMap<string, AssetNode> {

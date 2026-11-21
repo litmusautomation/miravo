@@ -20,7 +20,12 @@ test("flagship LE planning preserves explicit ids and appends station tags only"
     protocol: "modbus",
   });
   expect(plan.desired.devices.length).toBe(10);
-  for (const id of ["cnc-001", "wash-001", "press-001", "test-001"]) {
+  for (const id of [
+    "smart-factory-cnc-001",
+    "smart-factory-wash-001",
+    "smart-factory-press-001",
+    "smart-factory-test-001",
+  ]) {
     const device = plan.desired.devices.find((d) => d.assetId === id);
     expect(device?.tags.some((t) => t.tagName === "good_count")).toBe(true);
     expect(device?.tags.some((t) => t.tagName === "state")).toBe(true);

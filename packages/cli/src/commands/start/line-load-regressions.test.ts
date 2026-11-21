@@ -23,22 +23,24 @@ test("failed production loads preflight collisions and incompatible members with
         },
       }),
     );
-    e.runtime.spawn("existing", 1, { assetName: "cnc-001" });
+    e.runtime.spawn("existing", 1, { assetName: "smart-factory-cnc-001" });
     const before = [...e.runtime.getModels().keys()];
     const collision = await load("smart-factory");
     expect(collision.success).toBe(false);
-    expect(collision.error).toContain('Asset ID "cnc-001" already exists.');
+    expect(collision.error).toContain('id "smart-factory-cnc-001" (a standalone asset)');
     expect(e.runtime.lines.stationIds()).toEqual([]);
     expect([...e.runtime.getModels().keys()]).toEqual(before);
     expect(e.runtime.getAssetCount()).toBe(1);
     for (let i = 0; i < 10; i++) e.scheduler.tick();
-    expect(e.runtime.getAsset("cnc-001")?.members.has("good_count")).toBe(false);
-    e.runtime.remove("cnc-001");
+    expect(e.runtime.getAsset("smart-factory-cnc-001")?.members.has("good_count")).toBe(false);
+    e.runtime.remove("smart-factory-cnc-001");
     const run = await load("smart-factory");
     expect(run.success).toBe(true);
-    expect((run.data as { assetIds: string[] }).assetIds).toContain("cnc-001");
+    expect((run.data as { assetIds: string[] }).assetIds).toContain("smart-factory-cnc-001");
     for (let i = 0; i < 10; i++) e.scheduler.tick();
-    expect(e.runtime.getAsset("cnc-001")?.members.get("scheduled_time_s")?.value).toBe(10);
+    expect(
+      e.runtime.getAsset("smart-factory-cnc-001")?.members.get("scheduled_time_s")?.value,
+    ).toBe(10);
 
     const path = join(root, "bad.miravo.yaml");
     await Bun.write(
@@ -82,10 +84,9 @@ test("failed production loads preflight collisions and incompatible members with
     expect(e.runtime.getModel("bad")).toBeUndefined();
     expect(e.runtime.hasAsset("bad-station")).toBe(false);
     for (let i = 0; i < 10; i++) e.scheduler.tick();
-    expect(e.runtime.getAsset("cnc-001")?.members.get("scheduled_time_s")?.value).toBeCloseTo(
-      20,
-      6,
-    );
+    expect(
+      e.runtime.getAsset("smart-factory-cnc-001")?.members.get("scheduled_time_s")?.value,
+    ).toBeCloseTo(20, 6);
 
     await Bun.write(
       join(root, "bad.asset.yaml"),
@@ -99,17 +100,21 @@ test("failed production loads preflight collisions and incompatible members with
     );
     expect((await load(path)).success).toBe(true);
     const unchanged = e.runtime.getAsset("bad-station")?.members.get("run_id")?.value;
-    const oldRun = e.runtime.getAsset("cnc-001")?.members.get("run_id")?.value;
+    const oldRun = e.runtime.getAsset("smart-factory-cnc-001")?.members.get("run_id")?.value;
     const removed = await e.execute({ type: "unloadTemplate", templateId: "smart-factory" });
     expect(removed.success).toBe(true);
     expect(e.runtime.lines.stationIds()).toEqual(["bad-station"]);
     expect(e.runtime.getAssetCount()).toBe(1);
     expect((await load("smart-factory")).success).toBe(true);
-    expect(e.runtime.getAsset("cnc-001")?.members.get("run_id")?.value).not.toBe(oldRun);
-    expect(e.runtime.getAsset("cnc-001")?.members.get("good_count")?.value).toBe(0);
+    expect(e.runtime.getAsset("smart-factory-cnc-001")?.members.get("run_id")?.value).not.toBe(
+      oldRun,
+    );
+    expect(e.runtime.getAsset("smart-factory-cnc-001")?.members.get("good_count")?.value).toBe(0);
     expect(e.runtime.getAsset("bad-station")?.members.get("run_id")?.value).toBe(unchanged);
     for (let i = 0; i < 10; i++) e.scheduler.tick();
-    expect(e.runtime.getAsset("cnc-001")?.members.get("scheduled_time_s")?.value).toBe(10);
+    expect(
+      e.runtime.getAsset("smart-factory-cnc-001")?.members.get("scheduled_time_s")?.value,
+    ).toBe(10);
     expect(e.runtime.getAsset("bad-station")?.members.get("good_count")?.value).toBe(1);
     expect(e.runtime.getAsset("bad-station")?.members.get("run_id")?.value).toBe(unchanged);
   } finally {
@@ -177,10 +182,10 @@ test("late spawn failures roll back line registration, assets, models and genera
     expect((run.data as { assetIds: string[] }).assetIds).toEqual([
       "rollback-machine-001",
       "rollback-machine-002",
-      "station",
+      "rollback-station",
     ]);
     for (let i = 0; i < 10; i++) e.scheduler.tick();
-    expect(e.runtime.getAsset("station")?.members.get("scheduled_time_s")?.value).toBe(10);
+    expect(e.runtime.getAsset("rollback-station")?.members.get("scheduled_time_s")?.value).toBe(10);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

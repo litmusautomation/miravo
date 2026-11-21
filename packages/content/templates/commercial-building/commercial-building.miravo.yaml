@@ -77,7 +77,7 @@ areas:
       - name: plant
         assets:
           - model: industrial-chiller # Central chiller (35 hours)
-            id: commercial-building-chiller-001
+            id: chiller-001
             count: 1
             variation: 0.03
             starting_hours: 35
@@ -85,7 +85,7 @@ areas:
               cooling_capacity_kw: 50
               supply_temp_setpoint_c: 7
           - model: centrifugal-pump # CHW circulation pump
-            id: commercial-building-pump-001
+            id: pump-001
             count: 1
             variation: 0.04
             starting_hours: 4000
@@ -104,7 +104,7 @@ areas:
       - name: boiler-room
         assets:
           - model: hot-water-boiler # 2+ seasons of operation
-            id: commercial-building-boiler-001
+            id: boiler-001
             count: 1
             variation: 0.03
             starting_hours: 7000
@@ -113,7 +113,7 @@ areas:
               supply_temp_setpoint_c: 78
               rated_pressure_bar: 3.5
           - model: centrifugal-pump # Heating loop circulation
-            id: commercial-building-pump-002
+            id: pump-002
             protocol_scope: [mqtt] # IoT-connected circulator pump
             count: 1
             variation: 0.03
@@ -132,7 +132,7 @@ areas:
         protocol_scope: [modbus] # Fan VFDs via Modbus TCP
         assets:
           - model: ac-induction-motor # AHU supply fan A (aged)
-            id: commercial-building-motor-001
+            id: motor-001
             count: 1
             variation: 0.03
             starting_hours: 5000
@@ -141,7 +141,7 @@ areas:
               rated_rpm: 1450
               rated_current: 11
           - model: ac-induction-motor # AHU supply fan B (aged)
-            id: commercial-building-motor-002
+            id: motor-002
             count: 1
             variation: 0.03
             starting_hours: 5000
@@ -162,12 +162,12 @@ areas:
 # Pipework the simulation does not bind: each circulation pump delivers into its source, and the
 # chilled-water loop runs from the chiller through both air-handler fans and back to its pump.
 pipes:
-  - { from: commercial-building-pump-001, to: commercial-building-chiller-001, medium: coolant }
-  - { from: commercial-building-pump-002, to: commercial-building-boiler-001, medium: heat }
-  - { from: commercial-building-chiller-001, to: commercial-building-motor-001, medium: coolant }
-  - { from: commercial-building-chiller-001, to: commercial-building-motor-002, medium: coolant }
-  - { from: commercial-building-motor-001, to: commercial-building-pump-001, medium: coolant }
-  - { from: commercial-building-motor-002, to: commercial-building-pump-001, medium: coolant }
+  - { from: pump-001, to: chiller-001, medium: coolant }
+  - { from: pump-002, to: boiler-001, medium: heat }
+  - { from: chiller-001, to: motor-001, medium: coolant }
+  - { from: chiller-001, to: motor-002, medium: coolant }
+  - { from: motor-001, to: pump-001, medium: coolant }
+  - { from: motor-002, to: pump-001, medium: coolant }
 
 settings:
   tick_interval_ms: 1000

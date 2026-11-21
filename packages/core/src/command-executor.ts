@@ -38,7 +38,7 @@ function faultDurationSeconds(
  * delegates to the appropriate runtime/scheduler method. Never throws.
  */
 export async function executeCommand(
-  command: EngineCommand,
+  input: EngineCommand,
   deps: CommandExecutorDeps,
 ): Promise<CommandResult> {
   const {
@@ -55,18 +55,29 @@ export async function executeCommand(
 
   const ok = (message: string, data?: unknown): CommandResult => ({
     success: true,
-    command: command.type,
+    command: input.type,
     message,
     data,
   });
 
   const fail = (message: string, error: string, data?: unknown): CommandResult => ({
     success: false,
-    command: command.type,
+    command: input.type,
     message,
     data,
     error,
   });
+
+  let command = input;
+  if ("assetId" in input) {
+    const candidates = runtime.assetIdCandidates(input.assetId);
+    if (candidates.length > 1)
+      return fail(
+        `Asset "${input.assetId}" is in more than one loaded template: ${candidates.join(", ")}.`,
+        `Use the full id, for example "${candidates[0]}".`,
+      );
+    command = { ...input, assetId: candidates[0] ?? input.assetId };
+  }
 
   switch (command.type) {
     case "spawn": {

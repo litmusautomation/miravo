@@ -107,18 +107,24 @@ describe("a loaded template carries its floor data", () => {
     expect(result.success).toBe(true);
 
     const details = new Map(engine.getAssetDetails().map((d) => [d.id, d]));
-    expect(details.get("boiler-001")?.display).toEqual({
+    expect(details.get("floor-data-boiler-001")?.display).toEqual({
       headline: ["outlet_temp"],
     });
-    expect(details.get("buffer-001")?.name).toBe("Buffer tank");
-    expect(details.get("boiler-001")?.name).toBe("boiler-001");
-    expect(details.get("plain-001")?.display).toEqual({ headline: [] });
-    expect(details.get("boiler-001")?.members[0]?.range).toEqual([20, 90]);
-    expect(details.get("buffer-001")?.inputs).toEqual([
-      { port: "supply_c", asset: "boiler-001", member: "outlet_temp", flow: "in", medium: "heat" },
+    expect(details.get("floor-data-buffer-001")?.name).toBe("Buffer tank");
+    expect(details.get("floor-data-boiler-001")?.name).toBe("floor-data-boiler-001");
+    expect(details.get("floor-data-plain-001")?.display).toEqual({ headline: [] });
+    expect(details.get("floor-data-boiler-001")?.members[0]?.range).toEqual([20, 90]);
+    expect(details.get("floor-data-buffer-001")?.inputs).toEqual([
+      {
+        port: "supply_c",
+        asset: "floor-data-boiler-001",
+        member: "outlet_temp",
+        flow: "in",
+        medium: "heat",
+      },
       {
         port: "return_c",
-        asset: "boiler-001",
+        asset: "floor-data-boiler-001",
         member: "outlet_temp",
         flow: "out",
         medium: "water",
@@ -126,7 +132,9 @@ describe("a loaded template carries its floor data", () => {
     ]);
 
     const loaded = engine.getLoadedTemplates().find((t) => t.templateId === "floor-data");
-    expect(loaded?.pipes).toEqual([{ from: "boiler-001", to: "plain-001", medium: "steam" }]);
+    expect(loaded?.pipes).toEqual([
+      { from: "floor-data-boiler-001", to: "floor-data-plain-001", medium: "steam" },
+    ]);
   });
 
   test("connections list bound ports in flow direction, then declared pipes, each once", async () => {
@@ -138,13 +146,26 @@ describe("a loaded template carries its floor data", () => {
     );
     const loaded = () => engine.getLoadedTemplates().find((t) => t.templateId === "floor-data");
     expect(loaded()?.connections).toEqual([
-      { from: "boiler-001", to: "buffer-001", medium: "heat", kind: "bound" },
-      { from: "buffer-001", to: "boiler-001", medium: "water", kind: "bound" },
-      { from: "boiler-001", to: "plain-001", medium: "steam", kind: "declared" },
+      { from: "floor-data-boiler-001", to: "floor-data-buffer-001", medium: "heat", kind: "bound" },
+      {
+        from: "floor-data-buffer-001",
+        to: "floor-data-boiler-001",
+        medium: "water",
+        kind: "bound",
+      },
+      {
+        from: "floor-data-boiler-001",
+        to: "floor-data-plain-001",
+        medium: "steam",
+        kind: "declared",
+      },
     ]);
 
     await engine.execute({ type: "removeAsset", assetId: "plain-001" });
-    expect(loaded()?.connections.map((c) => c.to)).toEqual(["buffer-001", "boiler-001"]);
+    expect(loaded()?.connections.map((c) => c.to)).toEqual([
+      "floor-data-buffer-001",
+      "floor-data-boiler-001",
+    ]);
   });
 
   test("a template with no pipes lists none", async () => {

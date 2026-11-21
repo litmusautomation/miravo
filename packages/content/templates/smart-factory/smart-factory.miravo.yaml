@@ -76,7 +76,7 @@ areas:
           # chiller's evaporator flow (90 L/min = 5.4 m3/h, about half its 10 m3/h rating).
           - {
               model: centrifugal-pump,
-              id: smart-factory-pump-001,
+              id: pump-001,
               parameters: { rated_flow: 10, rated_head: 30, motor_power_kw: 2.2, flow_follow: 1 },
               inputs: { flow_demand_lpm: { asset: chiller-001, member: coolant_flow_rate } },
             }
@@ -97,8 +97,8 @@ areas:
 # The shop-air line to the press is bound through the press's supply_air_pressure.
 pipes:
   - { from: chiller-001, to: cnc-001, medium: coolant }
-  - { from: cnc-001, to: smart-factory-pump-001, medium: coolant }
-  - { from: smart-factory-pump-001, to: chiller-001, medium: coolant }
+  - { from: cnc-001, to: pump-001, medium: coolant }
+  - { from: pump-001, to: chiller-001, medium: coolant }
 shifts:
   start: mon 06:00
   timezone_offset_h: 0

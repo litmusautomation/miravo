@@ -19,6 +19,8 @@ import {
   normalizeAssetPrefix,
   resolveProtocolScope,
   resolveTemplateLimits,
+  scopeTemplateAssetIds,
+  writtenAssetIds,
 } from "@miravo/shared";
 import { buildLeDtJsonFromSchema } from "../../commands/start/catalog-le-dt.ts";
 import {
@@ -123,12 +125,14 @@ export async function buildDesiredStateFromTemplate(
     );
   }
 
-  const template = await loadTemplate(input.templatePath);
+  const parsed = await loadTemplate(input.templatePath);
   const resolvedTemplateId = templateIdForEntry(
     input.templatePath,
-    template,
+    parsed,
     input.templateId?.trim() || undefined,
   );
+  const template = scopeTemplateAssetIds(parsed, resolvedTemplateId);
+  const written = writtenAssetIds(parsed, resolvedTemplateId);
   const modelsByName = await loadReferencedModels(template, input.templatePath, input.catalog);
 
   const plannedAssets: PlannedAsset[] = [];
@@ -165,7 +169,7 @@ export async function buildDesiredStateFromTemplate(
           if (assignment.id === undefined) prefixCounters.set(generatedPrefix, counter);
 
           const assetId = assignment.id ?? buildGeneratedAssetName(generatedPrefix, counter);
-          const browsePath = `${buildUNSBasePath(template, area.name, line.name)}/${assetId}`;
+          const browsePath = `${buildUNSBasePath(template, area.name, line.name)}/${written.get(assetId) ?? assetId}`;
 
           const members = new Map(
             Object.entries(
@@ -251,7 +255,8 @@ export async function buildDesiredStateFromTemplate(
     }
     const endpointPort = input.exposedPorts?.[asset.protocol] ?? resolved.port;
     const leName = toLeAliasName(normalizeAssetPrefix(resolvedTemplateId, asset.assetId));
-    const host = resolveSourceHost(input.sourceHostname, asset.assetId, asset.protocol);
+    const plantName = asset.browsePath.slice(asset.browsePath.lastIndexOf("/") + 1);
+    const host = resolveSourceHost(input.sourceHostname, plantName, asset.protocol);
 
     devices.push({
       assetId: asset.assetId,

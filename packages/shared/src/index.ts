@@ -100,6 +100,7 @@ export {
   validateAssetNameInput,
   validateOptionalAssetField,
 } from "./lib/asset-naming.ts";
+export { scopeTemplateAssetIds, writtenAssetIds } from "./lib/template-scope.ts";
 export type { NamespaceSlot } from "./lib/uns-context.ts";
 export {
   getNamespaceSlots,

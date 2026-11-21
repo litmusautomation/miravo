@@ -450,6 +450,8 @@ export interface SpawnOptions {
   readonly variation?: number | undefined;
   /** UNS path prefix prepended to asset ID (e.g., "site/line"). */
   readonly unsBasePath?: string | undefined;
+  /** Last UNS path segment when it differs from the id: a template's explicit id as written. */
+  readonly browseName?: string | undefined;
   /** Hard parameter overrides (bypass variation). */
   readonly parameterOverrides?: Record<string, number> | undefined;
   /** Initial operating hours (triggers lifecycle advancement at spawn). */

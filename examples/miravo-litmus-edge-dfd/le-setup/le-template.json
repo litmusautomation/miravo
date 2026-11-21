@@ -2304,7 +2304,7 @@
           "stopped": true,
           "version": "0.0.1",
           "meta_tags": {
-            "miravo": "b61f2973-e31d-4ee3-bdbd-eddef372177b:acme-detroit:cnc-op10",
+            "miravo": "b61f2973-e31d-4ee3-bdbd-eddef372177b:acme-detroit:acme-detroit-cnc-op10",
             "uns_path": "AcmePrecision/Detroit/Production/Line-1/cnc-op10"
           },
           "settings": {
@@ -2890,7 +2890,7 @@
           "stopped": true,
           "version": "0.0.1",
           "meta_tags": {
-            "miravo": "b61f2973-e31d-4ee3-bdbd-eddef372177b:acme-detroit:robot-pack",
+            "miravo": "b61f2973-e31d-4ee3-bdbd-eddef372177b:acme-detroit:acme-detroit-robot-pack",
             "uns_path": "AcmePrecision/Detroit/Production/Line-1/robot-pack"
           },
           "settings": {
@@ -3410,7 +3410,7 @@
           "stopped": true,
           "version": "0.0.2",
           "meta_tags": {
-            "miravo": "b61f2973-e31d-4ee3-bdbd-eddef372177b:acme-detroit:chiller-001",
+            "miravo": "b61f2973-e31d-4ee3-bdbd-eddef372177b:acme-detroit:acme-detroit-chiller-001",
             "uns_path": "AcmePrecision/Detroit/Utilities/Process-Cooling/chiller-001"
           },
           "settings": {
@@ -4147,7 +4147,7 @@
           "stopped": true,
           "version": "0.0.1",
           "meta_tags": {
-            "miravo": "b61f2973-e31d-4ee3-bdbd-eddef372177b:acme-detroit:robot-transfer",
+            "miravo": "b61f2973-e31d-4ee3-bdbd-eddef372177b:acme-detroit:acme-detroit-robot-transfer",
             "uns_path": "AcmePrecision/Detroit/Production/Line-1/robot-transfer"
           },
           "settings": {
@@ -4667,7 +4667,7 @@
           "stopped": true,
           "version": "0.0.1",
           "meta_tags": {
-            "miravo": "b61f2973-e31d-4ee3-bdbd-eddef372177b:acme-detroit:conveyor-inspect",
+            "miravo": "b61f2973-e31d-4ee3-bdbd-eddef372177b:acme-detroit:acme-detroit-conveyor-inspect",
             "uns_path": "AcmePrecision/Detroit/Production/Line-1/conveyor-inspect"
           },
           "settings": {
@@ -5396,7 +5396,7 @@
           "stopped": true,
           "version": "0.0.1",
           "meta_tags": {
-            "miravo": "b61f2973-e31d-4ee3-bdbd-eddef372177b:acme-detroit:press-op40",
+            "miravo": "b61f2973-e31d-4ee3-bdbd-eddef372177b:acme-detroit:acme-detroit-press-op40",
             "uns_path": "AcmePrecision/Detroit/Production/Line-1/press-op40"
           },
           "settings": {
@@ -6154,7 +6154,7 @@
           "stopped": true,
           "version": "0.0.2",
           "meta_tags": {
-            "miravo": "b61f2973-e31d-4ee3-bdbd-eddef372177b:acme-detroit:compressor-001",
+            "miravo": "b61f2973-e31d-4ee3-bdbd-eddef372177b:acme-detroit:acme-detroit-compressor-001",
             "uns_path": "AcmePrecision/Detroit/Utilities/Compressed-Air/compressor-001"
           },
           "settings": {
@@ -6522,7 +6522,7 @@
           "stopped": true,
           "version": "0.0.1",
           "meta_tags": {
-            "miravo": "b61f2973-e31d-4ee3-bdbd-eddef372177b:acme-detroit:cnc-op20",
+            "miravo": "b61f2973-e31d-4ee3-bdbd-eddef372177b:acme-detroit:acme-detroit-cnc-op20",
             "uns_path": "AcmePrecision/Detroit/Production/Line-1/cnc-op20"
           },
           "settings": {
@@ -7108,7 +7108,7 @@
           "stopped": true,
           "version": "0.0.2",
           "meta_tags": {
-            "miravo": "b61f2973-e31d-4ee3-bdbd-eddef372177b:acme-detroit:genset-001",
+            "miravo": "b61f2973-e31d-4ee3-bdbd-eddef372177b:acme-detroit:acme-detroit-genset-001",
             "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001"
           },
           "settings": {
@@ -7500,7 +7500,7 @@
           "stopped": true,
           "version": "0.0.2",
           "meta_tags": {
-            "miravo": "b61f2973-e31d-4ee3-bdbd-eddef372177b:acme-detroit:vfd-001",
+            "miravo": "b61f2973-e31d-4ee3-bdbd-eddef372177b:acme-detroit:acme-detroit-vfd-001",
             "uns_path": "AcmePrecision/Detroit/Utilities/Process-Cooling/vfd-001"
           },
           "settings": {
@@ -7914,7 +7914,7 @@
           "stopped": true,
           "version": "0.0.1",
           "meta_tags": {
-            "miravo": "b61f2973-e31d-4ee3-bdbd-eddef372177b:acme-detroit:pump-coolant",
+            "miravo": "b61f2973-e31d-4ee3-bdbd-eddef372177b:acme-detroit:acme-detroit-pump-coolant",
             "uns_path": "AcmePrecision/Detroit/Utilities/Process-Cooling/pump-coolant"
           },
           "settings": {
@@ -8880,7 +8880,7 @@
             "modelId": "00000000-0000-0000-0000-000000000000",
             "parentId": "599a84de-3f54-4492-bf7c-e6f9850c244a",
             "type": 0,
-            "value": "b61f2973-e31d-4ee3-bdbd-eddef372177b:acme-detroit:chiller-001"
+            "value": "b61f2973-e31d-4ee3-bdbd-eddef372177b:acme-detroit:acme-detroit-chiller-001"
           },
           {
             "id": "659005a2-f5e9-48e9-b670-6552e70ec5a9",
@@ -9782,7 +9782,7 @@
             "modelId": "00000000-0000-0000-0000-000000000000",
             "parentId": "1445565d-c6c2-491e-b4b0-a42adaa0e0ee",
             "type": 0,
-            "value": "b61f2973-e31d-4ee3-bdbd-eddef372177b:acme-detroit:press-op40"
+            "value": "b61f2973-e31d-4ee3-bdbd-eddef372177b:acme-detroit:acme-detroit-press-op40"
           },
           {
             "id": "7c349e13-ea10-463a-afe3-1c82b47895c0",
@@ -10444,7 +10444,7 @@
             "modelId": "00000000-0000-0000-0000-000000000000",
             "parentId": "4be40547-c1bc-4581-a0af-a20948814001",
             "type": 0,
-            "value": "b61f2973-e31d-4ee3-bdbd-eddef372177b:acme-detroit:compressor-001"
+            "value": "b61f2973-e31d-4ee3-bdbd-eddef372177b:acme-detroit:acme-detroit-compressor-001"
           },
           {
             "id": "25147293-fdb8-468a-8ecd-8e1819b39aa7",
@@ -11324,7 +11324,7 @@
             "modelId": "00000000-0000-0000-0000-000000000000",
             "parentId": "8710c6b8-44b8-4206-b803-3e6eaa2db2bd",
             "type": 0,
-            "value": "b61f2973-e31d-4ee3-bdbd-eddef372177b:acme-detroit:conveyor-inspect"
+            "value": "b61f2973-e31d-4ee3-bdbd-eddef372177b:acme-detroit:acme-detroit-conveyor-inspect"
           },
           {
             "id": "a86cfac1-db82-4692-9b3c-461a0e4df792",
@@ -12227,7 +12227,7 @@
             "modelId": "00000000-0000-0000-0000-000000000000",
             "parentId": "6cb41a67-5e8a-47b4-b829-f421af112bd2",
             "type": 0,
-            "value": "b61f2973-e31d-4ee3-bdbd-eddef372177b:acme-detroit:robot-transfer"
+            "value": "b61f2973-e31d-4ee3-bdbd-eddef372177b:acme-detroit:acme-detroit-robot-transfer"
           }
         ],
         "transformationBackup": [
@@ -13068,7 +13068,7 @@
             "modelId": "00000000-0000-0000-0000-000000000000",
             "parentId": "8dd33d54-b6ab-4589-b8c3-9ba97874c7dc",
             "type": 0,
-            "value": "b61f2973-e31d-4ee3-bdbd-eddef372177b:acme-detroit:cnc-op20"
+            "value": "b61f2973-e31d-4ee3-bdbd-eddef372177b:acme-detroit:acme-detroit-cnc-op20"
           },
           {
             "id": "6620cf3b-df48-49ec-af0a-c4f677f5533b",
@@ -13809,7 +13809,7 @@
             "modelId": "00000000-0000-0000-0000-000000000000",
             "parentId": "e32140dc-54e1-4798-b8b3-a3c6c953900b",
             "type": 0,
-            "value": "b61f2973-e31d-4ee3-bdbd-eddef372177b:acme-detroit:genset-001"
+            "value": "b61f2973-e31d-4ee3-bdbd-eddef372177b:acme-detroit:acme-detroit-genset-001"
           },
           {
             "id": "ac5293f0-03e0-4235-affc-a619c3a27c73",
@@ -14398,7 +14398,7 @@
             "modelId": "00000000-0000-0000-0000-000000000000",
             "parentId": "cf286b0f-584f-49b8-afb0-9e632b84235f",
             "type": 0,
-            "value": "b61f2973-e31d-4ee3-bdbd-eddef372177b:acme-detroit:vfd-001"
+            "value": "b61f2973-e31d-4ee3-bdbd-eddef372177b:acme-detroit:acme-detroit-vfd-001"
           },
           {
             "id": "6870abff-170a-4587-a0d6-163086632cb6",
@@ -15222,7 +15222,7 @@
             "modelId": "00000000-0000-0000-0000-000000000000",
             "parentId": "8dd33d54-b6ab-4589-b8c3-9ba97874c7dc",
             "type": 0,
-            "value": "b61f2973-e31d-4ee3-bdbd-eddef372177b:acme-detroit:cnc-op10"
+            "value": "b61f2973-e31d-4ee3-bdbd-eddef372177b:acme-detroit:acme-detroit-cnc-op10"
           },
           {
             "id": "6a7a50ba-0ed4-464c-ba64-68748649754a",
@@ -15933,7 +15933,7 @@
             "modelId": "00000000-0000-0000-0000-000000000000",
             "parentId": "284e5b7d-e5c1-4d35-b5c5-83c51ed2ec17",
             "type": 0,
-            "value": "b61f2973-e31d-4ee3-bdbd-eddef372177b:acme-detroit:pump-coolant"
+            "value": "b61f2973-e31d-4ee3-bdbd-eddef372177b:acme-detroit:acme-detroit-pump-coolant"
           },
           {
             "id": "5021435e-f657-4fc0-8376-e5d307d4aa88",
@@ -16698,7 +16698,7 @@
             "modelId": "00000000-0000-0000-0000-000000000000",
             "parentId": "6cb41a67-5e8a-47b4-b829-f421af112bd2",
             "type": 0,
-            "value": "b61f2973-e31d-4ee3-bdbd-eddef372177b:acme-detroit:robot-pack"
+            "value": "b61f2973-e31d-4ee3-bdbd-eddef372177b:acme-detroit:acme-detroit-robot-pack"
           },
           {
             "id": "0fc004e8-e348-4fbd-be16-559104e48784",
