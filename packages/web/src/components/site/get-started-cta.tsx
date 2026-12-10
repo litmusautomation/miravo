@@ -1,5 +1,5 @@
-import { ArrowRight } from "lucide-react";
 import Link from "next/link";
+import { CopyPromptButton } from "@/components/site/copy-prompt-button";
 import { SlowBackgroundVideo } from "@/components/site/slow-background-video";
 import { homeCopy } from "@/lib/home";
 import type { Locale } from "@/lib/locales";
@@ -13,7 +13,6 @@ function getCtaHref(locale: Locale, href: string) {
 
 export function GetStartedCta({ locale }: { locale: Locale }) {
   const ui = homeCopy[locale].getStarted;
-  const primaryHref = getCtaHref(locale, ui.primary.href);
   const secondaryHref = getCtaHref(locale, ui.secondary.href);
   const secondaryExternal = !secondaryHref.startsWith("/");
 
@@ -67,13 +66,7 @@ export function GetStartedCta({ locale }: { locale: Locale }) {
         </p>
 
         <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-          <Link
-            className="inline-flex h-12 items-center justify-center gap-2 rounded-(--miravo-radius-stadium-sm) bg-(--miravo-foreground) px-6 font-semibold text-(--miravo-background) text-sm transition-[box-shadow,filter] duration-(--miravo-duration-base) ease-(--miravo-ease) hover:shadow-[0_14px_40px_-16px_color-mix(in_oklab,var(--miravo-foreground)_45%,transparent),0_0_0_1px_color-mix(in_oklab,var(--miravo-foreground)_25%,transparent)] hover:brightness-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--miravo-ring) focus-visible:ring-offset-2 focus-visible:ring-offset-(--miravo-background) motion-reduce:transition-none motion-reduce:hover:filter-none"
-            href={primaryHref}
-          >
-            {ui.primary.label}
-            <ArrowRight aria-hidden="true" className="size-3.5" />
-          </Link>
+          <CopyPromptButton locale={locale} />
           <Link
             className="inline-flex h-12 items-center justify-center gap-2 rounded-(--miravo-radius-stadium-sm) border border-(--miravo-foreground)/15 bg-(--miravo-background)/40 px-5 font-semibold text-(--miravo-foreground) text-sm backdrop-blur-md transition-colors duration-(--miravo-duration-base) ease-(--miravo-ease) hover:border-(--miravo-foreground)/35 hover:bg-(--miravo-background)/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--miravo-ring) focus-visible:ring-offset-2 focus-visible:ring-offset-(--miravo-background)"
             href={secondaryHref}

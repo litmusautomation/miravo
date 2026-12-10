@@ -23,6 +23,7 @@ type FooterLink = {
 };
 
 type HomeCopy = {
+  agentPrompt: { copiedLabel: string; label: string; prompt: string };
   description: string;
   footer: {
     bottom: { copyright: string };
@@ -46,7 +47,7 @@ type HomeCopy = {
   hero: {
     accent: string;
     eyebrow: string;
-    primary: { href: string; label: string };
+    hint: string;
     secondary: { href: string; label: string };
     title: string;
   };
@@ -87,7 +88,6 @@ type HomeCopy = {
   getStarted: {
     body: string;
     eyebrow: string;
-    primary: { href: string; label: string };
     secondary: { href: string; label: string };
     title: string;
   };
@@ -106,8 +106,16 @@ type HomeCopy = {
   };
 };
 
+const AGENT_PROMPT =
+  "Set me up with Miravo. Fetch https://miravo.litmus.io/agent-setup.md and follow it.";
+
 export const homeCopy: Record<Locale, HomeCopy> = {
   en: {
+    agentPrompt: {
+      label: "Copy prompt",
+      copiedLabel: "Copied!",
+      prompt: AGENT_PROMPT,
+    },
     metaDescription:
       "Open-source factory simulator. Describe a plant and your agent builds it: machines that wear and fail on demand, live over OPC UA, Modbus TCP, S7, MQTT and Sparkplug B.",
     description:
@@ -123,7 +131,7 @@ export const homeCopy: Record<Locale, HomeCopy> = {
       eyebrow: "Build before the plant exists",
       title: "A simulated factory",
       accent: "your software can connect to.",
-      primary: { label: "Set up your agent", href: "/docs" },
+      hint: "Paste the prompt into Claude Code, Codex or any coding agent. It installs Miravo and starts your first factory.",
       secondary: { label: "View on GitHub", href: "https://github.com/litmusautomation/miravo" },
     },
     templateLibrary: {
@@ -497,7 +505,6 @@ export const homeCopy: Record<Locale, HomeCopy> = {
       eyebrow: "05 / Get started",
       title: "One paste to a running factory.",
       body: "Paste the setup prompt into your agent. It installs Miravo and the skill, starts a factory and opens the Console. It needs no account. Open source.",
-      primary: { label: "Set up your agent", href: "/docs" },
       secondary: { label: "Start a template yourself", href: "/docs#start-a-template-yourself" },
     },
     faq: {
@@ -594,7 +601,7 @@ export const homeCopy: Record<Locale, HomeCopy> = {
         },
       ],
       bottom: {
-        copyright: "Apache-2.0 · © 2026 The Miravo Authors",
+        copyright: "Apache-2.0",
       },
       credit: {
         lead: "Created by",
@@ -607,6 +614,11 @@ export const homeCopy: Record<Locale, HomeCopy> = {
     },
   },
   fr: {
+    agentPrompt: {
+      label: "Copier le prompt",
+      copiedLabel: "Copié !",
+      prompt: AGENT_PROMPT,
+    },
     metaDescription:
       "Simulateur d'usine open source. Décrivez une installation et votre agent la construit : des machines qui s'usent et tombent en panne à la demande, en direct sur OPC UA, Modbus TCP, S7, MQTT et Sparkplug B.",
     description:
@@ -622,7 +634,7 @@ export const homeCopy: Record<Locale, HomeCopy> = {
       eyebrow: "Construisez avant l'usine",
       title: "Une usine simulée",
       accent: "où brancher votre logiciel.",
-      primary: { label: "Configurer votre agent", href: "/docs" },
+      hint: "Collez le prompt dans Claude Code, Codex ou tout agent de code. Il installe Miravo et lance votre première usine.",
       secondary: { label: "Voir sur GitHub", href: "https://github.com/litmusautomation/miravo" },
     },
     templateLibrary: {
@@ -1008,7 +1020,6 @@ export const homeCopy: Record<Locale, HomeCopy> = {
       eyebrow: "05 / Démarrer",
       title: "Un seul prompt pour une usine qui tourne.",
       body: "Collez le prompt de configuration dans votre agent. Il installe Miravo et le skill, lance une usine et ouvre la Console. Aucun compte n'est nécessaire. Open source.",
-      primary: { label: "Configurer votre agent", href: "/docs" },
       secondary: {
         label: "Lancer un template vous-même",
         href: "/docs#lancer-un-template-vous-même",
@@ -1108,7 +1119,7 @@ export const homeCopy: Record<Locale, HomeCopy> = {
         },
       ],
       bottom: {
-        copyright: "Apache-2.0 · © 2026 The Miravo Authors",
+        copyright: "Apache-2.0",
       },
       credit: {
         lead: "Créé par",

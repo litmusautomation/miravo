@@ -1,5 +1,6 @@
-import { ArrowRight, ExternalLink } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import Link from "next/link";
+import { CopyPromptButton } from "@/components/site/copy-prompt-button";
 import { SlowBackgroundVideo } from "@/components/site/slow-background-video";
 import { homeCopy } from "@/lib/home";
 import type { Locale } from "@/lib/locales";
@@ -114,13 +115,7 @@ export function HomeHero({ locale }: { locale: Locale }) {
             </p>
 
             <div className="mt-6 flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-              <Link
-                href={getCtaHref(locale, ui.hero.primary.href)}
-                className="inline-flex h-12 w-full items-center justify-center gap-2.5 rounded-(--miravo-radius-stadium-sm) bg-(--miravo-foreground) px-6 font-semibold text-(--miravo-background) text-sm transition-[box-shadow,filter] duration-(--miravo-duration-base) ease-(--miravo-ease) hover:shadow-[0_14px_40px_-16px_color-mix(in_oklab,var(--miravo-foreground)_45%,transparent),0_0_0_1px_color-mix(in_oklab,var(--miravo-foreground)_25%,transparent)] hover:brightness-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--miravo-ring) focus-visible:ring-offset-2 focus-visible:ring-offset-(--miravo-background) sm:w-auto sm:justify-start motion-reduce:transition-none motion-reduce:hover:filter-none"
-              >
-                {ui.hero.primary.label}
-                <ArrowRight aria-hidden="true" className="size-3.5" />
-              </Link>
+              <CopyPromptButton locale={locale} />
 
               <Link
                 href={getCtaHref(locale, ui.hero.secondary.href)}
@@ -137,6 +132,10 @@ export function HomeHero({ locale }: { locale: Locale }) {
                 )}
               </Link>
             </div>
+
+            <p className="mt-4 max-w-[46ch] text-[0.78rem] leading-[1.5] text-[color-mix(in_oklab,var(--miravo-muted-foreground)_70%,transparent)]">
+              {ui.hero.hint}
+            </p>
           </div>
         </div>
       </section>
