@@ -50,4 +50,4 @@ Built-in templates scope protocols per area (`protocol_scope` on area, line or a
 3. Port flags (`-p`, `--opcua-port`, `--modbus-port`, `--s7-port`) override `protocols.*.port`. Built-in templates may also set `settings.time_multiplier` (`water-treatment` runs 30x) and `settings.seed` (`smart-factory`, `district-heating`, `pharma-cleanroom`): pass `--speed` and `--seed` to control them.
 
 
-For S7 consumers, declare `protocols.s7` and widen every relevant scope to include `s7`; merely starting its listener does not override template scoping. Inspect actual DB/member addresses, then verify the consumer in classic absolute DB mode using the [S7 guide](https://miravo.litmus.dev/docs/protocols/s7).
+For S7 consumers, declare `protocols.s7` and widen every relevant scope to include `s7`; merely starting its listener does not override template scoping. Inspect actual DB/member addresses, then verify the consumer in classic absolute DB mode using the [S7 guide](https://miravo.litmus.io/docs/protocols/s7).

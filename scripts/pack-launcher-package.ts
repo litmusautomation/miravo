@@ -67,7 +67,7 @@ async function main(): Promise<void> {
       "claude code",
       "codex",
     ],
-    homepage: "https://miravo.litmus.dev",
+    homepage: "https://miravo.litmus.io",
     license: "Apache-2.0",
     repository: {
       type: "git",

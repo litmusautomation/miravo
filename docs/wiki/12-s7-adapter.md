@@ -1,6 +1,6 @@
 # Classic S7 adapter
 
-`packages/protocols/s7` exposes factory members through classic S7 absolute DB reads and writes. Public configuration and client limitations: https://miravo.litmus.dev/docs/protocols/s7.
+`packages/protocols/s7` exposes factory members through classic S7 absolute DB reads and writes. Public configuration and client limitations: https://miravo.litmus.io/docs/protocols/s7.
 
 S7 is an opt-in native adapter. Snap7 1.4.2 comes from checksum-pinned `node-snap7@1.0.9` sources and is compiled with Miravo’s Node-API v8 binding. `process.dlopen` loads the resulting module; neither `bun:ffi` nor the legacy node-snap7 addon is used. Snap7 runs inside the simulator process; Node-API does not provide process isolation.
 

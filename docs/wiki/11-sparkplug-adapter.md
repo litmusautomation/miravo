@@ -4,7 +4,7 @@
 
 ## Runtime boundary
 
-The CLI registers `SparkplugAdapter` with a graph snapshot reader, runtime member-write callback and engine error callback. Sparkplug reads every asset; the engine bypasses its other protocols’ `protocol_scope` filtering for this adapter. `protocols.sparkplug` and `--sparkplug-*` resolve identity/broker defaults. Sparkplug is opt-in and includes every asset when enabled. User configuration and CLI examples: [public guide](https://miravo.litmus.dev/docs/protocols/sparkplug).
+The CLI registers `SparkplugAdapter` with a graph snapshot reader, runtime member-write callback and engine error callback. Sparkplug reads every asset; the engine bypasses its other protocols’ `protocol_scope` filtering for this adapter. `protocols.sparkplug` and `--sparkplug-*` resolve identity/broker defaults. Sparkplug is opt-in and includes every asset when enabled. User configuration and CLI examples: [public guide](https://miravo.litmus.io/docs/protocols/sparkplug).
 
 Embedded mode starts a dedicated broker on loopback port 1884 and then connects a real MQTT client. External mode uses the configured MQTT/TLS/WebSocket endpoint. Both use MQTT 3.1.1 clean sessions and a protobuf NDEATH Last Will at QoS1, retain=false. Commands subscribe at QoS1; births/data/device deaths publish QoS0, retain=false.
 

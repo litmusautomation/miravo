@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://miravo.litmus.dev/miravo-logo.webp" alt="Miravo" width="120" />
+  <img src="https://miravo.litmus.io/miravo-logo.webp" alt="Miravo" width="120" />
 </p>
 
 <p align="center"><strong>A simulated factory your software can connect to.</strong></p>
@@ -7,7 +7,7 @@
 <p align="center"><strong>Miravo</strong> (pronounced <code>mih-RAH-voh</code>) is an open-source factory simulator. Tell your agent the plant you need and it builds it, runs it and hands you the endpoints. Then break a machine and watch your software react.</p>
 
 <p align="center">
-  <img src="https://miravo.litmus.dev/floors/smart-factory.webp" alt="Miravo factory floor" width="80%" />
+  <img src="https://miravo.litmus.io/floors/smart-factory.webp" alt="Miravo factory floor" width="80%" />
 </p>
 
 ---
@@ -17,7 +17,7 @@
 Paste this into Claude Code, Codex or any agent that loads Agent Skills:
 
 ```text
-Set me up with Miravo. Fetch https://miravo.litmus.dev/agent-setup.md and follow it.
+Set me up with Miravo. Fetch https://miravo.litmus.io/agent-setup.md and follow it.
 ```
 
 Your agent installs Miravo and offers you a running factory. Name your own plant in the prompt and it builds that instead.
@@ -36,13 +36,13 @@ Then ask in plain language:
 macOS and Linux:
 
 ```shell
-curl -fsSL https://miravo.litmus.dev/install | bash
+curl -fsSL https://miravo.litmus.io/install | bash
 ```
 
 Windows (x64), in PowerShell:
 
 ```powershell
-irm https://miravo.litmus.dev/install.ps1 | iex
+irm https://miravo.litmus.io/install.ps1 | iex
 ```
 
 Then open a new terminal and start your first factory:
@@ -63,7 +63,7 @@ Docker:
 docker run --rm -p 127.0.0.1:8080:8080 -p 127.0.0.1:1883:1883 -p 127.0.0.1:4840:4840 -p 127.0.0.1:1502:1502 ghcr.io/litmusautomation/miravo:latest
 ```
 
-The Console is served at `http://127.0.0.1:8080`. The install scripts and the standalone binaries need neither Node.js nor Docker. [All install options](https://miravo.litmus.dev/docs#install-miravo-yourself)
+The Console is served at `http://127.0.0.1:8080`. The install scripts and the standalone binaries need neither Node.js nor Docker. [All install options](https://miravo.litmus.io/docs#install-miravo-yourself)
 
 Add the agent skill, which drives the `miravo` CLI:
 
@@ -76,26 +76,26 @@ npx skills add litmusautomation/miravo --skill miravo
 - Dashboards, historians, UNS pipelines, MES and OEE apps that need structured live data.
 - Alarm, SCADA, HMI and BMS integrations that need faults to react to.
 - Edge analytics and predictive maintenance that need wear and failures.
-- Industrial AI agents that read the plant and act on it. Miravo is the live plant, with faults you place and an event log of what happened. It does not score the agent. See [Evaluate Industrial Agents](https://miravo.litmus.dev/docs/agent-testing).
+- Industrial AI agents that read the plant and act on it. Miravo is the live plant, with faults you place and an event log of what happened. It does not score the agent. See [Evaluate Industrial Agents](https://miravo.litmus.io/docs/agent-testing).
 - Demos, CI tests and load tests that need the same plant every run.
 
 Miravo is for development and testing, not for operational control.
 
 ## Documentation
 
-- [Quick Start](https://miravo.litmus.dev/docs) and [What is Miravo?](https://miravo.litmus.dev/docs/what-is-miravo)
-- [AI agents](https://miravo.litmus.dev/docs/agents) and [Evaluate Industrial Agents](https://miravo.litmus.dev/docs/agent-testing)
-- [Templates](https://miravo.litmus.dev/docs/templates) and [asset models](https://miravo.litmus.dev/docs/core/asset-models)
-- [Protocols](https://miravo.litmus.dev/docs/protocols): OPC UA, Modbus TCP, Siemens S7, MQTT, Sparkplug B
-- [Integrations](https://miravo.litmus.dev/docs/integrations): Litmus Edge
-- [Console](https://miravo.litmus.dev/docs/console)
-- [CLI reference](https://miravo.litmus.dev/docs/cli/reference)
+- [Quick Start](https://miravo.litmus.io/docs) and [What is Miravo?](https://miravo.litmus.io/docs/what-is-miravo)
+- [AI agents](https://miravo.litmus.io/docs/agents) and [Evaluate Industrial Agents](https://miravo.litmus.io/docs/agent-testing)
+- [Templates](https://miravo.litmus.io/docs/templates) and [asset models](https://miravo.litmus.io/docs/core/asset-models)
+- [Protocols](https://miravo.litmus.io/docs/protocols): OPC UA, Modbus TCP, Siemens S7, MQTT, Sparkplug B
+- [Integrations](https://miravo.litmus.io/docs/integrations): Litmus Edge
+- [Console](https://miravo.litmus.io/docs/console)
+- [CLI reference](https://miravo.litmus.io/docs/cli/reference)
 
 ## Contributing, security and support
 
 Contributions are welcome. Read [CONTRIBUTING.md](https://github.com/litmusautomation/miravo/blob/main/CONTRIBUTING.md) for the development process, how to submit a pull request, and the sign-off every commit needs. Found a bug or have an idea? [Open an issue](https://github.com/litmusautomation/miravo/issues).
 
-Every listener binds `127.0.0.1` by default, and the protocol endpoints have no authentication. Read [Security](https://miravo.litmus.dev/docs/cli/security) before you expose them. Report vulnerabilities as described in [SECURITY.md](https://github.com/litmusautomation/miravo/blob/main/SECURITY.md).
+Every listener binds `127.0.0.1` by default, and the protocol endpoints have no authentication. Read [Security](https://miravo.litmus.io/docs/cli/security) before you expose them. Report vulnerabilities as described in [SECURITY.md](https://github.com/litmusautomation/miravo/blob/main/SECURITY.md).
 
 Miravo is a community-driven open-source project, not a supported Litmus commercial product. Issues and pull requests are reviewed as time permits, with no guaranteed response times or SLAs. For commercial support, see the Litmus Industrial Data Platform at [litmus.io](https://litmus.io). Please do not open Litmus product support tickets on GitHub.
 

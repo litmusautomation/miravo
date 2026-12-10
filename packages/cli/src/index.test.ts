@@ -155,7 +155,7 @@ describe("CLI command tree", () => {
         examples: true,
       });
       expect(help).toContain("Examples:\n  $ miravo ");
-      expect(help).toContain("\nDocs: https://miravo.litmus.dev/docs/cli/reference#miravo-");
+      expect(help).toContain("\nDocs: https://miravo.litmus.io/docs/cli/reference#miravo-");
     }
   });
 

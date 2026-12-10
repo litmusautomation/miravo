@@ -62,7 +62,7 @@ jobs:
         run: |
           case "$VERSION" in
             *-*) script_url="https://cdn.jsdelivr.net/npm/@litmusio/miravo@$VERSION/install.sh" ;;
-            *) script_url="https://miravo.litmus.dev/install" ;;
+            *) script_url="https://miravo.litmus.io/install" ;;
           esac
           for attempt in 1 2 3 4 5; do
             curl -fsSL "$script_url" | bash -s -- --version "$VERSION" --no-modify-path && break
@@ -77,7 +77,7 @@ jobs:
         shell: pwsh
         run: |
           $env:MIRAVO_VERSION = $env:VERSION
-          $scriptUrl = if ($env:VERSION -like "*-*") { "https://cdn.jsdelivr.net/npm/@litmusio/miravo@$env:VERSION/install.ps1" } else { "https://miravo.litmus.dev/install.ps1" }
+          $scriptUrl = if ($env:VERSION -like "*-*") { "https://cdn.jsdelivr.net/npm/@litmusio/miravo@$env:VERSION/install.ps1" } else { "https://miravo.litmus.io/install.ps1" }
           foreach ($attempt in 1..5) {
             try {
               irm $scriptUrl | iex

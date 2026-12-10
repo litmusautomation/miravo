@@ -2,7 +2,7 @@
 
 The admin HTTP server provides runtime control, catalog inspection, authentication, integration workflows and real-time streaming. It runs next to the factory process and is the default operator API for the CLI and the embedded Console.
 
-Diagrams: `docs/wiki/diagrams/10-admin-http-server.md`. Public reference: https://miravo.litmus.dev/docs/openapi. Console pages: https://miravo.litmus.dev/docs/console.
+Diagrams: `docs/wiki/diagrams/10-admin-http-server.md`. Public reference: https://miravo.litmus.io/docs/openapi. Console pages: https://miravo.litmus.io/docs/console.
 
 ## Contract
 

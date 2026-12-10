@@ -5,7 +5,7 @@ description: Use when a user wants a simulated factory or plant, or live industr
 
 # Miravo
 
-Miravo is an open-source factory simulator: it runs the factory the user describes, with machines that wear and fail on demand, for dashboards, historians, MES, UNS, SCADA and analytics. Build it, run it, break it and report what happened. You have only the installed `miravo` CLI and the admin HTTP API: no Miravo source. Docs: `https://miravo.litmus.dev/docs` (LLM index: `https://miravo.litmus.dev/llms.txt`).
+Miravo is an open-source factory simulator: it runs the factory the user describes, with machines that wear and fail on demand, for dashboards, historians, MES, UNS, SCADA and analytics. Build it, run it, break it and report what happened. You have only the installed `miravo` CLI and the admin HTTP API: no Miravo source. Docs: `https://miravo.litmus.io/docs` (LLM index: `https://miravo.litmus.io/llms.txt`).
 
 ## Rules
 
@@ -90,5 +90,5 @@ End every non-decision turn with at most three best next steps tied to the user'
 | Install and upgrade | [install.md](references/install.md) |
 | Errors | [troubleshooting.md](references/troubleshooting.md) |
 | Litmus Edge export and deploy | [integrations.md](references/integrations.md) |
-| Classic absolute S7 DB mode, addresses, limits | https://miravo.litmus.dev/docs/protocols/s7 |
-| Sparkplug broker, Primary Host, birth gating | https://miravo.litmus.dev/docs/protocols/sparkplug |
+| Classic absolute S7 DB mode, addresses, limits | https://miravo.litmus.io/docs/protocols/s7 |
+| Sparkplug broker, Primary Host, birth gating | https://miravo.litmus.io/docs/protocols/sparkplug |

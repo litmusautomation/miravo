@@ -1,6 +1,6 @@
 # Generator catalog
 
-The catalog contains 22 generator types. Every member value comes from a `generator` or a `binding`, never both. Run `miravo validate` for exact diagnostics. Full docs: `https://miravo.litmus.dev/docs/core/generators`.
+The catalog contains 22 generator types. Every member value comes from a `generator` or a `binding`, never both. Run `miravo validate` for exact diagnostics. Full docs: `https://miravo.litmus.io/docs/core/generators`.
 
 Common shapes: "A falls to B over N days" → `ramp` (linear) or `first-order-lag` with `initial_value: A` and a constant `expression: "B"` input (exponential approach); "batch S-curve" → `timetable` with `interpolation: linear`; "formula of other tags" → `expression`.
 

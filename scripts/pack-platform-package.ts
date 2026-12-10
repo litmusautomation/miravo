@@ -97,7 +97,7 @@ async function main(): Promise<void> {
   cpSync(resolve(repoRoot, "licenses"), resolve(dir, "licenses"), { recursive: true });
   await Bun.write(
     resolve(dir, "README.md"),
-    `# @litmusio/miravo-cli-${target}\n\nPre-built miravo binary for ${target}. Consumed by the launcher; install \`@litmusio/miravo\` instead.\n\nMiravo is Apache-2.0 licensed. The bundled Snap7 native library is LGPL-3.0-or-later; see native/S7-NOTICES.txt and native/s7-source/ for notices, license texts and corresponding source.\n\nDocs: https://miravo.litmus.dev\n`,
+    `# @litmusio/miravo-cli-${target}\n\nPre-built miravo binary for ${target}. Consumed by the launcher; install \`@litmusio/miravo\` instead.\n\nMiravo is Apache-2.0 licensed. The bundled Snap7 native library is LGPL-3.0-or-later; see native/S7-NOTICES.txt and native/s7-source/ for notices, license texts and corresponding source.\n\nDocs: https://miravo.litmus.io\n`,
   );
 
   const manifest = {

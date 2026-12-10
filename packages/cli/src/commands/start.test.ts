@@ -444,7 +444,7 @@ describe("console status", () => {
   test("warns with the fix when the console build is missing", async () => {
     const { resolveConsoleStatus } = await import("./start/display.ts");
     const warning =
-      "Console unavailable: console-dist/ not found next to the miravo binary. Reinstall Miravo with the steps for your platform at https://miravo.litmus.dev/docs#install-miravo-yourself, or pass --no-ui.";
+      "Console unavailable: console-dist/ not found next to the miravo binary. Reinstall Miravo with the steps for your platform at https://miravo.litmus.io/docs#install-miravo-yourself, or pass --no-ui.";
 
     expect(resolveConsoleStatus(true, undefined, "http://127.0.0.1:8080")).toEqual({
       url: null,

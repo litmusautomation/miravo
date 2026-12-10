@@ -1,6 +1,6 @@
 # Miravo Wiki
 
-Architecture reference for contributors and agents: what each component does, its modules, invariants, extension points and common pitfalls. User-facing behavior, flags and per-model detail live in the public docs (https://miravo.litmus.dev/docs); these pages link there instead of duplicating that detail.
+Architecture reference for contributors and agents: what each component does, its modules, invariants, extension points and common pitfalls. User-facing behavior, flags and per-model detail live in the public docs (https://miravo.litmus.io/docs); these pages link there instead of duplicating that detail.
 
 | File                                                                                   | Domain                                                                                         |
 | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |

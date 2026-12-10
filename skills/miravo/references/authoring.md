@@ -1,6 +1,6 @@
 # Authoring models and templates
 
-Write `.asset.yaml` models and `.miravo.yaml` templates that look like real equipment on a trend chart. Equipment does not respond instantly. Encode inertia, lag, coupling and wear. Schema docs: `https://miravo.litmus.dev/docs/core/asset-models`, `https://miravo.litmus.dev/docs/core/templates`, `https://miravo.litmus.dev/docs/core/lifecycle-and-faults`. Generator syntax: [generator-catalog.md](generator-catalog.md).
+Write `.asset.yaml` models and `.miravo.yaml` templates that look like real equipment on a trend chart. Equipment does not respond instantly. Encode inertia, lag, coupling and wear. Schema docs: `https://miravo.litmus.io/docs/core/asset-models`, `https://miravo.litmus.io/docs/core/templates`, `https://miravo.litmus.io/docs/core/lifecycle-and-faults`. Generator syntax: [generator-catalog.md](generator-catalog.md).
 
 ## 1. Scaffold
 

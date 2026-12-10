@@ -2,7 +2,7 @@ import { closestMatch } from "@miravo/shared";
 import { Command, type ErrorOptions, Help, type Option, type ParseOptionsResult } from "commander";
 import { argvWantsJson, reportUsageError } from "./cli-errors.ts";
 
-const DOCS_URL = "https://miravo.litmus.dev/docs/cli/reference";
+const DOCS_URL = "https://miravo.litmus.io/docs/cli/reference";
 const HELP_WIDTH = 100;
 const EXAMPLE_ALIGN_LIMIT = 56;
 

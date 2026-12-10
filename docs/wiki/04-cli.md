@@ -2,11 +2,11 @@
 
 The Commander.js CLI runs a factory (`start`), controls a running one over the admin HTTP API, authors and validates content, and drives the Litmus Edge integration. Entry: `packages/cli/src/index.ts`.
 
-Diagrams: `docs/wiki/diagrams/04-cli.md`, `docs/wiki/diagrams/11-litmus-edge-apply.md`. Admin API: `docs/wiki/06-admin-http-server.md`. Command and flag reference (source of truth: `miravo <cmd> --help` and https://miravo.litmus.dev/docs/cli/reference). Do not copy flag lists here.
+Diagrams: `docs/wiki/diagrams/04-cli.md`, `docs/wiki/diagrams/11-litmus-edge-apply.md`. Admin API: `docs/wiki/06-admin-http-server.md`. Command and flag reference (source of truth: `miravo <cmd> --help` and https://miravo.litmus.io/docs/cli/reference). Do not copy flag lists here.
 
 ## Distribution
 
-Install scripts (`packages/cli-launcher/install.sh` and `install.ps1`, shipped in the `@litmusio/miravo` npm package and served by jsDelivr behind the `miravo.litmus.dev/install` and `/install.ps1` redirects: `curl -fsSL https://miravo.litmus.dev/install | bash`, `irm https://miravo.litmus.dev/install.ps1 | iex`; `install.sh` runs inside `main()` and `install.ps1` inside one script block, so a cut-off download runs nothing; they read `latest` from npm dist-tags, download `@litmusio/miravo-cli-<target>` from the registry, refuse it on a sha512 integrity mismatch, install into `~/.miravo/bin` (Windows `%LOCALAPPDATA%\Programs\miravo`) and offer `miravo skill install`; `MIRAVO_INSTALL_SKILL=1|0` skips the prompt, `MIRAVO_INSTALL_REGISTRY` points at another registry; `bun run test:install` drives `install.sh` against a fake file:// registry; CI's Windows job (package cross-compiled on Linux, since the build scripts need a POSIX host) runs `install.ps1` under pwsh and Windows PowerShell against a local registry serving the packed Windows package), Docker (`ghcr.io/litmusautomation/miravo`), `bunx @litmusio/miravo`, standalone binary (built-ins embedded at compile time), source checkout (`bun run packages/cli/src/index.ts`, contributor docs only). Public docs always say `miravo`. Release pipeline: `diagrams/06-release.md`.
+Install scripts (`packages/cli-launcher/install.sh` and `install.ps1`, shipped in the `@litmusio/miravo` npm package and served by jsDelivr behind the `miravo.litmus.io/install` and `/install.ps1` redirects: `curl -fsSL https://miravo.litmus.io/install | bash`, `irm https://miravo.litmus.io/install.ps1 | iex`; `install.sh` runs inside `main()` and `install.ps1` inside one script block, so a cut-off download runs nothing; they read `latest` from npm dist-tags, download `@litmusio/miravo-cli-<target>` from the registry, refuse it on a sha512 integrity mismatch, install into `~/.miravo/bin` (Windows `%LOCALAPPDATA%\Programs\miravo`) and offer `miravo skill install`; `MIRAVO_INSTALL_SKILL=1|0` skips the prompt, `MIRAVO_INSTALL_REGISTRY` points at another registry; `bun run test:install` drives `install.sh` against a fake file:// registry; CI's Windows job (package cross-compiled on Linux, since the build scripts need a POSIX host) runs `install.ps1` under pwsh and Windows PowerShell against a local registry serving the packed Windows package), Docker (`ghcr.io/litmusautomation/miravo`), `bunx @litmusio/miravo`, standalone binary (built-ins embedded at compile time), source checkout (`bun run packages/cli/src/index.ts`, contributor docs only). Public docs always say `miravo`. Release pipeline: `diagrams/06-release.md`.
 
 ## Module map
 
@@ -95,7 +95,7 @@ One pointer `$MIRAVO_HOME/detached.json` (written by both `start` and `start -d`
 
 ## Network and security
 
-All listeners (embedded MQTT JSON/Sparkplug, OPC UA, Modbus TCP, S7, admin) bind `127.0.0.1` by default. Remote exposure is opt-in via `--*-host`, `MIRAVO_*_HOST` or template `protocols.<name>.host`. The Docker image sets all six to `0.0.0.0`; restrict with `127.0.0.1:` port prefixes. OPC UA security mode is `none` only; Modbus, S7 and embedded MQTT have no auth/TLS; `readwrite` members accept writes on every protocol. Admin auth: Console session cookie or HTTP Basic (`admin:<password>`); `--no-auth` is for development only. User page: https://miravo.litmus.dev/docs/cli/security.
+All listeners (embedded MQTT JSON/Sparkplug, OPC UA, Modbus TCP, S7, admin) bind `127.0.0.1` by default. Remote exposure is opt-in via `--*-host`, `MIRAVO_*_HOST` or template `protocols.<name>.host`. The Docker image sets all six to `0.0.0.0`; restrict with `127.0.0.1:` port prefixes. OPC UA security mode is `none` only; Modbus, S7 and embedded MQTT have no auth/TLS; `readwrite` members accept writes on every protocol. Admin auth: Console session cookie or HTTP Basic (`admin:<password>`); `--no-auth` is for development only. User page: https://miravo.litmus.io/docs/cli/security.
 
 ## Console integration (`packages/console`)
 
@@ -112,7 +112,7 @@ All listeners (embedded MQTT JSON/Sparkplug, OPC UA, Modbus TCP, S7, admin) bind
 
 ## Litmus Edge integration (`lib/le/`)
 
-Detail and flows: `docs/wiki/diagrams/11-litmus-edge-apply.md`. User docs: https://miravo.litmus.dev/docs/cli/integrations.
+Detail and flows: `docs/wiki/diagrams/11-litmus-edge-apply.md`. User docs: https://miravo.litmus.io/docs/cli/integrations.
 
 - Static planner (`le-static-planner.ts`): template + model YAML -> desired state (devices, tags, DT models/instances). No running factory needed. Protocol resolution: CLI `--protocol` -> template scope -> default OPC UA. Exporters share the same desired state (`le-template-exporter.ts`, `catalog-le-dt.ts`), so CLI and Console outputs match.
 - Apply plan states: `create`, `update`, `noop`, `blocked`. Planning reads each existing managed device's registers, DT instance static attributes and instance parameters and marks the resource `noop` when every desired field already matches (LE-added extra settings/metadata ignored; the device description is not compared because LE does not return it), so an unchanged re-apply performs zero writes. A failed read just falls back to `update`. Apply order: devices -> tags -> DT models -> DT instances -> param sync. Best-effort execution (continues on failure, collects errors); instance marker failures count as failed items so status is partial, not silent success.
@@ -171,7 +171,7 @@ Diagram: `diagrams/06-release.md`.
 
 `start -d --json --auto-ports` returns a versioned readiness result with actual endpoints. Explicit CLI ports win over explicit port environment variables; otherwise local ports are allocated before adapter restoration. Disabled adapters remain disabled and external broker destinations stay unchanged. Persistence saves actual bound ports, while the next automatic invocation overrides them again. Detached startup verifies child identity, ticks and enabled adapter readiness before committing the runtime pointer. Failure or interruption cleans up only the owned child and handshake.
 
-`probe` discovers the active endpoint and member addresses through authenticated admin state, then collects wire observations for MQTT, Sparkplug, OPC UA, Modbus or S7. It supports managed loopback endpoints and OPC UA security-none. It does not substitute engine values, request Sparkplug rebirth or write equipment. Retained MQTT messages count once and may be old; Sparkplug requires observed births and may return partial evidence on timeout. The [CLI reference](https://miravo.litmus.dev/docs/cli/reference#miravo-probe) describes flags, outcomes and recovery.
+`probe` discovers the active endpoint and member addresses through authenticated admin state, then collects wire observations for MQTT, Sparkplug, OPC UA, Modbus or S7. It supports managed loopback endpoints and OPC UA security-none. It does not substitute engine values, request Sparkplug rebirth or write equipment. Retained MQTT messages count once and may be old; Sparkplug requires observed births and may return partial evidence on timeout. The [CLI reference](https://miravo.litmus.io/docs/cli/reference#miravo-probe) describes flags, outcomes and recovery.
 
 ## Classic S7 registration
 

@@ -5,7 +5,7 @@ import { SITE_DESCRIPTION } from "@/lib/site-metadata";
 import { source } from "@/lib/source";
 import { buildAgentSetup } from "./agent-setup";
 
-const SITE_ORIGIN = "https://miravo.litmus.dev";
+const SITE_ORIGIN = "https://miravo.litmus.io";
 
 const publicDir = new URL("../public/", import.meta.url);
 const openApiSpec = new URL("../../../docs/api/openapi.json", import.meta.url);

@@ -15,7 +15,7 @@ export function DocsLinks({
   const pathname = slug?.length ? `/docs/${slug.join("/")}` : "/docs";
   const params = new URLSearchParams({
     title: `Docs: ${title}`,
-    body: `Page: https://miravo.litmus.dev${withLocale(locale, pathname)}`,
+    body: `Page: https://miravo.litmus.io${withLocale(locale, pathname)}`,
   });
   return (
     <div className="mt-10 flex flex-wrap gap-x-6 gap-y-2 border-t border-fd-border pt-4 text-sm text-fd-muted-foreground">

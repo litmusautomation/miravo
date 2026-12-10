@@ -156,7 +156,7 @@ test.describe("site header", () => {
     const banner = page.getByRole("banner");
     const docs = banner.getByRole("link", { name: /Help/ });
     await expect(docs).toBeVisible();
-    await expect(docs).toHaveAttribute("href", "https://miravo.litmus.dev/docs");
+    await expect(docs).toHaveAttribute("href", "https://miravo.litmus.io/docs");
     await expect(docs).toHaveAttribute("target", "_blank");
   });
 

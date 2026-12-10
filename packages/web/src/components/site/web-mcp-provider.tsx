@@ -22,12 +22,12 @@ const tools: WebMCPTool[] = [
       "Returns the Miravo commands that install and start the first factory on macOS, Linux and Windows, and the setup file a coding agent follows to install Miravo and its skill.",
     inputSchema: { type: "object", properties: {}, required: [] },
     execute: async () => ({
-      agentSetup: "https://miravo.litmus.dev/agent-setup.md",
+      agentSetup: "https://miravo.litmus.io/agent-setup.md",
       command:
-        "curl -fsSL https://miravo.litmus.dev/install | bash && ~/.miravo/bin/miravo start -t smart-factory",
+        "curl -fsSL https://miravo.litmus.io/install | bash && ~/.miravo/bin/miravo start -t smart-factory",
       windowsCommand:
-        'irm https://miravo.litmus.dev/install.ps1 | iex; & "$env:LOCALAPPDATA\\Programs\\miravo\\miravo.exe" start -t smart-factory',
-      docs: "https://miravo.litmus.dev/docs",
+        'irm https://miravo.litmus.io/install.ps1 | iex; & "$env:LOCALAPPDATA\\Programs\\miravo\\miravo.exe" start -t smart-factory',
+      docs: "https://miravo.litmus.io/docs",
     }),
   },
   {
@@ -40,32 +40,32 @@ const tools: WebMCPTool[] = [
         {
           id: "smart-factory",
           name: "Smart factory",
-          url: "https://miravo.litmus.dev/docs/templates/smart-factory",
+          url: "https://miravo.litmus.io/docs/templates/smart-factory",
         },
         {
           id: "water-treatment",
           name: "Water treatment",
-          url: "https://miravo.litmus.dev/docs/templates/water-treatment",
+          url: "https://miravo.litmus.io/docs/templates/water-treatment",
         },
         {
           id: "commercial-building",
           name: "Commercial building",
-          url: "https://miravo.litmus.dev/docs/templates/commercial-building",
+          url: "https://miravo.litmus.io/docs/templates/commercial-building",
         },
         {
           id: "backup-power",
           name: "Backup power",
-          url: "https://miravo.litmus.dev/docs/templates/backup-power",
+          url: "https://miravo.litmus.io/docs/templates/backup-power",
         },
         {
           id: "district-heating",
           name: "District heating",
-          url: "https://miravo.litmus.dev/docs/templates/district-heating",
+          url: "https://miravo.litmus.io/docs/templates/district-heating",
         },
         {
           id: "pharma-cleanroom",
           name: "Pharma cleanroom",
-          url: "https://miravo.litmus.dev/docs/templates/pharma-cleanroom",
+          url: "https://miravo.litmus.io/docs/templates/pharma-cleanroom",
         },
       ],
     }),
@@ -76,10 +76,10 @@ const tools: WebMCPTool[] = [
       "Returns the Miravo documentation index as URLs for further reading. Use to discover available topics.",
     inputSchema: { type: "object", properties: {}, required: [] },
     execute: async () => ({
-      docsIndex: "https://miravo.litmus.dev/llms.txt",
-      fullDocs: "https://miravo.litmus.dev/llms-full.txt",
-      apiSpec: "https://miravo.litmus.dev/openapi.json",
-      skillsIndex: "https://miravo.litmus.dev/.well-known/agent-skills/index.json",
+      docsIndex: "https://miravo.litmus.io/llms.txt",
+      fullDocs: "https://miravo.litmus.io/llms-full.txt",
+      apiSpec: "https://miravo.litmus.io/openapi.json",
+      skillsIndex: "https://miravo.litmus.io/.well-known/agent-skills/index.json",
     }),
   },
 ];

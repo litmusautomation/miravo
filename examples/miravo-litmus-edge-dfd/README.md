@@ -120,7 +120,7 @@ As the plant runs, it simulates three shifts with breaks and tool changeovers, t
 | Utilities  | `vfd-001`          | variable-frequency-drive | Modbus TCP | Drives the coolant pump                           |
 | Utilities  | `genset-001`       | diesel-generator         | Modbus TCP | Standby power                                     |
 
-The plant is [`miravo/acme-detroit/acme-detroit.miravo.yaml`](./miravo/acme-detroit/acme-detroit.miravo.yaml). The six production assets run as one serial line with buffers between stations, so starvation, blocking, scrap and the line's OEE come from the material flow itself. The models are part of Miravo's built-in catalog; explore them, or build your own plant, at [miravo.litmus.dev](https://miravo.litmus.dev).
+The plant is [`miravo/acme-detroit/acme-detroit.miravo.yaml`](./miravo/acme-detroit/acme-detroit.miravo.yaml). The six production assets run as one serial line with buffers between stations, so starvation, blocking, scrap and the line's OEE come from the material flow itself. The models are part of Miravo's built-in catalog; explore them, or build your own plant, at [miravo.litmus.io](https://miravo.litmus.io).
 
 ---
 
@@ -144,4 +144,4 @@ See [`le-setup/README.md`](./le-setup/README.md) for what the setup container do
 - **Panels say "No data" right after start.** OEE and kWh per part need a few minutes of production; the predictive forecasts need 20 minutes of cutting history.
 - **Devices show as disconnected in DeviceHub.** The plant may still be starting. `le-setup` retries the OPC UA devices; `docker compose restart le-setup` reruns it safely.
 
-[Miravo](https://miravo.litmus.dev) is open source. Learn more about Litmus Edge at [litmus.io](https://litmus.io).
+[Miravo](https://miravo.litmus.io) is open source. Learn more about Litmus Edge at [litmus.io](https://litmus.io).

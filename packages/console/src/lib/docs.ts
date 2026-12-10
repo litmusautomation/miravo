@@ -1,1 +1,1 @@
-export const MIRAVO_DOCS_URL = "https://miravo.litmus.dev/docs";
+export const MIRAVO_DOCS_URL = "https://miravo.litmus.io/docs";

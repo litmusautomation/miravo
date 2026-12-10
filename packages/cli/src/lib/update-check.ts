@@ -6,7 +6,7 @@ import type { Command } from "commander";
 import { isJsonLogFormat, isQuiet, writeStatus } from "../logger.ts";
 
 const UPDATE_CHECK_URL = "https://registry.npmjs.org/-/package/@litmusio%2fmiravo/dist-tags";
-const UPDATE_DOCS_URL = "https://miravo.litmus.dev/docs#install-miravo-yourself";
+const UPDATE_DOCS_URL = "https://miravo.litmus.io/docs#install-miravo-yourself";
 const UPDATE_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const UPDATE_CHECK_TIMEOUT_MS = 1_000;
 const UPDATE_CACHE_VERSION = 1;

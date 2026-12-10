@@ -1,6 +1,6 @@
 # Litmus Edge Apply / Cleanup
 
-User docs: https://miravo.litmus.dev/docs/cli/integrations. Implementation notes: `docs/wiki/04-cli.md` (Litmus Edge integration). Flags: `miravo le apply --help`, `miravo le cleanup --help`.
+User docs: https://miravo.litmus.io/docs/cli/integrations. Implementation notes: `docs/wiki/04-cli.md` (Litmus Edge integration). Flags: `miravo le apply --help`, `miravo le cleanup --help`.
 
 ## Apply Flow
 

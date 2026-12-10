@@ -33,7 +33,7 @@ bun run knip | jscpd                 # Detect unused deps | copy-paste code
 
 ## Structure
 
-- **Packages:** `cli/` (Commander), `cli-launcher/` (npm launcher), `console/` (React UI), `content/` (built-in models/templates), `core/` (engine), `protocols/` (modbus, mqtt, opcua), `shared/` (types/Zod/admin contract), `web/` (miravo.litmus.dev docs).
+- **Packages:** `cli/` (Commander), `cli-launcher/` (npm launcher), `console/` (React UI), `content/` (built-in models/templates), `core/` (engine), `protocols/` (modbus, mqtt, opcua), `shared/` (types/Zod/admin contract), `web/` (miravo.litmus.io docs).
 - **Other:** `docs/wiki/` (architecture notes; start at its README), `examples/`, `skills/miravo/` (agent skill), `scripts/`.
 - **Config:** `tests/fixtures/` (stress templates), `biome.json`, `tsconfig.json` (root project refs).
 

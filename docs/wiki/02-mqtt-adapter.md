@@ -2,7 +2,7 @@
 
 The MQTT adapter publishes every asset member as its own MQTT topic derived from `node.browsePath`, with a custom JSON payload (not Sparkplug B). The separate `sparkplug` adapter implements Sparkplug B sessions (see [Sparkplug](11-sparkplug-adapter.md)). Embedded mode publishes straight into an in-process aedes broker; external mode uses mqtt.js over TCP/WebSocket. QoS 0, optional report-by-exception (RBE) filtering, single-flight tick draining with latest-value coalescing, batched publish pacing for large graphs.
 
-Diagrams: `docs/wiki/diagrams/02-mqtt-adapter.md`. User docs: https://miravo.litmus.dev/docs/core/protocols. Config reference: https://miravo.litmus.dev/docs/cli/reference; schema `MQTTProtocolConfigSchema` in `shared/src/schemas/template.ts`.
+Diagrams: `docs/wiki/diagrams/02-mqtt-adapter.md`. User docs: https://miravo.litmus.io/docs/core/protocols. Config reference: https://miravo.litmus.io/docs/cli/reference; schema `MQTTProtocolConfigSchema` in `shared/src/schemas/template.ts`.
 
 ## Modules
 

@@ -2,7 +2,7 @@
 
 Miravo runs a deterministic simulation engine. YAML config -> engine -> tick loop -> member values -> event bus -> protocol adapters. Same seed + same config = identical output.
 
-Diagrams: `docs/wiki/diagrams/01-core-engine.md`. User docs: https://miravo.litmus.dev/docs/core/architecture, `/generators`, `/lifecycle-and-faults`, `/production-lines`, `/persistence`.
+Diagrams: `docs/wiki/diagrams/01-core-engine.md`. User docs: https://miravo.litmus.io/docs/core/architecture, `/generators`, `/lifecycle-and-faults`, `/production-lines`, `/persistence`.
 
 ## Module map
 
@@ -68,7 +68,7 @@ Steps in 5 run per member in one loop, not as global passes. `GeneratorContext.c
 
 ### Observation chain
 
-Effects: `white_noise`, `drift` (AR(1)/OU), `outlier`, `gap`, `noise_burst`, `quantize`, `deadband`, `stuck`. Effect types and params: https://miravo.litmus.dev/docs/core/lifecycle-and-faults.
+Effects: `white_noise`, `drift` (AR(1)/OU), `outlier`, `gap`, `noise_burst`, `quantize`, `deadband`, `stuck`. Effect types and params: https://miravo.litmus.io/docs/core/lifecycle-and-faults.
 
 - **Ordering rule (validated at load):** additive effects (`white_noise`, `drift`, `outlier`, `noise_burst`) first, then `quantize`, then `deadband`/`stuck`. `gap` is unordered. Quantization must follow the noise it digitizes; reporting effects must see the quantized value.
 - Quality folds worst-of; effect `timestamp` is last-writer-wins in chain order.
@@ -94,7 +94,7 @@ Effects: `white_noise`, `drift` (AR(1)/OU), `outlier`, `gap`, `noise_burst`, `qu
 
 ## Generators
 
-Types (formulas: https://miravo.litmus.dev/docs/core/generators):
+Types (formulas: https://miravo.litmus.io/docs/core/generators):
 
 - Leaf: `sine`, `noise`, `random-walk`, `step`, `correlated`, `state-machine`, `ramp`, `mean-reverting-noise`, `timetable`.
 - Composite: `health-dependent` (dispatches by lifecycle stage; imports `leaf.ts`, not `index.ts`, to avoid a cycle).
@@ -122,7 +122,7 @@ Validation: model schema (undeclared port, name collisions), `validateTemplateIn
 
 ## Line layer
 
-`core/src/line/` resolves serial 1:1 production after asset evaluation in every substep. Template `lines[].flow` declares source, stations (explicit assignment IDs, `ideal_cycle_s`, `scrap_rate`, `cycle_cv`, `minor_stops`, `buffer_after`) and the last station feeds an unlimited sink; top-level `shifts` gives weekly patterns, breaks and part-count changeovers (optional `resets: [member]` restarts generated station-model members from their initial value when the changeover starts, e.g. `tool_wear_pct`; non-generated names and the lifecycle `hours_member` are refused by `validateTemplateLifecycle`, which also checks per-asset `maintenance` plans). No joins, routing or BOMs. User contract: https://miravo.litmus.dev/docs/core/production-lines; OEE reference consumer: `examples/oee-reference/`.
+`core/src/line/` resolves serial 1:1 production after asset evaluation in every substep. Template `lines[].flow` declares source, stations (explicit assignment IDs, `ideal_cycle_s`, `scrap_rate`, `cycle_cv`, `minor_stops`, `buffer_after`) and the last station feeds an unlimited sink; top-level `shifts` gives weekly patterns, breaks and part-count changeovers (optional `resets: [member]` restarts generated station-model members from their initial value when the changeover starts, e.g. `tool_wear_pct`; non-generated names and the lifecycle `hours_member` are refused by `validateTemplateLifecycle`, which also checks per-asset `maintenance` plans). No joins, routing or BOMs. User contract: https://miravo.litmus.io/docs/core/production-lines; OEE reference consumer: `examples/oee-reference/`.
 
 - **Read -> resolve -> commit.** Read previous committed station/buffer state, resolve cycle completions event-by-event (upstream first, ties by station index), commit one snapshot via `writeMemberValue` and tick deltas. Independent of asset declaration order.
 - Station instances copy member definitions and append injected members; shared compiled models stay unchanged. Station RNG is an identity-stable fork of the engine seed, independent of declaration order (scrap draws use it).

@@ -3,7 +3,7 @@ import type { Locale } from "@/lib/locales";
 import { withLocale } from "@/lib/locales";
 
 export const SITE_NAME = "Miravo";
-export const SITE_URL = new URL("https://miravo.litmus.dev");
+export const SITE_URL = new URL("https://miravo.litmus.io");
 export const SITE_DESCRIPTION =
   "Open-source factory simulator. Describe a plant and your agent builds it: machines that wear and fail on demand, live over OPC UA, Modbus TCP, S7, MQTT and Sparkplug B.";
 const OG_IMAGE_VERSION = "2026-04-26";

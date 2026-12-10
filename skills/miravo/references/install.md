@@ -11,7 +11,7 @@ Otherwise run the installer.
 macOS and Linux:
 
 ```sh
-curl -fsSL https://miravo.litmus.dev/install | MIRAVO_INSTALL_SKILL=0 bash
+curl -fsSL https://miravo.litmus.io/install | MIRAVO_INSTALL_SKILL=0 bash
 ```
 
 On Alpine or another musl Linux, run `apk add libstdc++ libgcc` first.
@@ -19,7 +19,7 @@ On Alpine or another musl Linux, run `apk add libstdc++ libgcc` first.
 Windows (PowerShell):
 
 ```powershell
-$env:MIRAVO_INSTALL_SKILL = "0"; irm https://miravo.litmus.dev/install.ps1 | iex
+$env:MIRAVO_INSTALL_SKILL = "0"; irm https://miravo.litmus.io/install.ps1 | iex
 ```
 
 Expect `Miravo installed` with a `Path:` ending in `.miravo/bin/miravo` (Windows: `Installed Miravo <version> to ...\Programs\miravo\miravo.exe`). The installer checks the platform and the download's checksum, and adds the folder to the user's PATH for new terminals. `MIRAVO_INSTALL_SKILL=0` skips its skill prompt, which would wait on a terminal you cannot answer.
