@@ -105,6 +105,6 @@ Miravo is the brainchild of [Amine Amaach](https://www.linkedin.com/in/amine-ama
 
 ## License
 
-Miravo is licensed under [Apache-2.0](https://github.com/litmusautomation/miravo/blob/main/LICENSE). See [NOTICE](https://github.com/litmusautomation/miravo/blob/main/NOTICE) for attribution. Third-party components are listed in [THIRD_PARTY_NOTICES.md](https://github.com/litmusautomation/miravo/blob/main/THIRD_PARTY_NOTICES.md); the full dependency list and licence texts ship inside every release package, archive and image.
+Miravo is licensed under [AGPL-3.0-only](https://github.com/litmusautomation/miravo/blob/main/LICENSE). See [NOTICE](https://github.com/litmusautomation/miravo/blob/main/NOTICE) for attribution. Third-party components are listed in [THIRD_PARTY_NOTICES.md](https://github.com/litmusautomation/miravo/blob/main/THIRD_PARTY_NOTICES.md); the full dependency list and licence texts ship inside every release package, archive and image.
 
 "Litmus" and the Litmus logos are trademarks of Litmus Automation. The licence grants no right to use them. Forks and derivative works must use a different name and branding.

@@ -24,9 +24,10 @@ type FooterLink = {
 
 type HomeCopy = {
   agentPrompt: { copiedLabel: string; label: string; prompt: string };
+  authorQuote: { eyebrow: string; name: string; nameHref: string; quote: string; role: string };
   description: string;
   footer: {
-    bottom: { copyright: string };
+    bottom: { copyright: string; license: string };
     credit: {
       lead: string;
       name: string;
@@ -115,6 +116,14 @@ export const homeCopy: Record<Locale, HomeCopy> = {
       label: "Copy prompt",
       copiedLabel: "Copied!",
       prompt: AGENT_PROMPT,
+    },
+    authorQuote: {
+      eyebrow: "From the author",
+      quote:
+        "I built Miravo so the software written for factories can be tested against something that behaves like one. Agents will be making these calls soon, and that only works if you can rehearse it somewhere safe first.",
+      name: "Amine Amaach",
+      nameHref: "https://www.linkedin.com/in/amine-amaach",
+      role: "Lead Engineer, Miravo",
     },
     metaDescription:
       "Open-source factory simulator. Describe a plant and your agent builds it: machines that wear and fail on demand, live over OPC UA, Modbus TCP, S7, MQTT and Sparkplug B.",
@@ -526,7 +535,7 @@ export const homeCopy: Record<Locale, HomeCopy> = {
         {
           question: "Is Miravo open source?",
           answer:
-            "Yes, under Apache 2.0. It runs on your machine, needs no license key and sends no telemetry.",
+            "Yes, under AGPL 3.0. It runs on your machine, needs no license key and sends no telemetry.",
           href: "/docs",
         },
         {
@@ -601,14 +610,15 @@ export const homeCopy: Record<Locale, HomeCopy> = {
         },
       ],
       bottom: {
-        copyright: "Apache-2.0",
+        copyright: "© 2026 Litmus Automation Inc.",
+        license: "AGPL-3.0-only",
       },
       credit: {
-        lead: "Created by",
+        lead: "Made with ❤️ by",
         name: "Amine Amaach",
         nameHref: "https://www.linkedin.com/in/amine-amaach",
         between: "at",
-        org: "Litmus",
+        org: "Litmus Labs",
         orgHref: "https://litmus.io",
       },
     },
@@ -618,6 +628,14 @@ export const homeCopy: Record<Locale, HomeCopy> = {
       label: "Copier le prompt",
       copiedLabel: "Copié !",
       prompt: AGENT_PROMPT,
+    },
+    authorQuote: {
+      eyebrow: "Par l'auteur",
+      quote:
+        "J'ai créé Miravo pour que les logiciels écrits pour l'usine puissent être testés face à quelque chose qui se comporte comme une usine. Les agents prendront bientôt ces décisions, et cela ne marche que si l'on peut les répéter dans un environnement sûr.",
+      name: "Amine Amaach",
+      nameHref: "https://www.linkedin.com/in/amine-amaach",
+      role: "Lead Engineer, Miravo",
     },
     metaDescription:
       "Simulateur d'usine open source. Décrivez une installation et votre agent la construit : des machines qui s'usent et tombent en panne à la demande, en direct sur OPC UA, Modbus TCP, S7, MQTT et Sparkplug B.",
@@ -1044,7 +1062,7 @@ export const homeCopy: Record<Locale, HomeCopy> = {
         {
           question: "Miravo est-il open source ?",
           answer:
-            "Oui, sous licence Apache 2.0. Il tourne sur votre machine, sans clé de licence ni télémétrie.",
+            "Oui, sous licence AGPL 3.0. Il tourne sur votre machine, sans clé de licence ni télémétrie.",
           href: "/docs",
         },
         {
@@ -1119,14 +1137,15 @@ export const homeCopy: Record<Locale, HomeCopy> = {
         },
       ],
       bottom: {
-        copyright: "Apache-2.0",
+        copyright: "© 2026 Litmus Automation Inc.",
+        license: "AGPL-3.0-only",
       },
       credit: {
-        lead: "Créé par",
+        lead: "Développé avec ❤️ par",
         name: "Amine Amaach",
         nameHref: "https://www.linkedin.com/in/amine-amaach",
         between: "chez",
-        org: "Litmus",
+        org: "Litmus Labs",
         orgHref: "https://litmus.io",
       },
     },

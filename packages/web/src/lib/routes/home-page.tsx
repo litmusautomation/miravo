@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { AssetModelGallery } from "@/components/site/asset-model-gallery";
+import { AuthorQuote } from "@/components/site/author-quote";
 import { FaqSection } from "@/components/site/faq-section";
 import { GetStartedCta } from "@/components/site/get-started-cta";
 import { HomeHero } from "@/components/site/home-hero";
@@ -40,6 +41,7 @@ export function HomePageContent({ locale }: { locale: Locale }) {
       <ProtocolBus locale={locale} />
       <IntegrationsSpotlight locale={locale} />
       <UseCasesBench locale={locale} />
+      <AuthorQuote locale={locale} />
       <GetStartedCta locale={locale} />
       <FaqSection locale={locale} />
       <SiteFooter locale={locale} />

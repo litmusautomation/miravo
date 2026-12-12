@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "description": "Sparkplug B Edge Node adapter for Miravo",
-  "license": "Apache-2.0",
+  "license": "AGPL-3.0-only",
   "exports": {
     ".": "./src/index.ts"
   },
