@@ -526,7 +526,7 @@ export const homeCopy: Record<Locale, HomeCopy> = {
         {
           question: "Is Miravo open source?",
           answer:
-            "Yes, under Apache 2.0. It runs on your machine, needs no license key and sends no telemetry.",
+            "Yes, under AGPL 3.0. It runs on your machine, needs no license key and sends no telemetry.",
           href: "/docs",
         },
         {
@@ -1044,7 +1044,7 @@ export const homeCopy: Record<Locale, HomeCopy> = {
         {
           question: "Miravo est-il open source ?",
           answer:
-            "Oui, sous licence Apache 2.0. Il tourne sur votre machine, sans clé de licence ni télémétrie.",
+            "Oui, sous licence AGPL 3.0. Il tourne sur votre machine, sans clé de licence ni télémétrie.",
           href: "/docs",
         },
         {

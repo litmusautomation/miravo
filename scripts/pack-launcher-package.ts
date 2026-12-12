@@ -68,7 +68,7 @@ async function main(): Promise<void> {
       "codex",
     ],
     homepage: "https://miravo.litmus.io",
-    license: "Apache-2.0",
+    license: "AGPL-3.0-only",
     repository: {
       type: "git",
       url: "git+https://github.com/litmusautomation/miravo.git",

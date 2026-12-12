@@ -62,6 +62,6 @@ Report vulnerabilities privately. See [SECURITY.md](SECURITY.md).
 
 ## License
 
-Contributions are licensed under [Apache-2.0](LICENSE).
+Contributions are licensed under [AGPL-3.0-only](LICENSE).
 
 Support is community-driven; see [Contributing, security and support](README.md#contributing-security-and-support).
