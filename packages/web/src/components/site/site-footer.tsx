@@ -55,6 +55,29 @@ export function SiteFooter({ locale }: { locale: Locale }) {
             <p className="mt-6 max-w-[42ch] text-[clamp(1rem,1.05vw,1.1rem)] leading-[1.55] text-(--miravo-muted-foreground)">
               {ui.tagline}
             </p>
+            <a
+              aria-label="Litmus"
+              className="mt-8 inline-flex items-center gap-2.5 rounded-(--miravo-radius-tight) opacity-80 transition-opacity duration-(--miravo-duration-base) hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--miravo-ring) focus-visible:ring-offset-2 focus-visible:ring-offset-(--miravo-chrome)"
+              href="https://litmus.io"
+              rel="noreferrer"
+              target="_blank"
+            >
+              <span
+                aria-hidden="true"
+                className="font-semibold text-[0.7rem] uppercase tracking-[0.22em] text-(--miravo-muted-foreground)"
+                style={{ fontFamily: FIRA }}
+              >
+                by
+              </span>
+              <Image
+                alt="Litmus"
+                className="h-10 w-auto"
+                height={69}
+                src="/litmus-wordmark.svg"
+                unoptimized
+                width={200}
+              />
+            </a>
           </div>
 
           <div className="grid grid-cols-2 gap-x-8 gap-y-12 lg:col-span-7">
@@ -95,12 +118,15 @@ export function SiteFooter({ locale }: { locale: Locale }) {
         </div>
 
         <div className="mt-20 flex flex-col-reverse items-start gap-4 border-fd-border border-t pt-6 sm:flex-row sm:items-center sm:justify-between">
-          <p
-            className="font-semibold text-[0.7rem] uppercase tracking-[0.22em] text-(--miravo-muted-foreground)"
-            style={{ fontFamily: FIRA }}
-          >
-            {ui.bottom.copyright}
-          </p>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <p
+              className="font-semibold text-[0.7rem] uppercase tracking-[0.22em] text-(--miravo-muted-foreground)"
+              style={{ fontFamily: FIRA }}
+            >
+              {ui.bottom.license}
+            </p>
+            <p className="text-[0.9rem] text-(--miravo-muted-foreground)">{ui.bottom.copyright}</p>
+          </div>
           <CreditLine className="text-[0.9rem] text-(--miravo-muted-foreground)" locale={locale} />
         </div>
       </div>

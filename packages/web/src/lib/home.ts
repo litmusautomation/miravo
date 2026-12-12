@@ -27,7 +27,7 @@ type HomeCopy = {
   authorQuote: { eyebrow: string; name: string; nameHref: string; quote: string; role: string };
   description: string;
   footer: {
-    bottom: { copyright: string };
+    bottom: { copyright: string; license: string };
     credit: {
       lead: string;
       name: string;
@@ -610,14 +610,15 @@ export const homeCopy: Record<Locale, HomeCopy> = {
         },
       ],
       bottom: {
-        copyright: "Apache-2.0",
+        copyright: "© 2026 Litmus Automation Inc.",
+        license: "AGPL-3.0-only",
       },
       credit: {
-        lead: "Created by",
+        lead: "Made with ❤️ by",
         name: "Amine Amaach",
         nameHref: "https://www.linkedin.com/in/amine-amaach",
         between: "at",
-        org: "Litmus",
+        org: "Litmus Labs",
         orgHref: "https://litmus.io",
       },
     },
@@ -628,7 +629,6 @@ export const homeCopy: Record<Locale, HomeCopy> = {
       copiedLabel: "Copié !",
       prompt: AGENT_PROMPT,
     },
-    metaDescription:
     authorQuote: {
       eyebrow: "Par l'auteur",
       quote:
@@ -637,6 +637,7 @@ export const homeCopy: Record<Locale, HomeCopy> = {
       nameHref: "https://www.linkedin.com/in/amine-amaach",
       role: "Lead Engineer, Miravo",
     },
+    metaDescription:
       "Simulateur d'usine open source. Décrivez une installation et votre agent la construit : des machines qui s'usent et tombent en panne à la demande, en direct sur OPC UA, Modbus TCP, S7, MQTT et Sparkplug B.",
     description:
       "Miravo est un simulateur d'usine open source. Dites à votre agent l'usine qu'il vous faut : il la construit, la lance et vous donne les endpoints. Cassez ensuite une machine et regardez votre logiciel réagir.",
@@ -1136,14 +1137,15 @@ export const homeCopy: Record<Locale, HomeCopy> = {
         },
       ],
       bottom: {
-        copyright: "Apache-2.0",
+        copyright: "© 2026 Litmus Automation Inc.",
+        license: "AGPL-3.0-only",
       },
       credit: {
-        lead: "Créé par",
+        lead: "Développé avec ❤️ par",
         name: "Amine Amaach",
         nameHref: "https://www.linkedin.com/in/amine-amaach",
         between: "chez",
-        org: "Litmus",
+        org: "Litmus Labs",
         orgHref: "https://litmus.io",
       },
     },
