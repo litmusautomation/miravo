@@ -25,12 +25,15 @@ type JsonObject = Record<string, unknown>;
 
 interface CommittedDevice {
   readonly Dev: {
+    readonly id: string;
     readonly driverId: string;
     readonly meta_tags: string | JsonObject;
     readonly settings: string | JsonObject;
   };
   readonly Registers: readonly {
     readonly name: string;
+    readonly id: string;
+    readonly deviceId: string;
     readonly tag_name: string;
     readonly value_type: string;
     readonly settings: string | JsonObject;
@@ -46,7 +49,7 @@ function addressKey(
 ): string {
   const address = String(settings.get("address"));
   return protocol === "modbus"
-    ? address
+    ? `${name} @${address} ${valueType}`
     : `${name} DB${settings.get("DB")} @${address} ${valueType}`;
 }
 
@@ -112,6 +115,14 @@ async function committedAddresses(
   protocol: AddressedProtocol,
 ): Promise<Map<string, string>> {
   const addresses = new Map<string, string>();
+  const occupied = new Set<string>();
+  const widths = new Map(
+    Object.entries(
+      protocol === "modbus"
+        ? { word: 1, float32: 2, uint32: 2 }
+        : { bool: 1, uint: 2, udint: 4, lreal: 8, string: 256 },
+    ),
+  );
   for (const device of await committedDevices()) {
     const { Dev, Registers } = device;
     const { templateId, assetId } = markerOf(device);
@@ -122,10 +133,20 @@ async function committedAddresses(
       const settings = new Map(
         Object.entries(asObject(register.settings)).map(([key, value]) => [key, String(value)]),
       );
-      addresses.set(
-        `${assetId}/${register.tag_name}`,
-        addressKey(protocol, register.name, register.value_type, settings),
-      );
+      const key = `${assetId}/${register.tag_name}`;
+      expect(addresses.has(key)).toBe(false);
+      const width = widths.get(register.value_type);
+      if (!width) throw new Error(`Check the ${protocol} width of ${key}: ${register.value_type}`);
+      const db = protocol === "s7" ? Number(settings.get("DB")) : 1;
+      expect(Number.isInteger(db) && db >= 1 && db <= 65535).toBe(true);
+      const offset = Number(settings.get("address")) / (register.name === "DB(bit)" ? 10 : 1);
+      expect(Number.isInteger(offset) && offset >= 0 && offset + width <= 65536).toBe(true);
+      for (let i = offset; i < offset + width; i++) {
+        const slot = `${db}:${i}`;
+        expect(occupied.has(slot), `${key} overlaps ${slot}`).toBe(false);
+        occupied.add(slot);
+      }
+      addresses.set(key, addressKey(protocol, register.name, register.value_type, settings));
     }
   }
   return addresses;
@@ -143,15 +164,14 @@ describe("Litmus demo le-template.json addresses", () => {
 
       const assets = new Set([...planned.keys()].map((key) => key.split("/")[0]));
       expect([...assets].sort()).toEqual([...devices]);
-      // Fix on failure: re-apply the plant to a Litmus Edge, re-export, and run
-      // examples/miravo-litmus-edge-dfd/scripts/clean-le-template.ts.
+      // Refresh with bun examples/miravo-litmus-edge-dfd/scripts/refresh-registers.ts.
       expect(Object.fromEntries([...committed].sort())).toEqual(
         Object.fromEntries([...planned].sort()),
       );
     },
   );
 
-  test("every device dials its planned controller host, which the miravo service answers", async () => {
+  test("every device has the planned tags and dials its controller through a Miravo alias", async () => {
     const compose = parseYAML(await Bun.file(join(DEMO_DIR, "docker-compose.yml")).text()) as {
       services: {
         miravo: {
@@ -162,13 +182,25 @@ describe("Litmus demo le-template.json addresses", () => {
     };
     const { environment, networks } = compose.services.miravo;
     const desired = await planSite(TEMPLATE_ID, environment["LE_SOURCE_HOSTNAME"] ?? "");
-    const planned = new Map(desired.devices.map((d) => [d.assetId, d.properties]));
+    const planned = new Map(desired.devices.map((d) => [d.assetId, d]));
+    const ids = new Set<string>();
 
     const dialed = new Set<string>();
     for (const device of await committedDevices()) {
       const { assetId = "" } = markerOf(device);
       const settings = asObject(device.Dev.settings);
-      const properties = planned.get(assetId) ?? [];
+      const match = planned.get(assetId);
+      if (!match) throw new Error(`Unexpected or duplicate device: ${assetId}`);
+      const properties = match.properties;
+      expect(device.Registers.map((r) => [r.tag_name, r.name, r.value_type]).sort()).toEqual(
+        match.tags.map((t) => [t.tagName, t.name, t.valueType]).sort(),
+      );
+      for (const register of device.Registers) {
+        expect(register.deviceId).toBe(device.Dev.id);
+        expect(ids.has(register.id)).toBe(false);
+        ids.add(register.id);
+      }
+      planned.delete(assetId);
       expect(properties.length).toBeGreaterThan(0);
       for (const { Key, Value } of properties)
         expect([assetId, Key, settings[Key]]).toEqual([assetId, Key, Value]);
@@ -176,6 +208,7 @@ describe("Litmus demo le-template.json addresses", () => {
         if (Key === "ServerURL") dialed.add(new URL(Value).hostname);
         else if (Key === "networkAddress" || Key === "Address") dialed.add(Value);
     }
+    expect(planned.size).toBe(0);
     expect([...dialed].sort()).toEqual([...(networks["plant"]?.aliases ?? [])].sort());
   });
 });

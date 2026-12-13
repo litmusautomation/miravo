@@ -2877,6 +2877,118 @@
               "model": "cnc-spindle",
               "uns_path": "AcmePrecision/Detroit/Production/Line-1/cnc-op10/run_id"
             }
+          },
+          {
+            "deviceId": "04544695-8c37-404a-9a91-a309cb6dbf64",
+            "id": "6267cd09-6002-5b5c-b29e-9f71d3fe30bb",
+            "name": "ns=1;s=AcmePrecision/Detroit/Production/Line-1/cnc-op10/standalone_speed_setpoint",
+            "tag_name": "standalone_speed_setpoint",
+            "value_type": "float64",
+            "meta": {
+              "access": "read",
+              "asset": "cnc-op10",
+              "eu_range_max": "12000",
+              "eu_range_min": "0",
+              "model": "cnc-spindle",
+              "unit": "rpm",
+              "uns_path": "AcmePrecision/Detroit/Production/Line-1/cnc-op10/standalone_speed_setpoint"
+            }
+          },
+          {
+            "deviceId": "04544695-8c37-404a-9a91-a309cb6dbf64",
+            "id": "f0151734-e0a3-5f21-8220-817eb37b1da1",
+            "name": "ns=1;s=AcmePrecision/Detroit/Production/Line-1/cnc-op10/finishing",
+            "tag_name": "finishing",
+            "value_type": "float64",
+            "meta": {
+              "access": "read",
+              "asset": "cnc-op10",
+              "eu_range_max": "1",
+              "eu_range_min": "0",
+              "model": "cnc-spindle",
+              "unit": "pu",
+              "uns_path": "AcmePrecision/Detroit/Production/Line-1/cnc-op10/finishing"
+            }
+          },
+          {
+            "deviceId": "04544695-8c37-404a-9a91-a309cb6dbf64",
+            "id": "3236b5b6-4693-5a8d-bc1e-fe1250ea7a52",
+            "name": "ns=1;s=AcmePrecision/Detroit/Production/Line-1/cnc-op10/standalone_load_demand",
+            "tag_name": "standalone_load_demand",
+            "value_type": "float64",
+            "meta": {
+              "access": "read",
+              "asset": "cnc-op10",
+              "eu_range_max": "100",
+              "eu_range_min": "0",
+              "model": "cnc-spindle",
+              "unit": "%",
+              "uns_path": "AcmePrecision/Detroit/Production/Line-1/cnc-op10/standalone_load_demand"
+            }
+          },
+          {
+            "deviceId": "04544695-8c37-404a-9a91-a309cb6dbf64",
+            "id": "6d061bd1-4110-5f53-af35-a6597cb44f2f",
+            "name": "ns=1;s=AcmePrecision/Detroit/Production/Line-1/cnc-op10/cooling_demand_kw",
+            "tag_name": "cooling_demand_kw",
+            "value_type": "float64",
+            "meta": {
+              "access": "read",
+              "asset": "cnc-op10",
+              "eu_range_max": "22",
+              "eu_range_min": "0",
+              "model": "cnc-spindle",
+              "unit": "kW",
+              "uns_path": "AcmePrecision/Detroit/Production/Line-1/cnc-op10/cooling_demand_kw"
+            }
+          },
+          {
+            "deviceId": "04544695-8c37-404a-9a91-a309cb6dbf64",
+            "id": "3c74a966-8ce8-5ccb-ba0c-18c150cd0fed",
+            "name": "ns=1;s=AcmePrecision/Detroit/Production/Line-1/cnc-op10/cooling_delivered_kw",
+            "tag_name": "cooling_delivered_kw",
+            "value_type": "float64",
+            "meta": {
+              "access": "read",
+              "asset": "cnc-op10",
+              "eu_range_max": "22",
+              "eu_range_min": "0",
+              "model": "cnc-spindle",
+              "unit": "kW",
+              "uns_path": "AcmePrecision/Detroit/Production/Line-1/cnc-op10/cooling_delivered_kw"
+            }
+          },
+          {
+            "deviceId": "04544695-8c37-404a-9a91-a309cb6dbf64",
+            "id": "a5f7b55d-6dc0-5c4f-99ba-76ab7d02ac26",
+            "name": "ns=1;s=AcmePrecision/Detroit/Production/Line-1/cnc-op10/sump_temp",
+            "tag_name": "sump_temp",
+            "value_type": "float64",
+            "meta": {
+              "access": "read",
+              "asset": "cnc-op10",
+              "eu_range_max": "45",
+              "eu_range_min": "15",
+              "model": "cnc-spindle",
+              "unit": "degC",
+              "uns_path": "AcmePrecision/Detroit/Production/Line-1/cnc-op10/sump_temp"
+            }
+          },
+          {
+            "deviceId": "04544695-8c37-404a-9a91-a309cb6dbf64",
+            "id": "c7f4ffaa-1ba3-58fc-b576-bd6f8680e9e3",
+            "name": "ns=1;s=AcmePrecision/Detroit/Production/Line-1/cnc-op10/coolant_run_inhibit",
+            "tag_name": "coolant_run_inhibit",
+            "value_type": "float64",
+            "meta": {
+              "access": "read",
+              "asset": "cnc-op10",
+              "eu_range_max": "1",
+              "eu_range_min": "0",
+              "model": "cnc-spindle",
+              "unit": "pu",
+              "uns_path": "AcmePrecision/Detroit/Production/Line-1/cnc-op10/coolant_run_inhibit"
+            }
           }
         ]
       },
@@ -3397,6 +3509,109 @@
               "model": "industrial-robot",
               "uns_path": "AcmePrecision/Detroit/Production/Line-1/robot-pack/time_down_planned_s"
             }
+          },
+          {
+            "deviceId": "0d25af22-6bb2-425c-ae9f-80fdde3870bf",
+            "id": "b737ac2a-fcde-5b4e-b2e6-17600c9b6f09",
+            "name": "ns=1;s=AcmePrecision/Detroit/Production/Line-1/robot-pack/motion_request",
+            "tag_name": "motion_request",
+            "value_type": "float64",
+            "meta": {
+              "access": "read",
+              "asset": "robot-pack",
+              "eu_range_max": "1",
+              "eu_range_min": "0",
+              "model": "industrial-robot",
+              "unit": "pu",
+              "uns_path": "AcmePrecision/Detroit/Production/Line-1/robot-pack/motion_request"
+            }
+          },
+          {
+            "deviceId": "0d25af22-6bb2-425c-ae9f-80fdde3870bf",
+            "id": "f50661fb-79b5-595f-81a6-85be091f8440",
+            "name": "ns=1;s=AcmePrecision/Detroit/Production/Line-1/robot-pack/motion_enabled",
+            "tag_name": "motion_enabled",
+            "value_type": "bool",
+            "meta": {
+              "access": "read",
+              "asset": "robot-pack",
+              "model": "industrial-robot",
+              "uns_path": "AcmePrecision/Detroit/Production/Line-1/robot-pack/motion_enabled"
+            }
+          },
+          {
+            "deviceId": "0d25af22-6bb2-425c-ae9f-80fdde3870bf",
+            "id": "2cc8a3ab-7d68-571c-8416-7211de51f5d2",
+            "name": "ns=1;s=AcmePrecision/Detroit/Production/Line-1/robot-pack/standalone_cycle_s",
+            "tag_name": "standalone_cycle_s",
+            "value_type": "float64",
+            "meta": {
+              "access": "read",
+              "asset": "robot-pack",
+              "eu_range_max": "1800",
+              "eu_range_min": "0",
+              "model": "industrial-robot",
+              "unit": "s",
+              "uns_path": "AcmePrecision/Detroit/Production/Line-1/robot-pack/standalone_cycle_s"
+            }
+          },
+          {
+            "deviceId": "0d25af22-6bb2-425c-ae9f-80fdde3870bf",
+            "id": "f3cbb888-55b9-5a3b-8710-7b065cd7ee77",
+            "name": "ns=1;s=AcmePrecision/Detroit/Production/Line-1/robot-pack/air_demand_cfm",
+            "tag_name": "air_demand_cfm",
+            "value_type": "float64",
+            "meta": {
+              "access": "read",
+              "asset": "robot-pack",
+              "eu_range_max": "4",
+              "eu_range_min": "0",
+              "model": "industrial-robot",
+              "unit": "cfm",
+              "uns_path": "AcmePrecision/Detroit/Production/Line-1/robot-pack/air_demand_cfm"
+            }
+          },
+          {
+            "deviceId": "0d25af22-6bb2-425c-ae9f-80fdde3870bf",
+            "id": "6f8fcd43-d133-56d2-a071-ac81a77ee862",
+            "name": "ns=1;s=AcmePrecision/Detroit/Production/Line-1/robot-pack/moving_seconds",
+            "tag_name": "moving_seconds",
+            "value_type": "float64",
+            "meta": {
+              "access": "read",
+              "asset": "robot-pack",
+              "model": "industrial-robot",
+              "unit": "s",
+              "uns_path": "AcmePrecision/Detroit/Production/Line-1/robot-pack/moving_seconds"
+            }
+          },
+          {
+            "deviceId": "0d25af22-6bb2-425c-ae9f-80fdde3870bf",
+            "id": "f3da4e98-3ff7-582d-9a26-89772908a5bc",
+            "name": "ns=1;s=AcmePrecision/Detroit/Production/Line-1/robot-pack/packed_total",
+            "tag_name": "packed_total",
+            "value_type": "uint32",
+            "meta": {
+              "access": "read",
+              "asset": "robot-pack",
+              "model": "industrial-robot",
+              "unit": "count",
+              "uns_path": "AcmePrecision/Detroit/Production/Line-1/robot-pack/packed_total"
+            }
+          },
+          {
+            "deviceId": "0d25af22-6bb2-425c-ae9f-80fdde3870bf",
+            "id": "7d0b6f76-3599-5f08-a80a-65015e77e34b",
+            "name": "ns=1;s=AcmePrecision/Detroit/Production/Line-1/robot-pack/dispatch_origin_s",
+            "tag_name": "dispatch_origin_s",
+            "value_type": "float64",
+            "meta": {
+              "access": "read",
+              "asset": "robot-pack",
+              "model": "industrial-robot",
+              "unit": "s",
+              "uns_path": "AcmePrecision/Detroit/Production/Line-1/robot-pack/dispatch_origin_s"
+            }
           }
         ]
       },
@@ -3437,7 +3652,7 @@
             },
             "settings": {
               "DB": "1",
-              "address": "1674",
+              "address": "1724",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -3459,7 +3674,7 @@
             },
             "settings": {
               "DB": "1",
-              "address": "1146",
+              "address": "1188",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -3481,7 +3696,7 @@
             },
             "settings": {
               "DB": "1",
-              "address": "582",
+              "address": "590",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -3503,7 +3718,7 @@
             },
             "settings": {
               "DB": "1",
-              "address": "1972",
+              "address": "2030",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -3525,7 +3740,7 @@
             },
             "settings": {
               "DB": "1",
-              "address": "606",
+              "address": "614",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -3544,7 +3759,7 @@
             },
             "settings": {
               "DB": "1",
-              "address": "16980",
+              "address": "17480",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -3566,7 +3781,7 @@
             },
             "settings": {
               "DB": "1",
-              "address": "614",
+              "address": "638",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -3585,7 +3800,7 @@
             },
             "settings": {
               "DB": "1",
-              "address": "6300",
+              "address": "6540",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -3607,7 +3822,7 @@
             },
             "settings": {
               "DB": "1",
-              "address": "1666",
+              "address": "1716",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -3627,7 +3842,7 @@
             },
             "settings": {
               "DB": "1",
-              "address": "632",
+              "address": "656",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -3649,7 +3864,7 @@
             },
             "settings": {
               "DB": "1",
-              "address": "546",
+              "address": "554",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -3671,7 +3886,7 @@
             },
             "settings": {
               "DB": "1",
-              "address": "512",
+              "address": "520",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -3693,7 +3908,7 @@
             },
             "settings": {
               "DB": "1",
-              "address": "570",
+              "address": "578",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -3715,7 +3930,7 @@
             },
             "settings": {
               "DB": "1",
-              "address": "598",
+              "address": "606",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -3737,7 +3952,7 @@
             },
             "settings": {
               "DB": "1",
-              "address": "1964",
+              "address": "2022",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -3756,7 +3971,7 @@
             },
             "settings": {
               "DB": "1",
-              "address": "5200",
+              "address": "5280",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -3778,7 +3993,7 @@
             },
             "settings": {
               "DB": "1",
-              "address": "522",
+              "address": "530",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -3800,7 +4015,7 @@
             },
             "settings": {
               "DB": "1",
-              "address": "1956",
+              "address": "2014",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -3822,7 +4037,7 @@
             },
             "settings": {
               "DB": "1",
-              "address": "554",
+              "address": "562",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -3843,7 +4058,7 @@
             },
             "settings": {
               "DB": "1",
-              "address": "530",
+              "address": "538",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -3865,7 +4080,7 @@
             },
             "settings": {
               "DB": "1",
-              "address": "538",
+              "address": "546",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -3887,7 +4102,7 @@
             },
             "settings": {
               "DB": "1",
-              "address": "1682",
+              "address": "1732",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -3909,7 +4124,7 @@
             },
             "settings": {
               "DB": "1",
-              "address": "562",
+              "address": "570",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -3931,7 +4146,7 @@
             },
             "settings": {
               "DB": "1",
-              "address": "574",
+              "address": "582",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -3953,7 +4168,7 @@
             },
             "settings": {
               "DB": "1",
-              "address": "590",
+              "address": "598",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -3975,7 +4190,7 @@
             },
             "settings": {
               "DB": "1",
-              "address": "622",
+              "address": "646",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -3997,7 +4212,7 @@
             },
             "settings": {
               "DB": "1",
-              "address": "1690",
+              "address": "1740",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -4016,7 +4231,7 @@
             },
             "settings": {
               "DB": "1",
-              "address": "1700",
+              "address": "1750",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -4035,7 +4250,7 @@
             },
             "settings": {
               "DB": "1",
-              "address": "1410",
+              "address": "1460",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -4054,7 +4269,7 @@
             },
             "settings": {
               "DB": "1",
-              "address": "1154",
+              "address": "1196",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -4092,7 +4307,7 @@
             },
             "settings": {
               "DB": "1",
-              "address": "890",
+              "address": "932",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -4111,7 +4326,7 @@
             },
             "settings": {
               "DB": "1",
-              "address": "634",
+              "address": "674",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -4131,6 +4346,179 @@
             "settings": {
               "DB": "1",
               "address": "256",
+              "count": "1",
+              "pollingInterval": "1000"
+            }
+          },
+          {
+            "deviceId": "383d275f-e73b-442f-8a16-d862204a04af",
+            "id": "1856593e-6be8-54f2-9ba8-ff6a927a3287",
+            "name": "DB",
+            "tag_name": "measured_flow",
+            "value_type": "lreal",
+            "meta": {
+              "access": "read",
+              "asset": "chiller-001",
+              "eu_range_max": "1",
+              "eu_range_min": "0",
+              "model": "industrial-chiller",
+              "unit": "pu",
+              "uns_path": "AcmePrecision/Detroit/Utilities/Process-Cooling/chiller-001/measured_flow"
+            },
+            "settings": {
+              "DB": "1",
+              "address": "1452",
+              "count": "1",
+              "pollingInterval": "1000"
+            }
+          },
+          {
+            "deviceId": "383d275f-e73b-442f-8a16-d862204a04af",
+            "id": "2100a920-6777-57f7-b8d2-a55e837748ae",
+            "name": "DB",
+            "tag_name": "cooling_permit",
+            "value_type": "lreal",
+            "meta": {
+              "access": "read",
+              "asset": "chiller-001",
+              "eu_range_max": "1",
+              "eu_range_min": "0",
+              "model": "industrial-chiller",
+              "unit": "pu",
+              "uns_path": "AcmePrecision/Detroit/Utilities/Process-Cooling/chiller-001/cooling_permit"
+            },
+            "settings": {
+              "DB": "1",
+              "address": "622",
+              "count": "1",
+              "pollingInterval": "1000"
+            }
+          },
+          {
+            "deviceId": "383d275f-e73b-442f-8a16-d862204a04af",
+            "id": "c2623d4e-42aa-5dfb-8285-01e8b001588c",
+            "name": "DB",
+            "tag_name": "flow_demand_lpm",
+            "value_type": "lreal",
+            "meta": {
+              "access": "read",
+              "asset": "chiller-001",
+              "eu_range_max": "1000",
+              "eu_range_min": "0",
+              "model": "industrial-chiller",
+              "unit": "L/min",
+              "uns_path": "AcmePrecision/Detroit/Utilities/Process-Cooling/chiller-001/flow_demand_lpm"
+            },
+            "settings": {
+              "DB": "1",
+              "address": "658",
+              "count": "1",
+              "pollingInterval": "1000"
+            }
+          },
+          {
+            "deviceId": "383d275f-e73b-442f-8a16-d862204a04af",
+            "id": "f53b94e3-2a75-5142-a741-099ff0c1d0dc",
+            "name": "DB",
+            "tag_name": "flow_proven",
+            "value_type": "lreal",
+            "meta": {
+              "access": "read",
+              "asset": "chiller-001",
+              "eu_range_max": "1",
+              "eu_range_min": "0",
+              "model": "industrial-chiller",
+              "unit": "pu",
+              "uns_path": "AcmePrecision/Detroit/Utilities/Process-Cooling/chiller-001/flow_proven"
+            },
+            "settings": {
+              "DB": "1",
+              "address": "666",
+              "count": "1",
+              "pollingInterval": "1000"
+            }
+          },
+          {
+            "deviceId": "383d275f-e73b-442f-8a16-d862204a04af",
+            "id": "86cdbf41-f776-51ad-a1c1-b66f6c2fd172",
+            "name": "DB",
+            "tag_name": "standby_power_kw",
+            "value_type": "lreal",
+            "meta": {
+              "access": "read",
+              "asset": "chiller-001",
+              "eu_range_max": "1",
+              "eu_range_min": "0",
+              "model": "industrial-chiller",
+              "unit": "kW",
+              "uns_path": "AcmePrecision/Detroit/Utilities/Process-Cooling/chiller-001/standby_power_kw"
+            },
+            "settings": {
+              "DB": "1",
+              "address": "2006",
+              "count": "1",
+              "pollingInterval": "1000"
+            }
+          },
+          {
+            "deviceId": "383d275f-e73b-442f-8a16-d862204a04af",
+            "id": "c4b90425-488e-5414-bff6-80f8281b7e51",
+            "name": "DB(bit)",
+            "tag_name": "internal_pump",
+            "value_type": "bool",
+            "meta": {
+              "access": "read",
+              "asset": "chiller-001",
+              "model": "industrial-chiller",
+              "uns_path": "AcmePrecision/Detroit/Utilities/Process-Cooling/chiller-001/internal_pump"
+            },
+            "settings": {
+              "DB": "1",
+              "address": "9300",
+              "count": "1",
+              "pollingInterval": "1000"
+            }
+          },
+          {
+            "deviceId": "383d275f-e73b-442f-8a16-d862204a04af",
+            "id": "529bcff0-29f6-5674-bdbc-35e7b2f9e3d2",
+            "name": "DB",
+            "tag_name": "available_capacity_kw",
+            "value_type": "lreal",
+            "meta": {
+              "access": "read",
+              "asset": "chiller-001",
+              "eu_range_max": "220",
+              "eu_range_min": "0",
+              "model": "industrial-chiller",
+              "unit": "kW",
+              "uns_path": "AcmePrecision/Detroit/Utilities/Process-Cooling/chiller-001/available_capacity_kw"
+            },
+            "settings": {
+              "DB": "1",
+              "address": "512",
+              "count": "1",
+              "pollingInterval": "1000"
+            }
+          },
+          {
+            "deviceId": "383d275f-e73b-442f-8a16-d862204a04af",
+            "id": "91de5157-f091-5e59-b071-3fdbaf21ad38",
+            "name": "DB",
+            "tag_name": "cooling_service_pu",
+            "value_type": "lreal",
+            "meta": {
+              "access": "read",
+              "asset": "chiller-001",
+              "eu_range_max": "1",
+              "eu_range_min": "0",
+              "model": "industrial-chiller",
+              "unit": "pu",
+              "uns_path": "AcmePrecision/Detroit/Utilities/Process-Cooling/chiller-001/cooling_service_pu"
+            },
+            "settings": {
+              "DB": "1",
+              "address": "630",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -4653,6 +5041,109 @@
               "asset": "robot-transfer",
               "model": "industrial-robot",
               "uns_path": "AcmePrecision/Detroit/Production/Line-1/robot-transfer/scheduled_time_s"
+            }
+          },
+          {
+            "deviceId": "53ce942e-a349-41e4-83b7-3d30d5acd9b5",
+            "id": "a2c6a4fe-cdbd-5e5d-aae5-6132ca0a5983",
+            "name": "ns=1;s=AcmePrecision/Detroit/Production/Line-1/robot-transfer/motion_request",
+            "tag_name": "motion_request",
+            "value_type": "float64",
+            "meta": {
+              "access": "read",
+              "asset": "robot-transfer",
+              "eu_range_max": "1",
+              "eu_range_min": "0",
+              "model": "industrial-robot",
+              "unit": "pu",
+              "uns_path": "AcmePrecision/Detroit/Production/Line-1/robot-transfer/motion_request"
+            }
+          },
+          {
+            "deviceId": "53ce942e-a349-41e4-83b7-3d30d5acd9b5",
+            "id": "5515c9b3-eb52-5cb8-b676-f43227f974b1",
+            "name": "ns=1;s=AcmePrecision/Detroit/Production/Line-1/robot-transfer/motion_enabled",
+            "tag_name": "motion_enabled",
+            "value_type": "bool",
+            "meta": {
+              "access": "read",
+              "asset": "robot-transfer",
+              "model": "industrial-robot",
+              "uns_path": "AcmePrecision/Detroit/Production/Line-1/robot-transfer/motion_enabled"
+            }
+          },
+          {
+            "deviceId": "53ce942e-a349-41e4-83b7-3d30d5acd9b5",
+            "id": "d23d9422-870a-5c2e-aa14-18ea0d1802f7",
+            "name": "ns=1;s=AcmePrecision/Detroit/Production/Line-1/robot-transfer/standalone_cycle_s",
+            "tag_name": "standalone_cycle_s",
+            "value_type": "float64",
+            "meta": {
+              "access": "read",
+              "asset": "robot-transfer",
+              "eu_range_max": "1800",
+              "eu_range_min": "0",
+              "model": "industrial-robot",
+              "unit": "s",
+              "uns_path": "AcmePrecision/Detroit/Production/Line-1/robot-transfer/standalone_cycle_s"
+            }
+          },
+          {
+            "deviceId": "53ce942e-a349-41e4-83b7-3d30d5acd9b5",
+            "id": "74503eb3-a01d-5706-8c49-7a807b59b013",
+            "name": "ns=1;s=AcmePrecision/Detroit/Production/Line-1/robot-transfer/air_demand_cfm",
+            "tag_name": "air_demand_cfm",
+            "value_type": "float64",
+            "meta": {
+              "access": "read",
+              "asset": "robot-transfer",
+              "eu_range_max": "4",
+              "eu_range_min": "0",
+              "model": "industrial-robot",
+              "unit": "cfm",
+              "uns_path": "AcmePrecision/Detroit/Production/Line-1/robot-transfer/air_demand_cfm"
+            }
+          },
+          {
+            "deviceId": "53ce942e-a349-41e4-83b7-3d30d5acd9b5",
+            "id": "0e870875-88a9-5388-a006-6c349cfdc1dc",
+            "name": "ns=1;s=AcmePrecision/Detroit/Production/Line-1/robot-transfer/moving_seconds",
+            "tag_name": "moving_seconds",
+            "value_type": "float64",
+            "meta": {
+              "access": "read",
+              "asset": "robot-transfer",
+              "model": "industrial-robot",
+              "unit": "s",
+              "uns_path": "AcmePrecision/Detroit/Production/Line-1/robot-transfer/moving_seconds"
+            }
+          },
+          {
+            "deviceId": "53ce942e-a349-41e4-83b7-3d30d5acd9b5",
+            "id": "3de91274-abf4-5d7e-a840-083202476f65",
+            "name": "ns=1;s=AcmePrecision/Detroit/Production/Line-1/robot-transfer/packed_total",
+            "tag_name": "packed_total",
+            "value_type": "uint32",
+            "meta": {
+              "access": "read",
+              "asset": "robot-transfer",
+              "model": "industrial-robot",
+              "unit": "count",
+              "uns_path": "AcmePrecision/Detroit/Production/Line-1/robot-transfer/packed_total"
+            }
+          },
+          {
+            "deviceId": "53ce942e-a349-41e4-83b7-3d30d5acd9b5",
+            "id": "8ec7c4be-95fc-5fb3-8f88-baf9d0f9d4f7",
+            "name": "ns=1;s=AcmePrecision/Detroit/Production/Line-1/robot-transfer/dispatch_origin_s",
+            "tag_name": "dispatch_origin_s",
+            "value_type": "float64",
+            "meta": {
+              "access": "read",
+              "asset": "robot-transfer",
+              "model": "industrial-robot",
+              "unit": "s",
+              "uns_path": "AcmePrecision/Detroit/Production/Line-1/robot-transfer/dispatch_origin_s"
             }
           }
         ]
@@ -5420,7 +5911,7 @@
             },
             "settings": {
               "DB": "2",
-              "address": "1912",
+              "address": "1928",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -5442,7 +5933,7 @@
             },
             "settings": {
               "DB": "2",
-              "address": "266",
+              "address": "274",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -5461,7 +5952,7 @@
             },
             "settings": {
               "DB": "2",
-              "address": "2170",
+              "address": "2186",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -5480,7 +5971,7 @@
             },
             "settings": {
               "DB": "2",
-              "address": "2482",
+              "address": "2508",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -5499,7 +5990,7 @@
             },
             "settings": {
               "DB": "2",
-              "address": "13780",
+              "address": "13860",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -5521,7 +6012,7 @@
             },
             "settings": {
               "DB": "2",
-              "address": "2426",
+              "address": "2452",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -5541,7 +6032,7 @@
             },
             "settings": {
               "DB": "2",
-              "address": "284",
+              "address": "292",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -5560,7 +6051,7 @@
             },
             "settings": {
               "DB": "2",
-              "address": "1644",
+              "address": "1652",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -5579,7 +6070,7 @@
             },
             "settings": {
               "DB": "2",
-              "address": "1656",
+              "address": "1664",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -5601,7 +6092,7 @@
             },
             "settings": {
               "DB": "2",
-              "address": "274",
+              "address": "282",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -5642,7 +6133,7 @@
             },
             "settings": {
               "DB": "2",
-              "address": "1338",
+              "address": "1346",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -5661,7 +6152,7 @@
             },
             "settings": {
               "DB": "2",
-              "address": "546",
+              "address": "554",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -5680,7 +6171,7 @@
             },
             "settings": {
               "DB": "2",
-              "address": "1914",
+              "address": "1930",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -5702,7 +6193,7 @@
             },
             "settings": {
               "DB": "2",
-              "address": "1322",
+              "address": "1330",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -5721,7 +6212,7 @@
             },
             "settings": {
               "DB": "2",
-              "address": "810",
+              "address": "818",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -5743,7 +6234,7 @@
             },
             "settings": {
               "DB": "2",
-              "address": "1362",
+              "address": "1370",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -5762,7 +6253,7 @@
             },
             "settings": {
               "DB": "2",
-              "address": "2640",
+              "address": "2720",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -5781,7 +6272,7 @@
             },
             "settings": {
               "DB": "2",
-              "address": "286",
+              "address": "294",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -5802,7 +6293,7 @@
             },
             "settings": {
               "DB": "2",
-              "address": "1354",
+              "address": "1362",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -5824,7 +6315,7 @@
             },
             "settings": {
               "DB": "2",
-              "address": "1636",
+              "address": "1644",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -5843,7 +6334,7 @@
             },
             "settings": {
               "DB": "2",
-              "address": "1380",
+              "address": "1388",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -5862,7 +6353,7 @@
             },
             "settings": {
               "DB": "2",
-              "address": "2474",
+              "address": "2500",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -5884,7 +6375,7 @@
             },
             "settings": {
               "DB": "2",
-              "address": "1370",
+              "address": "1378",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -5903,7 +6394,7 @@
             },
             "settings": {
               "DB": "2",
-              "address": "1066",
+              "address": "1074",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -5922,7 +6413,7 @@
             },
             "settings": {
               "DB": "2",
-              "address": "2450",
+              "address": "2476",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -5944,7 +6435,7 @@
             },
             "settings": {
               "DB": "2",
-              "address": "1346",
+              "address": "1354",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -5963,7 +6454,7 @@
             },
             "settings": {
               "DB": "2",
-              "address": "2466",
+              "address": "2492",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -5982,7 +6473,7 @@
             },
             "settings": {
               "DB": "2",
-              "address": "290",
+              "address": "298",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -6001,7 +6492,7 @@
             },
             "settings": {
               "DB": "2",
-              "address": "2442",
+              "address": "2468",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -6039,7 +6530,7 @@
             },
             "settings": {
               "DB": "2",
-              "address": "2458",
+              "address": "2484",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -6061,7 +6552,7 @@
             },
             "settings": {
               "DB": "2",
-              "address": "1330",
+              "address": "1338",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -6080,7 +6571,7 @@
             },
             "settings": {
               "DB": "2",
-              "address": "1652",
+              "address": "1660",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -6099,7 +6590,7 @@
             },
             "settings": {
               "DB": "2",
-              "address": "2820",
+              "address": "2900",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -6118,7 +6609,7 @@
             },
             "settings": {
               "DB": "2",
-              "address": "554",
+              "address": "562",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -6137,7 +6628,92 @@
             },
             "settings": {
               "DB": "2",
-              "address": "2434",
+              "address": "2460",
+              "count": "1",
+              "pollingInterval": "1000"
+            }
+          },
+          {
+            "deviceId": "684b8464-1875-474e-a156-714019b29258",
+            "id": "594c1a34-b0be-5730-9eb4-a04f1216018a",
+            "name": "DB",
+            "tag_name": "standalone_phase_time_s",
+            "value_type": "lreal",
+            "meta": {
+              "access": "read",
+              "asset": "press-op40",
+              "eu_range_max": "10.7",
+              "eu_range_min": "0",
+              "model": "hydraulic-press",
+              "unit": "s",
+              "uns_path": "AcmePrecision/Detroit/Production/Line-1/press-op40/standalone_phase_time_s"
+            },
+            "settings": {
+              "DB": "2",
+              "address": "1920",
+              "count": "1",
+              "pollingInterval": "1000"
+            }
+          },
+          {
+            "deviceId": "684b8464-1875-474e-a156-714019b29258",
+            "id": "23ce1121-e105-5015-8715-1425ec178a41",
+            "name": "DB",
+            "tag_name": "stroke_position",
+            "value_type": "lreal",
+            "meta": {
+              "access": "read",
+              "asset": "press-op40",
+              "eu_range_max": "1",
+              "eu_range_min": "0",
+              "model": "hydraulic-press",
+              "unit": "pu",
+              "uns_path": "AcmePrecision/Detroit/Production/Line-1/press-op40/stroke_position"
+            },
+            "settings": {
+              "DB": "2",
+              "address": "2444",
+              "count": "1",
+              "pollingInterval": "1000"
+            }
+          },
+          {
+            "deviceId": "684b8464-1875-474e-a156-714019b29258",
+            "id": "a3d0ee26-c5d2-538f-a836-f3d9c6d5b3ff",
+            "name": "DB(bit)",
+            "tag_name": "stroke_engaged",
+            "value_type": "bool",
+            "meta": {
+              "access": "read",
+              "asset": "press-op40",
+              "model": "hydraulic-press",
+              "uns_path": "AcmePrecision/Detroit/Production/Line-1/press-op40/stroke_engaged"
+            },
+            "settings": {
+              "DB": "2",
+              "address": "24420",
+              "count": "1",
+              "pollingInterval": "1000"
+            }
+          },
+          {
+            "deviceId": "684b8464-1875-474e-a156-714019b29258",
+            "id": "c8bd65c6-b8a9-51df-bd88-f1375d2df01e",
+            "name": "DB",
+            "tag_name": "air_demand_cfm",
+            "value_type": "lreal",
+            "meta": {
+              "access": "read",
+              "asset": "press-op40",
+              "eu_range_max": "12",
+              "eu_range_min": "0",
+              "model": "hydraulic-press",
+              "unit": "cfm",
+              "uns_path": "AcmePrecision/Detroit/Production/Line-1/press-op40/air_demand_cfm"
+            },
+            "settings": {
+              "DB": "2",
+              "address": "264",
               "count": "1",
               "pollingInterval": "1000"
             }
@@ -6209,7 +6785,7 @@
               "uns_path": "AcmePrecision/Detroit/Utilities/Compressed-Air/compressor-001/vibration"
             },
             "settings": {
-              "address": "24",
+              "address": "26",
               "count": "1",
               "endianness": "AB CD",
               "pollingInterval": "1000"
@@ -6272,7 +6848,7 @@
               "uns_path": "AcmePrecision/Detroit/Utilities/Compressed-Air/compressor-001/discharge_flow"
             },
             "settings": {
-              "address": "10",
+              "address": "12",
               "count": "1",
               "endianness": "AB CD",
               "pollingInterval": "1000"
@@ -6313,7 +6889,7 @@
               "uns_path": "AcmePrecision/Detroit/Utilities/Compressed-Air/compressor-001/runtime_hours"
             },
             "settings": {
-              "address": "14",
+              "address": "16",
               "count": "1",
               "endianness": "AB CD",
               "pollingInterval": "1000"
@@ -6335,7 +6911,7 @@
               "uns_path": "AcmePrecision/Detroit/Utilities/Compressed-Air/compressor-001/motor_current"
             },
             "settings": {
-              "address": "12",
+              "address": "14",
               "count": "1",
               "endianness": "AB CD",
               "pollingInterval": "1000"
@@ -6357,7 +6933,7 @@
               "uns_path": "AcmePrecision/Detroit/Utilities/Compressed-Air/compressor-001/oil_pressure"
             },
             "settings": {
-              "address": "22",
+              "address": "24",
               "count": "1",
               "endianness": "AB CD",
               "pollingInterval": "1000"
@@ -6377,7 +6953,7 @@
               "uns_path": "AcmePrecision/Detroit/Utilities/Compressed-Air/compressor-001/load_cycles"
             },
             "settings": {
-              "address": "16",
+              "address": "18",
               "count": "1",
               "endianness": "AB CD",
               "pollingInterval": "1000"
@@ -6399,7 +6975,7 @@
               "uns_path": "AcmePrecision/Detroit/Utilities/Compressed-Air/compressor-001/discharge_temperature"
             },
             "settings": {
-              "address": "18",
+              "address": "20",
               "count": "1",
               "endianness": "AB CD",
               "pollingInterval": "1000"
@@ -6418,7 +6994,7 @@
               "uns_path": "AcmePrecision/Detroit/Utilities/Compressed-Air/compressor-001/fault_active"
             },
             "settings": {
-              "address": "26",
+              "address": "28",
               "count": "1",
               "endianness": "AB CD",
               "pollingInterval": "1000"
@@ -6440,7 +7016,7 @@
               "uns_path": "AcmePrecision/Detroit/Utilities/Compressed-Air/compressor-001/oil_temperature"
             },
             "settings": {
-              "address": "20",
+              "address": "22",
               "count": "1",
               "endianness": "AB CD",
               "pollingInterval": "1000"
@@ -6484,7 +7060,7 @@
               "uns_path": "AcmePrecision/Detroit/Utilities/Compressed-Air/compressor-001/header_pressure"
             },
             "settings": {
-              "address": "8",
+              "address": "10",
               "count": "1",
               "endianness": "AB CD",
               "pollingInterval": "1000"
@@ -6504,7 +7080,29 @@
               "uns_path": "AcmePrecision/Detroit/Utilities/Compressed-Air/compressor-001/fault_count"
             },
             "settings": {
-              "address": "27",
+              "address": "29",
+              "count": "1",
+              "endianness": "AB CD",
+              "pollingInterval": "1000"
+            }
+          },
+          {
+            "deviceId": "85972668-72c0-4ee9-8e7f-bfc5c029d945",
+            "id": "988314bb-248e-52b4-a9fb-ad76990fc56a",
+            "name": "H",
+            "tag_name": "internal_pressure",
+            "value_type": "float32",
+            "meta": {
+              "access": "read",
+              "asset": "compressor-001",
+              "eu_range_max": "20",
+              "eu_range_min": "0",
+              "model": "air-compressor",
+              "unit": "bar",
+              "uns_path": "AcmePrecision/Detroit/Utilities/Compressed-Air/compressor-001/internal_pressure"
+            },
+            "settings": {
+              "address": "8",
               "count": "1",
               "endianness": "AB CD",
               "pollingInterval": "1000"
@@ -7095,6 +7693,118 @@
               "model": "cnc-spindle",
               "uns_path": "AcmePrecision/Detroit/Production/Line-1/cnc-op20/stop_reason"
             }
+          },
+          {
+            "deviceId": "8d070938-012d-4a0a-85f1-47d17a7b47ce",
+            "id": "85a00c76-7470-57ee-8e9c-d866d0110a84",
+            "name": "ns=1;s=AcmePrecision/Detroit/Production/Line-1/cnc-op20/standalone_speed_setpoint",
+            "tag_name": "standalone_speed_setpoint",
+            "value_type": "float64",
+            "meta": {
+              "access": "read",
+              "asset": "cnc-op20",
+              "eu_range_max": "12000",
+              "eu_range_min": "0",
+              "model": "cnc-spindle",
+              "unit": "rpm",
+              "uns_path": "AcmePrecision/Detroit/Production/Line-1/cnc-op20/standalone_speed_setpoint"
+            }
+          },
+          {
+            "deviceId": "8d070938-012d-4a0a-85f1-47d17a7b47ce",
+            "id": "7798d86d-891b-5d97-ab56-87bfd3c25ef6",
+            "name": "ns=1;s=AcmePrecision/Detroit/Production/Line-1/cnc-op20/finishing",
+            "tag_name": "finishing",
+            "value_type": "float64",
+            "meta": {
+              "access": "read",
+              "asset": "cnc-op20",
+              "eu_range_max": "1",
+              "eu_range_min": "0",
+              "model": "cnc-spindle",
+              "unit": "pu",
+              "uns_path": "AcmePrecision/Detroit/Production/Line-1/cnc-op20/finishing"
+            }
+          },
+          {
+            "deviceId": "8d070938-012d-4a0a-85f1-47d17a7b47ce",
+            "id": "3bd25063-99ae-5383-99c5-934c973e8933",
+            "name": "ns=1;s=AcmePrecision/Detroit/Production/Line-1/cnc-op20/standalone_load_demand",
+            "tag_name": "standalone_load_demand",
+            "value_type": "float64",
+            "meta": {
+              "access": "read",
+              "asset": "cnc-op20",
+              "eu_range_max": "100",
+              "eu_range_min": "0",
+              "model": "cnc-spindle",
+              "unit": "%",
+              "uns_path": "AcmePrecision/Detroit/Production/Line-1/cnc-op20/standalone_load_demand"
+            }
+          },
+          {
+            "deviceId": "8d070938-012d-4a0a-85f1-47d17a7b47ce",
+            "id": "66bd496e-8540-573b-b4a3-2172641d4aa9",
+            "name": "ns=1;s=AcmePrecision/Detroit/Production/Line-1/cnc-op20/cooling_demand_kw",
+            "tag_name": "cooling_demand_kw",
+            "value_type": "float64",
+            "meta": {
+              "access": "read",
+              "asset": "cnc-op20",
+              "eu_range_max": "22",
+              "eu_range_min": "0",
+              "model": "cnc-spindle",
+              "unit": "kW",
+              "uns_path": "AcmePrecision/Detroit/Production/Line-1/cnc-op20/cooling_demand_kw"
+            }
+          },
+          {
+            "deviceId": "8d070938-012d-4a0a-85f1-47d17a7b47ce",
+            "id": "568d7557-805d-5706-966c-a49d9f5f4719",
+            "name": "ns=1;s=AcmePrecision/Detroit/Production/Line-1/cnc-op20/cooling_delivered_kw",
+            "tag_name": "cooling_delivered_kw",
+            "value_type": "float64",
+            "meta": {
+              "access": "read",
+              "asset": "cnc-op20",
+              "eu_range_max": "22",
+              "eu_range_min": "0",
+              "model": "cnc-spindle",
+              "unit": "kW",
+              "uns_path": "AcmePrecision/Detroit/Production/Line-1/cnc-op20/cooling_delivered_kw"
+            }
+          },
+          {
+            "deviceId": "8d070938-012d-4a0a-85f1-47d17a7b47ce",
+            "id": "73896326-db50-51c1-8faf-67b1d8d7e5e0",
+            "name": "ns=1;s=AcmePrecision/Detroit/Production/Line-1/cnc-op20/sump_temp",
+            "tag_name": "sump_temp",
+            "value_type": "float64",
+            "meta": {
+              "access": "read",
+              "asset": "cnc-op20",
+              "eu_range_max": "45",
+              "eu_range_min": "15",
+              "model": "cnc-spindle",
+              "unit": "degC",
+              "uns_path": "AcmePrecision/Detroit/Production/Line-1/cnc-op20/sump_temp"
+            }
+          },
+          {
+            "deviceId": "8d070938-012d-4a0a-85f1-47d17a7b47ce",
+            "id": "fa09b4cb-b58d-5747-9bd7-075211082729",
+            "name": "ns=1;s=AcmePrecision/Detroit/Production/Line-1/cnc-op20/coolant_run_inhibit",
+            "tag_name": "coolant_run_inhibit",
+            "value_type": "float64",
+            "meta": {
+              "access": "read",
+              "asset": "cnc-op20",
+              "eu_range_max": "1",
+              "eu_range_min": "0",
+              "model": "cnc-spindle",
+              "unit": "pu",
+              "uns_path": "AcmePrecision/Detroit/Production/Line-1/cnc-op20/coolant_run_inhibit"
+            }
           }
         ]
       },
@@ -7141,7 +7851,7 @@
               "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/fuel_level_percent"
             },
             "settings": {
-              "address": "84",
+              "address": "70",
               "count": "1",
               "endianness": "AB CD",
               "pollingInterval": "1000"
@@ -7156,14 +7866,12 @@
             "meta": {
               "access": "read",
               "asset": "genset-001",
-              "eu_range_max": "55",
-              "eu_range_min": "45",
               "model": "diesel-generator",
               "unit": "Hz",
               "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/frequency_live"
             },
             "settings": {
-              "address": "72",
+              "address": "87",
               "count": "1",
               "endianness": "AB CD",
               "pollingInterval": "1000"
@@ -7182,7 +7890,7 @@
               "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/running"
             },
             "settings": {
-              "address": "71",
+              "address": "84",
               "count": "1",
               "endianness": "AB CD",
               "pollingInterval": "1000"
@@ -7197,14 +7905,12 @@
             "meta": {
               "access": "read",
               "asset": "genset-001",
-              "eu_range_max": "2000000",
-              "eu_range_min": "0",
               "model": "diesel-generator",
               "unit": "L",
               "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/fuel_consumed_total"
             },
             "settings": {
-              "address": "82",
+              "address": "105",
               "count": "1",
               "endianness": "AB CD",
               "pollingInterval": "1000"
@@ -7219,14 +7925,14 @@
             "meta": {
               "access": "read",
               "asset": "genset-001",
-              "eu_range_max": "200",
+              "eu_range_max": "2500",
               "eu_range_min": "0",
               "model": "diesel-generator",
               "unit": "L/h",
               "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/fuel_rate"
             },
             "settings": {
-              "address": "80",
+              "address": "103",
               "count": "1",
               "endianness": "AB CD",
               "pollingInterval": "1000"
@@ -7248,7 +7954,7 @@
               "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/exhaust_temperature"
             },
             "settings": {
-              "address": "88",
+              "address": "109",
               "count": "1",
               "endianness": "AB CD",
               "pollingInterval": "1000"
@@ -7267,7 +7973,7 @@
               "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/fault_active"
             },
             "settings": {
-              "address": "92",
+              "address": "113",
               "count": "1",
               "endianness": "AB CD",
               "pollingInterval": "1000"
@@ -7282,14 +7988,14 @@
             "meta": {
               "access": "readwrite",
               "asset": "genset-001",
-              "eu_range_max": "500",
+              "eu_range_max": "4000",
               "eu_range_min": "0",
               "model": "diesel-generator",
               "unit": "kW",
               "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/load_setpoint"
             },
             "settings": {
-              "address": "65",
+              "address": "66",
               "count": "1",
               "endianness": "AB CD",
               "pollingInterval": "1000"
@@ -7304,14 +8010,14 @@
             "meta": {
               "access": "read",
               "asset": "genset-001",
-              "eu_range_max": "55",
+              "eu_range_max": "65",
               "eu_range_min": "0",
               "model": "diesel-generator",
               "unit": "Hz",
               "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/frequency"
             },
             "settings": {
-              "address": "74",
+              "address": "89",
               "count": "1",
               "endianness": "AB CD",
               "pollingInterval": "1000"
@@ -7326,14 +8032,12 @@
             "meta": {
               "access": "read",
               "asset": "genset-001",
-              "eu_range_max": "500",
-              "eu_range_min": "0",
               "model": "diesel-generator",
               "unit": "kW",
               "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/load_reference"
             },
             "settings": {
-              "address": "67",
+              "address": "99",
               "count": "1",
               "endianness": "AB CD",
               "pollingInterval": "1000"
@@ -7355,7 +8059,7 @@
               "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/coolant_temperature"
             },
             "settings": {
-              "address": "86",
+              "address": "107",
               "count": "1",
               "endianness": "AB CD",
               "pollingInterval": "1000"
@@ -7375,7 +8079,7 @@
               "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/fault_count"
             },
             "settings": {
-              "address": "93",
+              "address": "114",
               "count": "1",
               "endianness": "AB CD",
               "pollingInterval": "1000"
@@ -7390,14 +8094,12 @@
             "meta": {
               "access": "read",
               "asset": "genset-001",
-              "eu_range_max": "500",
-              "eu_range_min": "0",
               "model": "diesel-generator",
               "unit": "V",
               "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/voltage_live"
             },
             "settings": {
-              "address": "76",
+              "address": "91",
               "count": "1",
               "endianness": "AB CD",
               "pollingInterval": "1000"
@@ -7412,14 +8114,14 @@
             "meta": {
               "access": "read",
               "asset": "genset-001",
-              "eu_range_max": "500",
+              "eu_range_max": "4000",
               "eu_range_min": "0",
               "model": "diesel-generator",
               "unit": "kW",
               "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/load_actual"
             },
             "settings": {
-              "address": "69",
+              "address": "101",
               "count": "1",
               "endianness": "AB CD",
               "pollingInterval": "1000"
@@ -7441,7 +8143,7 @@
               "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/battery_voltage"
             },
             "settings": {
-              "address": "90",
+              "address": "111",
               "count": "1",
               "endianness": "AB CD",
               "pollingInterval": "1000"
@@ -7456,14 +8158,14 @@
             "meta": {
               "access": "read",
               "asset": "genset-001",
-              "eu_range_max": "500",
+              "eu_range_max": "750",
               "eu_range_min": "0",
               "model": "diesel-generator",
               "unit": "V",
               "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/voltage"
             },
             "settings": {
-              "address": "78",
+              "address": "93",
               "count": "1",
               "endianness": "AB CD",
               "pollingInterval": "1000"
@@ -7483,6 +8185,225 @@
             },
             "settings": {
               "address": "64",
+              "count": "1",
+              "endianness": "AB CD",
+              "pollingInterval": "1000"
+            }
+          },
+          {
+            "deviceId": "997e5b09-68f5-4766-910a-c002af6ab4be",
+            "id": "83cea1b7-56ac-5500-ad8d-6f817a7602ee",
+            "name": "H",
+            "tag_name": "available",
+            "value_type": "word",
+            "meta": {
+              "access": "readwrite",
+              "asset": "genset-001",
+              "model": "diesel-generator",
+              "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/available"
+            },
+            "settings": {
+              "address": "65",
+              "count": "1",
+              "endianness": "AB CD",
+              "pollingInterval": "1000"
+            }
+          },
+          {
+            "deviceId": "997e5b09-68f5-4766-910a-c002af6ab4be",
+            "id": "c02d5e7d-e8af-5f7e-9e69-f304d2e57a09",
+            "name": "H",
+            "tag_name": "elapsed_s",
+            "value_type": "float32",
+            "meta": {
+              "access": "read",
+              "asset": "genset-001",
+              "model": "diesel-generator",
+              "unit": "s",
+              "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/elapsed_s"
+            },
+            "settings": {
+              "address": "68",
+              "count": "1",
+              "endianness": "AB CD",
+              "pollingInterval": "1000"
+            }
+          },
+          {
+            "deviceId": "997e5b09-68f5-4766-910a-c002af6ab4be",
+            "id": "bca754f0-cfba-5456-ae66-243185c2212d",
+            "name": "H",
+            "tag_name": "fuel_permit",
+            "value_type": "float32",
+            "meta": {
+              "access": "read",
+              "asset": "genset-001",
+              "model": "diesel-generator",
+              "unit": "pu",
+              "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/fuel_permit"
+            },
+            "settings": {
+              "address": "72",
+              "count": "1",
+              "endianness": "AB CD",
+              "pollingInterval": "1000"
+            }
+          },
+          {
+            "deviceId": "997e5b09-68f5-4766-910a-c002af6ab4be",
+            "id": "dded9054-2014-5633-b951-0a9e8c2ab7f4",
+            "name": "H",
+            "tag_name": "starter_permit",
+            "value_type": "float32",
+            "meta": {
+              "access": "read",
+              "asset": "genset-001",
+              "model": "diesel-generator",
+              "unit": "pu",
+              "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/starter_permit"
+            },
+            "settings": {
+              "address": "74",
+              "count": "1",
+              "endianness": "AB CD",
+              "pollingInterval": "1000"
+            }
+          },
+          {
+            "deviceId": "997e5b09-68f5-4766-910a-c002af6ab4be",
+            "id": "d02a94b1-d184-555a-8268-c757eaa802d3",
+            "name": "H",
+            "tag_name": "protection_ok",
+            "value_type": "float32",
+            "meta": {
+              "access": "read",
+              "asset": "genset-001",
+              "model": "diesel-generator",
+              "unit": "pu",
+              "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/protection_ok"
+            },
+            "settings": {
+              "address": "76",
+              "count": "1",
+              "endianness": "AB CD",
+              "pollingInterval": "1000"
+            }
+          },
+          {
+            "deviceId": "997e5b09-68f5-4766-910a-c002af6ab4be",
+            "id": "87dacabd-f9ee-532b-bbab-f9b5fbfa56eb",
+            "name": "H",
+            "tag_name": "start_request",
+            "value_type": "float32",
+            "meta": {
+              "access": "read",
+              "asset": "genset-001",
+              "model": "diesel-generator",
+              "unit": "pu",
+              "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/start_request"
+            },
+            "settings": {
+              "address": "78",
+              "count": "1",
+              "endianness": "AB CD",
+              "pollingInterval": "1000"
+            }
+          },
+          {
+            "deviceId": "997e5b09-68f5-4766-910a-c002af6ab4be",
+            "id": "de82d077-c89f-58f9-9a42-3740f2d1df31",
+            "name": "H",
+            "tag_name": "run_seconds",
+            "value_type": "float32",
+            "meta": {
+              "access": "read",
+              "asset": "genset-001",
+              "model": "diesel-generator",
+              "unit": "s",
+              "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/run_seconds"
+            },
+            "settings": {
+              "address": "80",
+              "count": "1",
+              "endianness": "AB CD",
+              "pollingInterval": "1000"
+            }
+          },
+          {
+            "deviceId": "997e5b09-68f5-4766-910a-c002af6ab4be",
+            "id": "bb8e57d4-ee69-5af1-9a0e-0dafc89fe720",
+            "name": "H",
+            "tag_name": "at_speed",
+            "value_type": "float32",
+            "meta": {
+              "access": "read",
+              "asset": "genset-001",
+              "model": "diesel-generator",
+              "unit": "pu",
+              "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/at_speed"
+            },
+            "settings": {
+              "address": "82",
+              "count": "1",
+              "endianness": "AB CD",
+              "pollingInterval": "1000"
+            }
+          },
+          {
+            "deviceId": "997e5b09-68f5-4766-910a-c002af6ab4be",
+            "id": "71131bb7-513b-5c62-82d1-5e1ebb9148ac",
+            "name": "H",
+            "tag_name": "air_demand_cfm",
+            "value_type": "float32",
+            "meta": {
+              "access": "read",
+              "asset": "genset-001",
+              "model": "diesel-generator",
+              "unit": "cfm",
+              "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/air_demand_cfm"
+            },
+            "settings": {
+              "address": "85",
+              "count": "1",
+              "endianness": "AB CD",
+              "pollingInterval": "1000"
+            }
+          },
+          {
+            "deviceId": "997e5b09-68f5-4766-910a-c002af6ab4be",
+            "id": "4da49e73-0b16-553e-b1bc-7521d90b8aab",
+            "name": "H",
+            "tag_name": "qualified_s",
+            "value_type": "float32",
+            "meta": {
+              "access": "read",
+              "asset": "genset-001",
+              "model": "diesel-generator",
+              "unit": "s",
+              "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/qualified_s"
+            },
+            "settings": {
+              "address": "95",
+              "count": "1",
+              "endianness": "AB CD",
+              "pollingInterval": "1000"
+            }
+          },
+          {
+            "deviceId": "997e5b09-68f5-4766-910a-c002af6ab4be",
+            "id": "9baa2e82-6172-5fe4-822a-a1c584caba08",
+            "name": "H",
+            "tag_name": "ready",
+            "value_type": "float32",
+            "meta": {
+              "access": "read",
+              "asset": "genset-001",
+              "model": "diesel-generator",
+              "unit": "pu",
+              "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/ready"
+            },
+            "settings": {
+              "address": "97",
               "count": "1",
               "endianness": "AB CD",
               "pollingInterval": "1000"
@@ -7963,7 +8884,7 @@
             "meta": {
               "access": "read",
               "asset": "pump-coolant",
-              "eu_range_max": "60",
+              "eu_range_max": "100",
               "eu_range_min": "0",
               "model": "centrifugal-pump",
               "unit": "m",
@@ -8020,7 +8941,7 @@
             "meta": {
               "access": "read",
               "asset": "pump-coolant",
-              "eu_range_max": "1850",
+              "eu_range_max": "3600",
               "eu_range_min": "0",
               "model": "centrifugal-pump",
               "unit": "rpm",
@@ -8060,7 +8981,7 @@
             "meta": {
               "access": "read",
               "asset": "pump-coolant",
-              "eu_range_max": "6",
+              "eu_range_max": "20",
               "eu_range_min": "0",
               "model": "centrifugal-pump",
               "unit": "bar",
@@ -8373,6 +9294,44 @@
               "model": "centrifugal-pump",
               "unit": "degC",
               "uns_path": "AcmePrecision/Detroit/Utilities/Process-Cooling/pump-coolant/bearing_temperature"
+            },
+            "settings": {
+              "Qos": "0",
+              "Retain": "Disable"
+            }
+          },
+          {
+            "deviceId": "f1aaba06-6e9a-4dea-98a1-b787d034d23c",
+            "id": "1089d4f6-7999-5d01-b6d8-28d09c6bd7a3",
+            "name": "AcmePrecision/Detroit/Utilities/Process-Cooling/pump-coolant/elapsed_s",
+            "tag_name": "elapsed_s",
+            "value_type": "string",
+            "meta": {
+              "access": "read",
+              "asset": "pump-coolant",
+              "eu_range_max": "1000000000000",
+              "eu_range_min": "0",
+              "model": "centrifugal-pump",
+              "unit": "s",
+              "uns_path": "AcmePrecision/Detroit/Utilities/Process-Cooling/pump-coolant/elapsed_s"
+            },
+            "settings": {
+              "Qos": "0",
+              "Retain": "Disable"
+            }
+          },
+          {
+            "deviceId": "f1aaba06-6e9a-4dea-98a1-b787d034d23c",
+            "id": "3c57de1d-4be4-59da-a308-931d71ae9ef2",
+            "name": "AcmePrecision/Detroit/Utilities/Process-Cooling/pump-coolant/integration_step_s",
+            "tag_name": "integration_step_s",
+            "value_type": "string",
+            "meta": {
+              "access": "read",
+              "asset": "pump-coolant",
+              "model": "centrifugal-pump",
+              "unit": "s",
+              "uns_path": "AcmePrecision/Detroit/Utilities/Process-Cooling/pump-coolant/integration_step_s"
             },
             "settings": {
               "Qos": "0",
