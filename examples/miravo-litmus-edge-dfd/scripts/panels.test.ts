@@ -1,0 +1,93 @@
+import { expect, test } from "bun:test";
+import { cp, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+async function fixture() {
+  const root = await mkdtemp(join(tmpdir(), "detroit-panels-"));
+  const input = join(root, "grafana/dashboards");
+  const output = join(root, "grafana/appliance/dashboards");
+  const script = join(root, "scripts/panels.ts");
+  await cp(join(import.meta.dir, "panels.ts"), script);
+  await cp(join(import.meta.dir, "../grafana/dashboards"), input, { recursive: true });
+  return {
+    input,
+    output,
+    run: (...args: string[]) => Bun.spawnSync([process.execPath, script, ...args]),
+    [Symbol.asyncDispose]: () => rm(root, { recursive: true, force: true }),
+  };
+}
+
+test("appliance generation preserves dashboard navigation, presentation and event queries", async () => {
+  await using files = await fixture();
+  expect(files.run().exitCode).toBe(0);
+  let converted = 0;
+  let events = 0;
+  const names = Array.from(new Bun.Glob("*.json").scanSync(files.output));
+  expect(names).toHaveLength(4);
+  for (const name of names) {
+    const original = await Bun.file(join(files.input, name)).json();
+    const generated = await Bun.file(join(files.output, name)).json();
+    for (const [i, panel] of original.panels.entries()) {
+      if (panel.datasource.uid === "plant-events") {
+        events += panel.targets.length;
+        continue;
+      }
+      const result = generated.panels[i];
+      expect(result.datasource.uid).toBe("plant-events");
+      expect(result.targets).toHaveLength(panel.targets.length);
+      for (const [j, target] of panel.targets.entries()) {
+        expect(result.targets[j]).toMatchObject({
+          refId: target.refId,
+          datasource: result.datasource,
+          format: target.resultFormat,
+          rawSql: expect.stringContaining("$__timeFilter(time)"),
+        });
+        converted++;
+      }
+      result.targets = panel.targets;
+      result.datasource = panel.datasource;
+    }
+    expect(generated).toEqual(original);
+  }
+  expect({ converted, events }).toEqual({ converted: 35, events: 7 });
+});
+
+test("check emits Grafana queries with panel bindings resolved and refuses stale output", async () => {
+  await using files = await fixture();
+  expect(files.run().exitCode).toBe(0);
+  const check = files.run("--check");
+  expect(check.exitCode).toBe(0);
+  const { queries } = JSON.parse(check.stdout.toString());
+  const byRef = new Map<string, string>();
+  for (const query of queries) {
+    expect(query.rawSql).not.toMatch(/signal:|\$__interval|\$timeFilter|\$tag_tag/);
+    byRef.set(query.refId, query.rawSql);
+  }
+  expect(byRef.size).toBe(42);
+  for (const ref of ["22A", "22B"]) {
+    expect(byRef.get(ref)).toContain("source = 'cnc-op10/vibration_rms'");
+  }
+  expect(byRef.get("22B")).toContain('"value" AS "anomaly"');
+  expect(byRef.get("22B")).toContain("anomaly = 1");
+  expect(byRef.get("23A")).toContain("$__timeGroupAlias(time,'30s',NULL)");
+  expect(byRef.get("23A")).toContain("'vibration_x', 'vibration_y', 'vibration_z'");
+  expect(byRef.get("34A")).toContain("max(kwh_plant) - min(kwh_plant)");
+  expect(byRef.get("38A")).toContain('AS "Header pressure"');
+  expect(byRef.get("38B")).toContain('AS "Compressor kW"');
+  await Bun.write(join(files.output, "02-line-oee.json"), "{}");
+  const stale = files.run("--check");
+  expect(stale.exitCode).not.toBe(0);
+  expect(stale.stderr.toString()).toContain("02-line-oee.json");
+});
+
+test("an unreviewed source query stops generation before publishing any dashboard", async () => {
+  await using files = await fixture();
+  const path = join(files.input, "04-energy-utilities.json");
+  const source = await Bun.file(path).text();
+  await Bun.write(path, source.replaceAll("kwh_plant", "unavailable_field"));
+  const result = files.run();
+  expect(result.exitCode).not.toBe(0);
+  expect(result.stderr.toString()).toContain("04-energy-utilities.json changed");
+  expect(await Bun.file(join(files.output, "01-plant-overview.json")).exists()).toBeFalse();
+});
