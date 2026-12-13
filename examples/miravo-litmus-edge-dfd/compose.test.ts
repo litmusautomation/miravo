@@ -14,7 +14,7 @@ interface Project {
       environment?: Record<string, string>;
       networks: Record<string, { aliases?: string[] } | null>;
       depends_on?: Record<string, { condition: string }>;
-      volumes?: { target: string }[];
+      volumes?: { source: string; target: string }[];
     }
   >;
   volumes: Record<string, { name: string }>;
@@ -165,6 +165,41 @@ test("lab database refuses default or reused passwords and preserves incompatibl
     expect(await Bun.file(marker).text()).toBe("other:appliance:events-v1");
   } finally {
     await rm(data, { recursive: true, force: true });
+  }
+});
+
+test("appliance dashboards default to the native PostgreSQL reader unless a TSDB is supplied", async () => {
+  for (const external of [false, true]) {
+    const { services } = render(
+      "det01",
+      { ...passwords, DETROIT_HOST: "192.0.2.10", ...(external ? history : {}) },
+      true,
+    );
+    const mounts = new Map(
+      services.grafana?.volumes?.map(({ source, target }) => [target, source]),
+    );
+    const root = join(import.meta.dir, "grafana", external ? "" : "appliance");
+    expect(mounts.get("/var/lib/grafana/dashboards")).toBe(join(root, "dashboards"));
+    const datasources = mounts.get("/etc/grafana/provisioning/datasources");
+    if (!datasources) throw new Error("Missing datasource mount");
+    const env = services.grafana?.environment ?? {};
+    const yaml = await Bun.file(join(datasources, "datasources.yaml")).text();
+    const config = Bun.YAML.parse(yaml.replace(/\$\{?(\w+)\}?/g, (_, key) => env[key] ?? "")) as {
+      datasources: { uid: string }[];
+    };
+    expect(config.datasources.map((ds) => ds.uid)).toEqual(
+      external ? ["le-tsdb", "plant-events"] : ["plant-events"],
+    );
+    expect(config.datasources.at(-1)).toMatchObject({
+      user: "acme_reader",
+      secureJsonData: { password: passwords.POSTGRES_READER_PASSWORD },
+    });
+    expect(services.postgresql?.volumes).toContainEqual(
+      expect.objectContaining({
+        source: join(import.meta.dir, "postgresql/history.sql"),
+        target: "/docker-entrypoint-initdb.d/15-history.sql",
+      }),
+    );
   }
 });
 

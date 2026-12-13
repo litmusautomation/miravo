@@ -23,6 +23,8 @@ services:
       - "${DETROIT_HOST:?Set DETROIT_HOST to the lab interface IP}:${DETROIT_MQTT_PORT:-11883}:1883"
 
   postgresql:
+    volumes:
+      - ./postgresql/history.sql:/docker-entrypoint-initdb.d/15-history.sql:ro
     ports:
       - "${DETROIT_HOST:?Set DETROIT_HOST to the lab interface IP}:${DETROIT_POSTGRES_PORT:-15432}:5432"
 
@@ -31,5 +33,9 @@ services:
       postgresql:
         condition: service_healthy
     environment:
-      LE_TSDB_URL: ${LE_TSDB_URL:?Set LE_TSDB_URL to the verified appliance history endpoint}
+      LE_TSDB_URL: ${LE_TSDB_URL:-}
       LE_TSDB_USER: ${LE_TSDB_USER:-grafana}
+      LE_TSDB_PASSWORD: ${LE_TSDB_PASSWORD:-}
+    volumes:
+      - ./grafana/appliance/${LE_TSDB_URL:+../}dashboards:/var/lib/grafana/dashboards:ro
+      - ./grafana/appliance/${LE_TSDB_URL:+../}provisioning/datasources:/etc/grafana/provisioning/datasources:ro
