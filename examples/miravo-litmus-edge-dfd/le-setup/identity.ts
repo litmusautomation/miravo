@@ -10,9 +10,34 @@ interface Twin {
 
 export interface DetroitExport {
   devicehub: {
-    Devs: { Dev: { id: string; name: string; meta_tags: { miravo: string } | string } }[];
+    Devs: {
+      Dev: {
+        id: string;
+        name: string;
+        meta_tags: { miravo: string } | string;
+        driverId: string;
+        stopped: boolean;
+        settings: Partial<Record<string, string>>;
+      };
+    }[];
   };
-  dtwin: { instances: Twin[]; models: Twin[] };
+  dtwin: { instances: (Twin & { modelId: string; topic: string })[]; models: Twin[] };
+  analytics2: { Positions: { GroupName: string }[]; Workspaces: { Name: string }[] };
+  cc: { instances: ExportedConnector[] };
+}
+
+export interface ExportedConnector {
+  id: string;
+  config: string;
+  enabled: boolean;
+  providerId: string;
+  topics: {
+    id: string;
+    enabled: boolean;
+    isLocalToRemote: boolean;
+    localName: string;
+    remoteName: string;
+  }[];
 }
 
 function requireExport(value: unknown): asserts value {

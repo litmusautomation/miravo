@@ -17,7 +17,7 @@ afterEach(() => {
   for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true });
 });
 
-test("Edge accepts the bound twin units without changing the engineering source", () => {
+test("identity binding encodes twin units without changing DeviceHub engineering units", () => {
   for (const group of ["models", "instances"] as const) {
     const units = template.dtwin[group].flatMap((t) => t.dynamicAttributes.map((a) => a.unit));
     expect(units).toContain("pct");
@@ -121,23 +121,22 @@ class Edge extends LEClient {
     if (this.outcome !== "missing") components.push(cc);
     return { status: 200, data: { status: { components } } };
   }
-  override async gql<T>(_path: string, query: string, vars?: Record<string, unknown>) {
-    const live = this.imported;
+  override async gql<T>(path: string, query: string, vars?: Record<string, unknown>) {
     const twins = [...template.dtwin.instances, ...template.dtwin.models];
     const input = vars?.i as { DevID: string; IDs: string[] };
     let data: unknown;
-    if (_path === "/cc/v2" && query.includes("ListInstances")) {
+    if (path === "/cc/v2" && query.includes("ListInstances")) {
       if (this.rejectInventory)
         return { status: 200, data: null as T, errors: [{ message: "denied" }] };
       data = { ListInstances: this.connectors };
-    } else if (_path === "/cc/v2" && query.includes("ListSubscriptionsWithPagingAndFilter")) {
+    } else if (path === "/cc/v2" && query.includes("ListSubscriptionsWithPagingAndFilter")) {
       if (!vars?.input) throw new Error("Missing connector subscription input");
       const { InstanceID } = vars.input as { InstanceID: string };
       data = { ListSubscriptionsWithPagingAndFilter: this.subscriptions.get(InstanceID) };
     } else if (query.includes("ListDevices")) data = { ListDevices: this.devices };
     else if (query.includes("ListModels"))
       data = {
-        ListInstances: live
+        ListInstances: this.imported
           ? template.dtwin.instances.map((i) => ({
               ID: i.id,
               Name: i.name,
@@ -145,7 +144,9 @@ class Edge extends LEClient {
               Topic: i.topic,
             }))
           : [],
-        ListModels: live ? template.dtwin.models.map((m) => ({ ID: m.id, Name: m.name })) : [],
+        ListModels: this.imported
+          ? template.dtwin.models.map((m) => ({ ID: m.id, Name: m.name }))
+          : [],
       };
     else if (query.includes("GetGroups")) data = { GetGroups: this.groups };
     else if (query.includes("SetGroupLockStatus")) {
