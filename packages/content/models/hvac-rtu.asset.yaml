@@ -77,6 +77,8 @@ methods:
       writes:
         - member: run_command
           value: true
+        - member: occupied_command
+          value: true
     output_arguments:
       accepted:
         data_type: Boolean
@@ -87,6 +89,8 @@ methods:
       type: set-members
       writes:
         - member: run_command
+          value: false
+        - member: occupied_command
           value: false
     output_arguments:
       accepted:
@@ -110,6 +114,8 @@ methods:
       type: set-members
       writes:
         - member: occupied_command
+          argument: occupied
+        - member: occupancy_schedule_enabled
           argument: occupied
     output_arguments:
       accepted:
@@ -165,6 +171,12 @@ members:
     access: readwrite
     default: true
 
+  occupancy_schedule_enabled:
+    kind: variable
+    data_type: Boolean
+    access: readwrite
+    default: true
+
   occupied_fraction:
     kind: variable
     data_type: Double
@@ -173,7 +185,9 @@ members:
     eu_range: [0, 1]
     generator:
       type: expression
-      expression: "occupied_command * clamp(max($port.occupancy_pu, -$port.occupancy_pu * run_command), 0, 1)"
+      expression: >-
+        occupancy_schedule_enabled * clamp($port.occupancy_pu, 0, 1)
+        + occupied_command * run_command * clamp(-$port.occupancy_pu, 0, 1)
 
   occupied:
     kind: variable

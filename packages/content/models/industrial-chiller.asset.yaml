@@ -814,7 +814,7 @@ members:
     default: 7
     generator:
       type: gate
-      enabled_member: run_command
+      enabled_member: compressor_active
       disabled_value: 25
       input:
         generator:

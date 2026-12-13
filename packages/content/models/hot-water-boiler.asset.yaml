@@ -255,6 +255,17 @@ members:
       expression: "(1 - clamp($port.flow_m3h + 1, 0, 1)) * flow_demand_lpm + max(0, $port.flow_m3h) / (0.06 * $param.parallel_units)"
       max: 75000
 
+  primary_flow_present:
+    kind: variable
+    data_type: Boolean
+    access: read
+    default: false
+    binding:
+      type: threshold
+      member: primary_flow_lpm
+      operator: ">"
+      threshold: 0
+
   available_capacity_kw:
     kind: variable
     data_type: Double
@@ -442,7 +453,9 @@ members:
     eu_range: [0, 120]
     generator:
       type: expression
-      expression: "regulated_target + $param.metered_heat * clamp(primary_flow_lpm, 0, 1) * ($port.loop_return_temp + heat_delivered_kw / max(0.000001, primary_flow_lpm * 0.06978) - regulated_target)"
+      expression: >-
+        (1 - $param.metered_heat) * regulated_target + $param.metered_heat * (22 + primary_flow_present
+        * ($port.loop_return_temp + heat_delivered_kw / max(0.000001, primary_flow_lpm * 0.06978) - 22))
       min: 0
       max: 120
 
@@ -508,7 +521,7 @@ members:
     eu_range: [0, 100]
     generator:
       type: expression
-      expression: "22 + max(circulation_pump_running, $param.metered_heat * clamp(primary_flow_lpm, 0, 1)) * (circulated_return_reference - 22)"
+      expression: "22 + max(circulation_pump_running, $param.metered_heat * primary_flow_present) * (circulated_return_reference - 22)"
 
   return_temperature:
     kind: variable
@@ -829,10 +842,12 @@ lifecycle:
       duration_hours: [300, 700]
       effects:
         fuel_flow: { multiplier: 1.08 }
-        supply_temperature: { multiplier: 0.95 }
+        regulated_target: { multiplier: 0.95 }
+        available_capacity_kw: { multiplier: 0.95 }
         system_pressure: { offset: 0.12 }
     - name: critical
       duration_hours: [200, 500]
       effects:
-        supply_temperature: { multiplier: 0.9 }
+        regulated_target: { multiplier: 0.9 }
+        available_capacity_kw: { multiplier: 0.9 }
         system_pressure: { offset: 0.25 }
