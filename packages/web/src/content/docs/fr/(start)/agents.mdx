@@ -6,7 +6,7 @@ icon: Sparkles
 
 import { Card, Cards } from "fumadocs-ui/components/card";
 
-Le skill Miravo apprend à votre agent à construire, lancer et casser des usines. Vous décrivez l'usine et le logiciel que vous voulez connecter. L'agent écrit le template, démarre l'usine et vérifie chaque endpoint. Il fonctionne avec Claude Code, Codex et tout agent qui charge les Agent Skills.
+Le skill Miravo apprend à votre agent à construire, lancer et casser des usines. Vous décrivez l'usine et le logiciel que vous voulez connecter. L'agent écrit le template, démarre l'usine et vérifie les endpoints demandés. Il fonctionne avec Claude Code, Codex et tout agent qui charge les Agent Skills.
 
 ## Configurer avec un seul prompt
 
@@ -54,9 +54,13 @@ Demandez à la voir et votre agent dessine votre usine en vue de procédé en di
 
 - Construit des lignes et des usines entières, et écrit de nouveaux modèles de machines quand aucun ne convient.
 - Ajoute de l'usure et des pannes qui se propagent, et casse des machines quand vous le demandez.
-- Vérifie chaque endpoint avant de vous le donner.
+- Vérifie les mesures reçues via les protocoles et indique quelles connexions restent à confirmer.
 - Modifie l'usine en marche : vitesse, pannes, nouvelles lignes.
 - Exporte ou déploie l'usine vers [Litmus Edge](/fr/docs/integrations/litmus-edge).
+
+## Vérifier une connexion
+
+Demandez à votre agent « Litmus Edge reçoit-il le compteur de la presse ? Vérifie sans arrêter la ligne. » L’agent peut consulter la liste des tags de Miravo et tester un endpoint local compatible. S’il a accès à la destination, il peut aussi vérifier les mesures reçues par Edge. Un test local réussi ne suffit pas à confirmer la réception par Edge.
 
 ## Installer le skill vous-même
 
@@ -64,7 +68,7 @@ Demandez à la voir et votre agent dessine votre usine en vue de procédé en di
 npx skills add litmusautomation/miravo --skill miravo
 ```
 
-Le skill pilote la CLI `miravo` : [installez Miravo](/fr/docs#installer-miravo-vous-même) d'abord.
+Le skill pilote la CLI `miravo` : [installez Miravo](/fr/docs#installer-miravo-vous-même) d'abord. Pour utiliser le skill fourni avec cette version de la CLI, exécutez `miravo skill install`.
 
 ## Pages liées
 
@@ -73,10 +77,10 @@ Le skill pilote la CLI `miravo` : [installez Miravo](/fr/docs#installer-miravo-v
     Mettez l'agent que vous développez sur une usine en direct et vérifiez ce qu'il a fait.
   </Card>
   <Card title="Templates" href="/fr/docs/templates">
-    Six usines intégrées, d'une ligne d'usinage à une salle blanche.
+    Explorez les usines intégrées, de la ligne d’usinage à la salle blanche.
   </Card>
   <Card title="Modèles" href="/fr/docs/models">
-    19 machines prêtes à l'emploi, ou décrivez la vôtre.
+    Choisissez une machine intégrée ou décrivez la vôtre.
   </Card>
   <Card title="Créer votre propre template" href="/fr/docs/core/custom-content">
     Écrivez templates et modèles à la main.

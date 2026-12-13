@@ -1,6 +1,6 @@
 # Generator catalog
 
-The catalog contains 22 generator types. Every member value comes from a `generator` or a `binding`, never both. Run `miravo validate` for exact diagnostics. Full docs: `https://miravo.litmus.io/docs/core/generators`.
+The catalog contains 22 generator types. A computed member uses either a `generator` or a `binding`. A writable command can instead hold a default value. Run `miravo validate` for exact diagnostics. Full docs: `https://miravo.litmus.io/docs/core/generators`.
 
 Common shapes: "A falls to B over N days" → `ramp` (linear) or `first-order-lag` with `initial_value: A` and a constant `expression: "B"` input (exponential approach); "batch S-curve" → `timetable` with `interpolation: linear`; "formula of other tags" → `expression`.
 
@@ -79,4 +79,4 @@ Fault effects can also set `quality: uncertain | bad` while active, for example 
 
 ## Non-linear physics
 
-`correlated` with `power: 2` (head, pressure vs speed) or `3` (fan/pump power); `expression` for ratios and clamps; `first-order-lag` for heat transfer. Note remaining approximations in a YAML comment.
+`correlated` with `power: 2` (head, pressure vs speed) or `3` (fan/pump power); `expression` for ratios and clamps; `first-order-lag` for heat transfer. Report approximations that affect the requested result.

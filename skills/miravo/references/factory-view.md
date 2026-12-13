@@ -5,7 +5,7 @@ Choose one of two ways to show a running factory:
 - **Built-in templates** (`smart-factory`, `water-treatment`, `district-heating`, `pharma-cleanroom`, `backup-power`, `commercial-building`, `proveit-kestrel-pharma`) have a hand-drawn live floor in the console: `http://127.0.0.1:<admin-port>/floor/<templateId>`. Give that link.
 - **Every other template** gets a plant-kit view only when the user asks to see or watch it.
 
-Keep the factory running while anyone watches (SKILL.md step 8). For a non-built-in template, “can I see it / show me” means build and open the kit in this turn; Console alone or a follow-up offer does not fulfill the request.
+Keep the factory running while anyone watches ([Change and preserve](../SKILL.md#change-and-preserve)). For a non-built-in template, “can I see it / show me” means build and open the kit in this turn; Console alone or a follow-up offer does not fulfill the request.
 
 ## The kit
 
@@ -15,10 +15,12 @@ Keep the factory running while anyone watches (SKILL.md step 8). For a non-built
 2. Write `miravo-view/view.html` from the closest example: [examples/water-treatment.html](../examples/water-treatment.html) (continuous process) or [examples/smart-factory.html](../examples/smart-factory.html) (discrete line). Keep the page to the mount call and its config.
 3. Set `port: <admin-port>` in the mount config from the first start's `adminUrl`. Serve the folder on loopback in the background (browsers, agents' included, block `file://` pages), then read the port it prints:
    ```bash
-   python3 -m http.server 0 --bind 127.0.0.1 --directory "$MIRAVO_HOME/templates/<name>/miravo-view"
+   python3 -u -m http.server 0 --bind 127.0.0.1 --directory "${MIRAVO_HOME:-$HOME/.miravo}/templates/<name>/miravo-view"
    ```
    Open `http://127.0.0.1:<served-port>/view.html` once: in your own browser if you have one, and then nowhere else; only without one, use `open` (macOS), `xdg-open` (Linux) or `start` (Windows). Keep the server running while the factory runs and reuse it for later changes; stop it with the factory. No `python3`: open the absolute `file://` link built from `realpath` with `open`, `xdg-open` or `start` instead.
-4. Local loopback `--no-auth` controls work immediately: no token, paste or Connection step. With auth on, copy `miravo status --json` directly to the clipboard (`| pbcopy`, `| xclip -selection clipboard`, or `| clip`) for one paste in Connection. The kit remembers tokens per admin URL; **Forget tokens** removes them. The control token survives restarts in the same home; the view token rotates, so paste again when read access expires. Omit `controlToken` for read-only with auth on. Never put tokens in files, URLs or chat.
+4. Local loopback `--no-auth` controls work immediately: no token, paste or Connection step. With auth on, have the user pipe `miravo status --json` locally to their private clipboard (`| pbcopy`, `| xclip -selection clipboard`, or `| clip`) for one paste in Connection. The kit remembers tokens per admin URL; **Forget tokens** removes them. The control token survives restarts in the same home; the view token rotates, so paste again when read access expires. For read-only access with auth on, filter out `controlToken` before copying (for example, `miravo status --json | jq 'del(.controlToken)' | pbcopy` on macOS). Never put tokens in files, URLs or chat.
+
+Verify the view shows the intended equipment and receives updates. Compare a displayed reading to the same runtime member. If it stays disconnected, check the port, filter and authorization before changing the plant.
 
 After adding or changing faults or methods, update the existing view's inspector controls to match their declared names. After runtime loads, update a filtered view to include the new equipment or omit `template`. Observe the new equipment in authoritative state before suggesting refresh. With no config the kit shows all loaded templates and engine-reported facts only. For member KPIs, labels and per-asset symbols or inspectors, copy exact IDs from `state.assets[].id` (for example, `water-treatment-tank-001`). The `template` filter does not expand short IDs. Use `state.assets[].model` for model keys and `state.lines[].line` for line KPIs.
 
@@ -48,7 +50,7 @@ The view reads data from a running factory. A teammate needs network reach to yo
 
 ## Faults while someone watches
 
-For the lean check, accelerate your test fault, observe cause → effect, clear it and restore the user's speed. Leave user-requested failures and drifts active until recovery is requested; for a live demonstration, use the user's viewing speed. Offer the recovery as a **Try next** prompt in the user's voice (“Fix the press.”) instead of a command to run.
+Keep a watched plant at the requested speed. Run accelerated checks in an isolated copy. Leave user-requested failures and drifts active until recovery is requested; for a live demonstration, use the user's viewing speed. Offer the recovery as a **Try next** prompt in the user's voice (“Fix the press.”) instead of a command to run.
 
 ## Final answer
 

@@ -214,3 +214,16 @@ flowchart LR
     BUILTIN -->|Found| RESULT
     BUILTIN -->|Not found| ERR["TemplateBundleNotFoundError"]
 ```
+
+## Agent verification
+
+```mermaid
+flowchart TD
+    Request[Requested measurement] --> Runtime[Identify running plant and asset]
+    Runtime --> Map[Find the member and protocol address]
+    Map --> Probe[Read on a supported local endpoint]
+    Map --> Client[Read at the requested destination]
+    Probe --> Local[Report observed protocol sample]
+    Client -->|Matching value and time window| Confirmed[Report receipt at destination]
+    Client -->|No access or no fresh sample| Gap[Report delivery unverified]
+```

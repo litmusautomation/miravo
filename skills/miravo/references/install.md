@@ -1,10 +1,10 @@
 # Install Miravo
 
-Miravo is one program, `miravo`, with the Console and OPC UA nodesets beside it. It needs no other software. The user's request to use Miravo is the approval to install it into its own folder and add that folder to their PATH. Run every command without prompts.
+Miravo is one program, `miravo`, with the Console and OPC UA nodesets beside it. It needs no other software. Install only for a task that requires the CLI and authorizes setup. The installer adds its folder to PATH. For explanation or review, skip installation.
 
 ## 1. Install Miravo
 
-Look for an existing install first: `miravo --version`, then `~/.miravo/bin/miravo --version` (Windows: `& "$env:LOCALAPPDATA\Programs\miravo\miravo.exe" --version`). If either prints a version, keep that install and go to the next step. Never install over a Miravo that may be serving a factory; upgrading is the Upgrade section of the skill's `references/install.md`.
+Look for an existing install first: `miravo --version`, then `~/.miravo/bin/miravo --version` (Windows: `& "$env:LOCALAPPDATA\Programs\miravo\miravo.exe" --version`). If either prints a version, keep that install and go to the next step. Never install over a Miravo that may be serving a factory. Handle upgrades separately.
 
 Otherwise run the installer.
 
@@ -42,10 +42,11 @@ Expect `installed`, `updated` or `up to date` for `~/.agents/skills/miravo`, and
 
 ## Upgrade
 
-Check once per session, before the first `miravo` command, and whenever the user asks. When the latest release is newer than `miravo --version`, run the steps below without asking, then tell the user in one line, for example `Updated Miravo 0.16.0 → 0.17.0 (CLI and skill).` The updated skill applies from the next session. The latest release: `curl -fsSL https://registry.npmjs.org/-/package/@litmusio%2fmiravo/dist-tags` on macOS and Linux prints `{"latest":"<version>"}`; `(Invoke-RestMethod https://registry.npmjs.org/-/package/@litmusio%2fmiravo/dist-tags).latest` on Windows prints the version. If the lookup fails, keep the installed version.
+Check the installed version and command help first. The CLI bundles its own skill. A skill installed separately may describe a different release. When commands disagree, follow installed help and report the mismatch. For a requested skill refresh, run `miravo skill install` from the intended binary. Read the refreshed instructions before continuing. Verify the install path and avoid replacing unrelated local work.
 
-1. **Check for a running factory** with `MIRAVO_ADMIN_URL` unset: `env -u MIRAVO_ADMIN_URL miravo status --json` (Windows: `Remove-Item Env:MIRAVO_ADMIN_URL -ErrorAction SilentlyContinue; miravo status --json`). Exit `2` with `NOT_FOUND`: go to step 3. Exit `0`: note its templates, speed and ports. Any other error: show it and stop.
-2. **Stop it.** Ask first only if the user would lose something they set up: an active fault or drift they requested, an integration connected mid-test, or state they asked to keep. Otherwise `miravo stop`, run the same way.
-3. **Upgrade** the same way Miravo was installed: the step 1 installer command for a script install, without its existing-install check, or `npm install -g @litmusio/miravo` for an npm install. Templates and saved factories in `~/.miravo` are kept.
-4. **Update the skill** with `miravo skill install`. If something else sits at `~/.claude/skills/miravo`, tell the user in one line that `miravo skill install --force` would link it after they back up that path.
-5. **Restart** a factory you stopped, with its templates, speed and ports (**Build and check** step 4), then run the core health check. Add what reset to the one-line update notice.
+For an upgrade request, respect version pins and the existing installation method. Check the latest release through the package registry when needed. If unavailable, keep the installed version and report that the release check failed.
+
+1. Check the intended local home with the admin URL override unset for that process. Exit 2 with `NOT_FOUND` means no runtime was found. Otherwise identify the running factory or resolve the error. Never upgrade a serving binary during a status check.
+2. Before an authorized stop, capture the template list, speed and listener settings without secrets. Check whether active faults, a connected test or saved state would be disrupted. Follow [Change and preserve](../SKILL.md#change-and-preserve).
+3. Upgrade via the original installer or `npm install -g @litmusio/miravo` for an npm installation. Verify `miravo --version` and run `miravo skill install` from that binary.
+4. Restart only what you stopped, with the same endpoints. Verify loaded templates, core health, changed mappings and requested clients. Report the versions, resets and any recovery still needed.

@@ -178,3 +178,9 @@ Diagram: `diagrams/06-release.md`.
 S7 uses the common available-adapter registry and boot reconciliation. Defaults are loopback and port 1102; template configuration or explicit CLI opt-in enables the adapter. The factory name supplies the durable mapping identity, independent of engine-state reset. Health/readiness and `adapter inspect s7` include it. Native artifacts are loaded on enablement; see [S7 architecture](12-s7-adapter.md).
 
 To diagnose npm authentication without rebuilding, dispatch `release.yml` with `diagnostic=true`. The job prints selected GitHub identity claims and the npm exchange status without printing tokens. To resume publication from existing binary artifacts, dispatch with `diagnostic=false`, `source_run=<successful binary-build run ID>`, and `version=<version>`. The resume path checks and publishes the eight npm tarballs, runs install checks, and publishes the draft GitHub release.
+
+## Agent verification
+
+The [Miravo skill](../../skills/miravo/SKILL.md) routes inspection, authoring, runtime changes and integration work separately. The default prompt offers choices before starting a plant. For a read-only overview use `miravo status`. For one machine use `miravo status --asset <id> --json` to avoid loading the entire plant into the conversation. An isolated experiment keeps one temporary home across start, observation and stop, with any remote admin URL override unset. The [verification diagram](diagrams/04-cli.md#agent-verification) distinguishes a local sample from a downstream observation.
+
+For Litmus Edge, match the Miravo target to the intended Edge. An optional Litmus Agent Toolkit profile provides independent destination reads. The two tools manage their own connections. A successful export, apply or client count alone cannot confirm receipt of a particular tag.
