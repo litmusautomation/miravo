@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { beltOf, TEST_STOP } from "../src/floor/runtime/belts";
-import { createLineSim, stepLine } from "../src/floor/runtime/line-sim";
+import { createLineSim, resyncLine, stepLine } from "../src/floor/runtime/line-sim";
 import { AMR_LEGS, slotTip, TOTE, TOTE_OPEN, TOTE_RIM } from "../src/floor/runtime/packing";
 import { solve, type V3 } from "../src/floor/runtime/robot-motion";
 import { BELTS, FakeFeed, IDS, ROBOTS } from "./floor-fakes";
@@ -111,6 +111,81 @@ describe("AMR", () => {
     expect(sim.pack.amr.leg).toBe(-1);
   });
 
+  test("a larger tote starts empty after two dispatched tens, live and on reopening", () => {
+    const feed = new FakeFeed();
+    const sim = make();
+    feed.set(IDS.packer, { good: 20 });
+    feed.members.set(`${IDS.amr}/committed_parts`, 20);
+    feed.params.set(`${IDS.amr}/parts_per_tote`, 10);
+    stepLine(sim, feed, 1 / 30, 0, false);
+    feed.params.set(`${IDS.amr}/parts_per_tote`, 30);
+    for (const floor of [sim, make()]) {
+      stepLine(floor, feed, 1 / 30, 1, false);
+      expect(floor.pack.count).toBe(0);
+    }
+    const belt = beltOf(sim.belts, "test");
+    if (!belt) throw new Error("sim has no inspection belt");
+    for (let good = 21; good <= 50; good++) {
+      belt.items.push({ x: TEST_STOP, push: 0, out: true });
+      feed.set(IDS.packer, { good });
+      if (good === 50) feed.members.set(`${IDS.amr}/committed_parts`, 50);
+      for (let i = 0; i < 270; i++) stepLine(sim, feed, 1 / 30, feed.time++ / 30, false);
+      expect(sim.pack.lane.has).toBe(good === 50);
+    }
+  });
+
+  test("capacity edits resize the backlog without cancelling the trip in progress", () => {
+    const sim = make();
+    const feed = new FakeFeed();
+    feed.set(IDS.packer, { good: 59 });
+    feed.members.set(`${IDS.amr}/running`, 1);
+    const tick = (capacity: number, committed: number) => {
+      feed.params.set(`${IDS.amr}/parts_per_tote`, capacity);
+      feed.members.set(`${IDS.amr}/committed_parts`, committed);
+      stepLine(sim, feed, 1 / 30, feed.time++ / 30, false);
+    };
+    tick(10, 30);
+    sim.pack.lane.has = true;
+    for (let i = 0; i < 60; i++) tick(10, 30);
+    expect(sim.pack.amr.carrying).toBe(true);
+    tick(12, 30);
+    expect(sim.pack.count).toBe(5);
+    tick(12, 54);
+    tick(30, 54);
+    expect(sim.pack.count).toBe(5);
+    expect(sim.pack.amr.carrying).toBe(true);
+    tick(5, 59);
+    expect(sim.pack.count).toBe(0);
+  });
+
+  test("late commitments correct the fallback and stale readings cannot seed negative fill", () => {
+    const sim = make();
+    const feed = new FakeFeed();
+    feed.params.set(`${IDS.amr}/parts_per_tote`, 30);
+    const tick = (good: number, committed: number) => {
+      feed.set(IDS.packer, { good });
+      feed.members.set(`${IDS.amr}/committed_parts`, committed);
+      stepLine(sim, feed, 1 / 30, feed.time++ / 30, false);
+    };
+    tick(27, -1);
+    expect(sim.pack.count).toBe(27);
+    tick(27, 20);
+    expect(sim.pack.count).toBe(7);
+    tick(49, 20);
+    expect(sim.pack.count).toBe(29);
+    resyncLine(sim);
+    tick(49, 20);
+    expect(sim.pack.count).toBe(29);
+    tick(49, 50);
+    expect(sim.pack.count).toBe(0);
+    tick(49, 20);
+    expect(sim.pack.count).toBe(29);
+    tick(1, 20);
+    expect(sim.pack.count).toBe(0);
+    tick(1, 0);
+    expect(sim.pack.count).toBe(1);
+  });
+
   test("a late 50-part batch fills the drawing at 36 but only stages a tote at 50", () => {
     const sim = make();
     const feed = new FakeFeed();
@@ -123,21 +198,22 @@ describe("AMR", () => {
       feed.set(IDS.packer, { good });
       for (let i = 0; i < 270; i++) stepLine(sim, feed, 1 / 30, frame++ / 30, false);
     };
-    run(50);
+    feed.members.set(`${IDS.amr}/committed_parts`, 20);
+    run(70);
     feed.params.set(`${IDS.amr}/parts_per_tote`, 50);
-    run(50);
+    run(70);
     expect(sim.pack.count).toBe(0);
-    run(85);
-    for (let good = 86; good < 100; good++) {
+    run(105);
+    for (let good = 106; good < 120; good++) {
       belt.items.push({ x: TEST_STOP, push: 0, out: true });
       run(good);
-      expect(sim.pack.count).toBe(good - 50);
+      expect(sim.pack.count).toBe(good - 70);
       expect(sim.pack.lane.has).toBe(false);
       expect(arm.hooks.placeAt?.()).toEqual([last.x, last.y, last.top]);
       expect(arm.hooks.floorAt?.(last.x, last.y)).toBeCloseTo(last.top);
     }
     belt.items.push({ x: TEST_STOP, push: 0, out: true });
-    run(100);
+    run(120);
     expect(sim.pack.count).toBe(0);
     expect(sim.pack.lane.has).toBe(true);
   });

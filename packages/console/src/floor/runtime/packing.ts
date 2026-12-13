@@ -60,6 +60,7 @@ const AWAY_S = 8;
 
 export interface PackingState {
   capacity: number;
+  committedParts: number;
   count: number;
   swap: { t: number; pending: boolean };
   lane: { has: boolean; t: number };
@@ -78,6 +79,7 @@ export interface PackingState {
 export function createPackingState(capacity: number): PackingState {
   return {
     capacity,
+    committedParts: 0,
     count: -1,
     swap: { t: -1, pending: false },
     lane: { has: false, t: -1 },
@@ -87,13 +89,14 @@ export function createPackingState(capacity: number): PackingState {
   };
 }
 
-export function resetPacking(s: PackingState): void {
+export function resetPacking(s: PackingState, resetTrip: boolean): void {
   const fresh = createPackingState(s.capacity);
+  s.committedParts = fresh.committedParts;
   s.count = fresh.count;
   s.lastScrap = fresh.lastScrap;
   Object.assign(s.swap, fresh.swap);
   Object.assign(s.lane, fresh.lane);
-  Object.assign(s.amr, fresh.amr);
+  if (resetTrip) Object.assign(s.amr, fresh.amr);
   Object.assign(s.pusher, fresh.pusher);
 }
 
@@ -116,6 +119,7 @@ export function toteFloorZ(s: PackingState, x: number, y: number): number | null
 interface PackingReadings {
   readonly test: StationReading | undefined;
   readonly packer: StationReading | undefined;
+  readonly committedParts: number;
   readonly amrMoving: boolean;
 }
 
@@ -123,10 +127,11 @@ export function stepPacking(
   s: PackingState,
   dt: number,
   t: number,
-  { test, packer, amrMoving }: PackingReadings,
+  { test, packer, committedParts, amrMoving }: PackingReadings,
   still: boolean,
 ): void {
-  if (packer && s.count < 0) s.count = packer.good % s.capacity;
+  s.committedParts = committedParts;
+  if (packer && s.count < 0) s.count = Math.max(0, packer.good - committedParts) % s.capacity;
   if (test) {
     if (s.lastScrap >= 0 && test.scrap > s.lastScrap) s.pusher.until = t + 0.6;
     s.lastScrap = test.scrap;

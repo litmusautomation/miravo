@@ -84,11 +84,11 @@ export function resyncLine(sim: LineSim): void {
   }
   for (const r of sim.robots) if (!r.spec.pack) resetRobot(r);
   resetPressCell(sim.press);
-  resetPacker(sim);
+  resetPacker(sim, true);
 }
 
-function resetPacker(sim: LineSim): void {
-  resetPacking(sim.pack);
+function resetPacker(sim: LineSim, resetTrip: boolean): void {
+  resetPacking(sim.pack, resetTrip);
   const arm = sim.robots.find((r) => r.spec.pack);
   if (arm) Object.assign(arm.state, createRobotMotion(arm.spec, arm.hooks).state);
 }
@@ -126,12 +126,18 @@ export function stepLine(
   still: boolean,
 ): void {
   const { ids, press, pack } = sim;
-  const capacity = feed.param(ids.amr, "parts_per_tote", pack.capacity);
-  if (Number.isInteger(capacity) && capacity > 0 && capacity !== pack.capacity) {
-    pack.capacity = capacity;
-    resetPacker(sim);
-  }
   detectJump(sim, feed);
+  const packer = feed.station(ids.packer);
+  const reading = feed.num(ids.amr, "committed_parts", pack.committedParts);
+  const committedParts = Number.isInteger(reading) && reading >= 0 ? reading : pack.committedParts;
+  const capacity = feed.param(ids.amr, "parts_per_tote", pack.capacity);
+  const resized = Number.isInteger(capacity) && capacity > 0 && capacity !== pack.capacity;
+  const dispatched = committedParts - pack.committedParts;
+  const ahead = packer && dispatched > 0 && committedParts > packer.good;
+  if (resized || ahead || dispatched < 0 || dispatched % pack.capacity !== 0) {
+    if (resized) pack.capacity = capacity;
+    resetPacker(sim, false);
+  }
   const simSpeed = feed.simSpeed();
   const inputs = {
     simSpeed,
@@ -145,7 +151,8 @@ export function stepLine(
   stepBelts(sim.belts, dt, (id) => feed.station(id), still, pace);
   const packing = {
     test: feed.station(ids.test),
-    packer: feed.station(ids.packer),
+    packer,
+    committedParts,
     amrMoving: feed.num(ids.amr, "running") > 0,
   };
   stepPacking(pack, dt, t, packing, still);
