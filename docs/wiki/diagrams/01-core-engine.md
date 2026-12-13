@@ -98,6 +98,10 @@ flowchart TD
     CB -->|No| ITER
 
     ITER -->|All done| LINE["Resolve line and plant-flow events; gate run_command; write production and stage-specific members"]
+    LINE -->|Tracked piece completed| SERIAL["Append station history"]
+    SERIAL -->|Good handoff| LAST["Latch last_serial_* on this station"]
+    LAST --> OUTCOME["Emit flow:serial on the engine bus"]
+    SERIAL -->|Scrap| OUTCOME
     LINE --> MORE{"More substeps?"}
     MORE -->|Yes| STEP
     MORE -->|No| MERGE["Compare final values/quality against the previous tick's published state\nOne change per member; includes between-tick writes (inject, commands), even if reverted; omit in-tick reverts"]

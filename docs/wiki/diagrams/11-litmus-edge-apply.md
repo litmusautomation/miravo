@@ -131,7 +131,7 @@ When a template declares `protocols`, `miravo start` auto-enables those adapters
 
 ## Modbus Address Planning
 
-Offline planning uses the same pure allocator as the runtime adapter (`packages/protocols/modbus/src/register-allocator.ts`; layout rules in `docs/wiki/09-modbus-adapter.md`), after adding the runtime's injected station members, and allocates all Modbus-scoped assets in template order before export filters apply. Plant-flow stations get their production, lot and stage-specific members before tag planning. Digital Twin models get the union for the stations using that model. A CLI guard test compares every address in `examples/miravo-litmus-edge-dfd/le-setup/le-template.json` with planner output.
+Offline planning uses the same pure allocator as the runtime adapter (`packages/protocols/modbus/src/register-allocator.ts`; layout rules in `docs/wiki/09-modbus-adapter.md`), after adding the runtime's injected station members, and allocates all Modbus-scoped assets in template order before export filters apply. Plant-flow stations get their production, lot and stage-specific members before tag planning, including `SERIAL_MEMBERS` only for flows with `serials`. Modbus exposes the numeric sequences and product ID, not the JSON history. Regenerate exports after changing models or switching a line to a tracked flow. Digital Twin models get the union for the stations using that model. A CLI guard test compares every address in `examples/miravo-litmus-edge-dfd/le-setup/le-template.json` with planner output.
 
 LE Modbus TCP `count` is the number of values, not the register span. Miravo scalar tags use `count: 1` and let `valueType` set the width (Float/Double/Int32/UInt32 take two registers). In LE, `count > 1` returns an array.
 
