@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { PersistedStateSchema } from "@miravo/shared";
 import { EventLog } from "./event-log.ts";
+import { Scheduler } from "./scheduler.ts";
 import { createStatePersistence } from "./state-persistence.ts";
 import { TemplateRegistry } from "./template-registry.ts";
 import { createBareSchedulerStack, createPumpModel } from "./test-fixtures.ts";
@@ -82,6 +83,32 @@ for (const automatic of [false, true]) {
     });
   }
 }
+
+test("a two-hour repair releases on the first five-second step after 36,000 fractional steps", async () => {
+  const first = stack();
+  const [pump] = first.runtime.spawn("pump", 1, {
+    maintenance: { repair_after_s: { seized: 7200 } },
+  });
+  if (!pump) throw new Error("Spawn the pump.");
+  first.runtime.triggerFault(pump.id, "seized");
+  first.scheduler.setTimeMultiplier(0.2);
+  for (let i = 0; i < 36000; i++) first.scheduler.tick();
+  expect(pump.members.get("flow")?.value).toBe(0);
+
+  const saved = PersistedStateSchema.parse(await first.persistence.serializeState());
+  const resumed = stack();
+  await resumed.persistence.restore(saved);
+  const scheduler = new Scheduler(
+    { tickIntervalMs: 1000, timeMultiplier: 5, maxStepS: 5 },
+    resumed.runtime,
+    resumed.graph,
+    resumed.lifecycle,
+    resumed.faults,
+    resumed.bus,
+  );
+  scheduler.tick();
+  expect(resumed.runtime.getAsset(pump.id)?.members.get("flow")?.value).toBe(10);
+});
 
 test("a stopped asset resumes its full repair clock across restart with shorter steps", async () => {
   const first = stack();

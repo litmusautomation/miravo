@@ -420,7 +420,8 @@ class FaultEngine {
     const state = this.#faultStates.get(assetId)?.get(fault);
     if (!state) return false;
     const completed = state.repairElapsed ?? 0;
-    if (completed > 0 && completed >= delay - 1e-9) return true;
+    const toleranceSeconds = Math.min(1e-6, Math.max(1e-9, delay * 1e-10));
+    if (completed > 0 && completed >= delay - toleranceSeconds) return true;
     state.repairElapsed = completed + stepSeconds;
     return false;
   }
