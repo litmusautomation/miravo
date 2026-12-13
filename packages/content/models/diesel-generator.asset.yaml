@@ -2,302 +2,84 @@ schema_version: "2"
 model:
   name: diesel-generator
   namespace: com.miravo.industrial.generator
-  description: "Diesel backup generator with explicit engine state, electrical load response, fuel depletion, and surfaced fault health"
+  description: "Diesel generator at 0.8 power factor with air start, voltage qualification and fuel interlock. Standalone load bank or synchronized automatic dispatch."
 
 display:
   headline: [load_actual, frequency, fuel_level_percent]
 
 parameters:
-  rated_power_kva:
-    type: float
-    default: 500
-    min: 50
-    max: 5000
-    unit: kVA
-  rated_voltage_v:
-    type: float
-    default: 400
-    min: 200
-    max: 690
-    unit: V
-  rated_frequency_hz:
-    type: float
-    default: 50
-    min: 50
-    max: 60
-    unit: Hz
-  fuel_capacity_l:
-    type: float
-    default: 1000
-    min: 100
-    max: 50000
-    unit: L
-  fuel_rate_full_load_lph:
-    type: float
-    default: 120
-    min: 10
-    max: 2000
-    unit: L/h
-  coolant_capacity_l:
-    type: float
-    default: 50
-    min: 10
-    max: 500
-    unit: L
+  rated_power_kva: { type: float, default: 500, min: 50, max: 5000, unit: kVA }
+  rated_voltage_v: { type: float, default: 400, min: 200, max: 690, unit: V }
+  rated_frequency_hz: { type: float, default: 50, min: 50, max: 60, unit: Hz }
+  fuel_capacity_l: { type: float, default: 1000, min: 100, max: 50000, unit: L }
+  fuel_rate_full_load_lph: { type: float, default: 92, min: 10, max: 2000, unit: L/h }
+  coolant_capacity_l: { type: float, default: 50, min: 10, max: 500, unit: L }
+  automatic: { type: int, default: 0, min: 0, max: 1 }
+
+inputs:
+  bus_deviation_hz: { default: 0, unit: Hz, description: "Common island frequency deviation during load steps." }
+  remote_start: { default: 0, unit: pu, description: "Automatic start and cooldown hold from switchgear." }
+  dispatch_kw: { default: 0, unit: kW, description: "Synchronized share assigned by switchgear." }
+  day_level_pct: { default: 0, unit: "%", flow: in, medium: fuel, description: "Day tank inventory in automatic service." }
+  air_bar: { default: 10, unit: bar, flow: in, medium: air, description: "Start-air header pressure." }
 
 methods:
   Start:
-    description: "Start the diesel generator."
+    description: "Start on the standalone load bank or release automatic maintenance isolation."
     runtime:
       type: set-members
       writes:
-        - member: run_command
-          value: true
-        - member: load_setpoint
-          value: 200
+        - { member: run_command, value: true }
+        - { member: load_setpoint, value: 200 }
+        - { member: available, value: true }
     output_arguments:
-      accepted:
-        data_type: Boolean
-        description: "True when the start request is accepted."
+      accepted: { data_type: Boolean, description: "True when the start request is accepted." }
   Stop:
-    description: "Stop the diesel generator."
+    description: "Stop and isolate the generator."
     runtime:
       type: set-members
       writes:
-        - member: run_command
-          value: false
-        - member: load_setpoint
-          value: 0
+        - { member: run_command, value: false }
+        - { member: load_setpoint, value: 0 }
+        - { member: available, value: false }
     output_arguments:
-      accepted:
-        data_type: Boolean
-        description: "True when the stop request is accepted."
+      accepted: { data_type: Boolean, description: "True when the stop request is accepted." }
   ResetFault:
     description: "Reset the active generator fault."
-    runtime:
-      type: clear-faults
+    runtime: { type: clear-faults }
     output_arguments:
-      accepted:
-        data_type: Boolean
-        description: "True when the reset request is accepted."
+      accepted: { data_type: Boolean, description: "True when the reset request is accepted." }
   SetLoadSetpoint:
-    description: "Set the requested active power load."
+    description: "Set the standalone load bank demand."
     input_arguments:
-      load_kw:
-        data_type: Double
-        unit: kW
-        description: "Requested generator active power."
+      load_kw: { data_type: Double, unit: kW, description: "Requested generator active power." }
     runtime:
       type: set-members
       writes:
-        - member: load_setpoint
-          argument: load_kw
+        - { member: load_setpoint, argument: load_kw }
     output_arguments:
-      accepted:
-        data_type: Boolean
-        description: "True when the load request is accepted."
+      accepted: { data_type: Boolean, description: "True when the load request is accepted." }
 
 members:
-  # Identity and nameplate
-  serial_number:
-    kind: property
-    data_type: String
-    access: read
-    default: "SN-0000"
+  serial_number: { kind: property, data_type: String, access: read, default: "SN-0000" }
+  model_number: { kind: property, data_type: String, access: read, default: "DG-500" }
+  manufacturer: { kind: property, data_type: String, access: read, default: "Miravo Industrial" }
+  run_command: { kind: variable, data_type: Boolean, access: readwrite, default: false }
+  available: { kind: variable, data_type: Boolean, access: readwrite, default: true }
+  load_setpoint: { kind: variable, data_type: Double, access: readwrite, default: 0, unit: kW, eu_range: [0, 4000] }
 
-  model_number:
-    kind: property
-    data_type: String
-    access: read
-    default: "DG-500"
-
-  manufacturer:
-    kind: property
-    data_type: String
-    access: read
-    default: "Miravo Industrial"
-
-  # --- Commands (evaluated first) ---
-  # run_command defaults to false so genset starts stopped
-  run_command:
-    kind: variable
-    data_type: Boolean
-    access: readwrite
-    default: false
-
-  # load_setpoint timetable starts at 0 (stopped); Start method sets it to 200
-  load_setpoint:
-    kind: variable
-    data_type: Double
-    access: readwrite
-    unit: kW
-    eu_range: [0, 500]
-    generator:
-      type: step
-      values: [0, 200, 280, 350, 180, 300, 250]
-      interval: 1800
-
-  # load_reference gates on run_command: 0 when stopped
-  load_reference:
+  elapsed_s:
     kind: variable
     data_type: Double
     access: read
-    unit: kW
-    eu_range: [0, 500]
-    generator:
-      type: gate
-      enabled_member: run_command
-      disabled_value: 0
-      input:
-        member: load_setpoint
-
-  load_actual:
-    kind: variable
-    data_type: Double
-    access: read
-    unit: kW
-    eu_range: [0, 500]
-    generator:
-      type: slew-rate-limiter
-      rate_up: 0.55
-      rate_down: 0.9
-      initial_value: 0
-      min: 0
-      max: 500
-      input:
-        member: load_reference
-
-  running:
-    kind: variable
-    data_type: Boolean
-    access: read
-    binding:
-      type: threshold
-      member: load_actual
-      operator: ">"
-      threshold: 5
-    default: false
-
-  # --- Electrical outputs ---
-  # frequency_live uses second-order governor dynamics
-  frequency_live:
-    kind: variable
-    data_type: Double
-    access: read
-    unit: Hz
-    eu_range: [45, 55]
-    generator:
-      type: second-order
-      natural_freq_hz: 0.1
-      damping_ratio: 0.5
-      initial_value: 50
-      initial_velocity: 0
-      gain: -0.01
-      bias: "$param.rated_frequency_hz"
-      min: "$param.rated_frequency_hz - 5"
-      max: "$param.rated_frequency_hz + 2"
-      input:
-        member: load_actual
-
-  # frequency gated on run_command: 0 when stopped
-  frequency:
-    kind: variable
-    data_type: Double
-    access: read
-    unit: Hz
-    eu_range: [0, 55]
-    generator:
-      type: gate
-      enabled_member: run_command
-      disabled_value: 0
-      input:
-        member: frequency_live
-    observation_effects:
-      - type: white_noise
-        strength: 0.002
-      - type: drift
-        tau: 900
-        sigma: 0.001
-
-  # voltage derived from frequency: V = factor × frequency
-  voltage_live:
-    kind: variable
-    data_type: Double
-    access: read
-    unit: V
-    eu_range: [0, 500]
-    generator:
-      type: correlated
-      source: frequency
-      factor: "$param.rated_voltage_v / $param.rated_frequency_hz"
-      offset: 0
-
-  # voltage gated on run_command: 0 when stopped
-  voltage:
-    kind: variable
-    data_type: Double
-    access: read
-    unit: V
-    eu_range: [0, 500]
-    generator:
-      type: gate
-      enabled_member: run_command
-      disabled_value: 0
-      input:
-        member: voltage_live
-    observation_effects:
-      - type: white_noise
-        strength: 0.004
-        scale: 250
-      - type: drift
-        tau: 900
-        sigma: 0.002
-        scale: 250
-
-  # --- Fuel system ---
-  # fuel_rate gated on running (load_actual > 5): 0 when stopped
-  fuel_rate:
-    kind: variable
-    data_type: Double
-    access: read
-    unit: L/h
-    eu_range: [0, 200]
-    generator:
-      type: gate
-      enabled_member: running
-      disabled_value: 0
-      input:
-        generator:
-          type: correlated
-          source: load_actual
-          factor: 0.19
-          offset: 8
-    observation_effects:
-      - type: white_noise
-        strength: 0.006
-        scale: 100
-      - type: drift
-        tau: 600
-        sigma: 0.004
-        scale: 100
-
-  fuel_consumed_total:
-    kind: variable
-    data_type: Double
-    access: read
-    unit: L
-    eu_range: [0, 2000000]
+    unit: s
+    default: 0
     generator:
       type: integrator
       initial_value: 0
-      gain: 0.00027778
+      gain: 1
       bias_rate: 0
-      min: 0
-      max: 2000000
-      wrap: false
-      wrap_at: null
-      input:
-        member: fuel_rate
+      input: { generator: { type: expression, expression: "1" } }
 
   fuel_level_percent:
     kind: variable
@@ -306,29 +88,207 @@ members:
     unit: "%"
     eu_range: [0, 100]
     generator:
-      type: integrator
-      initial_value: 100
-      gain: "-0.02778 / $param.fuel_capacity_l"
-      bias_rate: 0
-      min: 0
-      max: 100
-      wrap: false
-      wrap_at: null
-      input:
-        member: fuel_rate
-    observation_effects:
-      - type: white_noise
-        strength: 0.002
-      - type: drift
-        tau: 1200
-        sigma: 0.001
-      - type: quantize
-        bits: 16
-      - type: deadband
-        absolute: 0.2
+      type: expression
+      expression: "$param.automatic * $port.day_level_pct + (1 - $param.automatic) * max(0, 100 - 100 * $prev.fuel_consumed_total / $param.fuel_capacity_l)"
 
-  # --- Condition monitoring ---
-  # coolant_temperature cools inertially toward ambient when stopped
+  fuel_permit:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    generator:
+      type: hysteresis-relay
+      mode: rising
+      on_threshold: 5
+      off_threshold: 1
+      output_on: 1
+      output_off: 0
+      initial_state: off
+      input: { member: fuel_level_percent }
+
+  starter_permit:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    generator:
+      type: hysteresis-relay
+      mode: rising
+      on_threshold: 8
+      off_threshold: 7
+      output_on: 1
+      output_off: 0
+      initial_state: off
+      input: { generator: { type: expression, expression: "$port.air_bar" } }
+
+  protection_ok:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    generator: { type: expression, expression: "1" }
+
+  start_request:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    generator:
+      type: expression
+      expression: "(1 - $param.automatic) * run_command + $param.automatic * available * protection_ok * $port.remote_start"
+
+  # The starter interlock drops out of the circuit once the engine fires.
+  run_seconds:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: s
+    default: 0
+    generator:
+      type: expression
+      expression: >-
+        ($prev.run_seconds + elapsed_s - $prev.elapsed_s) * max(starter_permit, $prev.at_speed)
+        * fuel_permit * start_request
+
+  at_speed:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    default: 0
+    generator: { type: expression, expression: "floor(min(1, run_seconds / 4))" }
+
+  running:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding: { type: threshold, member: at_speed, operator: ">", threshold: 0.5 }
+    default: false
+
+  air_demand_cfm:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: cfm
+    generator:
+      type: expression
+      expression: "450 * max(0, min(3, run_seconds) - min(3, $prev.run_seconds)) / max(0.000001, elapsed_s - $prev.elapsed_s)"
+
+  frequency_live:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: Hz
+    generator:
+      type: second-order
+      natural_freq_hz: 0.1
+      damping_ratio: 0.5
+      initial_value: "$param.rated_frequency_hz"
+      initial_velocity: 0
+      gain: "-0.01 * (1 - $param.automatic)"
+      bias: "$param.rated_frequency_hz"
+      min: "$param.rated_frequency_hz - 2.5"
+      max: "$param.rated_frequency_hz + 2"
+      input: { previous_member: load_actual }
+
+  frequency:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: Hz
+    eu_range: [0, 65]
+    generator:
+      type: gate
+      enabled_member: running
+      disabled_value: 0
+      input: { generator: { type: expression, expression: "frequency_live + $param.automatic * $port.bus_deviation_hz" } }
+    observation_effects:
+      - { type: white_noise, strength: 0.001 }
+
+  voltage_live:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: V
+    generator: { type: expression, expression: "frequency * $param.rated_voltage_v / $param.rated_frequency_hz" }
+
+  voltage:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: V
+    eu_range: [0, 750]
+    generator: { type: gate, enabled_member: running, disabled_value: 0, input: { member: voltage_live } }
+    observation_effects:
+      - { type: white_noise, strength: 0.002, scale: 400 }
+
+  qualified_s:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: s
+    default: 0
+    generator:
+      type: expression
+      expression: >-
+        ($prev.qualified_s + elapsed_s - $prev.elapsed_s) * floor(clamp(2 - pow(frequency - $param.rated_frequency_hz, 2), 0, 1))
+        * floor(clamp(1.0025 - pow(voltage / $param.rated_voltage_v - 1, 2), 0, 1))
+
+  ready:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    default: 0
+    generator: { type: expression, expression: "floor(min(1, qualified_s / 3))" }
+
+  load_reference:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    generator:
+      type: expression
+      expression: "min($param.rated_power_kva * 0.8, (1 - $param.automatic) * load_setpoint + $param.automatic * $port.dispatch_kw)"
+
+  load_actual:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 4000]
+    default: 0
+    generator:
+      type: expression
+      expression: >-
+        at_speed * ((1 - $param.automatic) * min(load_reference, $prev.load_actual + 0.2 * $param.rated_power_kva * (elapsed_s - $prev.elapsed_s))
+        + $param.automatic * ready * load_reference)
+
+  fuel_rate:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: L/h
+    eu_range: [0, 2500]
+    generator:
+      type: expression
+      expression: >-
+        at_speed * $param.fuel_rate_full_load_lph * (0.1 + 0.7 * load_actual / (0.8 * $param.rated_power_kva)
+        + 0.2 * pow(load_actual / (0.8 * $param.rated_power_kva), 2))
+
+  fuel_consumed_total:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: L
+    default: 0
+    generator:
+      type: integrator
+      initial_value: 0
+      gain: 0.0002777777777777778
+      bias_rate: 0
+      input: { member: fuel_rate }
+
   coolant_temperature:
     kind: variable
     data_type: Double
@@ -336,45 +296,15 @@ members:
     unit: degC
     eu_range: [0, 150]
     generator:
-      type: weighted-sum
-      bias: 0
-      terms:
-        - weight: 1.0
-          input:
-            generator:
-              type: first-order-lag
-              tau: 300
-              initial_value: 25
-              gain: 0.1
-              bias: 25
-              min: 20
-              max: 120
-              input:
-                member: load_actual
-        - weight: 1.0
-          input:
-            generator:
-              type: mean-reverting-noise
-              mean: 0
-              tau: 180
-              sigma: 0.8
-              initial_value: 0
-              min: -3
-              max: 3
-      min: 20
-      max: 120
+      type: first-order-lag
+      tau: 300
+      initial_value: 25
+      gain: 1
+      bias: 25
+      input: { generator: { type: expression, expression: "45 * at_speed + 22 * load_actual / (0.8 * $param.rated_power_kva)" } }
     observation_effects:
-      - type: white_noise
-        strength: 0.006
-        scale: 75
-      - type: drift
-        tau: 900
-        sigma: 0.004
-        scale: 75
-      - type: quantize
-        bits: 14
+      - { type: white_noise, strength: 0.003, scale: 75 }
 
-  # exhaust_temperature cools inertially toward ambient when stopped
   exhaust_temperature:
     kind: variable
     data_type: Double
@@ -382,43 +312,14 @@ members:
     unit: degC
     eu_range: [0, 700]
     generator:
-      type: weighted-sum
-      bias: 0
-      terms:
-        - weight: 1.0
-          input:
-            generator:
-              type: first-order-lag
-              tau: 30
-              initial_value: 25
-              gain: 0.85
-              bias: 25
-              min: 25
-              max: 650
-              input:
-                member: load_actual
-        - weight: 1.0
-          input:
-            generator:
-              type: mean-reverting-noise
-              mean: 0
-              tau: 120
-              sigma: 3.0
-              initial_value: 0
-              min: -10
-              max: 10
-      min: 25
-      max: 650
+      type: first-order-lag
+      tau: 30
+      initial_value: 25
+      gain: 1
+      bias: 25
+      input: { generator: { type: expression, expression: "135 * at_speed + 320 * load_actual / (0.8 * $param.rated_power_kva)" } }
     observation_effects:
-      - type: white_noise
-        strength: 0.004
-        scale: 350
-      - type: drift
-        tau: 900
-        sigma: 0.004
-        scale: 350
-      - type: quantize
-        bits: 14
+      - { type: white_noise, strength: 0.003, scale: 350 }
 
   battery_voltage:
     kind: variable
@@ -426,65 +327,41 @@ members:
     access: read
     unit: V
     eu_range: [18, 30]
-    generator:
-      type: mean-reverting-noise
-      mean: 24
-      tau: 300
-      sigma: 0.3
-      initial_value: 24.2
-      min: 20
-      max: 28
-    observation_effects:
-      - type: white_noise
-        strength: 0.003
-      - type: drift
-        tau: 1200
-        sigma: 0.001
+    generator: { type: mean-reverting-noise, mean: 24, tau: 300, sigma: 0.3, initial_value: 24.2, min: 20, max: 28 }
 
-  # --- Explicit health surfaces ---
   fault_active:
     kind: variable
     data_type: Boolean
     access: read
-    binding:
-      type: fault-active
+    binding: { type: fault-active }
     default: false
-
   fault_count:
     kind: variable
     data_type: UInt16
     access: read
     unit: count
-    binding:
-      type: fault-count
+    binding: { type: fault-count }
     default: 0
-
   active_fault_code:
     kind: variable
     data_type: String
     access: read
-    enum_values: [none, fuel_filter_clogged, coolant_leak, governor_fault, starter_battery_weak]
-    binding:
-      type: active-fault-code
-      fallback: none
+    enum_values: [none, fuel_filter_clogged, coolant_leak, governor_fault, starter_battery_weak, exhaust_thermocouple_failure]
+    binding: { type: active-fault-code, fallback: none }
     default: "none"
-
   lifecycle_stage:
     kind: variable
     data_type: String
     access: read
     enum_values: [healthy, early_wear, degraded, advanced_wear, critical]
-    binding:
-      type: lifecycle-stage
+    binding: { type: lifecycle-stage }
     default: "healthy"
-
   health_state:
     kind: variable
     data_type: String
     access: read
     enum_values: [healthy, early_wear, degraded, advanced_wear, critical, faulted]
-    binding:
-      type: health-state
+    binding: { type: health-state }
     default: "healthy"
 
 lifecycle:
@@ -497,12 +374,10 @@ lifecycle:
       duration_hours: [2000, 3000]
       effects:
         fuel_rate: { multiplier: 1.04 }
-        frequency: { offset: -0.08 }
     - name: degraded
       duration_hours: [1200, 2000]
       effects:
         fuel_rate: { multiplier: 1.08 }
-        frequency: { offset: -0.15 }
     - name: advanced_wear
       duration_hours: [500, 1000]
       effects:
@@ -517,43 +392,29 @@ lifecycle:
 
 faults:
   - name: fuel_filter_clogged
-    trigger:
-      lifecycle_stage: degraded
-      condition: "load_actual > 50"
-      rate_per_hour: 0.54
+    trigger: { lifecycle_stage: degraded, condition: "load_actual > 50", rate_per_hour: 0.54 }
     effects:
+      protection_ok: { multiplier: 0, duration_s: 600 }
       load_actual: { multiplier: 0.85, duration_s: 600 }
       exhaust_temperature: { offset: 30, duration_s: 600 }
-
   - name: coolant_leak
-    trigger:
-      lifecycle_stage: degraded
-      condition: "coolant_temperature > 90 AND load_actual > 10"
-      rate_per_hour: 1.44
+    trigger: { lifecycle_stage: degraded, condition: "coolant_temperature > 90 AND load_actual > 10", rate_per_hour: 1.44 }
     effects:
+      protection_ok: { multiplier: 0, duration_s: 240 }
       coolant_temperature: { offset: 15, duration_s: 240 }
       load_actual: { multiplier: 0.9, duration_s: 240 }
-
   - name: governor_fault
-    trigger:
-      lifecycle_stage: degraded
-      condition: "frequency < 49.5 AND load_actual > 5"
-      rate_per_hour: 1.08
+    trigger: { lifecycle_stage: degraded, condition: "frequency < 49.5 AND load_actual > 5", rate_per_hour: 1.08 }
     effects:
+      protection_ok: { multiplier: 0, duration_s: 300 }
       frequency: { spike: 1.03, duration_s: 300 }
-      voltage: { offset: 12, duration_s: 300 }
-
+      voltage_live: { offset: 12, duration_s: 300 }
   - name: starter_battery_weak
-    trigger:
-      lifecycle_stage: advanced_wear
-      condition: "load_actual > 50"
-      rate_per_hour: 0.432
+    trigger: { lifecycle_stage: advanced_wear, condition: "run_seconds > 0 AND run_seconds < 4", rate_per_hour: 0.432 }
     effects:
+      starter_permit: { multiplier: 0, duration_s: 500 }
       battery_voltage: { offset: -2, duration_s: 500 }
-
   - name: exhaust_thermocouple_failure
-    trigger:
-      rate_per_hour: 0.05
+    trigger: { rate_per_hour: 0.05 }
     effects:
-      # Open thermocouple: reading collapses to the bottom of the range, flagged Bad.
       exhaust_temperature: { multiplier: 0, quality: bad, duration_s: 900 }

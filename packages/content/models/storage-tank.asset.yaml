@@ -519,6 +519,7 @@ members:
     kind: variable
     data_type: Double
     access: read
+    default: 0
     unit: pu
     eu_range: [0, 1]
     generator:
