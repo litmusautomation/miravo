@@ -120,15 +120,17 @@ function detectJump(sim: LineSim, feed: FloorFeed): boolean {
 
 function reconcileDispatch(sim: LineSim, feed: FloorFeed, packer: StationReading | undefined) {
   const { ids, pack } = sim;
-  const reading = feed.num(ids.amr, "committed_parts", pack.committedParts);
+  const completed = feed.num(ids.amr, "pick_count", -1);
+  const started = feed.num(ids.amr, "dispatched_totes", -1);
+  const tracked = started >= 0 || pack.dispatchedTotes >= 0;
+  const reading = feed.num(ids.amr, "committed_parts", tracked ? -1 : pack.committedParts);
+  const paired = (reading === 0 && started === 0) || (reading > 0 && started > 0);
+  if (tracked && (!paired || completed < 0 || completed > started))
+    return { packer: undefined, committedParts: pack.committedParts, tracked };
   const capacity = feed.param(ids.amr, "parts_per_tote", pack.capacity);
   const resized = Number.isInteger(capacity) && capacity > 0 && capacity !== pack.capacity;
   if (resized) pack.capacity = capacity;
-  const completed = feed.num(ids.amr, "pick_count", -1);
-  const started = feed.num(ids.amr, "dispatched_totes", -1);
-  const tracked = completed >= 0 && started >= 0;
-  const paired = (reading === 0 && started === 0) || (reading > 0 && started > 0);
-  const firstPair = tracked && paired && pack.dispatchedTotes < 0;
+  const firstPair = tracked && pack.dispatchedTotes < 0;
   if (firstPair && pack.count >= 0) resetPacker(sim, false);
   const initial = pack.count < 0;
   const beyondPacker = !packer || reading > packer.good;
@@ -147,7 +149,7 @@ function reconcileDispatch(sim: LineSim, feed: FloorFeed, packer: StationReading
   if (dispatched < 0) resetPacker(sim, true);
   if (initial || dispatched < 0) {
     pack.reserved = tracked && committedParts > 0 ? Math.max(0, started - completed) : 0;
-    pack.dispatchedTotes = tracked && paired ? started : -1;
+    pack.dispatchedTotes = started;
   } else if (dispatched > 0 && !ahead) {
     pack.reserved += totes;
     pack.dispatchedTotes = started;
