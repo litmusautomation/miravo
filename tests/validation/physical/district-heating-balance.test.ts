@@ -52,13 +52,12 @@ describe("District heating: pump transfer, blackout and recovery", () => {
         expect(sum(SUBS, "heat_delivered_kw")).toBe(0);
         expect(store("distribution_loss_kw")).toBeWithin(100, 250);
         expect(store("network_draw_kw")).toBeCloseTo(0, 6);
-        expect(sum(BOILERS, "heat_delivered_kw")).toBe(0);
       } else {
         expect(store("inflow_rate")).toBe(0);
-        expect(sum(BOILERS, "heat_delivered_kw")).toBe(0);
         expect(sum(SUBS, "heat_delivered_kw")).toBeGreaterThan(3000);
         expect(store("liquid_temperature")).toBeLessThan(hot - 0.8);
       }
+      expect(sum(BOILERS, "heat_delivered_kw")).toBe(0);
       for (const id of [duty, standby]) runtime.clearFault(id, "bearing_seizure");
       run(300);
       expect(read(duty, "flow_rate")).toBeGreaterThan(20);

@@ -135,15 +135,10 @@ function settleStation(flow: Flow, s: FlowStation, time: number, calendar: Calen
 }
 
 function gateOf(flow: Flow, s: FlowStation, time: number, calendar: Calendar) {
-  const planned = calendar.onBreak
-    ? "break"
-    : flow.env.manualStop(s.id)
-      ? "manual_stop"
-      : time < s.cleanUntil - EPS
-        ? s.stage.tracked
-          ? "changeover"
-          : "sanitation"
-        : "";
+  let planned = "";
+  if (calendar.onBreak) planned = "break";
+  else if (flow.env.manualStop(s.id)) planned = "manual_stop";
+  else if (time < s.cleanUntil - EPS) planned = s.stage.tracked ? "changeover" : "sanitation";
   return resolveState({
     scheduled: calendar.scheduled,
     planned,
