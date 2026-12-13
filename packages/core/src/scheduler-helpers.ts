@@ -84,7 +84,7 @@ export interface SchedulerLifecycle {
 
 /** Contract for fault operations needed by the scheduler. */
 export interface SchedulerFaultEngine {
-  elapsedSeconds(assetId: string, fault: string): number;
+  advanceRepair(assetId: string, fault: string, delay: number, stepSeconds: number): boolean;
   clearFault(asset: AssetNode, faultName: string, bus: EventBus): boolean;
   evaluateFaults(
     asset: AssetNode,
@@ -92,7 +92,6 @@ export interface SchedulerFaultEngine {
     rng: SeededRNG,
     bus: EventBus,
     elapsedSeconds?: number,
-    repairDelays?: Readonly<Record<string, number>>,
   ): void;
   applyFaultEffects(
     value: MemberScalar,

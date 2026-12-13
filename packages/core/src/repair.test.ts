@@ -58,27 +58,32 @@ test("spawn rejects service plans that could never match a stage or trip", () =>
 });
 
 for (const automatic of [false, true]) {
-  test(`${automatic ? "automatic" : "manual"} trips stop flow for a full second before service`, () => {
-    const { runtime, scheduler } = stack(automatic);
-    const [pump] = runtime.spawn("pump", 1, {
-      startingHours: 12,
-      maintenance: { repair_after_s: { seized: 1 } },
+  for (const steps of [[1], [0.5, 1], Array<number>(10).fill(0.1)]) {
+    test(`${automatic ? "automatic" : "manual"} one-second repair holds flow at zero for steps ${steps.join(", ")}`, () => {
+      const { runtime, scheduler } = stack(automatic);
+      const [pump] = runtime.spawn("pump", 1, {
+        startingHours: 12,
+        maintenance: { repair_after_s: { seized: 1 } },
+      });
+      if (!pump) throw new Error("Spawn the worn pump.");
+      const sample = () => {
+        scheduler.tick();
+        return pump.members.get("flow")?.value;
+      };
+      expect(sample()).toBe(10);
+      if (!automatic) runtime.triggerFault(pump.id, "seized");
+      for (const step of steps) {
+        scheduler.setTimeMultiplier(step);
+        expect(sample()).toBe(0);
+        expect(pump.activeFaults.has("seized")).toBe(true);
+      }
+      expect(sample()).toBe(10);
+      expect(pump.activeFaults.size).toBe(0);
     });
-    if (!pump) throw new Error("Spawn the worn pump.");
-    const sample = () => {
-      scheduler.tick();
-      return pump.members.get("flow")?.value;
-    };
-    expect(sample()).toBe(10);
-    if (!automatic) runtime.triggerFault(pump.id, "seized");
-    expect(sample()).toBe(0);
-    expect(pump.activeFaults.has("seized")).toBe(true);
-    expect(sample()).toBe(10);
-    expect(pump.activeFaults.size).toBe(0);
-  });
+  }
 }
 
-test("a stopped asset resumes its full repair clock across restart", async () => {
+test("a stopped asset resumes its full repair clock across restart with shorter steps", async () => {
   const first = stack();
   const id = "cell-pump";
   first.runtime.spawn("pump", 1, {
@@ -96,7 +101,8 @@ test("a stopped asset resumes its full repair clock across restart", async () =>
   await resumed.persistence.restore(saved);
   const log = new EventLog(resumed.bus);
   const asset = resumed.runtime.getAsset(id);
-  for (let second = 3; second <= 4; second++) {
+  resumed.scheduler.setTimeMultiplier(0.5);
+  for (let step = 0; step < 4; step++) {
     resumed.scheduler.tick();
     expect(asset?.members.get("flow")?.value).toBe(0);
     expect(asset?.activeFaults.has("seized")).toBe(true);

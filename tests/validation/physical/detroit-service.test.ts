@@ -50,7 +50,7 @@ test("OP10 spindle replacement preserves two hours of lost production and resume
   expect(s.read(id, "time_running_s")).toBe(running);
   expect(s.read(id, "scheduled_time_s") - scheduled).toBeGreaterThan(6000);
   expect(completed()).toBe(before);
-  s.scheduler.setTimeMultiplier(5);
+  s.scheduler.setTimeMultiplier(1);
   s.scheduler.tick();
   expect(s.runtime.getAsset(id)?.lifecycleStage).toBe("degraded");
   expect(s.runtime.getAsset(id)?.activeFaults.has("spindle_seizure")).toBe(false);
