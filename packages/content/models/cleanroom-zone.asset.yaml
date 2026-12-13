@@ -649,7 +649,13 @@ members:
     data_type: Double
     access: read
     unit: kW
-    generator: { type: expression, expression: "cooling_request_kw * coil_service_pu" }
+    # The request already includes local coil loss. Apply only the plant fraction here.
+    generator:
+      type: expression
+      expression: >-
+        cooling_request_kw * clamp(
+          $port.duty_service * clamp((18 - $port.duty_supply_c) / 10, 0, 1)
+          + $port.standby_service * clamp((18 - $port.standby_supply_c) / 10, 0, 1), 0, 1)
 
   # --- Temperature ---
   room_temperature:
@@ -1549,7 +1555,8 @@ faults:
       condition: "fan_speed > 20 AND humidifier_output > 5"
       rate_per_hour: 1.0
     effects:
-      humidifier_output: { multiplier: 0, onset_s: 300, recovery_s: 600, duration_s: 2400 }
+      humidifier_output: &humidifier_failure { multiplier: 0, onset_s: 300, recovery_s: 600, duration_s: 2400 }
+      humidification_request_kw: *humidifier_failure
 
   - name: door_left_open
     trigger:
@@ -1574,15 +1581,17 @@ faults:
       condition: "fan_speed > 20 AND humidifier_output > 5"
       rate_per_hour: 0.008
     effects:
-      humidifier_output: { multiplier: 0, onset_s: 300, recovery_s: 600, duration_s: 1800 }
+      humidifier_output: &humidifier_trip { multiplier: 0, onset_s: 300, recovery_s: 600, duration_s: 1800 }
+      humidification_request_kw: *humidifier_trip
 
-  # Chilled-water or coil loss: the room warms about 4 K above setpoint.
+  # Local coil isolation reduces both plant load and effective room service.
   - name: cooling_loss
     trigger:
       condition: "fan_speed > 20"
       rate_per_hour: 0.01
     effects:
-      room_temperature: { offset: 4, onset_s: 900, recovery_s: 900, duration_s: 3600 }
+      cooling_request_kw: &coil_loss { multiplier: 0, onset_s: 900, recovery_s: 900, duration_s: 3600 }
+      coil_service_pu: *coil_loss
 
 lifecycle:
   running_member: running
