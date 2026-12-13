@@ -153,6 +153,40 @@ test("scoped Detroit outage stops the flow without shifting the legacy backup pl
   }
 });
 
+test("a 60 kVA set keeps the utility feeder closed through a multi-step compressor pickup", async () => {
+  const s = await boot();
+  const meter = (key: string) => s.read(gen, key);
+  expect(s.runtime.setParameter(gen, "rated_power_kva", 60).success).toBe(true);
+  expect(s.runtime.setMemberValue(gen, "grid_available", false)).toBe(true);
+  advance(s, 12);
+  expect(meter("utility_permit")).toBe(1);
+  let ramping = false;
+  for (let t = 0; t < 15; t++) {
+    const previous = meter("load_actual");
+    s.scheduler.tick();
+    expect(s.read("compressor-001", "motor_current")).toBeGreaterThan(20);
+    expect(meter("utility_permit")).toBe(1);
+    expect(meter("load_actual") - previous).toBeLessThanOrEqual(12);
+    if (meter("load_actual") < meter("load_setpoint")) {
+      ramping = true;
+      expect(meter("unserved_kw")).toBeGreaterThan(meter("production_kw"));
+    }
+  }
+  expect(ramping).toBe(true);
+  expect(meter("load_actual")).toBeGreaterThan(17);
+  expect(meter("load_actual")).toBeCloseTo(meter("load_setpoint"));
+  expect(meter("unserved_kw")).toBeCloseTo(meter("production_kw"));
+
+  expect(s.runtime.setParameter(gen, "rated_power_kva", 55).success).toBe(true);
+  for (let t = 0; t < 15; t++) {
+    s.scheduler.tick();
+    expect(meter("utility_permit")).toBe(0);
+  }
+  expect(meter("load_actual")).toBe(5);
+  expect(s.read("compressor-001", "motor_current")).toBe(0);
+  expect(s.errors).toEqual([]);
+});
+
 test("a 50 kVA set reserved for 40 kW essential service cannot energize utilities", async () => {
   const s = await boot();
   expect(s.runtime.setParameter(gen, "rated_power_kva", 50).success).toBe(true);

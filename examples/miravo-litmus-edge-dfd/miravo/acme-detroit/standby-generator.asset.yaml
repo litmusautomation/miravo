@@ -390,8 +390,9 @@ members:
       type: expression
       expression: >-
         max(grid_closed, (1 - floor(min(1, $prev.stable_s / 15))) * floor(min(1, qualified_s / 6))
-        * floor(clamp(($param.rated_power_kva * 0.8 - $param.essential_kw) / max($param.utility_pickup_kw, $prev.utility_kw), 0, 1))
-        * floor(clamp(1 + (load_actual - load_setpoint), 0, 1)))
+        * floor(clamp(1 + (load_actual - $param.essential_kw), 0, 1))
+        * floor(min(1, $param.rated_power_kva * 0.8
+        / max(load_setpoint, $param.essential_kw + max($param.utility_pickup_kw, $prev.utility_kw)))))
 
   # Hold the last energized sample as interrupted demand. Three-phase 400 V motors at PF 0.85; drive efficiency 97%.
   production_kw: {
