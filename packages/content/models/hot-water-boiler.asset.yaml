@@ -84,7 +84,7 @@ inputs:
   upstream_heat_kw:
     default: 0
     unit: kW
-    description: "In metered_heat mode bind heat_delivered_kw of all earlier boilers. This replaces fixed stage offsets; low loads use duty-averaged firing."
+    description: "In metered_heat mode bind heat_delivered_kw of all earlier boilers. Set min_firing_pct above zero only with buffered demand that includes store temperature feedback."
   load_a_kw:
     default: 0
     unit: kW
@@ -329,7 +329,13 @@ members:
     default: 55
     generator:
       type: expression
-      expression: "min(burner_ramp_pct, firing_reference + (1 - $param.metered_heat) * 100)"
+      # Buffered metering: light at minimum load, hold low fire until the request
+      # falls below a tenth of low fire. Insufficient water-side capacity always cuts the burner.
+      expression: >-
+        (1 - $param.metered_heat) * burner_ramp_pct
+        + $param.metered_heat * max($param.min_firing_pct, min(burner_ramp_pct, firing_reference))
+        * floor(clamp(1 + 100 * available_capacity_kw / $param.rated_output_kw - $param.min_firing_pct, 0, 1))
+        * floor(clamp(1 + firing_reference - $param.min_firing_pct * (1 - 0.9 * $prev.running), 0, 1))
 
   firing_signal:
     kind: variable

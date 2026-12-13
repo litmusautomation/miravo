@@ -50,8 +50,9 @@ describe("District heating: pump transfer, blackout and recovery", () => {
         expect(store("outflow_rate")).toBe(0);
         expect(sum(SUBS, "primary_flow")).toBe(0);
         expect(sum(SUBS, "heat_delivered_kw")).toBe(0);
-        expect(store("distribution_loss_kw")).toBe(0);
-        expect(sum(BOILERS, "heat_delivered_kw")).toBeLessThan(20);
+        expect(store("distribution_loss_kw")).toBeWithin(100, 250);
+        expect(store("network_draw_kw")).toBeCloseTo(0, 6);
+        expect(sum(BOILERS, "heat_delivered_kw")).toBe(0);
       } else {
         expect(store("inflow_rate")).toBe(0);
         expect(sum(BOILERS, "heat_delivered_kw")).toBe(0);
@@ -69,6 +70,68 @@ describe("District heating: pump transfer, blackout and recovery", () => {
   }
 });
 
+test("stagnant mains lose stored heat and cannot deliver a restarted plant's hot water", async () => {
+  const { runtime, run, read, sum, store, errors } = await boot(20261004, 10);
+  run(1800);
+  for (const id of BOILERS) expect(invokeMethod(id, "Stop", {}, runtime).success).toBe(true);
+  run(7200);
+  const pumps = ["network-pump-001", "network-pump-002"];
+  for (const pump of pumps) runtime.triggerFault(pump, "bearing_seizure");
+  run(120);
+  const cold = read(SUBS[3], "primary_supply_temp");
+  for (const id of BOILERS) expect(invokeMethod(id, "Start", {}, runtime).success).toBe(true);
+  run(3600);
+  expect(store("liquid_temperature")).toBeGreaterThan(cold + 10);
+  expect(sum(SUBS, "primary_flow")).toBe(0);
+  expect(read(SUBS[3], "primary_supply_temp")).toBeLessThan(cold - 1);
+  expect(sum(SUBS, "pipe_charge_kw")).toBeCloseTo(-store("distribution_loss_kw"), 1);
+  const meter = read(SUBS[3], "heat_energy_total");
+  for (const pump of pumps) runtime.clearFault(pump, "bearing_seizure");
+  run(300);
+  expect(read(SUBS[3], "primary_flow")).toBeGreaterThan(1);
+  expect(read(SUBS[3], "heat_energy_total") - meter).toBeLessThan(1);
+  run(5400);
+  expect(read(SUBS[3], "heat_delivered_kw")).toBeGreaterThan(300);
+  expect(errors).toEqual([]);
+}, 20000);
+
+test("an isolated plant recharges at low fire then coasts without burning gas", async () => {
+  const { runtime, run, read, store, graph, errors } = await boot();
+  run(1800);
+  for (const id of BOILERS) expect(invokeMethod(id, "Stop", {}, runtime).success).toBe(true);
+  run(110);
+  for (const id of ["network-pump-001", "network-pump-002"])
+    runtime.triggerFault(id, "bearing_seizure");
+  run(60);
+  const cold = store("liquid_temperature");
+  const lead = BOILERS[0];
+  expect(invokeMethod(lead, "Start", {}, runtime).success).toBe(true);
+  const gas = read(lead, "fuel_consumed_total");
+  let fired = 0;
+  let lowFire = 0;
+  let coast = 0;
+  for (let i = 0; i < 3600; i++) {
+    const before = read(lead, "fuel_consumed_total");
+    run(1);
+    const rate = read(lead, "firing_rate");
+    expect(graph.getNode(lead)?.members.get("running")?.value).toBe(rate > 0);
+    if (rate > 0) {
+      expect(rate).toBeGreaterThanOrEqual(10);
+      if (rate === 10) lowFire++;
+    } else if (lowFire) {
+      expect(read(lead, "heat_delivered_kw")).toBe(0);
+      expect(read(lead, "fuel_consumed_total")).toBe(before);
+      coast++;
+    }
+    fired += read(lead, "heat_delivered_kw") / 3600;
+  }
+  expect(lowFire).toBeGreaterThan(300);
+  expect(coast).toBeGreaterThan(300);
+  expect(store("liquid_temperature")).toBeWithin(cold + 0.8, 90.1);
+  expect(((read(lead, "fuel_consumed_total") - gas) * 9.2) / fired).toBeWithin(0.99, 1.01);
+  expect(errors).toEqual([]);
+});
+
 test("gas, boiler output, network extraction, customer meters and storage close through a trip", async () => {
   const { runtime, graph, run, read, store, sum, errors } = await boot();
   run(1800);
@@ -77,7 +140,12 @@ test("gas, boiler output, network extraction, customer meters and storage close 
     [ACCUMULATOR, "liquid_temperature", "degC"],
     [ACCUMULATOR, "distribution_loss_kw", "kW"],
     [BOILERS[0], "primary_flow_lpm", "L/min"],
+    [BOILERS[0], "firing_rate", "%"],
+    [BOILERS[0], "fuel_consumed_total", "m3"],
     [SUBS[0], "primary_flow", "m3/h"],
+    [SUBS[0], "cell_turnover", "Hz"],
+    [SUBS[0], "network_return_temp", "degC"],
+    [SUBS[0], "pipe_charge_kw", "kW"],
     [SUBS[0], "heat_energy_total", "kWh"],
   ] as const)
     expect(graph.getNode(id)?.memberDefs.get(tag)?.unit, tag).toBe(unit);
@@ -120,7 +188,8 @@ test("gas, boiler output, network extraction, customer meters and storage close 
       expect(flow).toBeWithin(1, 60);
       expect(ret).toBeWithin(25, supply);
       expect(read(id, "heat_delivered_kw")).toBeCloseTo(1.163 * flow * (supply - ret), 6);
-      extraction += 1.163 * flow * (read(id, "plant_supply_temp") - ret + 0.5);
+      extraction +=
+        1.163 * flow * (read(id, "plant_supply_temp") - read(id, "network_return_temp"));
     }
     if (t === 899) {
       expect(store("liquid_temperature")).toBeLessThan(start - 4);
@@ -188,11 +257,14 @@ test("valve restriction cuts heat; low delta-T raises flow and mixes into the bo
   expect(read(id, "heat_delivered_kw")).toBeGreaterThan(initial * 0.95);
   const mixed = store("network_return_temp");
   runtime.triggerFault(id, "low_delta_t");
-  run(600);
+  run(120);
+  expect(read(id, "primary_return_temp")).toBeGreaterThan(mixed + 12);
+  expect(store("network_return_temp")).toBeLessThan(mixed + 1);
+  run(780);
   expect(read(id, "primary_flow")).toBeGreaterThan(normal * 1.25);
   const weighted =
     SUBS.reduce(
-      (total, sub) => total + read(sub, "primary_flow") * (read(sub, "primary_return_temp") - 0.5),
+      (total, sub) => total + read(sub, "primary_flow") * read(sub, "network_return_temp"),
       0,
     ) / sum(SUBS, "primary_flow");
   expect(weighted).toBeGreaterThan(mixed + 5);
@@ -204,7 +276,7 @@ test("valve restriction cuts heat; low delta-T raises flow and mixes into the bo
   for (const boiler of BOILERS)
     expect(Math.abs(read(boiler, "return_temperature") - inlet)).toBeLessThan(1);
   runtime.clearFault(id, "low_delta_t");
-  run(600);
+  run(1200);
   expect(store("network_return_temp")).toBeLessThan(weighted - 5);
   expect(errors).toEqual([]);
 });
