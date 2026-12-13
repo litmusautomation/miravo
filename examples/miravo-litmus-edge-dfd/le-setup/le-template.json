@@ -8509,25 +8509,6 @@
           },
           {
             "deviceId": "684b8464-1875-474e-a156-714019b29258",
-            "id": "c70b818d-452f-5d39-b347-7d3c28a1d77d",
-            "name": "DB",
-            "tag_name": "last_serial_history",
-            "value_type": "string",
-            "meta": {
-              "access": "read",
-              "asset": "press-op40",
-              "model": "hydraulic-press",
-              "uns_path": "AcmePrecision/Detroit/Production/Line-1/press-op40/last_serial_history"
-            },
-            "settings": {
-              "DB": "2",
-              "address": "854",
-              "count": "1",
-              "pollingInterval": "1000"
-            }
-          },
-          {
-            "deviceId": "684b8464-1875-474e-a156-714019b29258",
             "id": "f516d977-1479-5eb7-9c10-b053c8769839",
             "name": "DB",
             "tag_name": "cycle_progress",
@@ -13561,21 +13542,6 @@
             "nestedModelId": null
           },
           {
-            "id": "4b8c49d7-4185-5586-8d5d-5257b55c462f",
-            "modelId": "00000000-0000-0000-0000-000000000000",
-            "parentId": "cccc10ab-38a8-532b-9218-d0c657c1e75d",
-            "instanceId": "1d3925b2-c7f7-4545-a9c4-80cdc707b14e",
-            "topic": "",
-            "name": "last_serial_history",
-            "unit": "",
-            "dataType": "json",
-            "schemaId": "56b795a6-bc6c-528a-9154-a19033fc642e",
-            "skipParentKey": true,
-            "topicExpression": "devicehub.alias.{device}.last_serial_history",
-            "nestedInstanceId": null,
-            "nestedModelId": null
-          },
-          {
             "id": "5e7b84fa-3d04-52a3-ba91-c7f41401bdc5",
             "modelId": "00000000-0000-0000-0000-000000000000",
             "parentId": "cb5ab071-7eea-576d-a926-b8ba62d1cd85",
@@ -14175,14 +14141,6 @@
             "InstanceID": "1d3925b2-c7f7-4545-a9c4-80cdc707b14e",
             "Name": "last_serial_product_id",
             "Schema": "{\"last_serial_product_id\":\"$.value\"}",
-            "SchemaType": "json"
-          },
-          {
-            "ID": "56b795a6-bc6c-528a-9154-a19033fc642e",
-            "ModelID": "00000000-0000-0000-0000-000000000000",
-            "InstanceID": "1d3925b2-c7f7-4545-a9c4-80cdc707b14e",
-            "Name": "last_serial_history",
-            "Schema": "{\"last_serial_history\":\"$.value\"}",
             "SchemaType": "json"
           },
           {
@@ -32145,21 +32103,6 @@
             "nestedModelId": null
           },
           {
-            "id": "cccc10ab-38a8-532b-9218-d0c657c1e75d",
-            "modelId": "73c3face-04b8-40e6-9723-9af4acc2838e",
-            "parentId": "00000000-0000-0000-0000-000000000000",
-            "instanceId": "00000000-0000-0000-0000-000000000000",
-            "topic": "",
-            "name": "last_serial_history",
-            "unit": "",
-            "dataType": "json",
-            "schemaId": "f2f6ca43-63e2-5293-8aa4-0d81dbf51483",
-            "skipParentKey": true,
-            "topicExpression": "devicehub.alias.{device}.last_serial_history",
-            "nestedInstanceId": null,
-            "nestedModelId": null
-          },
-          {
             "id": "cb5ab071-7eea-576d-a926-b8ba62d1cd85",
             "modelId": "73c3face-04b8-40e6-9723-9af4acc2838e",
             "parentId": "00000000-0000-0000-0000-000000000000",
@@ -32941,20 +32884,9 @@
             "nodeType": "attribute"
           },
           {
-            "id": "675fdee0-b3b3-5e20-b052-9bb5d3b0a6f5",
-            "modelId": "73c3face-04b8-40e6-9723-9af4acc2838e",
-            "position": 52,
-            "parentId": "2e92401a-d9d8-41da-a7e5-50a099fe8a65",
-            "name": "last_serial_history",
-            "isFolder": false,
-            "attributeId": "cccc10ab-38a8-532b-9218-d0c657c1e75d",
-            "attributeType": "dynamic",
-            "nodeType": "attribute"
-          },
-          {
             "id": "7f4b1635-be4e-5591-be43-536eb4da55ac",
             "modelId": "73c3face-04b8-40e6-9723-9af4acc2838e",
-            "position": 53,
+            "position": 52,
             "parentId": "2e92401a-d9d8-41da-a7e5-50a099fe8a65",
             "name": "cycle_progress",
             "isFolder": false,
@@ -32965,7 +32897,7 @@
           {
             "id": "3cb82398-eaa4-585c-a982-15151bf64da6",
             "modelId": "73c3face-04b8-40e6-9723-9af4acc2838e",
-            "position": 54,
+            "position": 53,
             "parentId": "2e92401a-d9d8-41da-a7e5-50a099fe8a65",
             "name": "cycle_length_s",
             "isFolder": false,
@@ -32976,7 +32908,7 @@
           {
             "id": "b08b5b51-55fa-5442-bf71-20389c6d5360",
             "modelId": "73c3face-04b8-40e6-9723-9af4acc2838e",
-            "position": 55,
+            "position": 54,
             "parentId": "2e92401a-d9d8-41da-a7e5-50a099fe8a65",
             "name": "cycle_input_units",
             "isFolder": false,
@@ -32987,7 +32919,7 @@
           {
             "id": "bdd6bf25-e448-5aea-80f8-8928204d5dcb",
             "modelId": "73c3face-04b8-40e6-9723-9af4acc2838e",
-            "position": 56,
+            "position": 55,
             "parentId": "2e92401a-d9d8-41da-a7e5-50a099fe8a65",
             "name": "cycle_input_gap",
             "isFolder": false,
@@ -32998,7 +32930,7 @@
           {
             "id": "d2be51ee-7906-5f89-a29e-79f90a7b8a70",
             "modelId": "73c3face-04b8-40e6-9723-9af4acc2838e",
-            "position": 57,
+            "position": 56,
             "parentId": "2e92401a-d9d8-41da-a7e5-50a099fe8a65",
             "name": "short_cycles",
             "isFolder": false,
@@ -33531,14 +33463,6 @@
             "InstanceID": "00000000-0000-0000-0000-000000000000",
             "Name": "last_serial_product_id",
             "Schema": "{\"last_serial_product_id\":\"$.value\"}",
-            "SchemaType": "json"
-          },
-          {
-            "ID": "f2f6ca43-63e2-5293-8aa4-0d81dbf51483",
-            "ModelID": "73c3face-04b8-40e6-9723-9af4acc2838e",
-            "InstanceID": "00000000-0000-0000-0000-000000000000",
-            "Name": "last_serial_history",
-            "Schema": "{\"last_serial_history\":\"$.value\"}",
             "SchemaType": "json"
           },
           {
