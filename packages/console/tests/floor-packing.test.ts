@@ -111,6 +111,37 @@ describe("AMR", () => {
     expect(sim.pack.amr.leg).toBe(-1);
   });
 
+  test("a late 50-part batch fills the drawing at 36 but only stages a tote at 50", () => {
+    const sim = make();
+    const feed = new FakeFeed();
+    const belt = beltOf(sim.belts, "test");
+    const arm = sim.robots.find((r) => r.spec.pack);
+    const last = sim.slots.at(-1);
+    if (!belt || !arm || !last) throw new Error("sim has no packing station");
+    let frame = 0;
+    const run = (good: number) => {
+      feed.set(IDS.packer, { good });
+      for (let i = 0; i < 270; i++) stepLine(sim, feed, 1 / 30, frame++ / 30, false);
+    };
+    run(50);
+    feed.params.set(`${IDS.amr}/parts_per_tote`, 50);
+    run(50);
+    expect(sim.pack.count).toBe(0);
+    run(85);
+    for (let good = 86; good < 100; good++) {
+      belt.items.push({ x: TEST_STOP, push: 0, out: true });
+      run(good);
+      expect(sim.pack.count).toBe(good - 50);
+      expect(sim.pack.lane.has).toBe(false);
+      expect(arm.hooks.placeAt?.()).toEqual([last.x, last.y, last.top]);
+      expect(arm.hooks.floorAt?.(last.x, last.y)).toBeCloseTo(last.top);
+    }
+    belt.items.push({ x: TEST_STOP, push: 0, out: true });
+    run(100);
+    expect(sim.pack.count).toBe(0);
+    expect(sim.pack.lane.has).toBe(true);
+  });
+
   test("late batch data, count jumps and reset rebase the tote without replaying an old pickup", () => {
     const sim = make();
     const feed = new FakeFeed();

@@ -126,7 +126,7 @@ export function stepLine(
   still: boolean,
 ): void {
   const { ids, press, pack } = sim;
-  const capacity = Math.min(sim.slots.length, feed.param(ids.amr, "parts_per_tote", pack.capacity));
+  const capacity = feed.param(ids.amr, "parts_per_tote", pack.capacity);
   if (Number.isInteger(capacity) && capacity > 0 && capacity !== pack.capacity) {
     pack.capacity = capacity;
     resetPacker(sim);
