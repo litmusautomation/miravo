@@ -101,7 +101,11 @@ areas:
                 - { asset: cnc-op20, member: cooling_demand_kw }
           # Loop circulation pump, speed-controlled by vfd-001. Retrofit MQTT condition sensor.
           - { model: centrifugal-pump, id: pump-coolant, protocol_scope: [mqtt], starting_hours: 3200, parameters: { rated_flow: 10, rated_head: 30, motor_power_kw: 2.2, drive_follow: 1 }, inputs: { drive_speed_rpm: { asset: vfd-001, member: output_speed_rpm } } }
-          - { model: variable-frequency-drive, id: vfd-001, protocol_scope: [modbus], parameters: { rated_power_kw: 3 }, inputs: { load_current_a: { asset: pump-coolant, member: motor_current } } }
+          - model: variable-frequency-drive
+            id: vfd-001
+            protocol_scope: [modbus]
+            parameters: { rated_power_kw: 3, schedule_min_hz: 35 }
+            inputs: { load_current_a: { asset: pump-coolant, member: motor_current } }
       - name: Standby-Power
         assets:
           - { model: diesel-generator, id: genset-001, protocol_scope: [modbus], parameters: { rated_power_kva: 500 } }

@@ -32,6 +32,12 @@ parameters:
     min: 40
     max: 100
     unit: Hz
+  schedule_min_hz:
+    type: float
+    default: 0
+    min: 0
+    max: 40
+    unit: Hz
   max_frequency_hz:
     type: float
     default: 60
@@ -177,7 +183,7 @@ members:
               initial_value: 0
               min: -2
               max: 2
-      min: 0
+      min: "$param.schedule_min_hz"
       max: "$param.max_frequency_hz"
 
   # A trip also drops the reference, so after ResetFault the output ramps up from rest
