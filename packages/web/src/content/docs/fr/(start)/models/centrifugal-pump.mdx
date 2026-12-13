@@ -14,7 +14,7 @@ import { Card, Cards } from "fumadocs-ui/components/card";
   />
 </div>
 
-La pompe simule le débit et la hauteur manométrique à plusieurs vitesses. Elle mesure séparément les vibrations axiale et radiale. Dans la [Station de traitement de l'eau](/fr/docs/templates/water-treatment), des pompes de service et de secours assurent le captage et la distribution. Les cinq autres templates intégrés utilisent aussi ce modèle.
+La pompe simule le débit et la hauteur manométrique à plusieurs vitesses. Elle mesure séparément les vibrations axiale et radiale. Dans la [Station de traitement de l'eau](/fr/docs/templates/water-treatment), des pompes de service et de secours assurent le captage et la distribution.
 
 ## Test du modèle
 
@@ -60,6 +60,8 @@ Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `
 - Grippage du roulement. La vibration radiale et la température du roulement augmentent d'abord. La vitesse tombe ensuite à zéro en 20 secondes et la production reste arrêtée jusqu'à l'effacement du défaut.
 
 ## Raccordements et réglages
+
+La hauteur varie avec le carré du rapport des vitesses. La pression de refoulement en bar vaut `suction_pressure_nominal` plus `differential_head` en mètres divisée par 10,2. Remplacez les anciens paramètres `pressure_coeff` et `head_offset` par la pression d’aspiration et `rated_head` à vitesse nominale.
 
 La pompe de secours commence à prendre le relais si la pompe de service présente un défaut actif et passe sous 100 tr/min. Quand les niveaux sont raccordés, la pompe de remplissage ralentit à mesure que le niveau du réservoir de destination monte de 15 % à 85 % par défaut. La pompe de soutirage s'arrête quand le niveau du réservoir source atteint 5 % ou moins par défaut.
 

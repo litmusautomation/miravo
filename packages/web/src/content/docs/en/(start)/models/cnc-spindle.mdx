@@ -41,6 +41,9 @@ In the Console, open [**Assets**](/docs/console/assets) and select `cnc-001`. To
 
 | Value | Unit |
 | --- | --- |
+| Sump temperature (`sump_temp`) | °C |
+| Cooling request (`cooling_demand_kw`) | kW |
+| Cooling delivered (`cooling_delivered_kw`) | kW |
 | Run command and running state | Boolean |
 | Spindle speed setpoint, reference and feedback | rpm |
 | Spindle load and tool wear | % |
@@ -56,12 +59,15 @@ In the Console, open [**Assets**](/docs/console/assets) and select `cnc-001`. To
 - Bearing wear. All three vibration readings rise, the bearing heats up and the station runs at reduced capacity.
 - Tool breakage. X and Z vibration and power spike. Feed and production stop.
 - Thermal overload. Power and spindle load fall.
+- Coolant overtemperature. The sump interlock engages at 37 °C and releases at 34 °C. `coolant_overtemp` stops production for 60 simulated seconds per activation.
 - Coolant sensor failure. The temperature reading drops to zero and reports bad quality.
 - Spindle seizure. Speed falls to zero over 10 seconds, feed stops and the bearing heats up. Clear the fault to release the stop.
 
 ## Connections and settings
 
-Use the rated speed, rated power and nominal cycle time to size the model for another machine. The defaults are 9000 rpm, 22 kW and a 300-second nominal cycle.
+Smart Factory uses `cycle_progress` and `product_id` from the station. The CNC alternates standard `hub-a` and reduced-speed `hub-b` lots of 500 attempts. Only the CNC pauses for the 20-minute changeover. Each piece already has a [serial](/docs/core/asset-models#serial-tracking-and-station-inputs) before marking.
+
+`cooling_demand_kw` drives the chiller. Pump flow, chiller service and supply temperature determine how much heat leaves the sump. Without these bindings the spindle uses internal cooling.
 
 ## Related pages
 

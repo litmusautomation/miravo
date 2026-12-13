@@ -41,6 +41,10 @@ In the Console, open [**Assets**](/docs/console/assets) and select `makeup-air-0
 
 | Value | Unit |
 | --- | --- |
+| Effective occupancy (`occupied_fraction`) | pu |
+| Make-up airflow (`makeup_air_m3h`) | m³/h |
+| Cooling delivered (`cooling_delivered_kw`) | kW |
+| Heating delivered (`heating_delivered_kw`) | kW |
 | Run and occupancy commands, occupancy and running states | Boolean |
 | Outdoor, zone, return, mixed and supply air temperatures | °C |
 | Internal heat gain and power draw | kW |
@@ -53,10 +57,12 @@ In the Console, open [**Assets**](/docs/console/assets) and select `makeup-air-0
 ## Failure modes
 
 - Refrigerant leak. Supply air gets warmer and power rises.
-- Dirty filter. The supply fan spins faster and power draw increases.
+- Dirty filter. The fan speeds up and draws more power, but airflow falls by 25%.
 - Compressor failure. Both cooling stages drop out.
 
 ## Connections and settings
+
+In the commercial building, `hydronic_mode: 1` uses central heating and cooling coils. Occupancy and outdoor temperature drive requests in kW. Water temperatures, available service and fan feedback limit delivery. `SetOccupiedMode(false)` forces vacancy. `SetOccupiedMode(true)` restores the building schedule rather than forcing full occupancy.
 
 The default cooling capacity is 35 kW with 5000 cfm of rated airflow. Use `SetOccupiedMode` and `SetCoolingSetpoint` to test different occupancy and cooling requests.
 

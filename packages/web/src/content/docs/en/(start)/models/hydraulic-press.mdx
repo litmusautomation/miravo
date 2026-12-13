@@ -14,7 +14,7 @@ import { Card, Cards } from "fumadocs-ui/components/card";
   />
 </div>
 
-The press clamps parts with air and moves the ram hydraulically. In the [Smart Factory](/docs/templates/smart-factory), it sits between the wash and inspection conveyors. A jam stops the station and changes the flow of parts on both sides.
+The press clamps parts with air and moves the ram hydraulically. In the [Smart Factory](/docs/templates/smart-factory), it sits between the wash conveyor and the [inspection cell](/docs/models/inspection-marker). A jam stops the station and changes the flow of parts on both sides.
 
 ## Model test
 
@@ -41,6 +41,7 @@ In the Console, open [**Assets**](/docs/console/assets) and select `press-001`. 
 
 | Value | Unit |
 | --- | --- |
+| Clamping air demand (`air_demand_cfm`) | cfm |
 | Run command, cycle phase and clamp state | states |
 | Clamping demand | pu |
 | Clamp and hydraulic pressures | bar |
@@ -59,6 +60,8 @@ In the Console, open [**Assets**](/docs/console/assets) and select `press-001`. 
 - Pump failure. The ram stops, force drops to zero and power falls. Production stays stopped until the fault is cleared.
 
 ## Connections and settings
+
+In Smart Factory, `cycle_progress` sets the stroke phase and `cycle_length_s` sets the time available for motion. The clamp draws air from the shared receiver. `air_demand_cfm` contributes to header demand alongside both fixed robots.
 
 Link the compressor header pressure to the press's air supply to test loss of clamping pressure. The standalone press uses 8 bar. The default stroke is 300 mm and rated force is 150 kN.
 

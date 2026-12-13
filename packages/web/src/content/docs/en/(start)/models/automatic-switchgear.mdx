@@ -1,0 +1,47 @@
+---
+title: "Automatic switchgear"
+description: "Test a grid outage and the return to utility power."
+icon: Zap
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+The switchgear requests two duty generators after two seconds without grid power. After 12 seconds of outage it requests the reserve if either duty set is not ready. The critical feeders lose power during the open transition. Starting auxiliaries have a separate supply.
+
+## Model test
+
+Start [Backup Power Facility](/docs/templates/backup-power) with the simulator stopped.
+
+```bash
+miravo start -t backup-power -d
+miravo write backup-power-switchgear-001 grid_available false
+```
+
+Compare `grid_closed` and `island_closed` with `unserved_kw`. The two breakers never close together. After 30 seconds of stable grid power the switchgear withdraws the island request. Allow time for the open transition and a further 60 seconds of generator cooldown on grid power.
+
+To restore normal operation:
+
+```bash
+miravo write backup-power-switchgear-001 grid_available true
+```
+
+## Connections and settings
+
+Change `critical_load_kw` to test load pickup. `generation_kw` comes from actual generator output. `demand_kw` includes plant and station loads on the bus. Check `critical_served_kw` separately from total `served_kw`. The switchgear has no injectable faults. To test reserve selection, trigger `governor_fault` on a duty generator.
+
+## Related pages
+
+<Cards>
+  <Card title="Models" href="/docs/models">
+    Find another piece of equipment for your plant.
+  </Card>
+  <Card title="Tags" href="/docs/console/tags">
+    Find the address your client needs to read.
+  </Card>
+  <Card title="Inspect the model" href="/docs/cli/reference#miravo-models-inspect">
+    Look up exact tag names, defaults and faults with `miravo models inspect automatic-switchgear`.
+  </Card>
+  <Card title="Custom models" href="/docs/core/custom-content">
+    Copy this model into a template and adapt its behavior.
+  </Card>
+</Cards>

@@ -14,7 +14,7 @@ import { Card, Cards } from "fumadocs-ui/components/card";
   />
 </div>
 
-La bande accélère et transporte les pièces entre les détecteurs d'entrée et de sortie. L'[Usine intelligente](/fr/docs/templates/smart-factory) l'utilise aux postes de lavage et d'inspection.
+La bande accélère et transporte les pièces entre les détecteurs d'entrée et de sortie. L'[Usine intelligente](/fr/docs/templates/smart-factory) l'utilise au lavage. Une [cellule d'inspection](/fr/docs/models/inspection-marker) distincte marque les pièces acceptées après pressage.
 
 ## Test du modèle
 
@@ -41,6 +41,7 @@ Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `
 
 | Valeur | Unité |
 | --- | --- |
+| Pièces transférées (`transferred_parts`) | nombre |
 | Consigne, référence et vitesse mesurée | m/s |
 | Commande et état de marche, présence d'une pièce aux deux extrémités | Booléen |
 | Signaux de détection et de transfert des pièces | pu |
@@ -60,7 +61,9 @@ Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `
 
 ## Raccordements et réglages
 
-La bande fait 20 m de long par défaut, avec une vitesse nominale de 1,5 m/s. Utilisez `SetSpeed` pour modifier la consigne et `Maintain` pour remettre l'usure à zéro et effacer les défauts.
+Dans l’usine intelligente, `station_mode: 1` lie la présence au cycle de la station et `transferred_parts` au nombre de pièces conformes. La recette fixe la vitesse. Miravo refuse les écritures dans `speed_setpoint`, y compris les appels à `SetSpeed`, `Start` et `Stop`. Utilisez `run_command` pour arrêter ou redémarrer la bande.
+
+La bande autonome mesure 20 m et avance à 1,5 m/s par défaut. Utilisez `SetSpeed` pour modifier la vitesse et `Maintain` pour effacer les défauts et remettre l’usure à zéro.
 
 ## Pages liées
 

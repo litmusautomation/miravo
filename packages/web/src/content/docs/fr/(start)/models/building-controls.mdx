@@ -1,0 +1,47 @@
+---
+title: "Gestion technique du bâtiment"
+description: "Suivez les effets de l'occupation sur la ventilation et les compteurs des étages."
+icon: Building2
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Le contrôleur envoie `occupancy_pu` aux trois unités de toiture. Chacune renvoie son taux d'occupation effectif et son débit d'air. Le débit total fixe `ventilation_rpm` pour les deux moteurs de ventilation communs. Leur vitesse mesurée influe sur la ventilation de tous les étages.
+
+## Test du modèle
+
+Lancez [Bâtiment commercial](/fr/docs/templates/commercial-building) quand le simulateur est à l’arrêt.
+
+```bash
+miravo start -t commercial-building -d
+miravo write commercial-building-bms-001 occupancy_override 1
+```
+
+Comparez `floor_1_load_kw` et `power_draw` de l'unité de toiture à `floor-1-meter.power_kw`. Les prises et l'éclairage de chaque étage consomment 2 kW plus 8 kW multipliés par le taux d'occupation. Le compteur des installations techniques compte les moteurs communs séparément.
+
+Pour rétablir le fonctionnement normal :
+
+```bash
+miravo write commercial-building-bms-001 occupancy_override -- -1
+```
+
+## Raccordements et réglages
+
+Écrivez une fraction de 0 à 1 dans `occupancy_override` ou rétablissez le programme avec `-1`. Un étage déclaré vacant avec `SetOccupiedMode(false)` reste vacant pendant un forçage général. Utilisez `SetOccupiedMode(true)` pour rétablir le suivi du programme. Le contrôleur n'a pas de défaut injectable.
+
+## Pages liées
+
+<Cards>
+  <Card title="Modèles" href="/fr/docs/models">
+    Choisissez un autre équipement pour votre usine.
+  </Card>
+  <Card title="Tags" href="/fr/docs/console/tags">
+    Trouvez l'adresse que votre client doit lire.
+  </Card>
+  <Card title="Inspecter le modèle" href="/fr/docs/cli/reference#miravo-models-inspect">
+    Vérifiez les noms des tags, les valeurs par défaut et les défauts avec `miravo models inspect building-controls`.
+  </Card>
+  <Card title="Modèles personnalisés" href="/fr/docs/core/custom-content">
+    Copiez ce modèle dans un template et adaptez son comportement.
+  </Card>
+</Cards>

@@ -1,0 +1,47 @@
+---
+title: "Thermal buffer"
+description: "Reconcile boiler output with customer heat, losses and storage."
+icon: Thermometer
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+The sealed accumulator `accumulator-001` stays full. Its `liquid_temperature` changes with stored heat. `inflow_rate` and `outflow_rate` are primary and network circulation in L/s, not changes in inventory.
+
+## Model test
+
+Start [District Heating](/docs/templates/district-heating) with the simulator stopped.
+
+```bash
+miravo start -t district-heating -d
+miravo inject district-heating-boiler-001 circulation_pump_failure
+```
+
+The accumulator has no injectable faults. Trip the lead boiler’s circulation pump and compare `heat_request_kw`, `net_heat_kw` and `liquid_temperature` as the lag boilers respond.
+
+To restore normal operation:
+
+```bash
+miravo inject district-heating-boiler-001 circulation_pump_failure --clear
+```
+
+## Connections and settings
+
+In kW, `network_draw_kw` sums customer heat, distribution losses and the rate of heat storage in the pipes. `net_heat_kw` subtracts this draw and standing losses from useful boiler output. The buffer mixes returns by flow and reports `flow_service_pu`, the fraction of requested customer flow the network can supply.
+
+## Related pages
+
+<Cards>
+  <Card title="Models" href="/docs/models">
+    Find another piece of equipment for your plant.
+  </Card>
+  <Card title="Tags" href="/docs/console/tags">
+    Find the address your client needs to read.
+  </Card>
+  <Card title="Inspect the model" href="/docs/cli/reference#miravo-models-inspect">
+    Look up exact tag names, defaults and faults with `miravo models inspect thermal-buffer`.
+  </Card>
+  <Card title="Custom models" href="/docs/core/custom-content">
+    Copy this model into a template and adapt its behavior.
+  </Card>
+</Cards>

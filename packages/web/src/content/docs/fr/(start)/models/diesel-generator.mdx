@@ -23,7 +23,7 @@ Demandez à votre agent de lancer le test.
 <div className="miravo-prompt-blocks">
 
 ```text
-Lance l'installation d'alimentation de secours, puis mets backup-power-generator-001 en service. Déclenche un défaut du régulateur de vitesse sur ce groupe et montre-moi la tension et la fréquence avant et après le défaut.
+Lance l’installation de secours et coupe le réseau. Une fois les groupes en charge, déclenche un défaut du régulateur sur backup-power-generator-001. Montre-moi la perte de puissance et la reprise par le secours, puis rétablis le réseau.
 ```
 
 </div>
@@ -32,16 +32,23 @@ Pour faire le test vous-même, [installez Miravo](/fr/docs#installer-miravo-vous
 
 ```bash
 miravo start -t backup-power -d
-miravo call backup-power-generator-001 Start
+miravo write backup-power-switchgear-001 grid_available false
+```
+
+Attendez que `load_actual` soit positif sur le premier groupe.
+
+```bash
 miravo inject backup-power-generator-001 governor_fault
 ```
 
-Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `backup-power-generator-001`. Pour annuler le défaut, ajoutez `--clear` à la commande `miravo inject`.
+Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `backup-power-generator-001`. Pour annuler le défaut, ajoutez `--clear` à la commande `miravo inject`. Rétablissez le réseau avec `miravo write backup-power-switchgear-001 grid_available true`.
 
 ## Mesures et états
 
 | Valeur | Unité |
 | --- | --- |
+| Prêt à prendre la charge (`ready`) | pu |
+| Demande d’air de démarrage (`air_demand_cfm`) | cfm |
 | Commande et état de marche | Booléen |
 | Consigne, référence et charge réelle | kW |
 | Fréquence interne et fréquence publiée | Hz |
@@ -55,12 +62,14 @@ Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `
 - Filtre à carburant colmaté. La charge fournie baisse et les gaz d'échappement chauffent.
 - Fuite de liquide de refroidissement. Le liquide chauffe et la charge fournie baisse.
 - Défaut du régulateur de vitesse. La fréquence présente un pic et la tension monte.
-- Batterie de démarrage faible. La tension de la batterie baisse.
+- Batterie de démarrage faible. La tension baisse et le moteur ne peut pas démarrer. Un moteur déjà à son régime continue de tourner.
 - Panne du thermocouple d'échappement. La température affiche zéro avec une mauvaise qualité.
 
 ## Raccordements et réglages
 
-La puissance nominale est de 500 kVA par défaut, sous 400 V à 50 Hz, avec 1000 L de carburant. Utilisez `SetLoadSetpoint` pour demander une charge en kW. La consommation augmente avec la charge et le niveau de carburant baisse au fil du fonctionnement.
+Avec `automatic: 1`, l’[inverseur](/fr/docs/models/automatic-switchgear) commande le démarrage et répartit la charge. `Stop` isole le groupe. `Start` lève l’isolement sans forcer le démarrage. La consigne locale `load_setpoint` ne détermine pas la répartition. Le groupe exige du carburant du réservoir journalier et de l’air de démarrage. Il atteint son régime en quatre secondes, puis exige trois secondes de tension et de fréquence conformes avant d’être prêt. Un filtre colmaté, une fuite de liquide de refroidissement ou un défaut du régulateur déclenche l’arrêt en mode automatique.
+
+Les groupes autonomes utilisent `Start` et `SetLoadSetpoint` avec un réservoir local. Les valeurs par défaut sont 500 kVA (400 kW à un facteur de puissance de 0,8), 400 V, 50 Hz et 1000 L de carburant.
 
 ## Pages liées
 

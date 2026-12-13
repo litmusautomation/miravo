@@ -77,6 +77,8 @@ Members with an integer `data_type` (`Int32`, `UInt16`, `UInt32`) publish whole 
 | A writable control point | `readwrite` or `write` member |
 | Static metadata | `property` member |
 
+A writable variable can set `read_only_when: { parameter: metered, equals: 1, fix: "Control the supplying equipment instead." }`. Declare the numeric parameter on the model. While it matches, Miravo rejects direct writes and methods that write the guarded member. For example, a metered tank rejects `StartFill` even though a standalone tank accepts it.
+
 <h3 id="input-ports">Input ports</h3>
 
 Models read other assets through numeric input ports. Declare the port on the model, read it with `input: { port: name }`, and bind it to a source member in the template.
@@ -192,6 +194,32 @@ Lifecycle and fault timing run on simulated time. `lifecycle.running_member` can
 A fault can set `production_effect` to `stop`, `{ derate: 0.5 }` (a factor in (0, 1]), or `{ scrap: 0.3 }` (an addition in [0, 1]). A lifecycle stage can set `scrap_rate_add >= 0`. These affect production only for assets configured as [line or plant-flow stations](/docs/core/production-lines).
 
 Miravo appends the station members to each station instance, not to the shared model. Do not declare those member names in your model.
+
+### Serial tracking and station inputs
+
+A template can bind a model input to a production member on the same station. For example, `inspection-marker` reads `last_serial_seq` through its `accepted_serial` port one substep after handoff. The model's `serial_number` identifies the equipment, not the piece.
+
+With `serials: { pieces_per_lot: 500 }` on a flow, the source starts 500 pieces per lot, including rejects. `pieces_per_lot` accepts integers from 1 to 10,000. Use a linear path with one distinct station per `batch` stage, `take: 1` and `emit: 1`. Omit product filters and `release`. Buffers start empty, have whole-piece capacities and cannot set `expiry_s`. Only the source pauses for `clean_min` at changeover. Downstream stations can finish the previous lot.
+
+- `serial_id` and `serial_seq` identify the current piece. When idle with no piece, they read `""` and `0`.
+- `last_serial_id`, `last_serial_seq`, `last_serial_lot_id`, `last_serial_lot_seq`, `last_serial_product_code` and `last_serial_product_id` describe the last successful handoff. Scrap never replaces it.
+- `last_serial_history` is a JSON string. At packing it lists every step from machining onward, including `station`, `started`, `finished`, `disposition` and `handedOff`. Capture each change if you need more than the latest handoff.
+
+The station still publishes piece counts (`good_count`, `scrap_count`), cycle times and state durations for OEE. Existing lines and flows without `serials` do not gain serial members.
+
+### Updating built-in models
+
+Check local copies and overrides with `miravo models inspect <id> --raw`. Remove `pressure_coeff` and `head_offset` from pump assignments. Use `rated_head` in metres and `suction_pressure_nominal` in bar.
+
+Recheck bindings and dashboards for these unchanged local IDs:
+
+| Template | Asset | Previous model | Current model |
+| --- | --- | --- | --- |
+| `smart-factory` | `test-001` | `belt-conveyor` | [inspection-marker](/docs/models/inspection-marker) |
+| `water-treatment` | `pump-003` | `centrifugal-pump` | [water-treatment-skid](/docs/models/water-treatment-skid) |
+| `district-heating` | `accumulator-001` | `storage-tank` | [thermal-buffer](/docs/models/thermal-buffer) |
+
+Added or reordered members can shift Modbus and S7 addresses. Refresh client maps from [Tags](/docs/console/tags) after loading the updated template. Modbus skips strings, including `last_serial_history`. Read `last_serial_seq`, `last_serial_lot_seq` and `last_serial_product_id` for numeric identifiers.
 
 ## Reference
 

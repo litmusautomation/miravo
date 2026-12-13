@@ -26,10 +26,12 @@ Avec `flow_follow: 1`, la pompe suit `flow_setpoint_m3h` augmenté de la demande
 | Entrée | Unité | Exemple de membre source |
 | --- | --- | --- |
 | `flow_demand_lps` | L/s | `outflow_rate` d'un réservoir |
-| `flow_demand_lpm` | L/min | `coolant_flow_rate` d'un groupe froid |
+| `flow_demand_lpm` | L/min | `flow_demand_lpm` d'un groupe froid |
 | `flow_demand_m3h` | m³/h | `condenser_water_flow` d'une tour |
 
-Les protections de niveau restent actives quand la pompe suit une cible de débit ou un variateur. `destination_level_pct` lit `level_percent` dans le réservoir que la pompe remplit. `source_level_pct` lit le même membre dans le réservoir où la pompe puise. La logique de secours reste aussi active.
+Les protections de niveau restent actives quand la pompe suit une cible de débit ou un variateur. `destination_level_pct` lit `inventory_percent` dans le réservoir que la pompe remplit. `source_level_pct` lit le même membre dans le réservoir où la pompe puise. La logique de secours reste aussi active.
+
+Pour un réservoir source à débits mesurés, reliez `source_available_lps` à `available_lps` pour limiter les soutirages. Pour deux pompes identiques sur un même collecteur, reliez chaque `parallel_head_m` à `differential_head` de l’autre pompe. Celle qui fournit la plus faible hauteur ne débite pas contre la plus forte.
 
 ## Raccordement du moteur et du variateur
 
@@ -52,7 +54,7 @@ Une pompe centrifuge utilise le même raccordement. Sur le variateur, `load_curr
 
 ## Alarmes de salle blanche et seuils de particules
 
-Les alarmes de pression, de température et d'humidité relative se déclenchent après environ deux minutes simulées hors des plages configurées. Elles s'effacent environ deux minutes simulées après le retour à la normale. `dp_alarm_min_pa` fixe la pression différentielle minimale. `temp_band_c` et `rh_band_pct` fixent les écarts autorisés par rapport aux consignes de température et d'humidité.
+Les alarmes de pression, de température et d'humidité relative se déclenchent après environ deux minutes simulées hors des plages configurées. Elles s'effacent environ deux minutes simulées après le retour à la normale. `dp_alarm_min_pa` fixe la pression minimale de la salle. Si le collecteur d’air neuf est raccordé, la zone vérifie aussi que sa pression dépasse celle de la zone voisine d’au moins 5 Pa (`boundary_dp_pa`). `temp_band_c` et `rh_band_pct` fixent les écarts autorisés par rapport aux consignes de température et d'humidité.
 
 Les alertes de particules et les alarmes de dépassement suivent leurs propres seuils sans ce délai. Par défaut, une alerte se déclenche à 70 % de l'un des seuils d'action. Seule l'alarme de dépassement compte comme une excursion de particules.
 

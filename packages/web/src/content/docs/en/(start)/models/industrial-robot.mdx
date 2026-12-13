@@ -41,6 +41,7 @@ In the Console, open [**Assets**](/docs/console/assets) and select `robot-001`. 
 
 | Value | Unit |
 | --- | --- |
+| Gripper air demand (`air_demand_cfm`) | cfm |
 | Run command and running state | Boolean |
 | Axis load and gripper vacuum | % |
 | Cycle time | s |
@@ -59,6 +60,8 @@ In the Console, open [**Assets**](/docs/console/assets) and select `robot-001`. 
 - Blocked navigation. The mobile robot stops work while the path is blocked.
 
 ## Connections and settings
+
+Smart Factory binds each arm’s `completed_parts` to its own `good_count`. Both grippers draw air from the same header as the press. The mobile robot reads the packing arm’s good count through `packed_parts` and dispatches by full tote (`parts_per_tote`, default 10).
 
 The default model is a fixed arm. Feed it compressor header pressure so loss of shop air affects the grip. Choose the mobile variant for battery discharge and recharge instead. Use `Maintain` to reset wear and clear faults.
 

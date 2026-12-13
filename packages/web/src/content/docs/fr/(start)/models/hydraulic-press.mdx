@@ -14,7 +14,7 @@ import { Card, Cards } from "fumadocs-ui/components/card";
   />
 </div>
 
-La presse serre les pièces à l'air comprimé et déplace le vérin par pression hydraulique. Dans l'[Usine intelligente](/fr/docs/templates/smart-factory), elle se trouve entre les convoyeurs de lavage et d'inspection. Une vanne bloquée arrête le poste et perturbe le flux de pièces en amont et en aval.
+La presse serre les pièces à l'air comprimé et déplace le vérin par pression hydraulique. Dans l'[Usine intelligente](/fr/docs/templates/smart-factory), elle se trouve entre le convoyeur de lavage et la [cellule d'inspection](/fr/docs/models/inspection-marker). Une vanne bloquée arrête le poste et perturbe le flux de pièces en amont et en aval.
 
 ## Test du modèle
 
@@ -41,6 +41,7 @@ Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `
 
 | Valeur | Unité |
 | --- | --- |
+| Demande d’air de serrage (`air_demand_cfm`) | cfm |
 | Commande de marche, phase du cycle et état du serrage | États |
 | Demande de serrage | pu |
 | Pressions de serrage et du circuit hydraulique | bar |
@@ -59,6 +60,8 @@ Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `
 - Panne de la pompe. Le vérin s'arrête, la force tombe à zéro et la puissance baisse. La production reste arrêtée jusqu'à l'effacement du défaut.
 
 ## Raccordements et réglages
+
+Dans l’usine intelligente, `cycle_progress` fixe la phase de la course et `cycle_length_s` le temps disponible pour le mouvement. Le serrage consomme de l’air du réservoir commun. `air_demand_cfm` s’ajoute aux demandes des deux robots fixes.
 
 Reliez la pression du collecteur du compresseur à l'alimentation en air de la presse pour tester une perte de pression de serrage. La presse seule utilise 8 bar. La course par défaut est de 300 mm et la force nominale de 150 kN.
 

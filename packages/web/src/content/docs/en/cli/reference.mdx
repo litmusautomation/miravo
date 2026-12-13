@@ -427,14 +427,14 @@ Exit codes: `0` success, `1` invalid multiplier or bad local input, `2` transpor
 
 ## miravo set
 
-Override a numeric parameter on a running asset. The factory saves the new value, and dependent readings update on the next tick. These examples use a `centrifugal-pump` spawned as `pump-001` with [`miravo spawn`](#miravo-spawn).
+Override a numeric parameter on a running asset. The factory saves the new value, and dependent readings update on the next tick. Use [`miravo spawn`](#miravo-spawn) to create a `centrifugal-pump` as `pump-001` and a `weather-station` as `weather-001` for these examples.
 
 ```bash tab="Set a parameter"
 miravo set pump-001 rated_rpm 3000
 ```
 
 ```bash tab="Negative value"
-miravo set pump-001 head_offset -- -5
+miravo set weather-001 mean_temp_c -- -5
 ```
 
 | Argument      | Purpose                                                              |

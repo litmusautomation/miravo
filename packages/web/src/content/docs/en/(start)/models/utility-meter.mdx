@@ -54,6 +54,8 @@ This model has no failure modes. It is a passive instrument.
 
 ## Connections and settings
 
+In the commercial building, `electric-main` sums three floor meters and `plant-meter`. Each floor counts the rooftop unit, lighting and outlets. The plant counts the chiller, two ventilation motors and two pump currents. `gas-main` follows boiler `fuel_flow`. All six meters have zero residual. Compare each main with the preceding substep’s inputs.
+
 Bind one or more consumers to the `load_kw` input for an electric meter, or to `load_m3h` for a gas meter. The meter adds the bindings together. Unbound, each input is zero. A consumer that reports amps instead of kW, such as a compressor's motor current, binds to `load_current_a`; the electric meter converts it to power at its nominal voltage and base power factor.
 
 Set the residual load, the nominal voltage and frequency, the base power factor, and the nominal gas pressure and temperature on the model. Demand is the power smoothed by a first-order lag with a 15-minute time constant. It reaches 63 % of a sustained step after 15 minutes, which is not a 15-minute window average. `voltage_wander_v` and `frequency_wander_hz` are offsets from the configured nominal values. A 480 V, 60 Hz plant reads around 480 V and 60 Hz. The defaults are a 15 kW residual, 400 V, 50 Hz, a power factor of 0.9, 21 mbar and 15 °C. For a gas meter, the residual is 2 m³/h.

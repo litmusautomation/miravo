@@ -14,7 +14,7 @@ import { Card, Cards } from "fumadocs-ui/components/card";
   />
 </div>
 
-The boiler adjusts its firing rate to deliver hot water. A running boiler starts at its supply setpoint. After a stop, the water cools toward 22 °C. The [District Heating](/docs/templates/district-heating) template runs a lead boiler and two lag boilers.
+The boiler adjusts its firing rate to deliver hot water. In a metered loop, supply temperature depends on return temperature, flow and delivered heat. The [District Heating](/docs/templates/district-heating) template runs a lead boiler and two lag boilers.
 
 ## Model test
 
@@ -23,7 +23,7 @@ Ask your agent to run the test.
 <div className="miravo-prompt-blocks">
 
 ```text
-Start the district heating template. Inject scale buildup on boiler-001 and show me the supply temperature, fuel flow and when the change reaches the hospital substation.
+Start the district heating template. Inject scale buildup on boiler-001 and show me the available capacity, fuel flow and how the other boilers respond.
 ```
 
 </div>
@@ -41,6 +41,8 @@ In the Console, open [**Assets**](/docs/console/assets) and select `boiler-001`.
 
 | Value | Unit |
 | --- | --- |
+| Primary flow (`primary_flow_lpm`) | L/min |
+| Useful heat output (`heat_delivered_kw`) | kW |
 | Run command, running and circulation pump states | Boolean |
 | Firing schedule, reference and actual rate | % |
 | Circulation pump signal | pu |
@@ -54,11 +56,13 @@ In the Console, open [**Assets**](/docs/console/assets) and select `boiler-001`.
 
 ## Failure modes
 
-- Scale buildup. Supply water cools and fuel consumption rises.
+- Scale buildup. Available capacity and the regulated target drop by 7%. Fuel flow increases by 8% at the same firing rate.
 - Flame instability. Flue gas temperature spikes and carbon monoxide rises.
 - Circulation pump failure. The pump stops and system pressure falls.
 
 ## Connections and settings
+
+With `metered_heat: 1`, compare `heat_request_kw` with `heat_delivered_kw`. In District Heating the lag boilers subtract actual upstream heat. Loss of circulation cuts available capacity. In the commercial building, the boiler requests pump flow in L/min and receives measured flow in m³/h. In Pharma Cleanroom it serves the humidifiers.
 
 The model defaults to 500 kW and an 80 °C supply setpoint. The fuel flow carries the rated heat: rated output times the firing rate, divided by the efficiency and the fuel's heating value (10 kWh/m³ by default). A 200 kW boiler at 90 % efficiency burns 22.2 m³/h at full fire and 4.4 m³/h at a 20 % minimum, and the total is the flow integrated; it counts up to a billion cubic metres. The flow range covers the widest allowed combination: 5,000 kW at 0.5 efficiency and 8 kWh/m³ burns 1,250 m³/h. For demand following, feed in the customers' heat loads and network return temperature. With equally rated boilers, configure the lead to fire first and the lag boilers to pick up load above the capacity ahead of them.
 
