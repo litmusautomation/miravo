@@ -87,9 +87,9 @@ const MODELS: readonly ModelExpectation[] = [
   {
     file: "belt-conveyor.asset.yaml",
     name: "belt-conveyor",
-    memberCount: 23,
+    memberCount: 25,
     methodCount: 5,
-    faultCount: 4,
+    faultCount: 5,
     lifecycleStageCount: 5,
     requiredMembers: [
       "running",
@@ -227,7 +227,7 @@ const MODELS: readonly ModelExpectation[] = [
   {
     file: "industrial-robot.asset.yaml",
     name: "industrial-robot",
-    memberCount: 26,
+    memberCount: 29,
     methodCount: 4,
     faultCount: 5,
     lifecycleStageCount: 5,
@@ -272,7 +272,7 @@ const MODELS: readonly ModelExpectation[] = [
   {
     file: "heat-substation.asset.yaml",
     name: "heat-substation",
-    memberCount: 38,
+    memberCount: 51,
     methodCount: 3,
     faultCount: 3,
     lifecycleStageCount: 5,
