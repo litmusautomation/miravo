@@ -90,6 +90,18 @@ export class PlantFlowRuntime {
   validate(template: MiravoTemplate, known: Set<string>): void {
     for (const flow of template.flows ?? []) {
       validateFlow(flow);
+      const feeder = flow.power_available;
+      if (feeder) {
+        const source = template.areas
+          .flatMap((area) => area.lines.flatMap((line) => line.assets))
+          .find((asset) => asset.id === feeder.asset);
+        const signal = source && this.runtime.getModel(source.model)?.memberDefs.get(feeder.member);
+        if (!signal || signal.dataType === "String")
+          throw new MiravoError(
+            `Invalid feeder '${feeder.asset}.${feeder.member}'.`,
+            "Bind power_available to a Boolean or numeric member.",
+          );
+      }
       for (const stage of flow.stages) this.#validateControl(template, stage);
       for (const stage of flow.stages)
         for (const id of stage.stations) {
@@ -183,8 +195,19 @@ export class PlantFlowRuntime {
     for (const flow of this.#flows) {
       const stations = stationsOf(flow);
       if (stations.some((s) => !this.runtime.hasAsset(s.id))) continue;
+      const feeder = flow.config.power_available;
+      const signal =
+        feeder && this.runtime.getAssets().get(feeder.asset)?.members.get(feeder.member);
+      const powered =
+        !feeder ||
+        (signal?.quality === "good" &&
+          (signal.value === true ||
+            (typeof signal.value === "number" &&
+              Number.isFinite(signal.value) &&
+              signal.value > 0.5)));
       for (const s of stations) {
         s.effects = flow.env.effectsOf(s.id, s.stage.config.scrap_rate);
+        if (!powered) s.effects = { ...s.effects, stop: "power_loss" };
         const control = s.stage.config.mode === "hold" ? s.stage.config.control : undefined;
         s.uncontrolled =
           !!control &&

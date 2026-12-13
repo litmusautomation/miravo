@@ -49,7 +49,12 @@ const production = {
   },
 };
 
-test.each([input, production])(
+const legacy = {
+  ...input,
+  assets: assets.map((a) => (a.id === ids.generator ? { ...a, model: "diesel-generator" } : a)),
+};
+
+test.each([input, production, legacy])(
   "Detroit opens from Factory with selectable machines and alarms (%#)",
   async (input) => {
     const { template, assets, line } = input;

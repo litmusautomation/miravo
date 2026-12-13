@@ -59,6 +59,7 @@ parameters:
     unit: degC
 
 inputs:
+  power_available: { default: 1, unit: pu, description: "Feeder energized." }
   load_current_a:
     default: 0
     unit: A
@@ -200,7 +201,7 @@ members:
       input:
         generator:
           type: expression
-          expression: "min(frequency_setpoint, $param.max_frequency_hz) * (1 - $prev.fault_active)"
+          expression: "min(frequency_setpoint, $param.max_frequency_hz) * (1 - $prev.fault_active) * $port.power_available"
           min: 0
 
   # Acceleration 10 Hz/s (5 s to 50 Hz) and deceleration 12 Hz/s: slew rates are plain numbers, not parameters
@@ -302,7 +303,7 @@ members:
     eu_range: [0, 30]
     generator:
       type: expression
-      expression: "1.732 * output_voltage * output_current * 0.85 / 1000"
+      expression: "1.732 * output_voltage * output_current * 0.85 / 1000 * $port.power_available"
       min: 0
       max: "3 * $param.rated_power_kw"
     observation_effects:

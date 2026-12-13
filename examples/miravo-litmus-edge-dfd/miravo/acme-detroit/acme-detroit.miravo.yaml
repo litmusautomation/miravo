@@ -90,6 +90,7 @@ areas:
             starting_hours: 4500
             parameters: { rated_cfm: 120, rated_pressure: 8.5 }
             inputs:
+              power_available: &utility { asset: genset-001, member: utility_permit }
               demand_cfm:
                 - { asset: robot-transfer, member: air_demand_cfm }
                 - { asset: press-op40, member: air_demand_cfm }
@@ -104,6 +105,7 @@ areas:
             maintenance: { interval_hours: 35 }
             parameters: { supply_temp_setpoint_c: 15, stage1_on_load_pu: 0.04, stage1_off_load_pu: 0.01 }
             inputs:
+              power_available: *utility
               flow_m3h: { asset: pump-coolant, member: flow_rate }
               load_demand_kw:
                 - { asset: cnc-op10, member: cooling_demand_kw }
@@ -114,13 +116,30 @@ areas:
             id: vfd-001
             protocol_scope: [modbus]
             parameters: { rated_power_kw: 3, schedule_min_hz: 35 }
-            inputs: { load_current_a: { asset: pump-coolant, member: motor_current } }
+            inputs:
+              power_available: *utility
+              load_current_a: { asset: pump-coolant, member: motor_current }
       - name: Standby-Power
         assets:
-          - { model: diesel-generator, id: genset-001, protocol_scope: [modbus], parameters: { rated_power_kva: 500 } }
+          - model: standby-generator
+            id: genset-001
+            protocol_scope: [modbus]
+            parameters: { rated_power_kva: 500, rated_frequency_hz: 60, essential_kw: 5, utility_pickup_kw: 40 }
+            inputs:
+              machine_kw:
+                - { asset: cnc-op10, member: power_draw }
+                - { asset: cnc-op20, member: power_draw }
+                - { asset: robot-transfer, member: power_draw }
+                - { asset: press-op40, member: power_draw }
+                - { asset: robot-pack, member: power_draw }
+              belt_a: { asset: conveyor-inspect, member: motor_current }
+              air_a: { asset: compressor-001, member: motor_current }
+              chiller_kw: { asset: chiller-001, member: power_draw }
+              drive_kw: { asset: vfd-001, member: output_power }
 
 flows:
   - name: detroit
+    power_available: { asset: genset-001, member: grid_closed }
     serials: { pieces_per_lot: 400 }
     products:
       - { code: DET-A, id: 1, name: Standard hub, lot_prefix: DETA }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { tmpdir } from "node:os";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { loadTemplate } from "../../../packages/core/src/config-loader.ts";
 import { invokeMethod } from "../../../packages/core/src/method-invoker.ts";
 import { bootTemplate, builtinTemplatePath, type TemplateStack } from "../template-stack.ts";
@@ -44,7 +44,10 @@ describe("Litmus demo: Detroit shop air", () => {
       path,
       JSON.stringify(template, (key, value) => (key === "demand_cfm" ? undefined : value)),
     );
-    const idle = await bootTemplate(path, detroit).finally(() => Bun.file(path).delete());
+    const idle = await bootTemplate(path, {
+      ...detroit,
+      modelDirs: [dirname(DEMO_TEMPLATE)],
+    }).finally(() => Bun.file(path).delete());
     const draws = new Set<string>();
     for (let t = 0; t < 320 && draws.size < consumers.length; t++) {
       const active = consumers.filter((id) => s.read(id, "air_demand_cfm") > 0);

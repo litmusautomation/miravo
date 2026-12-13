@@ -223,6 +223,8 @@ const PlantStageSchema = z.discriminatedUnion("mode", [
 const PlantFlowSchema = z
   .object({
     name: Identifier,
+    /** Stop every station while this feeder signal is off or unavailable. */
+    power_available: z.object({ asset: Identifier, member: Identifier }).strict().optional(),
     /** Track each 1:1 batch piece. The source rotates lots after this many starts, including scrap. */
     serials: z
       .object({ pieces_per_lot: z.number().int().min(1).max(10000) })
@@ -435,6 +437,12 @@ function checkPlantFlowStations(
         message: `Flow name '${flow.name}' repeats. Fix: give each flow a unique name.`,
       });
     names.add(flow.name);
+    if (flow.power_available && !ids.has(flow.power_available.asset))
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["flows", fi, "power_available", "asset"],
+        message: `Unknown feeder '${flow.power_available.asset}'. Fix: use an explicit asset id with count: 1.`,
+      });
     for (const [si, stage] of flow.stages.entries())
       for (const [i, id] of stage.stations.entries()) {
         if (!ids.has(id) || lineStations.has(id) || seen.has(id))
