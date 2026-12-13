@@ -21,8 +21,8 @@ function text(s: TemplateStack, id: string, key: string) {
   return String(s.graph.getNode(id)?.members.get(key)?.value);
 }
 
-function advance(s: TemplateStack, seconds: number) {
-  for (let i = 0; i < seconds; i++) s.scheduler.tick();
+function advance(s: TemplateStack, ticks: number) {
+  for (let i = 0; i < ticks; i++) s.scheduler.tick();
 }
 
 test("Detroit starts empty and packs its first blank only after all six operations", async () => {
@@ -123,9 +123,11 @@ test("Detroit air loss interrupts a pack without losing the piece; work resumes 
   expect(s.errors).toEqual([]);
 });
 
-test("Detroit pump drive trip removes chiller flow and heats both spindle sumps", async () => {
+test("Detroit restores cooling and production after a drive trip across 22:00", async () => {
   const s = await boot();
-  advance(s, 250);
+  s.scheduler.setTimeMultiplier(300);
+  advance(s, 22 * 12 - 1);
+  s.scheduler.setTimeMultiplier(1);
   const mills = [source, "cnc-op20"];
   const initial = new Map(mills.map((id) => [id, s.read(id, "sump_temp")]));
   expect(s.read("pump-coolant", "flow_rate")).toBeGreaterThan(5);
@@ -139,5 +141,19 @@ test("Detroit pump drive trip removes chiller flow and heats both spindle sumps"
     expect(s.read(id, "cooling_delivered_kw")).toBe(0);
     expect(s.read(id, "sump_temp") - temp).toBeGreaterThan(1);
   }
+  advance(s, 800);
+  expect(text(s, source, "stop_reason")).toBe("coolant_overtemp");
+  expect(s.read(source, "sump_temp")).toBeGreaterThan(34);
+  const packed = s.read(pack, "good_count");
+  expect(s.runtime.clearFault("vfd-001", "overcurrent")).toBe(true);
+  advance(s, 30);
+  expect(s.read("pump-coolant", "flow_rate")).toBeGreaterThan(5);
+  expect(s.read(source, "coolant_run_inhibit")).toBe(1);
+  advance(s, 900);
+  for (const id of mills) {
+    expect(s.read(id, "sump_temp")).toBeLessThan(26);
+    expect(s.read(id, "coolant_run_inhibit")).toBe(0);
+  }
+  expect(s.read(pack, "good_count")).toBeGreaterThan(packed + 5);
   expect(s.errors).toEqual([]);
-});
+}, 30000);
