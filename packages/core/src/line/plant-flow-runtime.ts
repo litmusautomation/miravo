@@ -110,6 +110,7 @@ export class PlantFlowRuntime {
     const runtime = this.runtime;
     return {
       completed: (event) => this.bus.emit("flow:serial", event),
+      resetMembers: (id, names) => runtime.resetMembers(id, names),
       effectsOf(id, baseScrap) {
         const node = runtime.getAssets().get(id);
         return node

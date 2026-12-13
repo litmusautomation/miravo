@@ -85,12 +85,18 @@ const StageBase = {
   release: ReleaseSchema.optional(),
 };
 
+/** Poisson stops per processing hour, with exponentially distributed durations in seconds. */
+export const MinorStopsSchema = z
+  .object({ rate_per_hour: z.number().positive(), mean_s: z.number().positive() })
+  .strict();
+
 /** Discrete cycles: each station takes `take` units of one lot and emits `emit` after `cycle_s`. */
 const BatchStageSchema = z
   .object({
     ...StageBase,
     mode: z.literal("batch"),
     cycle_s: z.number().positive(),
+    minor_stops: MinorStopsSchema.optional(),
     cycle_cv: z.number().min(0).max(0.5).default(0.02),
   })
   .strict();

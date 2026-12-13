@@ -1,4 +1,11 @@
-import type { Flow, FlowStation, SerialCompletion, Work } from "./plant-flow-types.ts";
+import { peekScheduled, startClean } from "./plant-flow-material.ts";
+import {
+  type Flow,
+  type FlowStation,
+  isSource,
+  type SerialCompletion,
+  type Work,
+} from "./plant-flow-types.ts";
 
 export function completeSerial(
   flow: Flow,
@@ -31,6 +38,13 @@ export function completeSerial(
   if (disposition === "good") {
     s.lastSerial = completion;
     s.lastHistory = JSON.stringify(completion.history);
+  }
+  const time = handedOff ?? work.readyAt;
+  for (const rule of flow.shifts?.changeovers ?? []) {
+    if (rule.station !== s.id || (s.good + s.scrap) % rule.every_parts !== 0) continue;
+    if (isSource(s.stage) && !s.openLot && !s.cleaned) startClean(s, peekScheduled(flow), time);
+    s.cleanUntil = Math.max(s.cleanUntil, time + rule.minutes * 60);
+    if (rule.resets) flow.env.resetMembers(s.id, rule.resets);
   }
   flow.env.completed(completion);
 }

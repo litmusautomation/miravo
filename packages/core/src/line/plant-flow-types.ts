@@ -160,6 +160,7 @@ export interface FlowStation {
   cleanUntil: number;
   effects: Effects;
   cycleRng: SeededRNG | undefined;
+  minorStop?: { interval(): number; duration(): number; remaining: number; until: number };
   /** Output units this station emitted per open lot, across cycles. */
   readonly counts: Map<Lot, number>;
   /** The lot this station closed last, with its count. */
@@ -198,6 +199,7 @@ export interface Stage {
 
 export interface FlowEnv {
   completed(event: SerialCompletion): void;
+  resetMembers(id: string, names: readonly string[]): void;
   effectsOf(stationId: string, baseScrap: number): Effects;
   manualStop(stationId: string): boolean;
   hasAsset(stationId: string): boolean;
