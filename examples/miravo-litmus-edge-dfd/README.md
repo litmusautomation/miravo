@@ -153,6 +153,8 @@ The [version 1 catalog](./scripts/catalog.ts) lists display tags, engineering un
 
 Open the Detroit floor in Miravo. The `detroit` flow starts empty. Follow roughing → finishing → transfer → press → inspection → packing. Nominal cycles are 45, 40, 18, 35, 25 and 12 seconds. Allow several minutes for the first good pack. A station waiting for its first piece is not necessarily down.
 
+On a phone, the [Detroit floor](img/detroit-floor.png) shows station counts below the drawing. Choose a station to inspect it, then select **Plant** to return. If you see [No floor for this template](img/floor-unavailable.png), check the Miravo version and confirm the project loaded the Detroit template with its original asset IDs.
+
 - The schedule alternates 400-piece lots of `DET-A` (standard hub) and `DET-B` (hardened hub). Watch for a 60-second stock transfer, 15-minute recipe cleaning and the OP10 tool change every 400 parts. Older pieces can still be downstream.
 - Compare the measured diameter with the right recipe: 40 or 42 mm, both ±0.020 mm. Tool wear shifts the cut. Inspection has gauge noise and a recheck band. A pass is not proof of the true dimension. A recheck does not create a second blank.
 - The schedule starts Monday at 06:00, fixed **UTC−04:00** all year, not Detroit daylight-saving rules. Shifts start at 06:00, 14:00 and 22:00 daily. Breaks last 15 minutes at 10:00, 18:00 and 02:00. Use `detroitShifts` in `scripts/shifts.ts` to distinguish the run-relative physical shift from fixed-offset and `America/Detroit` civil reporting windows. For accelerated runs, add simulated elapsed time to the catalog start.
