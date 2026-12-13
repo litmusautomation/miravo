@@ -31,6 +31,80 @@ function tagProperty(
 
 /** Offline export must address every plant-flow station exactly where the running server serves it. */
 describe("LE static plan of a plant-flow template", () => {
+  test("only tracked stations export serial tags, and their shared twin includes every serial binding", async () => {
+    const templatePath = join(root, "trace.miravo.yaml");
+    await Bun.write(
+      join(root, "machine.asset.yaml"),
+      `schema_version: "2"
+model: { name: machine }
+members:
+  speed: { kind: variable, data_type: Double, access: read, default: 10 }
+`,
+    );
+    await Bun.write(
+      templatePath,
+      `kind: MiravoTemplate
+version: "1"
+name: Trace
+areas:
+  - name: Workshop
+    lines:
+      - name: Production
+        assets:
+          - { model: machine, id: mark }
+          - { model: machine, id: pack }
+          - { model: machine, id: spare }
+flows:
+  - name: parts
+    products: [{ code: A, id: 1, name: Alpha, lot_prefix: AL }]
+    schedule: [{ product: A, lots: 1 }]
+    serials: { pieces_per_lot: 2 }
+    stages:
+      - { id: marking, mode: batch, stations: [mark], cycle_s: 5, unit: piece }
+      - { id: packing, mode: batch, stations: [pack], cycle_s: 5, unit: piece, from: [marking], buffer: { capacity: 2 } }
+`,
+    );
+    const { desired } = await buildDesiredStateFromTemplate({
+      templatePath,
+      catalog: new ContentCatalog({ cwd: root, miravoHome: join(root, "home") }),
+      sourceHostname: "localhost",
+      protocol: "opcua",
+    });
+    const engine = createEngine({ factoryName: "trace", persistence: { enabled: false } });
+    engine.setTemplateLoader(createRuntimeTemplateLoader(new Map()));
+    try {
+      expect((await engine.execute({ type: "loadTemplate", templatePath })).success).toBe(true);
+      const members = engine.graph.snapshot().assets.get("trace-pack")?.memberDefs;
+      const serials = [...(members ?? [])].filter(([name]) => name.includes("serial"));
+      expect(serials).toHaveLength(9);
+      const tags = (id: string) => desired.devices.find((device) => device.assetId === id)?.tags;
+      for (const id of ["trace-mark", "trace-pack"]) {
+        expect(tags(id)).toEqual(
+          expect.arrayContaining(
+            serials.map(([tagName, def]) =>
+              expect.objectContaining({ tagName, valueType: def.dataType.toLowerCase() }),
+            ),
+          ),
+        );
+      }
+      expect(tags("trace-spare")?.some((tag) => tag.tagName.includes("serial"))).toBe(false);
+      expect(desired.models[0]?.leDtJson).toMatchObject([
+        {
+          dynamicAttributes: expect.arrayContaining(
+            serials.map(([name]) =>
+              expect.objectContaining({
+                name,
+                topicExpression: `devicehub.alias.{device}.${name}`,
+              }),
+            ),
+          ),
+        },
+      ]);
+    } finally {
+      await engine.stop();
+    }
+  });
+
   test("Modbus registers and S7 offsets equal the live server's, with the lot members exported", async () => {
     const catalog = new ContentCatalog({ cwd: root, miravoHome: join(root, "home") });
     const plan = (protocol: "modbus" | "s7") =>
@@ -61,6 +135,7 @@ describe("LE static plan of a plant-flow template", () => {
     expect(flowDevice?.tags.map((t) => t.tagName)).toEqual(
       expect.arrayContaining(["lot_seq", "good_count", "oldest_lot_age_h", "next_release_h"]),
     );
+    expect(flowDevice?.tags.some((tag) => tag.tagName === "serial_seq")).toBe(false);
     for (const entry of modbus) {
       const device = modbusPlan.find((d) => d.assetId === entry.assetId);
       expect(tagProperty(device?.tags ?? [], entry.memberName, "address")).toBe(
