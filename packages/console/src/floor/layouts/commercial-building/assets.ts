@@ -12,6 +12,14 @@ interface BuildingIds {
   readonly fanA: string;
   readonly fanB: string;
   readonly genset: string;
+  readonly weather: string;
+  readonly bms: string;
+  readonly main: string;
+  readonly floor1: string;
+  readonly floor2: string;
+  readonly floor3: string;
+  readonly gas: string;
+  readonly plant: string;
 }
 
 type Role = keyof BuildingIds;
@@ -27,6 +35,14 @@ const ROLES: readonly PathRole<Role>[] = [
   ["fanA", "ac-induction-motor", "electrical", "ahu-fans", 0],
   ["fanB", "ac-induction-motor", "electrical", "ahu-fans", 1],
   ["genset", "diesel-generator", "electrical", "emergency-power", 0],
+  ["weather", "weather-station", "hvac", "controls", 0],
+  ["bms", "building-controls", "hvac", "controls", 0],
+  ["main", "utility-meter", "electrical", "metering", 0],
+  ["floor1", "utility-meter", "electrical", "metering", 1],
+  ["floor2", "utility-meter", "electrical", "metering", 2],
+  ["floor3", "utility-meter", "electrical", "metering", 3],
+  ["gas", "utility-meter", "electrical", "metering", 4],
+  ["plant", "utility-meter", "electrical", "metering", 5],
 ];
 
 const resolveBuildingIds = (input: ResolveInput): Resolution<BuildingIds> =>
@@ -50,7 +66,15 @@ function buildingThings(ids: BuildingIds): readonly FloorThing[] {
     thing(ids.hwPump, "Heating circulation pump", "Heating"),
     thing(ids.fanA, "AHU supply fan 1", "Electrical"),
     thing(ids.fanB, "AHU supply fan 2", "Electrical"),
-    thing(ids.genset, "Emergency generator", "Electrical"),
+    thing(ids.genset, "Load-bank generator", "Electrical"),
+    thing(ids.weather, "Weather station", "HVAC"),
+    thing(ids.bms, "Building controls", "HVAC"),
+    thing(ids.main, "Main power meter", "Electrical"),
+    thing(ids.floor1, "Floor 1 power meter", "Electrical"),
+    thing(ids.floor2, "Floor 2 power meter", "Electrical"),
+    thing(ids.floor3, "Floor 3 power meter", "Electrical"),
+    thing(ids.plant, "Plant power meter", "Electrical"),
+    thing(ids.gas, "Natural gas meter", "Heating"),
   ];
 }
 

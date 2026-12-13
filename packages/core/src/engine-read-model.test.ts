@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
+import { resolve } from "node:path";
 import type { AssetModel } from "@miravo/shared";
+import { loadAssetModel } from "./config-loader.ts";
 import type { Engine } from "./engine.ts";
 import { createEngine } from "./engine.ts";
 
@@ -161,6 +163,61 @@ describe("Engine Read Model", () => {
         .find((candidate) => candidate.id === asset.id)
         ?.members.find((member) => member.name === "command")?.value,
     ).toBe("manual");
+  });
+
+  async function spawnBuiltin(name: string) {
+    const path = resolve(import.meta.dir, "../../content/models", `${name}.asset.yaml`);
+    engine.runtime.registerModel(await loadAssetModel(path));
+    const [asset] = engine.runtime.spawn(name, 1);
+    if (!asset) throw new Error(`Expected ${name}`);
+    return asset.id;
+  }
+
+  function controls(id: string) {
+    const detail = engine.getAssetDetail(id)?.controls;
+    expect(engine.getAssetDetails().find((asset) => asset.id === id)?.controls).toEqual(detail);
+    return {
+      members: detail?.members.map(({ name }) => name),
+      methods: detail?.methods.map(({ name }) => name),
+    };
+  }
+
+  test("metering hides local tank controls until local operation resumes", async () => {
+    const id = await spawnBuiltin("storage-tank");
+    expect(engine.runtime.setParameter(id, "metered", 1).success).toBe(true);
+    expect(controls(id)).toEqual({ members: [], methods: ["ResetFault"] });
+    expect(engine.runtime.writeMember(id, "outlet_valve_position", 50)).toMatchObject({
+      reason: "not-writable",
+    });
+    expect(engine.invokeMethod(id, "StartFill").success).toBe(false);
+    expect(engine.getAssetDetail(id)?.members["fill_command"]?.value).toBe(false);
+
+    expect(engine.runtime.setParameter(id, "metered", 0).success).toBe(true);
+    expect(controls(id).members).toContain("outlet_valve_position");
+    expect(controls(id).methods).toContain("StartFill");
+    expect(engine.invokeMethod(id, "StartFill").success).toBe(true);
+    expect(engine.getAssetDetail(id)?.members["fill_command"]?.value).toBe(true);
+  });
+
+  test("station mode rejects the entire belt stop but leaves run_command usable", async () => {
+    const id = await spawnBuiltin("belt-conveyor");
+    expect(controls(id).methods).toContain("Stop");
+    expect(engine.runtime.setParameter(id, "station_mode", 1).success).toBe(true);
+    expect(controls(id)).toEqual({ members: ["run_command"], methods: ["ResetFault", "Maintain"] });
+    expect(engine.runtime.writeMember(id, "speed_setpoint", 1)).toMatchObject({
+      reason: "not-writable",
+    });
+    expect(engine.invokeMethod(id, "Stop").success).toBe(false);
+    expect(engine.getAssetDetail(id)?.members["run_command"]?.value).toBe(true);
+    expect(engine.runtime.setMemberValue(id, "run_command", false)).toBe(true);
+    expect(engine.getAssetDetail(id)?.members["run_command"]?.value).toBe(false);
+
+    expect(engine.runtime.setParameter(id, "station_mode", 0).success).toBe(true);
+    expect(controls(id).members).toContain("speed_setpoint");
+    expect(controls(id).methods).toContain("Start");
+    expect(engine.invokeMethod(id, "Start").success).toBe(true);
+    expect(engine.getAssetDetail(id)?.members["run_command"]?.value).toBe(true);
+    expect(engine.getAssetDetail(id)?.members["speed_setpoint"]?.value).toBe(1.5);
   });
 
   describe("getInstanceDetail", () => {

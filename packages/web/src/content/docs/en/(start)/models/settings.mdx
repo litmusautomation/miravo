@@ -26,10 +26,12 @@ With `flow_follow: 1`, the pump follows `flow_setpoint_m3h` plus any bound deman
 | Input | Unit | Example source member |
 | --- | --- | --- |
 | `flow_demand_lps` | L/s | Tank `outflow_rate` |
-| `flow_demand_lpm` | L/min | Chiller `coolant_flow_rate` |
+| `flow_demand_lpm` | L/min | Chiller `flow_demand_lpm` |
 | `flow_demand_m3h` | m³/h | Tower `condenser_water_flow` |
 
-Tank interlocks still apply when the pump follows a flow target or a drive. `destination_level_pct` reads `level_percent` from the tank the pump fills. `source_level_pct` reads the same member from the tank the pump draws from. Standby logic also stays active.
+Tank interlocks still apply when the pump follows a flow target or a drive. `destination_level_pct` reads `inventory_percent` from the tank the pump fills. `source_level_pct` reads the same member from the tank the pump draws from. Standby logic also stays active.
+
+For a metered source, bind `source_available_lps` to `available_lps` to limit withdrawals. For matched pumps on one header, bind each `parallel_head_m` to the other pump’s `differential_head`. This prevents the lower-head pump from delivering against the higher head.
 
 ## Motor and drive connections
 
@@ -52,7 +54,7 @@ A centrifugal pump uses the same connection. On the drive, `load_current_a` read
 
 ## Cleanroom alarms and particle limits
 
-Pressure, temperature and relative humidity alarms come on after roughly two simulated minutes outside their configured bands. They clear about two simulated minutes after recovery. `dp_alarm_min_pa` sets the minimum differential pressure. `temp_band_c` and `rh_band_pct` set the allowed deviations from the temperature and humidity setpoints.
+Pressure, temperature and relative humidity alarms come on after roughly two simulated minutes outside their configured bands. They clear about two simulated minutes after recovery. `dp_alarm_min_pa` sets the minimum room pressure. With a make-up header bound, the zone also checks for at least 5 Pa above its neighbor (`boundary_dp_pa`). `temp_band_c` and `rh_band_pct` set the allowed deviations from the temperature and humidity setpoints.
 
 Particle alerts and action alarms use their own thresholds without this delay. By default, a particle alert comes on at 70% of either action limit. Only an action alarm counts as a particle excursion.
 

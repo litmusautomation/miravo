@@ -5,6 +5,7 @@ import {
   HOLD_MEMBERS,
   LOT_MEMBERS,
   RELEASE_MEMBERS,
+  SERIAL_MEMBERS,
   TRAILER_MEMBERS,
 } from "./lot-members.ts";
 import { definition } from "./member-definition.ts";
@@ -58,10 +59,14 @@ export function stationMemberDefs(
 }
 
 /** Member groups a plant-flow stage publishes: production, lot, hold rooms, release stages. */
-function plantMemberGroups(stage: PlantStage): readonly ReadonlyMap<string, MemberDefinition>[] {
+function plantMemberGroups(
+  stage: PlantStage,
+  tracked: boolean,
+): readonly ReadonlyMap<string, MemberDefinition>[] {
   return [
     PRODUCTION_MEMBERS,
     LOT_MEMBERS,
+    ...(tracked ? [SERIAL_MEMBERS] : []),
     ...(stage.mode === "hold" ? [HOLD_MEMBERS] : [CYCLE_MEMBERS]),
     ...(stage.release ? [RELEASE_MEMBERS] : []),
     ...(stage.mode === "rate" && stage.trailer
@@ -78,10 +83,11 @@ function plantMemberGroups(stage: PlantStage): readonly ReadonlyMap<string, Memb
 export function plantStationMemberDefs(
   defs: ReadonlyMap<string, MemberDefinition>,
   stage: PlantStage,
+  tracked = false,
 ): ReadonlyMap<string, MemberDefinition> {
-  return inject(defs, plantMemberGroups(stage));
+  return inject(defs, plantMemberGroups(stage, tracked));
 }
 
-export function plantMemberNames(stage: PlantStage): ReadonlySet<string> {
-  return new Set(plantMemberGroups(stage).flatMap((group) => [...group.keys()]));
+export function plantMemberNames(stage: PlantStage, tracked: boolean): ReadonlySet<string> {
+  return new Set(plantMemberGroups(stage, tracked).flatMap((group) => [...group.keys()]));
 }

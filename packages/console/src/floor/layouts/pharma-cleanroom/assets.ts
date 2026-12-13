@@ -56,7 +56,7 @@ function pharmaThings(ids: PharmaIds): readonly FloorThing[] {
     thing(ids.pumpA, "Chilled-water pump 1", "Utilities"),
     thing(ids.pumpB, "Chilled-water pump 2", "Utilities"),
     thing(ids.buffer, "Chilled-water buffer", "Utilities"),
-    thing(ids.steam, "Clean steam generator", "Utilities"),
+    thing(ids.steam, "Humidification boiler", "Utilities"),
   ];
 }
 

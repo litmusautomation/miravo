@@ -80,6 +80,10 @@ const VariableMemberSchema = z
     kind: z.literal("variable"),
     data_type: MemberDataTypeSchema,
     access: MemberAccessSchema,
+    read_only_when: z
+      .object({ parameter: z.string().min(1), equals: z.number(), fix: z.string().min(1) })
+      .strict()
+      .optional(),
     unit: EngineeringUnitSchema.optional(),
     enum_values: EnumValuesSchema.optional(),
     eu_range: z
@@ -260,6 +264,17 @@ function createAssetModelSchema(limits: AssetModelValidationLimits = {}) {
         if (!member) continue;
 
         validateMemberMetadata(member, ctx, ["members", memberName]);
+
+        if (member.kind === "variable" && member.read_only_when) {
+          const { parameter } = member.read_only_when;
+          if (!numericParameterNames.has(parameter)) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ["members", memberName, "read_only_when", "parameter"],
+              message: `Invalid write guard parameter "${parameter}". Fix: name a declared int or float parameter.`,
+            });
+          }
+        }
 
         if (
           member.kind === "variable" &&
@@ -552,6 +567,18 @@ function createAssetModelSchema(limits: AssetModelValidationLimits = {}) {
             });
           }
           seenFaultNames.add(fault.name);
+
+          const effect = fault.production_effect;
+          if (effect && effect !== "stop" && "derate" in effect && effect.when) {
+            const { parameter } = effect.when;
+            if (!numericParameterNames.has(parameter)) {
+              ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                path: ["faults", fi, "production_effect", "when", "parameter"],
+                message: `Invalid derate parameter "${parameter}". Fix: name a declared int or float parameter.`,
+              });
+            }
+          }
 
           const path = ["faults", fi, "effects"] as const;
           for (const effectKey of Object.keys(fault.effects)) {

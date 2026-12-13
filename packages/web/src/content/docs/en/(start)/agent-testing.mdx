@@ -30,7 +30,7 @@ miravo start -t smart-factory --fresh --seed 42 --speed 15 -d
 miravo inject compressor-001 valve_leak --gradual
 ```
 
-The leak builds for 30 simulated minutes, about two minutes at 15x, before the compressor fails. The press and the robot run on its air, so a missed leak stops them.
+The leak builds for 30 simulated minutes, about two minutes at 15x, before compressor delivery falls to zero. The receiver buffers the loss. Compare `discharge_flow` on `compressor-001` with `header_pressure` on `air-001`.
 
 ## What you can test
 

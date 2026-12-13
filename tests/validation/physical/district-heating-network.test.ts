@@ -1,82 +1,70 @@
-import { describe, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
+import { invokeMethod } from "../../../packages/core/src/method-invoker.ts";
 import { bootTemplate, builtinTemplatePath } from "../template-stack.ts";
 
-const SEED = 20261004;
-const TIME_MULTIPLIER = 10;
-const TICK_S = 10;
-const SETTLE_TICKS = 360;
-const RUN_TICKS = 420;
 const SUBSTATIONS = [
-  ["sub-hospital-001", 4],
-  ["sub-university-001", 10],
-  ["sub-residential-001", 18],
-  ["sub-office-001", 28],
+  ["sub-hospital-001", 4, 28],
+  ["sub-university-001", 10, 38],
+  ["sub-residential-001", 18, 18],
+  ["sub-office-001", 28, 9],
 ] as const;
 
-type Series = Record<string, number[]>;
-
-async function run(injectFault: boolean): Promise<Series> {
-  const stack = await bootTemplate(builtinTemplatePath("district-heating"), {
-    seed: SEED,
-    timeMultiplier: TIME_MULTIPLIER,
-  });
-  for (let i = 0; i < SETTLE_TICKS; i++) stack.scheduler.tick();
-  if (injectFault) stack.runtime.triggerFault("boiler-001", "scale_buildup");
-
-  const series: Series = { boiler: [] };
-  for (const [id] of SUBSTATIONS) series[id] = [];
-  for (let i = 0; i < RUN_TICKS; i++) {
-    stack.scheduler.tick();
-    series["boiler"]?.push(stack.read("boiler-001", "supply_temperature"));
-    for (const [id] of SUBSTATIONS) series[id]?.push(stack.read(id, "primary_supply_temp"));
+test("cooling and recovery travel by displaced volume and pipe charge tracks both inventories", async () => {
+  const { scheduler, runtime, read, errors } = await bootTemplate(
+    builtinTemplatePath("district-heating"),
+    { seed: 20261004, timeMultiplier: 1 },
+  );
+  const header = () => read("accumulator-001", "liquid_temperature");
+  const inventory = () =>
+    SUBSTATIONS.reduce((total, [id, minutes, nominal]) => {
+      let sum = 0;
+      for (let i = 1; i <= 6; i++)
+        sum += read(id, `supply_cell_${i}`) + read(id, `return_cell_${i}`);
+      return total + (1.163 * ((minutes * nominal) / 60) * sum) / 6;
+    }, 0);
+  for (let i = 0; i < 3600; i++) scheduler.tick();
+  expect(header()).toBeCloseTo(90, 0);
+  const start = inventory();
+  let charge = 0;
+  for (const command of ["Stop", "Start"] as const) {
+    for (const id of ["boiler-001", "boiler-002", "boiler-003"]) {
+      expect(invokeMethod(id, command, {}, runtime).success).toBe(true);
+    }
+    const stopped = command === "Stop";
+    const crossed = (temperature: number) => (stopped ? temperature < 80 : temperature > 80);
+    const arrivals = new Map<string, number>();
+    const volume = new Map<string, number>();
+    let departure = 0;
+    for (let seconds = 1; seconds <= (stopped ? 7200 : 10800); seconds++) {
+      scheduler.tick();
+      if (!departure && crossed(header())) departure = seconds;
+      for (const [id] of SUBSTATIONS) {
+        charge += read(id, "pipe_charge_kw") / 3600;
+        if (!departure || arrivals.has(id)) continue;
+        volume.set(id, (volume.get(id) ?? 0) + read(id, "primary_flow") / 3600);
+        if (crossed(read(id, "primary_supply_temp"))) arrivals.set(id, seconds);
+      }
+    }
+    expect(departure).toBeGreaterThan(120);
+    let last = departure;
+    for (const [id, minutes, nominal] of SUBSTATIONS) {
+      const arrival = arrivals.get(id) ?? 0;
+      expect(arrival, id).toBeGreaterThan(last);
+      last = arrival;
+      const exchanges = (volume.get(id) ?? 0) / ((minutes * nominal) / 60);
+      expect(exchanges, id).toBeWithin(0.4, 1.6);
+      const fraction = read(id, "heat_delivered_kw") / read(id, "heat_demand_kw");
+      if (stopped) expect(fraction).toBeLessThan(0.2);
+      else expect(fraction).toBeGreaterThan(0.99);
+    }
+    expect(charge).toBeCloseTo(inventory() - start, 5);
+    if (stopped) {
+      expect(header()).toBeLessThan(60);
+      expect(charge).toBeLessThan(-300);
+    } else {
+      expect(header()).toBeCloseTo(90, 0);
+      expect(Math.abs(charge)).toBeLessThan(100);
+    }
   }
-  expect(stack.errors).toEqual([]);
-  return series;
-}
-
-function effect(faulted: Series, healthy: Series, key: string): number[] {
-  return (faulted[key] ?? []).map((v, i) => v - (healthy[key]?.[i] ?? 0));
-}
-
-function arrivalSeconds(diff: readonly number[]): number {
-  return (diff.findIndex((d) => d < -2) + 1) * TICK_S;
-}
-
-describe("District heating: boiler fault travels down the network", () => {
-  test("a boiler supply drop reaches each substation after its own pipe delay, hospital first", async () => {
-    const faulted = await run(true);
-    const healthy = await run(false);
-
-    const boilerEffect = effect(faulted, healthy, "boiler");
-    // scale_buildup: supply x0.93 for 900 s (about -6 K at the 90 degC plant setpoint)
-    expect(Math.min(...boilerEffect)).toBeLessThan(-5);
-    expect(Math.min(...boilerEffect)).toBeGreaterThan(-7.5);
-    expect(arrivalSeconds(boilerEffect)).toBeLessThanOrEqual(20);
-
-    const arrivals = SUBSTATIONS.map(([id]) => arrivalSeconds(effect(faulted, healthy, id)));
-    // pipe delay + ~1 substep + ~50 s for the 60 s pipe response to cross -2 K of the -6 K drop
-    // (the 3 % parameter variation moves each delay by under 10 s)
-    const [hospital = 0, university = 0, residential = 0, office = 0] = arrivals;
-    expect(hospital).toBeGreaterThanOrEqual(240);
-    expect(hospital).toBeLessThanOrEqual(330);
-    expect(university).toBeGreaterThanOrEqual(600);
-    expect(university).toBeLessThanOrEqual(700);
-    expect(residential).toBeGreaterThanOrEqual(1080);
-    expect(residential).toBeLessThanOrEqual(1180);
-    expect(office).toBeGreaterThanOrEqual(1680);
-    expect(office).toBeLessThanOrEqual(1780);
-  });
-
-  test("nothing arrives early, the near substation recovers before the far one is hit", async () => {
-    const faulted = await run(true);
-    const healthy = await run(false);
-    const hospital = effect(faulted, healthy, "sub-hospital-001");
-    const office = effect(faulted, healthy, "sub-office-001");
-
-    expect(Math.max(...hospital.slice(0, 20).map(Math.abs))).toBeLessThan(0.05);
-    expect(Math.max(...office.slice(0, 160).map(Math.abs))).toBeLessThan(0.05);
-    expect(Math.abs(hospital[190] ?? 99)).toBeLessThan(0.3);
-    expect(Math.abs(office[190] ?? 99)).toBeGreaterThan(2);
-    expect(Math.abs(office[RUN_TICKS - 1] ?? 99)).toBeLessThan(0.3);
-  });
-});
+  expect(errors).toEqual([]);
+}, 30000);

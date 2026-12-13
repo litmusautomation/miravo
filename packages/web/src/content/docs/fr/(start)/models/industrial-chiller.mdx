@@ -14,7 +14,7 @@ import { Card, Cards } from "fumadocs-ui/components/card";
   />
 </div>
 
-Le groupe froid enclenche les étages du compresseur selon la demande. Si la demande dépasse la capacité, l'eau de départ se réchauffe au-delà de sa consigne. Dans la [Salle blanche pharmaceutique](/fr/docs/templates/pharma-cleanroom), le groupe de secours prend le relais quand le compresseur de service s'arrête. L'[Installation d'alimentation de secours](/fr/docs/templates/backup-power), l'[Usine intelligente](/fr/docs/templates/smart-factory) et le [Bâtiment commercial](/fr/docs/templates/commercial-building) utilisent aussi ce modèle.
+Le groupe froid enclenche les étages du compresseur selon la demande. Si la demande dépasse la capacité, l'eau de départ se réchauffe au-delà de sa consigne. Dans la [Salle blanche pharmaceutique](/fr/docs/templates/pharma-cleanroom), le groupe de secours prend le relais quand le groupe de service perd son autorisation de refroidissement. L'[Installation d'alimentation de secours](/fr/docs/templates/backup-power), l'[Usine intelligente](/fr/docs/templates/smart-factory) et le [Bâtiment commercial](/fr/docs/templates/commercial-building) utilisent aussi ce modèle.
 
 ## Test du modèle
 
@@ -41,13 +41,15 @@ Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `
 
 | Valeur | Unité |
 | --- | --- |
+| Débit demandé à la pompe (`flow_demand_lpm`) | L/min |
+| Fraction de la demande de froid couverte (`cooling_service_pu`) | pu |
 | Commande de marche et état du compresseur | Booléen |
 | Demande et sortie du compresseur par étage, signal du ventilateur du condenseur | pu |
 | Étage actif du compresseur | 0 à 2 |
 | Températures de départ et de retour, consigne de départ et écarts de température | °C |
 | Écart de température au condenseur | K |
 | Pressions d'aspiration et de refoulement du réfrigérant | bar |
-| Débit du liquide de refroidissement | L/min |
+| Débit du liquide de refroidissement (`coolant_flow_rate`) | 0 à 10 000 L/min |
 | Charges frigorifiques de base, demandée, fournie et non couverte | pu |
 | Charge frigorifique et puissance électrique | kW |
 | Temps de fonctionnement et démarrages du compresseur | h, nombre |
@@ -63,7 +65,7 @@ Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `
 
 ## Raccordements et réglages
 
-Reliez `load_demand_kw` à la puissance frigorifique appelée par les consommateurs de la boucle, par exemple le refroidissement de l'enveloppe d'un mélangeur et le froid fourni à une salle de cure ; le groupe additionne les liaisons et porte cette charge en proportion de sa capacité. Sans liaison, il porte la charge de base de la boucle. Pour une paire service-secours, transmettez l'étage du compresseur de service au groupe de secours. Le groupe seul suppose un refroidissement par air à 35 °C à l'entrée du condenseur. Pour un refroidissement par eau, raccordez la température de départ de la [tour de refroidissement](/fr/docs/models/cooling-tower) au condenseur. Une eau plus froide réduit la pression de refoulement et la puissance du compresseur.
+Reliez `load_demand_kw` à la puissance frigorifique appelée par les consommateurs de la boucle, par exemple le refroidissement de l'enveloppe d'un mélangeur et le froid fourni à une salle de cure ; le groupe additionne les liaisons et porte cette charge en proportion de sa capacité. Sans liaison, il porte la charge de base de la boucle. Sur une boucle à débit mesuré, envoyez `flow_demand_lpm` à la pompe et renvoyez son débit mesuré à `flow_m3h`. Le compresseur exige un débit confirmé. Reliez `duty_compressor_stage` du secours à `cooling_permit` du groupe de service sur cette boucle, ou à `compressor_stage` sur une boucle autonome. Le groupe seul suppose un refroidissement par air à 35 °C à l'entrée du condenseur. Pour un refroidissement par eau, raccordez la température de départ de la [tour de refroidissement](/fr/docs/models/cooling-tower) au condenseur. Une eau plus froide réduit la pression de refoulement et la puissance du compresseur.
 
 ## Pages liées
 

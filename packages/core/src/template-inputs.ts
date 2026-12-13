@@ -26,7 +26,7 @@ function collectFlowStationMembers(
   const injected = new Map<string, ReadonlyMap<string, MemberDefinition>>();
   for (const flow of template.flows ?? []) {
     for (const stage of flow.stages) {
-      const defs = plantStationMemberDefs(new Map(), stage);
+      const defs = plantStationMemberDefs(new Map(), stage, !!flow.serials);
       for (const id of stage.stations) injected.set(id, defs);
     }
   }

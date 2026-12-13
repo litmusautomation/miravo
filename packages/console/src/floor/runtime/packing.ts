@@ -59,6 +59,11 @@ export const AMR_LEGS: readonly (readonly [AmrLegKind, readonly [number, number]
 const AWAY_S = 8;
 
 export interface PackingState {
+  capacity: number;
+  committedParts: number;
+  dispatchedTotes: number;
+  unstaged: number;
+  reserved: number;
   count: number;
   swap: { t: number; pending: boolean };
   lane: { has: boolean; t: number };
@@ -74,8 +79,13 @@ export interface PackingState {
   pusher: { ext: number; until: number };
 }
 
-export function createPackingState(): PackingState {
+export function createPackingState(capacity: number): PackingState {
   return {
+    capacity,
+    committedParts: 0,
+    dispatchedTotes: -1,
+    unstaged: 0,
+    reserved: 0,
     count: -1,
     swap: { t: -1, pending: false },
     lane: { has: false, t: -1 },
@@ -85,65 +95,95 @@ export function createPackingState(): PackingState {
   };
 }
 
-export function resetPacking(s: PackingState): void {
-  s.lastScrap = -1;
+export function resetPacking(s: PackingState, resetTrip: boolean): void {
+  const fresh = createPackingState(s.capacity);
+  s.count = fresh.count;
+  s.unstaged = 0;
+  s.swap.pending = false;
+  s.lastScrap = fresh.lastScrap;
+  if (resetTrip) {
+    s.committedParts = 0;
+    s.dispatchedTotes = -1;
+    s.reserved = 0;
+    Object.assign(s.amr, fresh.amr);
+  }
+  if (resetTrip || (!s.reserved && s.lane.t < 0)) {
+    Object.assign(s.swap, fresh.swap);
+    Object.assign(s.lane, fresh.lane);
+  }
+  Object.assign(s.pusher, fresh.pusher);
 }
 
-const startSwap = (s: PackingState): void => {
-  s.swap.pending = true;
-};
+export const canPlace = (s: PackingState): boolean =>
+  s.swap.t < 0 && s.count >= 0 && s.count < s.capacity;
 
-export const canPlace = (s: PackingState, slotCount: number): boolean =>
-  s.swap.t < 0 && s.count >= 0 && s.count < slotCount;
-
-export function placed(s: PackingState, slotCount: number): void {
+export function placed(s: PackingState): void {
   s.count++;
-  if (s.count >= slotCount) startSwap(s);
+  if (s.count === s.capacity) {
+    s.unstaged++;
+    s.swap.pending = true;
+  }
 }
 
 export function toteFloorZ(s: PackingState, x: number, y: number): number | null {
-  if (x > TOTE.x && x < TOTE.x + TOTE_OPEN.w && y > TOTE.y && y < TOTE.y + TOTE_OPEN.d)
-    return 1 + Math.floor(Math.max(0, s.count) / (TOTE.cols * TOTE.rows)) * TOTE.h;
+  if (x > TOTE.x && x < TOTE.x + TOTE_OPEN.w && y > TOTE.y && y < TOTE.y + TOTE_OPEN.d) {
+    const layers = Math.floor(Math.max(0, s.count) / (TOTE.cols * TOTE.rows));
+    return 1 + Math.min(layers, TOTE.layers) * TOTE.h;
+  }
   return null;
 }
 
 interface PackingReadings {
   readonly test: StationReading | undefined;
   readonly packer: StationReading | undefined;
-  readonly amrMoving: boolean;
+  readonly committedParts: number;
+  readonly tracked: boolean;
+  readonly mobile: boolean;
+  readonly running: boolean;
 }
 
 export function stepPacking(
   s: PackingState,
   dt: number,
   t: number,
-  { test, packer, amrMoving }: PackingReadings,
-  slotCount: number,
+  { test, packer, committedParts, tracked, mobile, running }: PackingReadings,
   still: boolean,
 ): void {
-  if (packer && s.count < 0) s.count = packer.good % slotCount;
+  s.committedParts = committedParts;
+  if (packer && s.count < 0) {
+    const loose = Math.max(0, packer.good - committedParts);
+    const staged = s.lane.has || s.swap.t >= 0 ? 1 : 0;
+    s.unstaged = Math.floor(loose / s.capacity) + Math.max(0, s.reserved - staged);
+    s.count = loose % s.capacity;
+  }
   if (test) {
     if (s.lastScrap >= 0 && test.scrap > s.lastScrap) s.pusher.until = t + 0.6;
     s.lastScrap = test.scrap;
   }
-  if (s.swap.pending && s.swap.t < 0 && !s.lane.has) {
+  const amrMoving = mobile && running;
+  const exchange = !s.reserved || mobile;
+  const ready = s.unstaged > 0 && (s.swap.pending || s.reserved > 0);
+  if (exchange && ready && s.swap.t < 0 && !s.lane.has) {
+    s.unstaged--;
     s.swap.pending = false;
     s.swap.t = 0;
-    s.count = 0;
+    if (s.count >= s.capacity) s.count = 0;
   }
-  if (s.swap.t >= 0) {
+  if (exchange && s.swap.t >= 0) {
     s.swap.t += dt / (still ? 0.01 : 1);
     if (s.swap.t >= 2) {
       s.swap.t = -1;
       s.lane.has = true;
     }
   }
-  if (s.lane.has && s.amr.leg < 0 && !s.amr.carrying && s.lane.t < 0 && amrMoving) s.lane.t = 0;
-  if (s.lane.t >= 0) {
+  const pickup = amrMoving && (!tracked || s.reserved > 0);
+  if (s.lane.has && s.amr.leg < 0 && !s.amr.carrying && s.lane.t < 0 && pickup) s.lane.t = 0;
+  if (s.lane.t >= 0 && amrMoving) {
     s.lane.t += dt / (still ? 0.01 : 1.4);
     if (s.lane.t >= 1) {
       s.lane.t = -1;
       s.lane.has = false;
+      s.reserved = Math.max(0, s.reserved - 1);
       s.amr.carrying = true;
       s.amr.leg = 0;
       s.amr.t = 0;

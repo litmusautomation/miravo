@@ -41,6 +41,9 @@ Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `
 
 | Valeur | Unité |
 | --- | --- |
+| Écart de pression entre zones (`boundary_dp_pa`) | Pa |
+| Débit d’air neuf (`makeup_flow_m3h`) | m³/h |
+| Puissance frigorifique fournie à la salle (`cooling_delivered_kw`) | kW |
 | Commande et état de marche, présence du personnel et état de la porte | Booléen |
 | Activité des équipes, signal de porte, fractions de débit et entrée d'air du couloir | pu |
 | Demande et sortie du ventilateur et de l'humidificateur | % |
@@ -68,7 +71,9 @@ Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `
 
 ## Raccordements et réglages
 
-Reliez la température d'air neuf de la centrale de traitement d'air. La [référence des réglages de salle blanche](/fr/docs/models/settings#alarmes-de-salle-blanche-et-seuils-de-particules) donne les seuils de particules par grade et explique quand les alarmes se déclenchent et s'effacent.
+Dans la salle blanche pharmaceutique, deux unités de toiture fournissent l’air neuf. Chaque zone répartit le soufflage entre air neuf et air recyclé. `boundary_dp_pa` compare la salle à sa voisine dans la cascade B → C → D → sas d’habillage. Une inversion de pression permet aux particules voisines d’entrer. Le retour de la pression limite les entrées, mais l’élimination dépend encore du renouvellement d’air.
+
+Les groupes froids reçoivent les quatre demandes de froid. La puissance disponible de la chaudière limite l’humidification. La [référence des réglages de salle blanche](/fr/docs/models/settings#alarmes-de-salle-blanche-et-seuils-de-particules) donne les seuils de particules par grade et explique quand les alarmes se déclenchent et s'effacent.
 
 ## Pages liées
 

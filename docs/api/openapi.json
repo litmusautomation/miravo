@@ -2334,6 +2334,23 @@
                                             "minimum": 0,
                                             "exclusiveMinimum": true,
                                             "maximum": 1
+                                          },
+                                          "when": {
+                                            "type": "object",
+                                            "properties": {
+                                              "parameter": {
+                                                "type": "string",
+                                                "minLength": 1
+                                              },
+                                              "equals": {
+                                                "type": "number"
+                                              }
+                                            },
+                                            "required": [
+                                              "parameter",
+                                              "equals"
+                                            ],
+                                            "additionalProperties": false
                                           }
                                         },
                                         "required": [
@@ -4378,6 +4395,23 @@
                               "minimum": 0,
                               "exclusiveMinimum": true,
                               "maximum": 1
+                            },
+                            "when": {
+                              "type": "object",
+                              "properties": {
+                                "parameter": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "equals": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "parameter",
+                                "equals"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -9946,6 +9980,23 @@
                                     "minimum": 0,
                                     "exclusiveMinimum": true,
                                     "maximum": 1
+                                  },
+                                  "when": {
+                                    "type": "object",
+                                    "properties": {
+                                      "parameter": {
+                                        "type": "string",
+                                        "minLength": 1
+                                      },
+                                      "equals": {
+                                        "type": "number"
+                                      }
+                                    },
+                                    "required": [
+                                      "parameter",
+                                      "equals"
+                                    ],
+                                    "additionalProperties": false
                                   }
                                 },
                                 "required": [
@@ -12966,6 +13017,23 @@
                                                       "minimum": 0,
                                                       "exclusiveMinimum": true,
                                                       "maximum": 1
+                                                    },
+                                                    "when": {
+                                                      "type": "object",
+                                                      "properties": {
+                                                        "parameter": {
+                                                          "type": "string",
+                                                          "minLength": 1
+                                                        },
+                                                        "equals": {
+                                                          "type": "number"
+                                                        }
+                                                      },
+                                                      "required": [
+                                                        "parameter",
+                                                        "equals"
+                                                      ],
+                                                      "additionalProperties": false
                                                     }
                                                   },
                                                   "required": [
@@ -13891,6 +13959,23 @@
                                         "minimum": 0,
                                         "exclusiveMinimum": true,
                                         "maximum": 1
+                                      },
+                                      "when": {
+                                        "type": "object",
+                                        "properties": {
+                                          "parameter": {
+                                            "type": "string",
+                                            "minLength": 1
+                                          },
+                                          "equals": {
+                                            "type": "number"
+                                          }
+                                        },
+                                        "required": [
+                                          "parameter",
+                                          "equals"
+                                        ],
+                                        "additionalProperties": false
                                       }
                                     },
                                     "required": [

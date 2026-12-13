@@ -1,0 +1,361 @@
+schema_version: "2"
+model:
+  name: automatic-switchgear
+  namespace: com.miravo.industrial.power
+  description: "Open-transition transfer for two duty generators and a replacement set. Critical feeders have no ride-through. Starting auxiliaries use independent station service during transfer."
+
+display:
+  headline: [grid_kw, generation_kw, unserved_kw]
+
+inputs:
+  ready_a:
+    { default: 0, unit: pu, description: "Lead synchronized to nominal bus voltage and frequency." }
+  ready_b: { default: 0, unit: pu, description: "Second duty set synchronized." }
+  ready_c: { default: 0, unit: pu, description: "Reserve synchronized." }
+  delivered_kw: { default: 0, unit: kW, description: "Sum of actual generator feeder powers." }
+  engines_at_speed:
+    { default: 0, unit: pu, description: "Sum of running sets, including cooldown." }
+  air_current_a: { default: 0, unit: A, description: "Starting compressor line current." }
+  fan_kw: { default: 0, unit: kW, description: "Generator hall fan draw." }
+  chiller_kw: { default: 0, unit: kW, description: "Sum of chiller plant electrical powers." }
+  pump_current_a: { default: 0, unit: A, description: "Sum of circulation pump currents." }
+  duty_speed_rpm: { default: 0, unit: rpm, description: "Lead circulation drive feedback." }
+  cooling_kw:
+    { default: 0, unit: kW, description: "Cooling actually delivered to the protected hall." }
+
+members:
+  grid_available: { kind: variable, data_type: Boolean, access: readwrite, default: true }
+  critical_load_kw:
+    kind: variable
+    data_type: Double
+    access: readwrite
+    unit: kW
+    eu_range: [0, 2000]
+    default: 1050
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: 1
+          input:
+            generator: { type: step, interval: 14400, values: [1050, 1150, 1320, 1420, 1260, 1100] }
+        - weight: 1
+          input:
+            generator:
+              {
+                type: mean-reverting-noise,
+                mean: 0,
+                tau: 600,
+                sigma: 12,
+                initial_value: 0,
+                min: -40,
+                max: 40,
+              }
+
+  elapsed_s:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: s
+    default: 0
+    generator:
+      type: integrator
+      initial_value: 0
+      gain: 1
+      bias_rate: 0
+      input: { generator: { type: expression, expression: "1" } }
+  step_s:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: s
+    generator: { type: expression, expression: "elapsed_s - $prev.elapsed_s" }
+  loss_s:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: s
+    default: 0
+    generator:
+      type: expression
+      expression: >-
+        max(1 - grid_available, $prev.emergency)
+        * (step_s + (1 - $prev.grid_closed) * $prev.loss_s)
+  stable_s:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: s
+    default: 0
+    generator: { type: expression, expression: "grid_available * ($prev.stable_s + step_s)" }
+  generation_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    default: 0
+    generator: { type: expression, expression: "$port.delivered_kw" }
+  bus_deviation_hz:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: Hz
+    default: 0
+    generator:
+      type: expression
+      expression: "clamp(0.5 * $prev.bus_deviation_hz - 0.0006 * (generation_kw - $prev.generation_kw), -0.8, 0.8)"
+  island_closed:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    default: 0
+    generator:
+      type: expression
+      expression: >-
+        min(1, max(0 - floor(0 - generation_kw),
+        min(1, $prev.online_count) * ($port.ready_a + $port.ready_b + $port.ready_c)))
+  grid_closed:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    default: 1
+    generator:
+      type: expression
+      expression: >-
+        grid_available * (1 - island_closed) * (1 - $prev.island_closed)
+        * max(1 - $prev.emergency, floor(min(1, stable_s / 30)) * (1 - $prev.island_request))
+  emergency:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    default: 0
+    generator:
+      {
+        type: expression,
+        expression: "(1 - grid_closed) * max($prev.emergency, floor(min(1, loss_s / 2)))",
+      }
+  island_request:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    default: 0
+    generator: { type: expression, expression: "emergency * (1 - floor(min(1, stable_s / 30)))" }
+  grid_service_s:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: s
+    default: 0
+    generator: { type: expression, expression: "grid_closed * ($prev.grid_service_s + step_s)" }
+  start_duty:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    default: 0
+    generator:
+      {
+        type: expression,
+        expression: "max(emergency, $prev.start_duty * (1 - floor(min(1, grid_service_s / 60))))",
+      }
+  reserve_idle_s:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: s
+    default: 0
+    generator:
+      {
+        type: expression,
+        expression: "island_request * $port.ready_a * $port.ready_b * ($prev.reserve_idle_s + step_s)",
+      }
+  start_reserve:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    default: 0
+    generator:
+      type: expression
+      expression: "start_duty * max($prev.start_reserve * (1 - floor(min(1, reserve_idle_s / 60))), island_request * floor(min(1, loss_s / 12)) * (1 - $port.ready_a * $port.ready_b))"
+
+  ventilation_rpm:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: rpm
+    generator: { type: expression, expression: "1450 * min(1, $port.engines_at_speed)" }
+  # Three-phase 400 V motors at 0.85 PF.
+  station_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    generator: { type: expression, expression: "$port.fan_kw + 0.588897 * $port.air_current_a" }
+  plant_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    generator:
+      { type: expression, expression: "$port.chiller_kw + 0.588897 * $port.pump_current_a" }
+  station_backup_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    generator:
+      { type: expression, expression: "station_kw * (1 - max(grid_closed, island_closed))" }
+  requested_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    default: 1050
+    generator:
+      {
+        type: expression,
+        expression: "critical_load_kw + plant_kw + station_kw - station_backup_kw",
+      }
+  # Dispatch travels one snapshot to the sets and the measured kW travels one back.
+  pending_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    default: 1050
+    generator: { type: expression, expression: "$prev.requested_kw" }
+  demand_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    generator: { type: expression, expression: "$prev.pending_kw" }
+  grid_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    generator: { type: expression, expression: "grid_closed * demand_kw" }
+  served_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    generator: { type: expression, expression: "grid_kw + generation_kw" }
+  unserved_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    generator: { type: expression, expression: "max(0, demand_kw - served_kw)" }
+
+  # Two 800 kW feeder positions; C replaces either duty set. Ramp pickup, shed immediately.
+  reserve_selected:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    generator:
+      { type: expression, expression: "$port.ready_c * (1 - $port.ready_a * $port.ready_b)" }
+  online_count:
+    default: 0
+    kind: variable
+    data_type: Double
+    access: read
+    unit: count
+    generator:
+      {
+        type: expression,
+        expression: "island_request * ($port.ready_a + $port.ready_b + reserve_selected)",
+      }
+  pickup_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    default: 0
+    generator:
+      {
+        type: expression,
+        expression: "min(min(800 * online_count, requested_kw), $prev.pickup_kw + 200 * step_s * online_count)",
+      }
+  share_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    generator: { type: expression, expression: "pickup_kw / max(1, online_count)" }
+  dispatch_a_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    generator: { type: expression, expression: "share_kw * $port.ready_a" }
+  dispatch_b_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    generator: { type: expression, expression: "share_kw * $port.ready_b" }
+  dispatch_c_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    generator: { type: expression, expression: "share_kw * reserve_selected" }
+
+  power_available:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    default: 1
+    generator: { type: expression, expression: "max(grid_closed, island_closed)" }
+  pending_critical_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    default: 1050
+    generator: { type: expression, expression: "$prev.critical_load_kw" }
+  critical_served_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    generator: { type: expression, expression: "max(0, $prev.pending_critical_kw - unserved_kw)" }
+  # The local chilled-water loop serves one hall (10% of the campus critical feeders).
+  hall_heat_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    generator: { type: expression, expression: "0.1 * critical_served_kw" }
+  unmet_cooling_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    generator: { type: expression, expression: "max(0, hall_heat_kw - $port.cooling_kw)" }
+  no_duty_flow_s:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: s
+    default: 0
+    generator:
+      {
+        type: expression,
+        expression: "power_available * ($prev.no_duty_flow_s + step_s) * floor(clamp(2 - $port.duty_speed_rpm / 100, 0, 1))",
+      }
+  standby_call:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: count
+    generator: { type: expression, expression: "floor(min(1, no_duty_flow_s / 5))" }

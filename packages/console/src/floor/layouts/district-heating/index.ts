@@ -10,7 +10,6 @@ const heatingFloor = defineFloor<HeatingIds>({
   caption: "heat plant · network · customers",
   mismatch:
     "This floor expects the District Heating network: three boilers, the accumulator and two primary pumps, two network pumps, and the hospital, university, residential and office substations, by area and line.",
-  statusBasis: "availability",
   Overview: AreasPanel,
   tab: "Network",
 });

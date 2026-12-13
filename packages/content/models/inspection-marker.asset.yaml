@@ -1,0 +1,179 @@
+schema_version: "2"
+model:
+  name: inspection-marker
+  namespace: com.miravo.industrial.quality
+  description: "Vision inspection and serial marking cell. Inspection precedes the station's pass or reject decision. A successful handoff fires the marking head; rejects leave the previous marked identity intact. Last result: 0 none, 1 marked, 2 rejected."
+
+display:
+  headline: [last_result, marked_serial_seq, power_draw]
+
+inputs:
+  cycle_progress:
+    {
+      default: 0,
+      description: "Self-bind the station's cycle_progress for fixture and camera timing.",
+    }
+  accepted_serial:
+    {
+      default: 0,
+      description: "Self-bind last_serial_seq, the last accepted handoff, not the next workpiece.",
+    }
+  rejected_parts: { default: 0, description: "Self-bind scrap_count for rejected inspections." }
+
+methods:
+  ResetFault:
+    description: "Clear the camera fault after service."
+    runtime: { type: clear-faults }
+    output_arguments:
+      accepted: { data_type: Boolean, description: "True when the reset request is accepted." }
+
+members:
+  serial_number: { kind: property, data_type: String, access: read, default: "SN-0000" }
+  model_number: { kind: property, data_type: String, access: read, default: "IM-25" }
+  manufacturer: { kind: property, data_type: String, access: read, default: "Miravo Industrial" }
+
+  run_command: { kind: variable, data_type: Boolean, access: readwrite, default: true }
+
+  camera_power_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 0.2]
+    generator:
+      type: expression
+      expression: "0.18 * run_command * (floor(0.8 + $port.cycle_progress) - floor(0.2 + $port.cycle_progress))"
+
+  inspecting:
+    kind: variable
+    data_type: Boolean
+    access: read
+    default: false
+    binding: { type: threshold, member: camera_power_kw, operator: ">", threshold: 0.1 }
+
+  marked_serial_seq:
+    kind: variable
+    data_type: UInt32
+    access: read
+    default: 0
+    generator: { type: expression, expression: "$port.accepted_serial" }
+
+  mark_event:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      { type: expression, expression: "clamp(marked_serial_seq - $prev.marked_serial_seq, 0, 1)" }
+
+  mark_pulse:
+    kind: variable
+    data_type: Boolean
+    access: read
+    default: false
+    binding: { type: threshold, member: mark_event, operator: ">", threshold: 0.5 }
+
+  reject_total:
+    kind: variable
+    data_type: UInt32
+    access: read
+    unit: count
+    default: 0
+    generator: { type: expression, expression: "$port.rejected_parts" }
+
+  last_result:
+    kind: variable
+    data_type: UInt16
+    access: read
+    default: 0
+    eu_range: [0, 2]
+    generator:
+      type: expression
+      expression: >-
+        clamp(marked_serial_seq + reject_total, 0, 1) * max(2 * clamp(reject_total - $prev.reject_total, 0, 1),
+        mark_event + (1 - mark_event) * $prev.last_result)
+
+  mark_count:
+    kind: variable
+    data_type: UInt32
+    access: read
+    unit: count
+    default: 0
+    generator:
+      {
+        type: expression,
+        expression: "clamp(marked_serial_seq, 0, 1) * ($prev.mark_count + mark_event)",
+      }
+
+  marking_power_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 0.6]
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: 0.6
+          input: { member: mark_count }
+        - weight: -0.6
+          input:
+            generator:
+              type: transport-delay
+              delay: 1
+              initial_value: 0
+              interpolation: linear
+              input: { member: mark_count }
+      min: 0
+      max: 0.6
+
+  power_draw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 1]
+    generator:
+      {
+        type: expression,
+        expression: "0.04 + 0.1 * run_command + camera_power_kw + marking_power_kw",
+      }
+
+  fault_active:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding: { type: fault-active }
+    default: false
+  fault_count:
+    kind: variable
+    data_type: UInt16
+    access: read
+    unit: count
+    binding: { type: fault-count }
+    default: 0
+  active_fault_code:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [none, camera_failure]
+    binding: { type: active-fault-code, fallback: none }
+    default: none
+  health_state:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [normal, faulted]
+    binding: { type: health-state }
+    default: normal
+
+faults:
+  - name: camera_failure
+    production_effect: stop
+    trigger:
+      condition: "camera_power_kw > 0.1"
+      rate_per_hour: 0.05
+    effects:
+      camera_power_kw: { multiplier: 0, duration_s: 180 }

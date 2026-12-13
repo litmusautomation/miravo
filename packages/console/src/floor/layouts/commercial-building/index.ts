@@ -9,8 +9,7 @@ const buildingFloor = defineFloor<BuildingIds>({
   things: buildingThings,
   caption: "rooftop units · plant · standby power",
   mismatch:
-    "This floor expects the Commercial Building: three rooftop units, the chiller with its chilled-water pump, the hot-water boiler with its heating pump, two air handler fan motors and the standby diesel generator, by area and line.",
-  statusBasis: "availability",
+    "This floor expects the Commercial Building: three rooftop units, the chiller with its chilled-water pump, the hot-water boiler with its heating pump, two air handler fan motors, a load-bank generator, building controls, a weather station and six utility meters, by area and line.",
   Overview: AreasPanel,
   tab: "Building",
 });

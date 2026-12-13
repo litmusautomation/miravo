@@ -9,7 +9,7 @@ test.describe("factory home", () => {
   test("the loaded template card describes it and counts its parts", async ({ page }) => {
     const card = page.getByRole("region", { name: "Smart Factory" });
     await expect(card.getByText(/machining line/i)).toBeVisible();
-    await expect(card.getByText(/10\s+assets/)).toBeVisible();
+    await expect(card.getByText(/\b11\s+assets/)).toBeVisible();
   });
 
   test("Open floor draws the line, and a selected station opens its asset", async ({ page }) => {
@@ -21,12 +21,12 @@ test.describe("factory home", () => {
       .getByRole("complementary")
       .getByRole("button", { name: /^CNC machining centre/ })
       .click();
-    await expect(page).toHaveURL("/floor/smart-factory?asset=cnc-001");
+    await expect(page).toHaveURL("/floor/smart-factory?asset=smart-factory-cnc-001");
     await expect(
       page.getByRole("heading", { name: "CNC machining centre", level: 2 }),
     ).toBeVisible();
     await page.getByRole("link", { name: "Open asset page" }).click();
-    await expect(page).toHaveURL(/\/asset\/cnc-001$/);
+    await expect(page).toHaveURL(/\/asset\/smart-factory-cnc-001$/);
   });
 
   test("the keyboard reaches the floor's machines, and Enter selects one", async ({ page }) => {
@@ -39,7 +39,7 @@ test.describe("factory home", () => {
     const robot = machines.getByRole("button", { name: /^Unload robot,/ });
     await expect(robot).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(page).toHaveURL("/floor/smart-factory?asset=robot-001");
+    await expect(page).toHaveURL("/floor/smart-factory?asset=smart-factory-robot-001");
     await expect(page.getByRole("heading", { name: "Unload robot", level: 2 })).toBeVisible();
     await expect(robot).toBeFocused();
     await page.keyboard.press("Escape");
@@ -57,7 +57,7 @@ test.describe("factory home", () => {
     await expect(page).toHaveURL("/?tab=assets&template=smart-factory");
     await expect(
       page.getByRole("tabpanel", { name: /Assets/ }).locator("table tbody tr"),
-    ).toHaveCount(10);
+    ).toHaveCount(11);
   });
 
   test("Connect lists a protocol endpoint with a copy button", async ({ page }) => {

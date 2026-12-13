@@ -33,6 +33,13 @@ parameters:
     max: 200
     unit: kW
 
+  station_mode: { type: int, default: 0, min: 0, max: 1 }
+
+inputs:
+  cycle_progress: { default: 0, description: "Station cycle fraction at the entry sensor." }
+  cycle_input_units: { default: 0, description: "Parts held on the belt." }
+  completed_parts: { default: 0, description: "Cumulative transfers past the exit sensor." }
+
 methods:
   Start:
     description: "Start the conveyor."
@@ -124,12 +131,19 @@ members:
     kind: variable
     data_type: Double
     access: readwrite
+    read_only_when:
+      parameter: station_mode
+      equals: 1
+      fix: "The station recipe fixes belt speed. Write run_command to stop or restart the belt."
     unit: m/s
     eu_range: [0, 10]
     generator:
-      type: step
-      values: [1.5, 1.5, 1.5, 0]
-      interval: 900
+      type: weighted-sum
+      bias: "$param.station_mode * $param.design_speed_mps"
+      terms:
+        - weight: "1 - $param.station_mode"
+          input:
+            generator: { type: step, values: [1.5, 1.5, 1.5, 0], interval: 900 }
 
   speed_reference:
     kind: variable
@@ -151,14 +165,28 @@ members:
     unit: m/s
     eu_range: [0, 10]
     generator:
-      type: slew-rate-limiter
-      rate_up: 0.5
-      rate_down: 0.8
-      initial_value: 1.5
-      min: 0
-      max: 2.0
-      input:
-        member: speed_reference
+      type: weighted-sum
+      terms:
+        - weight: "1 - $param.station_mode"
+          input:
+            generator:
+              type: slew-rate-limiter
+              rate_up: 0.5
+              rate_down: 0.8
+              initial_value: 1.5
+              min: 0
+              max: 2.0
+              input: { member: speed_reference }
+        - weight: "$param.station_mode"
+          input:
+            generator:
+              type: slew-rate-limiter
+              rate_up: 1.5
+              rate_down: 0.8
+              initial_value: 0
+              min: 0
+              max: 2.0
+              input: { member: speed_reference }
 
   running:
     kind: variable
@@ -318,9 +346,16 @@ members:
     unit: pu
     eu_range: [0, 1]
     generator:
-      type: step
-      values: [0, 0, 1, 1, 0, 0, 1, 0]
-      interval: 15
+      type: weighted-sum
+      terms:
+        - weight: "1 - $param.station_mode"
+          input:
+            generator: { type: step, values: [0, 0, 1, 1, 0, 0, 1, 0], interval: 15 }
+        - weight: "$param.station_mode"
+          input:
+            generator:
+              type: expression
+              expression: "clamp($port.cycle_input_units, 0, 1) * (1 - floor(0.9 + $port.cycle_progress))"
 
   product_transfer_tag:
     kind: variable
@@ -333,7 +368,9 @@ members:
       enabled_member: running
       disabled_value: 0
       input:
-        member: product_presence_entry_tag
+        generator:
+          type: expression
+          expression: "max(product_presence_entry_tag, $param.station_mode * clamp($port.cycle_input_units, 0, 1))"
 
   product_presence_exit_tag:
     kind: variable
@@ -342,12 +379,21 @@ members:
     unit: pu
     eu_range: [0, 1]
     generator:
-      type: transport-delay
-      delay: "$param.travel_time_s"
-      initial_value: 0
-      interpolation: zoh
-      input:
-        member: product_transfer_tag
+      type: weighted-sum
+      terms:
+        - weight: "1 - $param.station_mode"
+          input:
+            generator:
+              type: transport-delay
+              delay: "$param.travel_time_s"
+              initial_value: 0
+              interpolation: zoh
+              input: { member: product_transfer_tag }
+        - weight: "$param.station_mode"
+          input:
+            generator:
+              type: expression
+              expression: "clamp($port.completed_parts - $prev.transferred_parts, 0, 1)"
 
   product_present_entry:
     kind: variable
@@ -447,13 +493,13 @@ members:
     generator:
       type: integrator
       initial_value: 0
-      gain: 0.000185
+      gain: 0.0002777777777777778
       bias_rate: 0
       min: 0
       max: 200000
       wrap: false
       input:
-        member: speed_feedback
+        member: running
 
   # Explicit state and health surfaces
   fault_active:
@@ -477,7 +523,7 @@ members:
     kind: variable
     data_type: String
     access: read
-    enum_values: [none, belt_misalignment, belt_slip, bearing_failure, drive_failure]
+    enum_values: [none, belt_misalignment, belt_slip, bearing_failure, drive_failure, drive_stopped]
     binding:
       type: active-fault-code
       fallback: none
@@ -500,6 +546,24 @@ members:
     binding:
       type: health-state
     default: "healthy"
+
+  station_speed_demand:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: m/s
+    eu_range: [0, 10]
+    generator:
+      type: expression
+      expression: "$param.station_mode * $param.design_speed_mps * clamp($port.cycle_input_units, 0, 1)"
+
+  transferred_parts:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: count
+    default: 0
+    generator: { type: expression, expression: "$port.completed_parts" }
 
 lifecycle:
   running_member: running
@@ -546,6 +610,7 @@ faults:
       motor_current: { offset: 2, duration_s: 200 }
 
   - name: belt_slip
+    production_effect: { derate: 0.85, when: { parameter: station_mode, equals: 1 } }
     trigger:
       lifecycle_stage: degraded
       condition: "head_pulley_temp > 45 AND speed_feedback > 0.1"
@@ -579,3 +644,11 @@ faults:
     effects:
       speed_feedback: { multiplier: 0, onset_s: 10 }
       head_pulley_temp: { offset: 15 }
+
+  - name: drive_stopped
+    production_effect: stop
+    trigger:
+      condition: "station_speed_demand > 0 AND speed_setpoint < 0.051"
+      rate_per_hour: 36000000
+    effects:
+      speed_reference: { multiplier: 0, duration_s: 1 }

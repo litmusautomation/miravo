@@ -190,6 +190,11 @@ const PlantStageSchema = z.discriminatedUnion("mode", [
 const PlantFlowSchema = z
   .object({
     name: Identifier,
+    /** Track each 1:1 batch piece. The source rotates lots after this many starts, including scrap. */
+    serials: z
+      .object({ pieces_per_lot: z.number().int().min(1).max(10000) })
+      .strict()
+      .optional(),
     products: z.array(PlantProductSchema).min(1),
     schedule: z.array(ScheduleEntrySchema).min(1),
     stages: z.array(PlantStageSchema).min(2),
@@ -290,6 +295,43 @@ const PlantFlowSchema = z
     });
     const next = new Map(flow.stages.map((s) => [s.id, [] as string[]]));
     for (const s of flow.stages) for (const f of s.from ?? []) next.get(f)?.push(s.id);
+    if (flow.serials) {
+      const stations = new Set<string>();
+      flow.stages.forEach((stage, i) => {
+        const [station] = stage.stations;
+        const path = ["stages", i];
+        if (stage.mode !== "batch" || stage.take !== 1 || stage.emit !== 1)
+          issue(
+            path,
+            "Serial tracking requires batch cycles. Fix: use mode: batch, take: 1 and emit: 1.",
+          );
+        if (!station || stage.stations.length !== 1 || stations.has(station))
+          issue(
+            [...path, "stations"],
+            "Serial tracking requires one distinct station per stage. Fix: list one unused asset id.",
+          );
+        if (station) stations.add(station);
+        if (
+          (stage.from?.length ?? 0) > 1 ||
+          (next.get(stage.id)?.length ?? 0) > 1 ||
+          stage.products
+        )
+          issue(
+            path,
+            "Serial tracking requires one linear path. Fix: remove splits, merges and product filters.",
+          );
+        if (stage.release || stage.buffer?.seed || stage.buffer?.expiry_s)
+          issue(
+            path,
+            "Serial tracking requires empty FIFO buffers. Fix: remove release, seed and expiry_s.",
+          );
+        if (stage.buffer && !Number.isSafeInteger(stage.buffer.capacity))
+          issue(
+            [...path, "buffer", "capacity"],
+            "Serial buffers hold whole pieces. Fix: use a positive integer capacity.",
+          );
+      });
+    }
     const state = new Map<string, "open" | "done">();
     const cyclic = (id: string): boolean => {
       if (state.get(id) === "open") return true;

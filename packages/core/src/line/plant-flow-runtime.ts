@@ -1,5 +1,6 @@
 import type { MemberChanged, MemberDefinition, MiravoTemplate, PlantStage } from "@miravo/shared";
 import { MiravoError } from "@miravo/shared";
+import type { EventBus } from "../event-bus.ts";
 import type { SchedulerRuntime } from "../scheduler-helpers.ts";
 import { productionEffects } from "./effects.ts";
 import { plantStationMemberDefs } from "./members.ts";
@@ -42,7 +43,10 @@ export class PlantFlowRuntime {
   readonly #flows: Flow[] = [];
   readonly #pendingInitial = new Map<string, MemberChanged[]>();
   #now = 0;
-  constructor(private readonly runtime: SchedulerRuntime) {}
+  constructor(
+    private readonly runtime: SchedulerRuntime,
+    private readonly bus: EventBus,
+  ) {}
 
   get now(): number {
     return this.#now;
@@ -61,12 +65,12 @@ export class PlantFlowRuntime {
   stationFlow(id: string): string | undefined {
     return this.#flows.find((f) => stationsOf(f).some((s) => s.id === id))?.name;
   }
-  stageOf(id: string): PlantStage | undefined {
-    return this.#stationOf(id)?.stage.config;
+  stageOf(id: string) {
+    return this.#stationOf(id)?.stage;
   }
   memberDefsFor(id: string, defs: ReadonlyMap<string, MemberDefinition>) {
     const stage = this.stageOf(id);
-    return stage ? plantStationMemberDefs(defs, stage) : undefined;
+    return stage ? plantStationMemberDefs(defs, stage.config, stage.tracked) : undefined;
   }
 
   #validateControl(template: MiravoTemplate, stage: PlantStage): void {
@@ -105,6 +109,7 @@ export class PlantFlowRuntime {
   #env(): FlowEnv {
     const runtime = this.runtime;
     return {
+      completed: (event) => this.bus.emit("flow:serial", event),
       effectsOf(id, baseScrap) {
         const node = runtime.getAssets().get(id);
         return node
@@ -229,7 +234,9 @@ export class PlantFlowRuntime {
       product: lot.product.code,
       created: lot.created,
       flagged: lot.flagged,
-      busy: flow.stages.some((s) => s.stations.some((st) => st.work?.lot === lot)),
+      busy: flow.stages.some((s) =>
+        s.stations.some((st) => st.work?.lot === lot || st.openLot === lot),
+      ),
       qa: new Map([...lot.qa].map(([stage, qa]) => [stage, qa.status])),
       stages: new Map(
         flow.stages.map((stage) => {

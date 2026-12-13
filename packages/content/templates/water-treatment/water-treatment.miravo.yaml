@@ -22,7 +22,7 @@
 #
 # Runs at 30x time multiplier for accelerated lifecycle.
 #
-# 11 assets · 4 unique models · ~140 tags
+# 11 assets · 5 unique models
 
 kind: MiravoTemplate
 version: "1"
@@ -59,42 +59,54 @@ areas:
             variation: 0.03
             starting_hours: 6000
             parameters:
+              rated_rpm: 1750
               rated_flow: 200
               rated_head: 18
               motor_power_kw: 15
+              flow_follow: 1
+              flow_setpoint_m3h: 200
               destination_low_pct: 25
               destination_high_pct: 90
+              suction_pressure_nominal: 2
             inputs:
-              destination_level_pct: { asset: tank-001, member: level_percent }
+              parallel_head_m: { asset: pump-002, member: differential_head }
+              destination_level_pct: { asset: tank-001, member: inventory_percent }
           - model: centrifugal-pump # Pump B — standby (overhauled)
             id: pump-002
             variation: 0.03
             starting_hours: 2000
             parameters:
+              rated_rpm: 1750
               rated_flow: 200
               rated_head: 18
               motor_power_kw: 15
               destination_low_pct: 25
               destination_high_pct: 90
+              flow_follow: 1
+              flow_setpoint_m3h: 200
               standby_unit: 1
+              suction_pressure_nominal: 2
             inputs:
-              destination_level_pct: { asset: tank-001, member: level_percent }
+              parallel_head_m: { asset: pump-001, member: differential_head }
+              destination_level_pct: { asset: tank-001, member: inventory_percent }
               duty_speed_rpm: { asset: pump-001, member: speed_feedback }
               duty_fault_count: { asset: pump-001, member: fault_count }
           - model: storage-tank # 60,000 L raw water holding, filled by the raw pumps
             id: tank-001
             variation: 0.02
             parameters:
+              metered: 1
+              reserve_pct: 5
               nameplate_volume_l: 60000
               nameplate_height_m: 4.0
               nameplate_diameter_m: 4.37
-              max_outflow_lps: 0 # outlet is the clarifier's inlet draw
+              max_outflow_lps: 0
               level_low_pct: 25
               level_high_pct: 90
             inputs:
               supply_a_m3h: { asset: pump-001, member: flow_rate }
               supply_b_m3h: { asset: pump-002, member: flow_rate }
-              draw_lps: { asset: tank-002, member: inflow_rate }
+              draw_lps: { asset: tank-002, member: transfer_lps }
 
   # ── TREATMENT ────────────────────────────────────────────────
   # Four process stages:
@@ -112,29 +124,30 @@ areas:
     lines:
       - name: aeration
         assets:
-          - model: air-compressor # Aeration blower (low pressure)
+          - model: air-compressor
             id: compressor-001
             variation: 0.03
             starting_hours: 4500
             parameters:
               rated_cfm: 200
               rated_pressure: 2
-              load_pressure: 1.6 # loads below 1.6 bar, unloads above 2.0 bar
+              load_pressure: 1.6
               unload_pressure: 2.0
               motor_power_kw: 15
+            inputs:
+              header_pressure_in: { asset: pump-003, member: air_pressure_bar }
       - name: chemical-dosing
-        protocol_scope: [mqtt] # Standalone IoT dosing controller
+        protocol_scope: [mqtt]
         assets:
-          - model: centrifugal-pump # Dosing pump approximation (minimum supported 10 m³/h, 1 kW)
+          - model: water-treatment-skid
             id: pump-003
-            variation: 0.03
-            parameters:
-              rated_flow: 10
-              rated_head: 8
-              motor_power_kw: 1
+            inputs:
+              feed_lps: { asset: tank-002, member: transfer_lps }
+              air_supply_cfm: { asset: compressor-001, member: discharge_flow }
+              mixer_rpm: { asset: motor-001, member: speed_feedback }
       - name: mixing
         assets:
-          - model: ac-induction-motor # Flash mixer drive (aged)
+          - model: ac-induction-motor
             id: motor-001
             variation: 0.03
             starting_hours: 5000
@@ -142,10 +155,14 @@ areas:
               rated_power_kw: 3
               rated_rpm: 1450
               rated_current: 6.3
+              drive_follow: 1
+              impeller_load: 1
+            inputs:
+              drive_speed_rpm: { asset: pump-003, member: mixer_command_rpm, pipe: false }
       - name: clarifier
-        protocol_scope: [modbus] # Sludge pump VFD + basin level via Modbus
+        protocol_scope: [modbus]
         assets:
-          - model: centrifugal-pump # Sludge return pump (3000 hrs)
+          - model: centrifugal-pump # Waste sludge pump (3000 hrs)
             id: pump-004
             variation: 0.03
             starting_hours: 3000
@@ -153,21 +170,29 @@ areas:
               rated_flow: 10
               rated_head: 12
               motor_power_kw: 2.2
+              flow_follow: 1
             inputs:
-              source_level_pct: { asset: tank-002, member: level_percent }
-          - model: storage-tank # 40,000 L clarifier basin, gravity-fed from the raw tank
+              flow_demand_m3h: { asset: pump-003, member: waste_demand_m3h }
+              source_level_pct: { asset: tank-002, member: inventory_percent }
+              source_available_lps: { asset: tank-002, member: available_lps }
+          - model: storage-tank
             id: tank-002
             variation: 0.02
             parameters:
+              metered: 1
+              outlet_count: 2
+              reserve_pct: 5
               nameplate_volume_l: 40000
               nameplate_height_m: 4.0
               nameplate_diameter_m: 3.57
               max_inflow_lps: 60
-              max_outflow_lps: 0 # outlet is the clear well's inlet draw plus the sludge pump
+              max_outflow_lps: 0
               inlet_control: 1
             inputs:
+              source_available_lps: { asset: tank-001, member: available_lps }
+              supply_a_m3h: { asset: pump-003, member: flow_rate }
               draw_a_m3h: { asset: pump-004, member: flow_rate }
-              draw_lps: { asset: tank-003, member: inflow_rate }
+              draw_lps: { asset: tank-003, member: transfer_lps }
 
   # ── DISTRIBUTION ─────────────────────────────────────────────
   # Treated water is stored in an 80,000 L clear well, then
@@ -179,51 +204,63 @@ areas:
     protocol_scope: [modbus] # Distribution pump VFDs via Modbus TCP
     lines:
       - name: clear-well
-        protocol_scope: [mqtt] # Wireless level transmitter
+        protocol_scope: [mqtt]
         assets:
-          - model: storage-tank # 80,000 L clear water storage, drawn by the distribution pumps
+          - model: storage-tank
             id: tank-003
             variation: 0.02
             parameters:
+              metered: 1
+              outlet_count: 2
+              reserve_pct: 5
               nameplate_volume_l: 80000
               nameplate_height_m: 4.0
               nameplate_diameter_m: 5.05
               max_inflow_lps: 60
-              max_outflow_lps: 0 # outlet is the distribution pumps
+              max_outflow_lps: 0
               inlet_control: 1
             inputs:
+              source_available_lps: { asset: tank-002, member: available_lps }
               draw_a_m3h: { asset: pump-005, member: flow_rate }
               draw_b_m3h: { asset: pump-006, member: flow_rate }
       - name: distribution-pumps
         assets:
-          - model: centrifugal-pump # Distribution pump A (new) — duty
+          - model: centrifugal-pump
             id: pump-005
             variation: 0.03
             parameters:
+              rated_rpm: 1750
               rated_flow: 120
               rated_head: 25
               motor_power_kw: 22
+              flow_follow: 1
+              suction_pressure_nominal: 2
             inputs:
-              source_level_pct: { asset: tank-003, member: level_percent }
-          - model: centrifugal-pump # Distribution pump B (new) — standby
+              parallel_head_m: { asset: pump-006, member: differential_head }
+              flow_demand_m3h: { asset: pump-003, member: municipal_demand_m3h }
+              source_level_pct: { asset: tank-003, member: inventory_percent }
+              source_available_lps: { asset: tank-003, member: available_lps }
+          - model: centrifugal-pump
             id: pump-006
             variation: 0.03
             parameters:
+              rated_rpm: 1750
               rated_flow: 120
               rated_head: 25
               motor_power_kw: 22
+              flow_follow: 1
               standby_unit: 1
+              suction_pressure_nominal: 2
             inputs:
-              source_level_pct: { asset: tank-003, member: level_percent }
+              parallel_head_m: { asset: pump-005, member: differential_head }
+              flow_demand_m3h: { asset: pump-003, member: municipal_demand_m3h }
+              source_level_pct: { asset: tank-003, member: inventory_percent }
+              source_available_lps: { asset: tank-003, member: available_lps }
               duty_speed_rpm: { asset: pump-005, member: speed_feedback }
               duty_fault_count: { asset: pump-005, member: fault_count }
 
-# Pipework the simulation does not bind: the blower aerates the raw water tank (a clarifier settles
-# still water, so no air goes there), and the dosing pump adds coagulant at the clarifier inlet.
-# The flash mixer is shaft-driven: no pipe.
 pipes:
   - { from: compressor-001, to: tank-001, medium: air }
-  - { from: pump-003, to: tank-002, medium: water }
 
 settings:
   tick_interval_ms: 1000

@@ -41,7 +41,18 @@ miravo models add my-chiller --in my-plant --from industrial-chiller   # copies 
 
 Edit the copy (`parameters` defaults and ranges, members, lifecycle). Delete the placeholder assignments `init` wrote and set `id`, `count`, `parameters` on the new one. Reusing the built-in's own name (`add industrial-chiller --in my-plant --from industrial-chiller`) makes the sibling file override the built-in inside this bundle. Validate and lint.
 
+## Check the built-in process before extending it
+
+- `smart-factory` (11 assets): use the [tracked machining flow](production-lines.md#trace-individual-pieces) for packed serials and station OEE.
+- `water-treatment` (11): compare `transfer_lps` at each receiving tank with the upstream draw. Account for dosing, sludge, leaks and spills. Stop both intake pumps to exhaust storage.
+- `commercial-building` (18): change `bms-001.occupancy_override` (0–1, restore -1). Compare `electric-main.power_kw` with the three floor meters plus `plant-meter`. Check gas against boiler `fuel_flow`.
+- `backup-power` (13): write `switchgear-001.grid_available` false, then true. Watch `unserved_kw`, `generation_kw` and `grid_kw` through pickup and retransfer. Automatic generators take dispatch from switchgear, not the local load bank.
+- `district-heating` (12): balance boiler heat against customer delivery, losses and changes in pipe and accumulator storage. Loss of circulation delays recovery even after the boiler fires.
+- `pharma-cleanroom` (12): compare adjacent pressures from B to C to D to gowning. After a fan outage, verify both particle channels clear, not only room pressure.
+
 ## Protocol scope is per asset and area
+
+After upgrading a built-in or changing station membership, inspect live IDs and regenerate client maps and Litmus Edge exports. A retained ID can change model (`test-001`, `pump-003` in water treatment, `accumulator-001`). Added tags can move later Modbus blocks. Use live S7 addresses when the ledger already exists.
 
 Built-in templates scope protocols per area (`protocol_scope` on area, line or assignment; nearest wins). Example: `commercial-building` serves HVAC, chiller and boiler on OPC UA only, fans on Modbus only, generator and one pump on MQTT only. Never promise a protocol map before checking:
 

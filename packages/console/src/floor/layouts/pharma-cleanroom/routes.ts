@@ -197,26 +197,22 @@ const supplies = ROOMS.flatMap((r): PipeRoute[] => {
 const makeup = (
   key: string,
   unit: readonly [number, number],
-  [west, ...others]: readonly RoomSpec["kind"][],
+  [west, east]: readonly [RoomSpec["kind"], RoomSpec["kind"]],
 ): PipeRoute[] => {
   const c = collar(unit);
-  const end = ahu(west ?? "gowning").intake;
+  const end = ahu(west).intake;
+  const branch = ahu(east).intake;
+  const tee = at(branch, null, AIR_Y, null);
   const z = end[2];
   return [
     {
       id: `oa:${key}`,
       medium: "duct",
       r: 4,
-      pts: [c, at(c, null, null, z), [c[0], AIR_Y, z], at(end, null, AIR_Y, null), end],
+      pts: [c, at(c, null, null, z), [c[0], AIR_Y, z], tee],
     },
-    ...others.map(
-      (k, i): PipeRoute => ({
-        id: `oa:${key}:${i + 2}`,
-        medium: "duct",
-        r: 4,
-        pts: [at(ahu(k).intake, null, AIR_Y, null), ahu(k).intake],
-      }),
-    ),
+    { id: `oa:${west}`, medium: "duct", r: 4, pts: [tee, at(end, null, AIR_Y, null), end] },
+    { id: `oa:${east}`, medium: "duct", r: 4, pts: [tee, branch] },
   ];
 };
 

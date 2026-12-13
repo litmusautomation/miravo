@@ -3,7 +3,7 @@ import type { FloorFeed } from "./feed";
 
 export type Lamp = "g" | "a" | "r" | "";
 
-export type StatusBasis = "availability" | "run_command";
+type StatusBasis = "availability" | "run_command";
 
 /** `quality` lists active scrap- or derate-only faults on a station that keeps its real state. */
 export type AssetStatus = readonly [label: string, lamp: Lamp, quality?: readonly string[]];

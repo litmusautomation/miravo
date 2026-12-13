@@ -41,6 +41,9 @@ Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `
 
 | Valeur | Unité |
 | --- | --- |
+| Température du bac (`sump_temp`) | °C |
+| Demande de froid (`cooling_demand_kw`) | kW |
+| Puissance frigorifique fournie (`cooling_delivered_kw`) | kW |
 | Commande et état de marche | Booléen |
 | Consigne, référence et vitesse mesurée de la broche | tr/min |
 | Charge de la broche et usure de l'outil | % |
@@ -56,12 +59,15 @@ Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `
 - Usure du roulement. Les vibrations augmentent sur les trois axes, le roulement chauffe et le poste tourne à capacité réduite.
 - Casse de l'outil. Les vibrations sur X et Z et la puissance présentent un pic. L'avance et la production s'arrêtent.
 - Surcharge thermique. La puissance et la charge de la broche baissent.
+- Surchauffe du liquide de coupe. La protection du bac s’enclenche à 37 °C et se libère à 34 °C. `coolant_overtemp` arrête la production pendant 60 secondes simulées par déclenchement.
 - Panne du capteur de température du liquide de coupe. La mesure tombe à zéro et signale une mauvaise qualité.
 - Grippage de la broche. La vitesse tombe à zéro en 10 secondes, l'avance s'arrête et le roulement chauffe. Effacez le défaut pour lever l'arrêt.
 
 ## Raccordements et réglages
 
-Réglez la vitesse et la puissance nominales ainsi que la durée nominale du cycle pour adapter le modèle à une autre machine. Les valeurs par défaut sont de 9000 tr/min, 22 kW et 300 secondes par cycle nominal.
+Dans l’usine intelligente, la broche utilise `cycle_progress` et `product_id` de la station. La CNC alterne les lots standard `hub-a` et à vitesse réduite `hub-b` de 500 tentatives. Seule la CNC s’arrête pendant les 20 minutes de changement de série. Chaque pièce a déjà un [numéro de série](/fr/docs/core/asset-models#suivi-par-numéro-de-série-et-entrées-de-station) avant le marquage.
+
+`cooling_demand_kw` commande le groupe froid. Le débit de la pompe, le service du groupe et la température de départ déterminent la chaleur extraite du bac. Sans ces liaisons, la broche utilise son refroidissement interne.
 
 ## Pages liées
 

@@ -44,7 +44,13 @@ On **Factory**, select **Open floor** on the template's card. The distribution p
   />
 </Figure>
 
+Each receiving tank's `transfer_lps` is the upstream tank's draw in L/s. Divide pump `flow_rate` in m³/h by 3.6 to compare flows. Check `inventory_percent` for actual storage if the level sensor drifts. Leaks and spills reduce storage too.
+
+`pump-003` now models the treatment skid. It doses coagulant in proportion to flow and monitors blower output and mixer speed. `pump-004` removes sludge. Stopping the skid cuts dosing, not municipal demand.
+
 The template runs at 30x when you start it from the shell. To test failover, run `miravo inject water-treatment-pump-001 bearing_seizure` and watch `flow_rate` on the standby pump `water-treatment-pump-002`. Clear the fault with `miravo inject water-treatment-pump-001 bearing_seizure --clear`.
+
+If both intake pumps fail, stored water sustains treatment until the raw tank runs low. Restore a pump and watch the tank refill before treatment resumes. The distribution pumps also operate as a duty and standby pair.
 
 ## Data connections
 
@@ -53,8 +59,8 @@ Ask your agent for tag addresses or look them up in [**Tags**](/docs/console/tag
 | Protocol | Equipment |
 | --- | --- |
 | OPC UA | Intake, aeration and mixing |
-| Modbus TCP | Clarifier and distribution pumps |
-| MQTT | Dosing pump and clear well |
+| Modbus TCP | Clarifier, sludge pump and distribution pumps |
+| MQTT | Treatment skid and clear well |
 
 For example, subscribe to the clear well level in MQTT:
 

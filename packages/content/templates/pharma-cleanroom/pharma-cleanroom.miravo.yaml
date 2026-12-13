@@ -1,45 +1,13 @@
-# PHARMA CLEANROOM — GMP Sterile Suite with Utilities
-#
-# A sterile manufacturing suite with a pressure cascade against the corridor.
-#
-# Cleanrooms: Grade B (50 ACH, +40 Pa), Grade C (25 ACH, +30 Pa), Grade D
-# (15 ACH, +20 Pa) and the gowning room (12 ACH, +10 Pa). Each cleanroom-zone
-# already includes its own AHU, HEPA filter, humidifier and door events.
-#
-# Environmental monitoring: each zone carries EU GMP Annex 1 action limits (B: 3,520 / 29 per m3
-# at rest, 352,000 / 2,930 in operation at 0.5 / 5 um; C: 352,000 / 2,930 and 3,520,000 / 29,300;
-# D and gowning: 3,520,000 / 29,300), a pressure alarm 10 Pa below its setpoint (gowning 5 Pa),
-# and excursion counters. Gowning is monitored with Grade D limits.
-#
-# Make-up air: two rooftop units condition the outside air that feeds the
-# suite AHUs. They run at the tightest zone setpoint hvac-rtu allows (23.5 degC).
-# makeup-air-001 (12,000 cfm) feeds the Grade B and C rooms and makeup-air-002
-# (9,000 cfm) feeds Grade D and the gowning room, so each room's makeup_air_temp
-# input is bound to the supply air temperature of its own unit. A make-up unit
-# fault leaks a small temperature error into the two rooms it feeds and none into
-# the other two (the suite AHUs hold the setpoint, so it stays a few tenths of a kelvin).
-#
-# Chilled water: two chillers in N+1, two circulation pumps in duty/standby and a
-# 5,000 L buffer tank. chiller-001 is the duty unit and carries the load. chiller-002
-# is the standby: it idles (compressors off, no water through it, 0.5 kW) while
-# chiller-001's compressor stage is 1 or more, and takes the full load when
-# chiller-001 stops or trips. chw-pump-001 is the duty pump and holds the chiller's
-# design flow (200 kW at 5.5 K is 31.3 m3/h, the 521 L/min the running chiller
-# reports); chw-pump-002 starts only when chw-pump-001 has tripped. The loop is
-# closed: the buffer tank receives what the pumps return and gives up what they draw,
-# so its level holds at the 50 % make-up setpoint instead of filling or emptying.
-# Chiller wear is measured in tens of hours, so both are young.
-#
-# Clean steam: no clean steam generator model exists. A hot-water boiler stands
-# in as an approximation (hot water at 100 degC and 3 bar, not pure steam). It keeps
-# a 25 % firing floor so the loop stays hot overnight instead of cooling to ambient.
-#
-# 12 assets · 6 unique models
-
+# Corridor references: B +40 → C +30 → D +20 → gowning +10 → corridor 0 Pa.
+# Each door faces the next lower grade. Both the corridor minimum and the
+# 5 Pa boundary minimum feed the two-minute pressure alarm.
+# The rooftop dampers divide outside air by design supply (6000:7500 and
+# 6750:960 m3/h), bypassing excess above 15% of design. Room AHUs recirculate
+# the balance through HEPA filters. Gowning uses Grade D particle limits.
 kind: MiravoTemplate
 version: "1"
 name: "Pharma Cleanroom"
-description: "GMP sterile suite: Grade B, C, D and gowning cleanrooms with a pressure cascade, make-up air units, duty/standby chilled water plant, and a clean steam stand-in."
+description: "GMP sterile suite: four pressure-controlled rooms, two make-up air units, duty/standby chilled water and boiler heat for humidification."
 
 namespace:
   enterprise: pharmaco
@@ -50,185 +18,207 @@ areas:
     lines:
       - name: grade-b
         assets:
-          - {
-              model: cleanroom-zone,
-              id: zone-b-001,
-              starting_hours: 3000,
-              variation: 0.02,
-              parameters:
-                {
-                  target_ach: 50,
-                  room_volume_m3: 120,
-                  pressure_setpoint_pa: 40,
-                  temp_setpoint_c: 20,
-                  rh_setpoint_pct: 45,
-                  dp_alarm_min_pa: 30,
-                  particle_limit_rest_0_5um: 3520,
-                  particle_limit_op_0_5um: 352000,
-                  particle_limit_rest_5um: 29,
-                  particle_limit_op_5um: 2930,
-                  particle_rest_0_5um: 300,
-                  particle_op_0_5um: 5000,
-                  particle_ingress_0_5um: 300000,
-                  particle_rest_5um: 3,
-                  particle_op_5um: 80,
-                  particle_ingress_5um: 4000,
-                },
-              inputs: { makeup_air_temp: { asset: makeup-air-001, member: supply_air_temp } },
-            }
+          - model: cleanroom-zone
+            id: zone-b-001
+            starting_hours: 3000
+            variation: 0.02
+            parameters:
+              target_ach: 50
+              room_volume_m3: 120
+              pressure_setpoint_pa: 40
+              temp_setpoint_c: 20
+              rh_setpoint_pct: 45
+              dp_alarm_min_pa: 30
+              makeup_share: 0.444444
+              particle_limit_rest_0_5um: 3520
+              particle_limit_op_0_5um: 352000
+              particle_limit_rest_5um: 29
+              particle_limit_op_5um: 2930
+              particle_rest_0_5um: 300
+              particle_op_0_5um: 5000
+              particle_ingress_0_5um: 300000
+              particle_rest_5um: 3
+              particle_op_5um: 80
+              particle_ingress_5um: 4000
+            inputs:
+              makeup_air_temp: &upperTemp { asset: makeup-air-001, member: supply_air_temp }
+              makeup_header_m3h: &upperAir { asset: makeup-air-001, member: makeup_air_m3h }
+              adjacent_pa: { asset: zone-c-001, member: differential_pressure }
+              adjacent_0_5um: { asset: zone-c-001, member: particle_count_0_5um }
+              adjacent_5um: { asset: zone-c-001, member: particle_count_5um }
+              duty_service: &duty { asset: chiller-001, member: cooling_service_pu }
+              duty_supply_c: &dutyTemp { asset: chiller-001, member: supply_temp }
+              standby_service: &standby { asset: chiller-002, member: cooling_service_pu }
+              standby_supply_c: &standbyTemp { asset: chiller-002, member: supply_temp }
+              heat_service: &heat { asset: clean-steam-001, member: heating_service_pu }
       - name: grade-c
         assets:
-          - {
-              model: cleanroom-zone,
-              id: zone-c-001,
-              starting_hours: 6000,
-              variation: 0.02,
-              parameters:
-                {
-                  target_ach: 25,
-                  room_volume_m3: 300,
-                  pressure_setpoint_pa: 30,
-                  temp_setpoint_c: 21,
-                  rh_setpoint_pct: 45,
-                  dp_alarm_min_pa: 20,
-                  particle_limit_rest_0_5um: 352000,
-                  particle_limit_op_0_5um: 3520000,
-                  particle_limit_rest_5um: 2930,
-                  particle_limit_op_5um: 29300,
-                  particle_rest_0_5um: 60000,
-                  particle_op_0_5um: 300000,
-                  particle_ingress_0_5um: 800000,
-                  particle_rest_5um: 400,
-                  particle_op_5um: 2000,
-                  particle_ingress_5um: 6000,
-                },
-              inputs: { makeup_air_temp: { asset: makeup-air-001, member: supply_air_temp } },
-            }
+          - model: cleanroom-zone
+            id: zone-c-001
+            starting_hours: 6000
+            variation: 0.02
+            parameters:
+              target_ach: 25
+              room_volume_m3: 300
+              pressure_setpoint_pa: 30
+              temp_setpoint_c: 21
+              rh_setpoint_pct: 45
+              dp_alarm_min_pa: 20
+              makeup_share: 0.555556
+              particle_limit_rest_0_5um: 352000
+              particle_limit_op_0_5um: 3520000
+              particle_limit_rest_5um: 2930
+              particle_limit_op_5um: 29300
+              particle_rest_0_5um: 60000
+              particle_op_0_5um: 300000
+              particle_ingress_0_5um: 800000
+              particle_rest_5um: 400
+              particle_op_5um: 2000
+              particle_ingress_5um: 6000
+            inputs:
+              makeup_air_temp: *upperTemp
+              makeup_header_m3h: *upperAir
+              adjacent_pa: { asset: zone-d-001, member: differential_pressure }
+              adjacent_0_5um: { asset: zone-d-001, member: particle_count_0_5um }
+              adjacent_5um: { asset: zone-d-001, member: particle_count_5um }
+              duty_service: *duty
+              duty_supply_c: *dutyTemp
+              standby_service: *standby
+              standby_supply_c: *standbyTemp
+              heat_service: *heat
       - name: grade-d
         assets:
-          - {
-              model: cleanroom-zone,
-              id: zone-d-001,
-              starting_hours: 1000,
-              variation: 0.02,
-              parameters:
-                {
-                  target_ach: 15,
-                  room_volume_m3: 450,
-                  pressure_setpoint_pa: 20,
-                  temp_setpoint_c: 22,
-                  rh_setpoint_pct: 50,
-                  dp_alarm_min_pa: 10,
-                  particle_limit_rest_0_5um: 3520000,
-                  particle_limit_op_0_5um: 3520000,
-                  particle_limit_rest_5um: 29300,
-                  particle_limit_op_5um: 29300,
-                  particle_rest_0_5um: 150000,
-                  particle_op_0_5um: 800000,
-                  particle_ingress_0_5um: 2500000,
-                  particle_rest_5um: 1000,
-                  particle_op_5um: 6000,
-                  particle_ingress_5um: 20000,
-                },
-              inputs: { makeup_air_temp: { asset: makeup-air-002, member: supply_air_temp } },
-            }
+          - model: cleanroom-zone
+            id: zone-d-001
+            starting_hours: 1000
+            variation: 0.02
+            parameters:
+              target_ach: 15
+              room_volume_m3: 450
+              pressure_setpoint_pa: 20
+              temp_setpoint_c: 22
+              rh_setpoint_pct: 50
+              dp_alarm_min_pa: 10
+              makeup_share: 0.875486
+              particle_limit_rest_0_5um: 3520000
+              particle_limit_op_0_5um: 3520000
+              particle_limit_rest_5um: 29300
+              particle_limit_op_5um: 29300
+              particle_rest_0_5um: 150000
+              particle_op_0_5um: 800000
+              particle_ingress_0_5um: 2500000
+              particle_rest_5um: 1000
+              particle_op_5um: 6000
+              particle_ingress_5um: 20000
+            inputs:
+              makeup_air_temp: &lowerTemp { asset: makeup-air-002, member: supply_air_temp }
+              makeup_header_m3h: &lowerAir { asset: makeup-air-002, member: makeup_air_m3h }
+              adjacent_pa: { asset: gowning-001, member: differential_pressure }
+              adjacent_0_5um: { asset: gowning-001, member: particle_count_0_5um }
+              adjacent_5um: { asset: gowning-001, member: particle_count_5um }
+              duty_service: *duty
+              duty_supply_c: *dutyTemp
+              standby_service: *standby
+              standby_supply_c: *standbyTemp
+              heat_service: *heat
       - name: gowning
         assets:
-          - {
-              model: cleanroom-zone,
-              id: gowning-001,
-              starting_hours: 8500,
-              variation: 0.02,
-              parameters:
-                {
-                  target_ach: 12,
-                  room_volume_m3: 80,
-                  pressure_setpoint_pa: 10,
-                  temp_setpoint_c: 21,
-                  rh_setpoint_pct: 50,
-                  dp_alarm_min_pa: 5,
-                  particle_limit_rest_0_5um: 3520000,
-                  particle_limit_op_0_5um: 3520000,
-                  particle_limit_rest_5um: 29300,
-                  particle_limit_op_5um: 29300,
-                  particle_rest_0_5um: 150000,
-                  particle_op_0_5um: 1200000,
-                  particle_ingress_0_5um: 3000000,
-                  particle_rest_5um: 1000,
-                  particle_op_5um: 9000,
-                  particle_ingress_5um: 25000,
-                },
-              inputs: { makeup_air_temp: { asset: makeup-air-002, member: supply_air_temp } },
-            }
+          - model: cleanroom-zone
+            id: gowning-001
+            starting_hours: 8500
+            variation: 0.02
+            parameters:
+              target_ach: 12
+              room_volume_m3: 80
+              pressure_setpoint_pa: 10
+              temp_setpoint_c: 21
+              rh_setpoint_pct: 50
+              dp_alarm_min_pa: 5
+              makeup_share: 0.124514
+              particle_limit_rest_0_5um: 3520000
+              particle_limit_op_0_5um: 3520000
+              particle_limit_rest_5um: 29300
+              particle_limit_op_5um: 29300
+              particle_rest_0_5um: 150000
+              particle_op_0_5um: 1200000
+              particle_ingress_0_5um: 3000000
+              particle_rest_5um: 1000
+              particle_op_5um: 9000
+              particle_ingress_5um: 25000
+            inputs:
+              makeup_air_temp: *lowerTemp
+              makeup_header_m3h: *lowerAir
+              duty_service: *duty
+              duty_supply_c: *dutyTemp
+              standby_service: *standby
+              standby_supply_c: *standbyTemp
+              heat_service: *heat
   - name: make-up-air
     lines:
       - name: rooftop-units
         assets:
-          - {
-              model: hvac-rtu,
-              id: makeup-air-001,
-              starting_hours: 4000,
-              variation: 0.02,
-              parameters:
-                {
-                  zone_setpoint_cool_c: 23.5,
-                  stage2_setpoint_cool_c: 26,
-                  cooling_capacity_kw: 80,
-                  rated_airflow_cfm: 12000,
-                  outdoor_air_fraction: 0.5,
-                  return_air_fraction: 0.5,
-                },
-            }
-          - {
-              model: hvac-rtu,
-              id: makeup-air-002,
-              starting_hours: 1500,
-              variation: 0.02,
-              parameters:
-                {
-                  zone_setpoint_cool_c: 23.5,
-                  stage2_setpoint_cool_c: 26,
-                  cooling_capacity_kw: 60,
-                  rated_airflow_cfm: 9000,
-                  outdoor_air_fraction: 0.5,
-                  return_air_fraction: 0.5,
-                },
-            }
+          - model: hvac-rtu
+            id: makeup-air-001
+            starting_hours: 4000
+            variation: 0.02
+            parameters:
+              zone_setpoint_cool_c: 23.5
+              stage2_setpoint_cool_c: 26
+              cooling_capacity_kw: 80
+              rated_airflow_cfm: 12000
+              outdoor_air_fraction: 0.5
+              return_air_fraction: 0.5
+          - model: hvac-rtu
+            id: makeup-air-002
+            starting_hours: 1500
+            variation: 0.02
+            parameters:
+              zone_setpoint_cool_c: 23.5
+              stage2_setpoint_cool_c: 26
+              cooling_capacity_kw: 60
+              rated_airflow_cfm: 9000
+              outdoor_air_fraction: 0.5
+              return_air_fraction: 0.5
   - name: utilities
     lines:
       - name: chilled-water
         assets:
-          - {
-              model: industrial-chiller,
-              id: chiller-001,
-              starting_hours: 40,
-              variation: 0.02,
-              parameters: { cooling_capacity_kw: 200, supply_temp_setpoint_c: 6.5 },
-            }
-          - {
-              model: industrial-chiller,
-              id: chiller-002,
-              starting_hours: 5,
-              variation: 0.02,
-              parameters:
-                { cooling_capacity_kw: 200, supply_temp_setpoint_c: 6.5, standby_unit: 1 },
-              inputs: { duty_compressor_stage: { asset: chiller-001, member: compressor_stage } },
-            }
-          # Circulation pumps: duty + standby, constant flow equal to the chiller's design flow
+          - model: industrial-chiller
+            id: chiller-001
+            starting_hours: 40
+            variation: 0.02
+            parameters: { cooling_capacity_kw: 200, supply_temp_setpoint_c: 6.5 }
+            inputs:
+              load_demand_kw: &coils
+                - { asset: zone-b-001, member: cooling_request_kw }
+                - { asset: zone-c-001, member: cooling_request_kw }
+                - { asset: zone-d-001, member: cooling_request_kw }
+                - { asset: gowning-001, member: cooling_request_kw }
+              flow_m3h: &header
+                - { asset: chw-pump-001, member: flow_rate }
+                - { asset: chw-pump-002, member: flow_rate }
+          # Isolated standby warms to ambient. Compressor pickup precedes coil recovery.
+          - model: industrial-chiller
+            id: chiller-002
+            starting_hours: 5
+            variation: 0.02
+            parameters: { cooling_capacity_kw: 200, supply_temp_setpoint_c: 6.5, standby_unit: 1 }
+            inputs:
+              duty_compressor_stage: { asset: chiller-001, member: cooling_permit }
+              load_demand_kw: *coils
+              flow_m3h: *header
           - model: centrifugal-pump
             id: chw-pump-001
             starting_hours: 4000
             variation: 0.03
-            parameters:
-              {
-                rated_flow: 60,
-                rated_head: 25,
-                motor_power_kw: 11,
-                flow_follow: 1,
-                flow_setpoint_m3h: 31.3,
-              }
+            parameters: { rated_flow: 60, rated_head: 25, motor_power_kw: 11, flow_follow: 1 }
             inputs:
-              source_level_pct: { asset: chw-buffer-001, member: level_percent, medium: coolant }
+              source_level_pct:
+                &level { asset: chw-buffer-001, member: inventory_percent, medium: coolant }
+              source_available_lps: &available { asset: chw-buffer-001, member: available_lps }
+              flow_demand_lpm: &call
+                - { asset: chiller-001, member: flow_demand_lpm }
+                - { asset: chiller-002, member: flow_demand_lpm }
           - model: centrifugal-pump
             id: chw-pump-002
             starting_hours: 1000
@@ -239,30 +229,29 @@ areas:
                 rated_head: 25,
                 motor_power_kw: 11,
                 flow_follow: 1,
-                flow_setpoint_m3h: 31.3,
                 standby_unit: 1,
               }
             inputs:
-              source_level_pct: { asset: chw-buffer-001, member: level_percent, medium: coolant }
+              source_level_pct: *level
+              source_available_lps: *available
+              flow_demand_lpm: *call
               duty_speed_rpm: { asset: chw-pump-001, member: speed_feedback }
               duty_fault_count: { asset: chw-pump-001, member: fault_count }
-          # Buffer tank on the loop: receives the return flow, gives up the pumped flow; a small
-          # make-up valve holds the 50 % level, well under the 70 % high-level alarm
           - model: storage-tank
             id: chw-buffer-001
             starting_hours: 2000
             variation: 0.02
             parameters:
-              {
-                nameplate_volume_l: 5000,
-                nameplate_height_m: 2.5,
-                nameplate_diameter_m: 1.6,
-                inlet_control: 1,
-                inlet_close_pct: 50,
-                level_high_pct: 70,
-                max_inflow_lps: 0.5,
-                max_outflow_lps: 0,
-              }
+              nameplate_volume_l: 5000
+              nameplate_height_m: 2.5
+              nameplate_diameter_m: 1.6
+              metered: 1
+              outlet_count: 2
+              inlet_control: 1
+              inlet_close_pct: 50
+              level_high_pct: 70
+              max_inflow_lps: 0.5
+              max_outflow_lps: 0
             inputs:
               supply_a_m3h: { asset: chw-pump-001, member: flow_rate, pipe: false }
               supply_b_m3h: { asset: chw-pump-002, member: flow_rate, pipe: false }
@@ -270,47 +259,34 @@ areas:
               draw_b_m3h: { asset: chw-pump-002, member: flow_rate, medium: coolant }
       - name: clean-steam
         assets:
-          # Approximation: hot water at 100 degC stands in for a clean steam generator.
-          - {
-              model: hot-water-boiler,
-              id: clean-steam-001,
-              starting_hours: 1500,
-              variation: 0.02,
-              parameters:
-                {
-                  rated_output_kw: 300,
-                  supply_temp_setpoint_c: 100,
-                  rated_pressure_bar: 3,
-                  min_firing_pct: 25,
-                },
-            }
+          # Thermal input to humidification, not a measurement of pure steam.
+          - model: hot-water-boiler
+            id: clean-steam-001
+            starting_hours: 1500
+            variation: 0.02
+            parameters:
+              {
+                rated_output_kw: 300,
+                supply_temp_setpoint_c: 100,
+                rated_pressure_bar: 3,
+                metered_heat: 1,
+              }
+            inputs:
+              load_a_kw:
+                - { asset: zone-b-001, member: humidification_request_kw }
+                - { asset: zone-c-001, member: humidification_request_kw }
+                - { asset: zone-d-001, member: humidification_request_kw }
+                - { asset: gowning-001, member: humidification_request_kw }
 
-# Chilled-water and clean-steam pipework the simulation does not bind. The pumps' flow into the
-# buffer is data only (pipe: false): the pumps feed the chillers, and the zones return to the buffer.
-# The buffer feeds the pumps (bound above) and both pumps feed both chillers. Both chillers supply every suite's air handler,
-# which returns to the buffer, and the steam generator serves every air handler. Make-up air is
-# bound through makeup_air_temp.
 pipes:
   - { from: chw-pump-001, to: chiller-001, medium: coolant }
   - { from: chw-pump-001, to: chiller-002, medium: coolant }
   - { from: chw-pump-002, to: chiller-001, medium: coolant }
   - { from: chw-pump-002, to: chiller-002, medium: coolant }
-  - { from: chiller-001, to: zone-b-001, medium: coolant }
-  - { from: chiller-001, to: zone-c-001, medium: coolant }
-  - { from: chiller-001, to: zone-d-001, medium: coolant }
-  - { from: chiller-001, to: gowning-001, medium: coolant }
-  - { from: chiller-002, to: zone-b-001, medium: coolant }
-  - { from: chiller-002, to: zone-c-001, medium: coolant }
-  - { from: chiller-002, to: zone-d-001, medium: coolant }
-  - { from: chiller-002, to: gowning-001, medium: coolant }
   - { from: zone-b-001, to: chw-buffer-001, medium: coolant }
   - { from: zone-c-001, to: chw-buffer-001, medium: coolant }
   - { from: zone-d-001, to: chw-buffer-001, medium: coolant }
   - { from: gowning-001, to: chw-buffer-001, medium: coolant }
-  - { from: clean-steam-001, to: zone-b-001, medium: steam }
-  - { from: clean-steam-001, to: zone-c-001, medium: steam }
-  - { from: clean-steam-001, to: zone-d-001, medium: steam }
-  - { from: clean-steam-001, to: gowning-001, medium: steam }
 
 settings:
   seed: 20261005

@@ -3,11 +3,12 @@ import type { AssetModel, MemberDefinition, MiravoTemplate } from "@miravo/share
 
 type InjectedMembers = ReadonlyMap<string, MemberDefinition>;
 
-/** Members the engine injects into a station: production members, plus lot/hold/release ones in a plant flow. */
+/** Station members injected by the engine for this line or plant flow. */
 function injectedMembers(template: MiravoTemplate, id: string): InjectedMembers | undefined {
   for (const flow of template.flows ?? [])
     for (const stage of flow.stages)
-      if (stage.stations.includes(id)) return plantStationMemberDefs(new Map(), stage);
+      if (stage.stations.includes(id))
+        return plantStationMemberDefs(new Map(), stage, !!flow.serials);
   const isLineStation = template.areas.some((a) =>
     a.lines.some((l) => l.flow?.stations.some((s) => s.asset === id)),
   );

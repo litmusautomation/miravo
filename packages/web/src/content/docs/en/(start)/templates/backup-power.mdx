@@ -19,7 +19,7 @@ import { Card, Cards } from "fumadocs-ui/components/card";
 <div className="miravo-prompt-blocks">
 
 ```text
-Start the backup-power template and open its live floor. Start Genset A in the simulation and show me its frequency and coolant temperature.
+Start the backup-power template and open its live floor. Set grid_available to false on switchgear-001, show me the unserved load during transfer, then restore the grid.
 ```
 
 </div>
@@ -44,7 +44,11 @@ On **Factory**, select **Open floor** on the template's card. All three diesel g
   />
 </Figure>
 
-Select Genset A (`backup-power-generator-001`) and use its **Start** command. Watch `frequency` as it comes online. Select **Open asset page** to see `coolant_temperature`. Compare Genset A, which starts with 14,000 operating hours, with the new Genset C.
+Set `grid_available` to `false` on `switchgear-001`. A sustained outage starts A and B if the air receiver has enough pressure. Watch `unserved_kw` while the sets reach operating voltage and frequency. If a duty set fails, the switchgear calls C. Any demand above available capacity stays unserved.
+
+Set `grid_available` back to `true`. After the grid stabilizes, `island_closed` drops before `grid_closed` rises. The engines cool down before stopping. The switchgear dispatches the sets automatically. Changing `load_setpoint` does not set their load.
+
+The day tank draws from the bulk tank to replace measured fuel use. Cooling demand follows the critical load actually served. A standby pump and chiller cover failures.
 
 ## Data connections
 
@@ -52,8 +56,8 @@ Ask your agent for tag addresses or look them up in [**Tags**](/docs/console/tag
 
 | Protocol | Equipment |
 | --- | --- |
-| OPC UA | Chillers, pumps, start-air compressor and ventilation fan |
-| Modbus TCP | Diesel generators |
+| OPC UA | Chillers, pumps, start-air compressor, receiver and ventilation fan |
+| Modbus TCP | Diesel generators and automatic switchgear |
 | MQTT | Bulk fuel tank and day tank |
 
 For example, subscribe to the day tank level in MQTT:

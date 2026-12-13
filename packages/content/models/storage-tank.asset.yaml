@@ -52,15 +52,30 @@ parameters:
     min: 1
     max: 50
     unit: "%"
-  # 0 = inlet driven by fill_command (operator filling); 1 = gravity-fed through a level
-  # controlled inlet valve that opens fully at level_low_pct and closes at level_high_pct,
-  # passing up to max_inflow_lps. The upstream line is expected to supply what it passes
-  # (bind the upstream tank's draw_lps to this tank's inflow_rate).
-  inlet_control:
+  # Metered vessels have no local fill pump or scheduled outlet. Bound draws are actual flows.
+  metered:
     type: int
     default: 0
     min: 0
     max: 1
+  # Number of simultaneous gravity and pump consumers sharing available_lps.
+  outlet_count:
+    type: int
+    default: 1
+    min: 1
+    max: 100
+  reserve_pct:
+    type: float
+    default: 5
+    min: 0
+    max: 90
+    unit: "%"
+  # 0 = no automatic inlet; 1 = proportional gravity valve; 2 = low/high refill relay.
+  inlet_control:
+    type: int
+    default: 0
+    min: 0
+    max: 2
   # Where the controlled inlet shuts and overflow starts, when below level_high_pct: a closed loop's
   # make-up valve holds its level here, so the high-level switch stays an alarm, not a standing state.
   inlet_close_pct:
@@ -70,9 +85,19 @@ parameters:
     max: 100
     unit: "%"
 
-# Flows wired in from other assets. All default to 0 (nothing wired): the tank then behaves as a
-# stand-alone vessel filled by fill_command and drained by its outlet valve.
 inputs:
+  source_available_lps:
+    default: -1
+    unit: L/s
+    description: "Upstream available_lps for the controlled inlet. Bind the source draw_lps to this vessel's transfer_lps. Unbound (-1) assumes a utility supply."
+  supply_lps:
+    default: 0
+    unit: L/s
+    description: "Additional measured inflow, independent of the controlled inlet."
+  draw_lph:
+    default: 0
+    unit: L/h
+    description: "Summed fuel consumption of engines supplied from this vessel. Interlock engines on inventory_percent."
   supply_a_m3h:
     default: 0
     unit: m3/h
@@ -114,7 +139,7 @@ inputs:
     unit: L/s
     flow: out
     medium: water
-    description: "Flow a downstream vessel takes from this tank by gravity, typically that tank's inflow_rate. Adds to outflow_rate."
+    description: "Measured draw, typically the downstream vessel's transfer_lps. Metered tanks settle all bound draw and supply rates over the originating substep, not the receiving one."
 
 methods:
   StartFill:
@@ -190,6 +215,10 @@ members:
     kind: variable
     data_type: Boolean
     access: readwrite
+    read_only_when:
+      parameter: metered
+      equals: 1
+      fix: "Metered tanks have no local fill pump. Control the supplying equipment or automatic inlet instead."
     default: false
 
   # outlet_valve_position is timetable-driven; starts closed (0%) for idle safety
@@ -197,6 +226,10 @@ members:
     kind: variable
     data_type: Double
     access: readwrite
+    read_only_when:
+      parameter: metered
+      equals: 1
+      fix: "Metered tanks have no local outlet valve. Control the downstream equipment instead."
     unit: "%"
     eu_range: [0, 100]
     generator:
@@ -247,44 +280,86 @@ members:
       min: 0
       max: 1.0
 
-  # inflow_rate: operator fill (gated on fill_command: zero when the inlet pump is off), plus a
-  # level-controlled gravity inlet (inlet_control: fully open at or below level_low_pct, shut at or
-  # above the lower of level_high_pct and inlet_close_pct), plus any pumps wired in through supply_a_m3h / supply_b_m3h
-  inflow_rate:
+  # This clock uses the same integrator as inventory, including partial and accelerated steps.
+  elapsed_s:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: s
+    default: 0
+    eu_range: [0, 1000000000000]
+    generator:
+      type: integrator
+      initial_value: 0
+      gain: 1
+      bias_rate: 0
+      min: 0
+      max: 1000000000000
+      wrap: false
+      wrap_at: null
+      input:
+        generator:
+          type: expression
+          expression: "1"
+
+  integration_step_s:
+    default: 0
+    kind: variable
+    data_type: Double
+    access: read
+    unit: s
+    generator:
+      type: expression
+      expression: "max(0.000001, elapsed_s - $prev.elapsed_s)"
+
+  # Port snapshots carry rates for the previous interval. Metered endpoints settle those litres
+  # over the current interval, even when the simulation speed changes with a transfer in flight.
+  port_rate_factor:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    generator:
+      type: expression
+      expression: "(1 - $param.metered) + $param.metered * min($prev.elapsed_s, $prev.integration_step_s) / integration_step_s"
+
+  transfer_lps:
     kind: variable
     data_type: Double
     access: read
     unit: L/s
     eu_range: [0, 100]
+    default: 0
     generator:
-      type: weighted-sum
-      bias: 0
-      terms:
-        - weight: 1.0
-          input:
-            generator:
-              type: gate
-              enabled_member: fill_command
-              disabled_value: 0
-              input:
-                generator:
-                  type: correlated
-                  source: inflow_fraction
-                  factor: "$param.max_inflow_lps"
-                  offset: 0
-        - weight: "$param.inlet_control * $param.max_inflow_lps"
-          input:
-            generator:
-              type: expression
-              expression: "clamp((min($param.level_high_pct, $param.inlet_close_pct) - $prev.level_percent) / max(1, min($param.level_high_pct, $param.inlet_close_pct) - $param.level_low_pct), 0, 1)"
-        - weight: 0.27778
-          input:
-            port: supply_a_m3h
-        - weight: 0.27778
-          input:
-            port: supply_b_m3h
+      type: expression
+      expression: >-
+        min((100 - $prev.inventory_percent) * $param.nameplate_volume_l / (100 * integration_step_s),
+        min(max(-$param.max_inflow_lps * $port.source_available_lps, $port.source_available_lps * port_rate_factor), $param.max_inflow_lps * (
+        min($param.inlet_control, 2 - $param.inlet_control) * clamp((min($param.level_high_pct, $param.inlet_close_pct) - $prev.inventory_percent)
+        / max(1, min($param.level_high_pct, $param.inlet_close_pct) - $param.level_low_pct), 0, 1)
+        + max(0, $param.inlet_control - 1) * $prev.inlet_pump_demand_tag)))
       min: 0
       max: 100
+
+  valve_flow_lps:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: L/s
+    eu_range: [0, 200]
+    generator:
+      type: expression
+      expression: "transfer_lps + (1 - $param.metered) * fill_command * inflow_fraction * $param.max_inflow_lps"
+
+  inflow_rate:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: L/s
+    generator:
+      type: expression
+      expression: "valve_flow_lps + port_rate_factor * ($port.supply_lps + ($port.supply_a_m3h + $port.supply_b_m3h) / 3.6)"
+      min: 0
 
   outlet_valve_fraction:
     kind: variable
@@ -298,68 +373,86 @@ members:
       factor: 0.01
       offset: 0
 
-  # outflow_rate is proportional to outlet_valve_position:
-  # outflow ≈ max_outflow × valve_fraction + process noise,
-  # plus whatever downstream draws (draw_a..d_m3h pumps or consumers, draw_lps gravity line).
-  # Draws starve as the tank runs dry: full above level_low_pct, none below a third of it.
-  outflow_rate:
+  draw_rate_lps:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: L/s
+    generator:
+      type: expression
+      expression: >-
+        min(inflow_rate + $prev.inventory_percent * $param.nameplate_volume_l / (100 * integration_step_s),
+        (1 - $param.metered) * $param.max_outflow_lps * outlet_valve_fraction +
+        (($port.draw_a_m3h + $port.draw_b_m3h + $port.draw_c_m3h + $port.draw_d_m3h) / 3.6 + $port.draw_lps + $port.draw_lph / 3600)
+        * port_rate_factor * max($param.metered, clamp(($prev.inventory_percent - $param.level_low_pct / 3) / max(0.5, $param.level_low_pct * 2 / 3), 0, 1)))
+      min: 0
+
+  leak_capacity_lps:
     kind: variable
     data_type: Double
     access: read
     unit: L/s
     eu_range: [0, 100]
     generator:
-      type: weighted-sum
-      bias: 0
-      terms:
-        - weight: "$param.max_outflow_lps"
-          input:
-            member: outlet_valve_fraction
-        - weight: 1.0
-          input:
-            generator:
-              type: mean-reverting-noise
-              mean: 0
-              tau: 90
-              sigma: 0.08
-              initial_value: 0
-              min: -0.25
-              max: 0.25
-        - weight: 1.0
-          input:
-            generator:
-              type: expression
-              expression: "(($port.draw_a_m3h + $port.draw_b_m3h + $port.draw_c_m3h + $port.draw_d_m3h) / 3.6 + $port.draw_lps) * clamp(($prev.level_percent - $param.level_low_pct / 3) / max(0.5, $param.level_low_pct * 2 / 3), 0, 1)"
-        # Level-controlled inlet tanks also overflow: above their shut level the excess drains at up to
-        # max_inflow_lps (full 10 % above), so a loop with only noise to move its level cannot ratchet up
-        - weight: 1.0
-          input:
-            generator:
-              type: expression
-              expression: "$param.inlet_control * $param.max_inflow_lps * clamp(($prev.level_percent - min($param.level_high_pct, $param.inlet_close_pct)) / 10, 0, 1)"
-              min: 0
-              max: 100
+      type: expression
+      expression: "0"
+
+  leak_lps:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: L/s
+    eu_range: [0, 100]
+    generator:
+      type: expression
+      expression: >-
+        min(leak_capacity_lps, inflow_rate + $prev.inventory_percent * $param.nameplate_volume_l / (100 * integration_step_s)
+        - draw_rate_lps - $param.metered * $prev.available_lps * port_rate_factor * $param.outlet_count)
       min: 0
-      max: 100
+
+  overflow_level_pct:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 100]
+    generator:
+      type: expression
+      expression: "100"
+
+  spill_lps:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: L/s
+    generator:
+      type: expression
+      expression: >-
+        min(inflow_rate - draw_rate_lps - leak_lps + $prev.inventory_percent * $param.nameplate_volume_l / (100 * integration_step_s)
+        - $param.metered * $prev.available_lps * port_rate_factor * $param.outlet_count,
+        max(inflow_rate - draw_rate_lps - leak_lps - (100 - $prev.inventory_percent) * $param.nameplate_volume_l / (100 * integration_step_s),
+        max(1.5 * clamp($prev.inventory_percent - overflow_level_pct, 0, 1),
+        (1 - $param.metered) * min(1, $param.inlet_control) * $param.max_inflow_lps
+        * clamp(($prev.inventory_percent - min($param.level_high_pct, $param.inlet_close_pct)) / 10, 0, 1))))
+      min: 0
+
+  outflow_rate:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: L/s
+    generator:
+      type: expression
+      expression: "draw_rate_lps + leak_lps + spill_lps"
 
   net_flow:
     kind: variable
     data_type: Double
     access: read
     unit: L/s
-    eu_range: [-100, 100]
     generator:
-      type: weighted-sum
-      bias: 0
-      terms:
-        - weight: 1.0
-          input:
-            member: inflow_rate
-        - weight: -1.0
-          input:
-            member: outflow_rate
-      min: -100
-      max: 100
+      type: expression
+      expression: "inflow_rate - outflow_rate"
     observation_effects:
       - type: white_noise
         strength: 0.0002
@@ -369,7 +462,7 @@ members:
         sigma: 0.002
         scale: 12
 
-  level_percent:
+  inventory_percent:
     kind: variable
     data_type: Double
     access: read
@@ -389,6 +482,35 @@ members:
       wrap_at: null
       input:
         member: net_flow
+
+  # The previous offer may still be in flight: consumers read it now and return their debit next step.
+  # Split the remaining budget between simultaneous outlets and taper over at least four steps.
+  available_lps:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: L/s
+    eu_range: [0, 100]
+    default: 0
+    generator:
+      type: expression
+      expression: >-
+        min((inventory_percent - $param.reserve_pct) * $param.nameplate_volume_l / (100 * $param.outlet_count * max(5, 4 * integration_step_s)),
+        (inventory_percent - $param.reserve_pct) * $param.nameplate_volume_l / (100 * $param.outlet_count * integration_step_s) - $prev.available_lps * port_rate_factor)
+        * clamp(elapsed_s / integration_step_s, 0, 1)
+      min: 0
+      max: 100
+
+  level_percent:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 100]
+    default: 50
+    generator:
+      type: expression
+      expression: "inventory_percent"
     observation_effects:
       - type: white_noise
         strength: 0.002
@@ -405,6 +527,7 @@ members:
     kind: variable
     data_type: Double
     access: read
+    default: 0
     unit: pu
     eu_range: [0, 1]
     generator:
@@ -587,27 +710,25 @@ faults:
   - name: inlet_valve_stuck
     trigger:
       lifecycle_stage: degraded
-      condition: "inflow_rate > 0.02"
+      condition: "valve_flow_lps > 0.02"
       rate_per_hour: 0.9
     effects:
-      inflow_rate: { multiplier: 0.2, duration_s: 300 }
-      level_percent: { offset: -2, duration_s: 300 }
+      transfer_lps: { multiplier: 0.2, duration_s: 300 }
+      inflow_fraction: { multiplier: 0.2, duration_s: 300 }
 
   - name: outlet_leak
     trigger:
       lifecycle_stage: degraded
       rate_per_hour: 0.432
     effects:
-      outflow_rate: { offset: 1.8, duration_s: 600 }
-      level_percent: { multiplier: 0.98, duration_s: 600 }
+      leak_capacity_lps: { offset: 1.8, duration_s: 600 }
 
   - name: overflow
     trigger:
-      condition: "level_percent > 95 AND inflow_rate > 0.02"
+      condition: "inventory_percent > 95 AND inflow_rate > 0.02"
       rate_per_hour: 0.72
     effects:
-      inflow_rate: { offset: 1.5, duration_s: 180 }
-      outflow_rate: { multiplier: 0.9, duration_s: 180 }
+      overflow_level_pct: { offset: -5, duration_s: 180 }
 
   - name: temperature_transmitter_failure
     trigger:
@@ -630,4 +751,4 @@ lifecycle:
       duration_hours: [500, 1200]
       effects:
         level_percent: { offset: 3.0 }
-        outflow_rate: { multiplier: 1.05 }
+        outlet_valve_fraction: { multiplier: 1.05 }

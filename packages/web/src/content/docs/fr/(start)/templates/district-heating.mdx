@@ -19,7 +19,7 @@ import { Card, Cards } from "fumadocs-ui/components/card";
 <div className="miravo-prompt-blocks">
 
 ```text
-Lance le template district-heating à 60x et ouvre son atelier en direct. Dans la simulation, déclenche scale_buildup sur boiler-001. Dis-moi quand la baisse de température de départ atteint l'hôpital et le parc de bureaux.
+Lance le template district-heating à 60x et ouvre son atelier en direct. Dans la simulation, déclenche scale_buildup sur boiler-001. Compare les températures de la chaudière, de l'accumulateur, de l'hôpital et du parc de bureaux pendant que les autres chaudières réagissent.
 ```
 
 </div>
@@ -34,7 +34,7 @@ Ajoutez `--speed 60` pour accélérer le déroulement de la journée. Si Miravo 
 
 ## L'atelier en direct
 
-Sur **Factory**, sélectionnez **Open floor** sur la carte du template. Trois chaudières chauffent l'eau pour quatre sous-stations. Les pompes primaires remplissent l'accumulateur et les pompes de réseau acheminent l'eau chaude aux clients. La demande de chaleur suit la météo au fil de la journée et des saisons.
+Sur **Factory**, sélectionnez **Open floor** sur la carte du template. Trois chaudières démarrent en cascade pour chauffer un accumulateur fermé de 100 m³ (`accumulator-001`). Les pompes primaires font circuler l'eau des chaudières. Les pompes de réseau desservent quatre sous-stations qui partagent les relevés météo de l'hôpital. Chaque circuit dispose d'une pompe de secours.
 
 <Figure caption="La centrale de chaleur, les pompes de réseau et les quatre sous-stations dans la Console.">
   <img
@@ -44,24 +44,26 @@ Sur **Factory**, sélectionnez **Open floor** sur la carte du template. Trois ch
   />
 </Figure>
 
-Comparez `supply_temperature` sur la chaudière principale (`boiler-001`) avec `primary_supply_temp` dans chaque sous-station. Les délais de circulation sont exprimés en minutes simulées.
+Comparez `liquid_temperature` dans l'accumulateur à `primary_supply_temp` dans chaque sous-station. Les délais indiqués correspondent aux débits du tableau. À plus faible débit, l'eau chaude met plus de temps à arriver.
 
-| Client | Sous-station | Délai |
-| --- | --- | --- |
-| Hôpital | `sub-hospital-001` | 4 min |
-| Université | `sub-university-001` | 10 min |
-| Résidence | `sub-residential-001` | 18 min |
-| Parc de bureaux | `sub-office-001` | 28 min |
+| Client | Sous-station | Débit | Délai |
+| --- | --- | --- | --- |
+| Hôpital | `sub-hospital-001` | 28 m³/h | 4 min |
+| Université | `sub-university-001` | 38 m³/h | 10 min |
+| Résidence | `sub-residential-001` | 18 m³/h | 18 min |
+| Parc de bureaux | `sub-office-001` | 9 m³/h | 28 min |
+
+L'accumulateur pondère les températures de retour par les débits. Pour retrouver la puissance des chaudières en kW, additionnez `heat_delivered_kw` et `pipe_charge_kw` de chaque client, puis `distribution_loss_kw`, `standing_loss_kw` et `net_heat_kw` de l'accumulateur. Une puissance de stockage négative indique que les conduites ou l'accumulateur cèdent de la chaleur.
 
 ## Défauts et reprise
 
 Demandez à votre agent de déclencher un défaut ou utilisez [miravo inject](/fr/docs/cli/reference#miravo-inject) dans la simulation en cours. Essayez les défauts suivants un par un.
 
-- `miravo inject boiler-001 scale_buildup` fait baisser la température de départ de la chaudière. Comparez le délai de réaction de l'hôpital et du parc de bureaux.
+- `miravo inject boiler-001 scale_buildup` fait baisser la température de départ de la chaudière. Observez dans quelle mesure l'accumulateur et les autres chaudières amortissent cette baisse.
 - `miravo inject sub-hospital-001 hx_fouling` fait monter `hx_approach_temp` d'environ 9 K en 30 minutes simulées. Surveillez la baisse de température de départ du circuit secondaire.
 - `miravo inject sub-residential-001 low_delta_t` fait monter la température de retour du circuit primaire. Comparez `delta_t` et `primary_flow` avant et après le défaut.
 - `miravo inject sub-university-001 valve_stuck` bloque la vanne de régulation à 40 %. Comparez `secondary_supply_temp` à sa consigne quand la demande varie.
-- `miravo inject network-pump-001 bearing_seizure` arrête la pompe en service. Suivez le débit de `network-pump-002` quand elle prend le relais.
+- `miravo inject network-pump-001 bearing_seizure` arrête la pompe en service. Suivez le débit de `network-pump-002` quand elle prend le relais. Si les deux pompes s'arrêtent, la livraison cesse et l'eau refroidit sur place. À la reprise, le réchauffement dépend du volume pompé.
 
 Ajoutez `--clear` à la même commande pour supprimer un défaut, par exemple `miravo inject sub-hospital-001 hx_fouling --clear`.
 

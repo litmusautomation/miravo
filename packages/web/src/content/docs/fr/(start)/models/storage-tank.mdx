@@ -14,7 +14,7 @@ import { Card, Cards } from "fumadocs-ui/components/card";
   />
 </div>
 
-Le niveau suit le bilan entre les entrées et les sorties de liquide. Le modèle simule l'eau brute et traitée dans la [Station de traitement de l'eau](/fr/docs/templates/water-treatment), le carburant dans l'[Installation d'alimentation de secours](/fr/docs/templates/backup-power), le stockage de chaleur dans le [Chauffage urbain](/fr/docs/templates/district-heating) et le réservoir tampon d'eau glacée dans la [Salle blanche pharmaceutique](/fr/docs/templates/pharma-cleanroom).
+Le niveau suit le bilan entre les entrées et les sorties de liquide. Le modèle simule l'eau brute et traitée dans la [Station de traitement de l'eau](/fr/docs/templates/water-treatment), le carburant dans l'[Installation d'alimentation de secours](/fr/docs/templates/backup-power) et le réservoir tampon d'eau glacée dans la [Salle blanche pharmaceutique](/fr/docs/templates/pharma-cleanroom).
 
 ## Test du modèle
 
@@ -23,7 +23,7 @@ Demandez à votre agent de lancer le test.
 <div className="miravo-prompt-blocks">
 
 ```text
-Lance la station de traitement de l'eau. Bloque la vanne d'entrée de water-treatment-tank-001 et montre-moi comment réagissent les mesures du débit entrant et du niveau.
+Lance la station de traitement de l'eau. Bloque la vanne d'entrée de water-treatment-tank-002 et montre-moi comment réagissent les mesures du débit entrant et du niveau.
 ```
 
 </div>
@@ -32,15 +32,20 @@ Pour faire le test vous-même, [installez Miravo](/fr/docs#installer-miravo-vous
 
 ```bash
 miravo start -t water-treatment -d
-miravo inject water-treatment-tank-001 inlet_valve_stuck
+miravo inject water-treatment-tank-002 inlet_valve_stuck
 ```
 
-Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `water-treatment-tank-001`. Pour annuler le défaut, ajoutez `--clear` à la commande `miravo inject`.
+Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `water-treatment-tank-002`. Pour annuler le défaut, ajoutez `--clear` à la commande `miravo inject`.
 
 ## Mesures et états
 
 | Valeur | Unité |
 | --- | --- |
+| Stock physique (`inventory_percent`) | % |
+| Transfert par l’entrée régulée (`transfer_lps`) | L/s |
+| Débit disponible par sortie (`available_lps`) | L/s |
+| Débit de fuite (`leak_lps`) | L/s |
+| Débit de déversement (`spill_lps`) | L/s |
 | Commande de remplissage et état de la pompe d'entrée | Booléen |
 | Position de la vanne de sortie et niveau du réservoir | % |
 | Fractions d'entrée et de sortie, demande de remplissage et signal de niveau haut | pu |
@@ -55,12 +60,14 @@ Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `
 - Dérive du capteur de niveau. Le niveau mesuré augmente de 4 points de pourcentage.
 - Vanne d'entrée bloquée. Le débit entrant et le niveau mesuré baissent.
 - Fuite en sortie. Le débit sortant augmente et le niveau mesuré baisse.
-- Débordement. Le débit entrant augmente et le débit sortant baisse.
+- Débordement. Le seuil de déversement baisse de cinq points de pourcentage. Le liquide au-dessus du seuil sort via `spill_lps`.
 - Panne du transmetteur de température. La mesure tombe à zéro et signale une mauvaise qualité.
 
 ## Raccordements et réglages
 
-Reliez les débits des pompes d'alimentation et les soutirages en aval pour que le niveau suive le procédé. Réglez le débit sortant maximal propre au réservoir à zéro si les soutirages représentent toute la sortie. Pour une arrivée asservie au niveau, fixez sa fermeture sous le seuil d'alarme de niveau haut. Le réservoir tampon de la salle blanche ferme à 50 % et déclenche l'alarme à 70 %.
+Avec `metered: 1`, `inventory_percent` suit le bilan physique. La dérive du capteur ne touche que `level_percent`. Utilisez `available_lps` pour limiter les soutirages. Pour un transfert régulé, reliez `source_available_lps` du réservoir récepteur à cette limite et `draw_lps` de la source à `transfer_lps` du récepteur. Le tampon de la salle blanche récupère les mêmes débits de pompe qu’il fournit.
+
+Les réservoirs à débits mesurés refusent les écritures dans `fill_command` et `outlet_valve_position`, y compris via `StartFill`, `StopFill` et `SetOutletValvePosition`. Commandez plutôt les équipements raccordés. Les réservoirs autonomes utilisent `metered: 0` par défaut et conservent les commandes locales.
 
 ## Pages liées
 

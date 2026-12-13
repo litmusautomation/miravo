@@ -41,9 +41,13 @@ Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `
 
 | Valeur | Unité |
 | --- | --- |
+| Demande d’air de préhension (`air_demand_cfm`) | cfm |
 | Commande et état de marche | Booléen |
 | Charge des axes et vide de préhension | % |
 | Durée du cycle | s |
+| Mouvement en cycles nominaux, fractions comprises (`motion_cycles`) | nombre |
+| Bacs expédiés, trajet en cours compris (`dispatched_totes`) | nombre |
+| Pièces affectées aux bacs expédiés (`committed_parts`) | nombre |
 | Puissance | kW |
 | Température de l'articulation | °C |
 | État de charge et niveau de la batterie | pu, % |
@@ -59,6 +63,8 @@ Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `
 - Trajet bloqué. Le robot mobile interrompt son travail tant que le passage est bloqué.
 
 ## Raccordements et réglages
+
+L’usine intelligente relie `completed_parts` de chaque bras à son propre `good_count`. Les deux pinces utilisent le même collecteur d’air que la presse. Le robot mobile lit le nombre de pièces conformes du bras d’emballage via `packed_parts` et se déplace par bac complet (`parts_per_tote`, 10 par défaut).
 
 Le modèle par défaut est un bras fixe. Reliez-le à la pression du collecteur du compresseur pour qu'une perte d'air comprimé affecte la prise. Choisissez la variante mobile pour simuler la décharge et la recharge de la batterie. Utilisez `Maintain` pour remettre l'usure à zéro et effacer les défauts.
 

@@ -77,6 +77,8 @@ Les membres dont le `data_type` est entier (`Int32`, `UInt16`, `UInt32`) publien
 | Un point de commande modifiable | Membre `readwrite` ou `write` |
 | Métadonnée statique | Membre `property` |
 
+Une variable accessible en écriture peut définir `read_only_when: { parameter: metered, equals: 1, fix: "Commandez plutôt l'équipement en amont." }`. Déclarez le paramètre numérique dans le modèle. Tant que sa valeur correspond, Miravo refuse les écritures directes et les méthodes qui écrivent dans le membre protégé. Par exemple, un réservoir à débits mesurés refuse `StartFill` alors qu'un réservoir autonome l'accepte.
+
 <h3 id="input-ports">Ports d'entrée</h3>
 
 Un modèle lit les autres assets par des ports d'entrée numériques. Déclarez le port dans le modèle, lisez-le avec `input: { port: name }`, puis reliez-le au membre source dans le template.
@@ -189,9 +191,37 @@ Le cycle de vie et les défauts suivent le temps simulé. `lifecycle.running_mem
 
 ### Effets de production sur les stations
 
-Un défaut peut définir `production_effect` à `stop`, `{ derate: 0.5 }` (un facteur dans ]0, 1]) ou `{ scrap: 0.3 }` (un ajout dans [0, 1]). Une étape de cycle de vie peut définir `scrap_rate_add >= 0`. Ces réglages n'agissent sur la production que pour les assets configurés comme [stations de ligne ou de flux d'usine](/fr/docs/core/production-lines).
+Un défaut peut définir `production_effect` à `stop`, `{ derate: 0.5 }` (un facteur dans ]0, 1]) ou `{ scrap: 0.3 }` (un ajout dans [0, 1]). Seul `derate` accepte une condition `when`. Par exemple, `production_effect: { derate: 0.85, when: { parameter: station_mode, equals: 1 } }` réduit la cadence uniquement lorsque le paramètre numérique `station_mode` du modèle vaut 1. Le défaut agit toujours sur les capteurs dans les autres modes.
+
+Une étape de cycle de vie peut définir `scrap_rate_add >= 0`. Ces réglages n'agissent sur la production que pour les assets configurés comme [stations de ligne ou de flux d'usine](/fr/docs/core/production-lines).
 
 Miravo ajoute les membres de station à chaque instance de station, pas au modèle partagé. Ne déclarez pas ces noms de membres dans votre modèle.
+
+### Suivi par numéro de série et entrées de station
+
+Un template peut relier une entrée du modèle à un membre de production de la même station. Par exemple, `inspection-marker` lit `last_serial_seq` via son port `accepted_serial` un sous-pas après le transfert. Le membre `serial_number` du modèle identifie l'équipement, pas la pièce.
+
+Avec `serials: { pieces_per_lot: 500 }` sur un flux, la source lance 500 pièces par lot, rebuts compris. `pieces_per_lot` accepte les entiers de 1 à 10 000. Utilisez un parcours linéaire avec une station distincte par étape `batch`, `take: 1` et `emit: 1`. Omettez les filtres de produit et `release`. Les tampons démarrent vides, ont une capacité en pièces entières et ne peuvent pas définir `expiry_s`. Seule la source s'arrête pendant `clean_min` au changement de série. Les stations en aval peuvent terminer le lot précédent.
+
+- `serial_id` et `serial_seq` identifient la pièce en cours. Sans pièce, ils valent `""` et `0`.
+- `last_serial_id`, `last_serial_seq`, `last_serial_lot_id`, `last_serial_lot_seq`, `last_serial_product_code` et `last_serial_product_id` décrivent le dernier transfert réussi. Un rebut ne le remplace pas.
+- `last_serial_history` est une chaîne JSON. À l'emballage, elle énumère toutes les étapes depuis l'usinage avec `station`, `started`, `finished`, `disposition` et `handedOff`. Si une station transfère plusieurs pièces pendant un même tick, l'instantané publié ne montre que la dernière. Pour enregistrer chaque résultat, rebuts compris, abonnez-vous à `flow:serial` sur le bus interne du moteur.
+
+La station publie toujours les compteurs de pièces (`good_count`, `scrap_count`), les temps de cycle et les durées par état pour l'OEE. Les lignes et flux existants sans `serials` ne reçoivent pas de membres de suivi par numéro de série.
+
+### Mise à jour des modèles intégrés
+
+Vérifiez les copies et surcharges locales avec `miravo models inspect <id> --raw`. Retirez `pressure_coeff` et `head_offset` des affectations de pompes. Utilisez `rated_head` en mètres et `suction_pressure_nominal` en bar.
+
+Vérifiez les liaisons et tableaux de bord pour ces identifiants locaux inchangés :
+
+| Template | Asset | Ancien modèle | Modèle actuel |
+| --- | --- | --- | --- |
+| `smart-factory` | `test-001` | `belt-conveyor` | [inspection-marker](/fr/docs/models/inspection-marker) |
+| `water-treatment` | `pump-003` | `centrifugal-pump` | [water-treatment-skid](/fr/docs/models/water-treatment-skid) |
+| `district-heating` | `accumulator-001` | `storage-tank` | [thermal-buffer](/fr/docs/models/thermal-buffer) |
+
+L'ajout ou le déplacement de membres peut décaler les adresses Modbus et S7. Après le chargement du template mis à jour, actualisez les adresses des clients depuis [Tags](/fr/docs/console/tags). Modbus ignore les chaînes, dont `last_serial_history`. Lisez `last_serial_seq`, `last_serial_lot_seq` et `last_serial_product_id` pour obtenir les identifiants numériques.
 
 ## Référence
 

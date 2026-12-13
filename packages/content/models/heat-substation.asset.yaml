@@ -20,6 +20,13 @@ parameters:
     min: 0.5
     max: 60
     unit: min
+  # Nominal flow at pipe_delay_min. Zero selects the stand-alone time delay.
+  pipe_flow_m3h:
+    type: int
+    default: 0
+    min: 0
+    max: 300
+    unit: m3/h
   design_outdoor_temp_c:
     type: float
     default: -12
@@ -43,7 +50,11 @@ inputs:
   network_supply_temp:
     default: 92
     unit: degC
-    description: "Supply temperature leaving the plant. Bind it per template to a boiler supply member; unbound it holds the default."
+    description: "Supply temperature leaving the plant before transport and losses."
+  flow_service_pu:
+    default: -1
+    unit: pu
+    description: "Share of the previous request snapshot served by the trunk. Unbound (-1) assumes a dedicated supply following the local request."
 
 methods:
   Start:
@@ -306,66 +317,8 @@ members:
         - weight: 1.0
           input:
             port: network_supply_temp
-      min: 50
+      min: 0
       max: 130
-    observation_effects:
-      - type: white_noise
-        strength: 0.002
-        scale: 60
-      - type: quantize
-        bits: 14
-
-  # Pipe transport delay from the plant (pipe_delay_min), with 1 K line loss and
-  # a 60 s pipe wall response.
-  primary_supply_temp:
-    kind: variable
-    data_type: Double
-    access: read
-    unit: degC
-    eu_range: [0, 150]
-    default: 91
-    generator:
-      type: first-order-lag
-      tau: 60
-      initial_value: 91
-      gain: 1
-      bias: -1
-      min: 50
-      max: 130
-      input:
-        generator:
-          type: transport-delay
-          delay: "$param.pipe_delay_min * 60"
-          interpolation: linear
-          input:
-            member: plant_supply_temp
-    observation_effects:
-      - type: white_noise
-        strength: 0.002
-        scale: 60
-      - type: quantize
-        bits: 14
-
-  # Delivered heat is the demand, capped by what the primary supply can transfer:
-  # capacity scales with the available temperature head (primary supply minus the
-  # secondary setpoint and a 5 K approach), 1.5x design load at the 26 K design-day head.
-  # A cold primary supply (plant stopped) therefore leaves a real shortfall.
-  heat_delivered_kw:
-    kind: variable
-    data_type: Double
-    access: read
-    unit: kW
-    eu_range: [0, 6000]
-    generator:
-      type: gate
-      enabled_member: run_command
-      disabled_value: 0
-      input:
-        generator:
-          type: expression
-          expression: "min(heat_demand_kw, $param.design_load_kw * 1.5 * max(0, primary_supply_temp - secondary_supply_setpoint - 5) / 26)"
-          min: 0
-          max: 6000
 
   hx_approach_temp:
     kind: variable
@@ -388,7 +341,7 @@ members:
           terms:
             - weight: "3.5 / $param.design_load_kw"
               input:
-                member: heat_delivered_kw
+                previous_member: heat_delivered_kw
             - weight: 1.0
               input:
                 generator:
@@ -459,6 +412,198 @@ members:
       input:
         member: valve_reference
 
+  return_target_temp:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [0, 120]
+    generator:
+      type: expression
+      expression: "max(15, secondary_supply_setpoint - 20 * heat_demand_kw / $param.design_load_kw) + hx_approach_temp"
+
+  flow_request_m3h:
+    default: 0
+    kind: variable
+    data_type: Double
+    access: read
+    unit: m3/h
+    eu_range: [0, 300]
+    generator:
+      type: expression
+      expression: >-
+        run_command * min(heat_demand_kw, control_valve_position * $param.design_load_kw / 70)
+        / (1.163 * max(25, $prev.primary_supply_temp - return_target_temp))
+
+  # Two bindings: request to dispatcher, then service fraction back to the branch.
+  dispatched_request_m3h:
+    default: 0
+    kind: variable
+    data_type: Double
+    access: read
+    unit: m3/h
+    generator: { type: expression, expression: "$prev.flow_request_m3h" }
+
+  primary_flow:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: m3/h
+    eu_range: [0, 300]
+    generator:
+      type: expression
+      expression: >-
+        $prev.dispatched_request_m3h * clamp($port.flow_service_pu, 0, 1)
+        + flow_request_m3h * clamp(-$port.flow_service_pu, 0, 1)
+
+  # Backward Euler uses the same end-of-step fluxes at both faces of each
+  # cell, even when a substep displaces several cell volumes. The clock
+  # advances only for finite-volume pipes; zero flow still loses heat.
+  pipe_elapsed_s:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: s
+    default: 0
+    generator:
+      type: integrator
+      input: { generator: { type: expression, expression: "min(1, $param.pipe_flow_m3h)" } }
+
+  cell_turnover:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: Hz
+    generator:
+      type: expression
+      expression: "min(1, $param.pipe_flow_m3h) * primary_flow / (10 * max(1, $param.pipe_flow_m3h) * $param.pipe_delay_min)"
+  supply_cell_1:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    default: 90
+    generator:
+      type: expression
+      expression: >-
+        $prev.supply_cell_1 + (pipe_elapsed_s - $prev.pipe_elapsed_s)
+        * (cell_turnover * (plant_supply_temp - $prev.supply_cell_1) - ($prev.supply_cell_1 - 10) / 45000)
+        / (1 + (pipe_elapsed_s - $prev.pipe_elapsed_s) * (cell_turnover + 1 / 45000))
+  supply_cell_2:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    default: 90
+    generator:
+      type: expression
+      expression: >-
+        $prev.supply_cell_2 + (pipe_elapsed_s - $prev.pipe_elapsed_s)
+        * (cell_turnover * (supply_cell_1 - $prev.supply_cell_2) - ($prev.supply_cell_2 - 10) / 45000)
+        / (1 + (pipe_elapsed_s - $prev.pipe_elapsed_s) * (cell_turnover + 1 / 45000))
+  supply_cell_3:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    default: 90
+    generator:
+      type: expression
+      expression: >-
+        $prev.supply_cell_3 + (pipe_elapsed_s - $prev.pipe_elapsed_s)
+        * (cell_turnover * (supply_cell_2 - $prev.supply_cell_3) - ($prev.supply_cell_3 - 10) / 45000)
+        / (1 + (pipe_elapsed_s - $prev.pipe_elapsed_s) * (cell_turnover + 1 / 45000))
+  supply_cell_4:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    default: 90
+    generator:
+      type: expression
+      expression: >-
+        $prev.supply_cell_4 + (pipe_elapsed_s - $prev.pipe_elapsed_s)
+        * (cell_turnover * (supply_cell_3 - $prev.supply_cell_4) - ($prev.supply_cell_4 - 10) / 45000)
+        / (1 + (pipe_elapsed_s - $prev.pipe_elapsed_s) * (cell_turnover + 1 / 45000))
+  supply_cell_5:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    default: 90
+    generator:
+      type: expression
+      expression: >-
+        $prev.supply_cell_5 + (pipe_elapsed_s - $prev.pipe_elapsed_s)
+        * (cell_turnover * (supply_cell_4 - $prev.supply_cell_5) - ($prev.supply_cell_5 - 10) / 45000)
+        / (1 + (pipe_elapsed_s - $prev.pipe_elapsed_s) * (cell_turnover + 1 / 45000))
+  supply_cell_6:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    default: 90
+    generator:
+      type: expression
+      expression: >-
+        $prev.supply_cell_6 + (pipe_elapsed_s - $prev.pipe_elapsed_s)
+        * (cell_turnover * (supply_cell_5 - $prev.supply_cell_6) - ($prev.supply_cell_6 - 10) / 45000)
+        / (1 + (pipe_elapsed_s - $prev.pipe_elapsed_s) * (cell_turnover + 1 / 45000))
+
+  pipe_outlet_temp:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [0, 150]
+    default: 91
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: "min(1, $param.pipe_flow_m3h)"
+          input: { member: supply_cell_6 }
+        - weight: "1 - min(1, $param.pipe_flow_m3h)"
+          input:
+            generator:
+              type: first-order-lag
+              tau: 60
+              initial_value: 91
+              gain: 1
+              bias: 0
+              min: 0
+              max: 130
+              input:
+                generator:
+                  type: transport-delay
+                  delay: "$param.pipe_delay_min * 60 * (1 - min(1, $param.pipe_flow_m3h))"
+                  interpolation: linear
+                  input: { member: plant_supply_temp }
+
+  primary_supply_temp:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [0, 150]
+    default: 91
+    generator:
+      type: expression
+      expression: "pipe_outlet_temp - (1 - min(1, $param.pipe_flow_m3h)) * clamp(pipe_outlet_temp - 10, 0, 1)"
+
+  heat_delivered_kw:
+    default: 0
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 6000]
+    generator:
+      type: expression
+      expression: >-
+        run_command * min(heat_demand_kw, min(1.163 * primary_flow * max(0, primary_supply_temp - return_target_temp),
+        $param.design_load_kw * 1.5 * max(0, primary_supply_temp - secondary_supply_setpoint - hx_approach_temp) / 26))
+
   circulation_pump_speed:
     kind: variable
     data_type: Double
@@ -491,9 +636,6 @@ members:
           max: 100
 
   # --- Secondary side ---
-  # Delivered temperature tracks the setpoint while the valve follows demand;
-  # each % of valve position away from feedforward moves it 0.35 K, and an unmet
-  # demand pulls it down 40 K per design load of shortfall (the open valve offsets about half).
   secondary_supply_temp:
     kind: variable
     data_type: Double
@@ -516,36 +658,10 @@ members:
           disabled_value: 22
           input:
             generator:
-              type: weighted-sum
-              bias: 0
-              terms:
-                - weight: 1.0
-                  input:
-                    member: secondary_supply_setpoint
-                - weight: "40 / $param.design_load_kw"
-                  input:
-                    member: heat_delivered_kw
-                - weight: "-40 / $param.design_load_kw"
-                  input:
-                    member: heat_demand_kw
-                - weight: 0.35
-                  input:
-                    member: control_valve_position
-                - weight: -0.35
-                  input:
-                    member: valve_feedforward
-                - weight: 1.0
-                  input:
-                    generator:
-                      type: mean-reverting-noise
-                      mean: 0
-                      tau: 600
-                      sigma: 0.25
-                      initial_value: 0
-                      min: -0.7
-                      max: 0.7
-              min: 15
-              max: 80
+              type: expression
+              expression: >-
+                22 + (secondary_supply_setpoint - 22 + 0.35 * max(0, control_valve_position - valve_feedforward))
+                * heat_delivered_kw / max(0.001, heat_demand_kw)
     observation_effects:
       - type: white_noise
         strength: 0.002
@@ -591,6 +707,16 @@ members:
       - type: quantize
         bits: 14
 
+  delta_t:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [0, 150]
+    generator:
+      type: expression
+      expression: "heat_delivered_kw / max(0.000000001, 1.163 * primary_flow)"
+
   primary_return_temp:
     kind: variable
     data_type: Double
@@ -598,76 +724,124 @@ members:
     unit: degC
     eu_range: [0, 150]
     generator:
-      type: first-order-lag
-      tau: 300
-      initial_value: 41
-      gain: 1
-      bias: 0
-      min: 15
-      max: 110
-      input:
-        generator:
-          type: weighted-sum
-          bias: 0
-          terms:
-            - weight: 1.0
-              input:
-                member: secondary_return_temp
-            - weight: 1.0
-              input:
-                member: hx_approach_temp
-          min: 15
-          max: 110
-    observation_effects:
-      - type: white_noise
-        strength: 0.002
-        scale: 60
-      - type: quantize
-        bits: 14
-
-  # Energy balance: Q = 1.163 kWh/(m3.K) * flow * delta-T, so flow = Q / (1.163 * dT).
-  # dT is floored at 1 K so a stopped substation reads ~0 flow instead of dividing by 0.
-  primary_flow:
-    kind: variable
-    data_type: Double
-    access: read
-    unit: m3/h
-    eu_range: [0, 600]
-    generator:
       type: expression
-      expression: "heat_delivered_kw / (1.163 * max(primary_supply_temp - primary_return_temp, 1))"
-      min: 0
-      max: 600
-    observation_effects:
-      - type: white_noise
-        strength: 0.003
-        scale: 15
-      - type: quantize
-        bits: 12
+      expression: "22 + max(run_command, -floor(-min(1, primary_flow))) * (primary_supply_temp - delta_t - 22)"
 
-  delta_t:
+  return_cell_1:
     kind: variable
     data_type: Double
     access: read
     unit: degC
-    eu_range: [0, 100]
+    default: 40
     generator:
-      type: gate
-      enabled_member: run_command
-      disabled_value: 0
-      input:
-        generator:
-          type: weighted-sum
-          bias: 0
-          terms:
-            - weight: 1.0
-              input:
-                member: primary_supply_temp
-            - weight: -1.0
-              input:
-                member: primary_return_temp
-          min: -5
-          max: 100
+      type: expression
+      expression: >-
+        $prev.return_cell_1 + (pipe_elapsed_s - $prev.pipe_elapsed_s)
+        * (cell_turnover * (primary_return_temp - $prev.return_cell_1) - ($prev.return_cell_1 - 10) / 45000)
+        / (1 + (pipe_elapsed_s - $prev.pipe_elapsed_s) * (cell_turnover + 1 / 45000))
+  return_cell_2:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    default: 40
+    generator:
+      type: expression
+      expression: >-
+        $prev.return_cell_2 + (pipe_elapsed_s - $prev.pipe_elapsed_s)
+        * (cell_turnover * (return_cell_1 - $prev.return_cell_2) - ($prev.return_cell_2 - 10) / 45000)
+        / (1 + (pipe_elapsed_s - $prev.pipe_elapsed_s) * (cell_turnover + 1 / 45000))
+  return_cell_3:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    default: 40
+    generator:
+      type: expression
+      expression: >-
+        $prev.return_cell_3 + (pipe_elapsed_s - $prev.pipe_elapsed_s)
+        * (cell_turnover * (return_cell_2 - $prev.return_cell_3) - ($prev.return_cell_3 - 10) / 45000)
+        / (1 + (pipe_elapsed_s - $prev.pipe_elapsed_s) * (cell_turnover + 1 / 45000))
+  return_cell_4:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    default: 40
+    generator:
+      type: expression
+      expression: >-
+        $prev.return_cell_4 + (pipe_elapsed_s - $prev.pipe_elapsed_s)
+        * (cell_turnover * (return_cell_3 - $prev.return_cell_4) - ($prev.return_cell_4 - 10) / 45000)
+        / (1 + (pipe_elapsed_s - $prev.pipe_elapsed_s) * (cell_turnover + 1 / 45000))
+  return_cell_5:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    default: 40
+    generator:
+      type: expression
+      expression: >-
+        $prev.return_cell_5 + (pipe_elapsed_s - $prev.pipe_elapsed_s)
+        * (cell_turnover * (return_cell_4 - $prev.return_cell_5) - ($prev.return_cell_5 - 10) / 45000)
+        / (1 + (pipe_elapsed_s - $prev.pipe_elapsed_s) * (cell_turnover + 1 / 45000))
+  return_cell_6:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    default: 40
+    generator:
+      type: expression
+      expression: >-
+        $prev.return_cell_6 + (pipe_elapsed_s - $prev.pipe_elapsed_s)
+        * (cell_turnover * (return_cell_5 - $prev.return_cell_6) - ($prev.return_cell_6 - 10) / 45000)
+        / (1 + (pipe_elapsed_s - $prev.pipe_elapsed_s) * (cell_turnover + 1 / 45000))
+
+  network_return_temp:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    generator:
+      type: expression
+      expression: >-
+        min(1, $param.pipe_flow_m3h) * return_cell_6
+        + (1 - min(1, $param.pipe_flow_m3h)) * (primary_return_temp - clamp(primary_return_temp - 10, 0, 0.5))
+
+  return_enthalpy_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    generator: { type: expression, expression: "1.163 * primary_flow * network_return_temp" }
+
+  line_loss_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    generator:
+      type: expression
+      expression: >-
+        (1 - min(1, $param.pipe_flow_m3h)) * 1.163 * primary_flow
+        * (pipe_outlet_temp - primary_supply_temp + primary_return_temp - network_return_temp)
+        + 1.163 * $param.pipe_flow_m3h * $param.pipe_delay_min * 10 / 45000
+        * (supply_cell_1 + supply_cell_2 + supply_cell_3
+        + supply_cell_4 + supply_cell_5 + supply_cell_6
+        + return_cell_1 + return_cell_2 + return_cell_3
+        + return_cell_4 + return_cell_5 + return_cell_6 - 12 * 10)
+
+  pipe_charge_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    generator:
+      type: expression
+      expression: "1.163 * primary_flow * (plant_supply_temp - network_return_temp) - heat_delivered_kw - line_loss_kw"
 
   heat_energy_total:
     kind: variable
@@ -678,7 +852,7 @@ members:
     generator:
       type: integrator
       initial_value: 0
-      gain: 0.00027778
+      gain: 0.0002777777777777778
       bias_rate: 0
       min: 0
       max: 100000000
@@ -781,7 +955,7 @@ faults:
       condition: "circulation_pump_speed > 20 AND delta_t > 30"
       rate_per_hour: 0.9
     effects:
-      primary_return_temp: { offset: 15, onset_s: 120, recovery_s: 300, duration_s: 3600 }
+      return_target_temp: { offset: 15, onset_s: 120, recovery_s: 300, duration_s: 3600 }
 
 lifecycle:
   running_member: running

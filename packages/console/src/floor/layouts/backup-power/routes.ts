@@ -1,6 +1,7 @@
 import { HALL_ENTRY_PLATE } from "../../geometry/datahall";
 import { GEN_AIR_R, GEN_FUEL_R } from "../../geometry/genset";
 import type { PipeLayout, PipePost, PipeRoute } from "../../geometry/pipes";
+import { RECEIVER_IN, RECEIVER_OUT } from "../../geometry/plant-skids";
 import { FILL_VALVE_LENGTH } from "../../geometry/power-yard";
 import { tankPort } from "../../geometry/tank";
 import type { Vec3 } from "../../kit/types";
@@ -24,6 +25,7 @@ import {
   PLANT,
   POWER,
   PUMPS,
+  RECEIVER_AT,
   SUCTION_FACE,
   SUPPLY_Z,
   VALVE_X,
@@ -54,13 +56,14 @@ const valveEnd = VALVE_Y0 + FILL_VALVE_LENGTH;
 const AIR_LANE_X = -366;
 const AIR_Y = -250;
 const AIR_Z = airA[2];
-const airStepOut = 16;
+const receiverIn = plus(RECEIVER_AT, RECEIVER_IN);
+const receiverOut = plus(RECEIVER_AT, RECEIVER_OUT);
 const compressorOut: Vec3 = [
   COMPRESSOR_AT[0] + COMPRESSOR_OUT[0] - COMPRESSOR_LOCAL[0],
   COMPRESSOR_AT[1] + COMPRESSOR_OUT[1] - COMPRESSOR_LOCAL[1],
   COMPRESSOR_OUT[2],
 ];
-const airStep = compressorOut[1] + airStepOut;
+const airStep = receiverOut[1] - 44;
 
 const [chillerA = [0, 0], chillerB = [0, 0]] = CHILLERS;
 const [duty = [0, 0], standby = [0, 0]] = PUMPS;
@@ -108,21 +111,32 @@ const ROUTES: readonly PipeRoute[] = [
   { id: "fuel:b", medium: "fuel", r: GEN_FUEL_R, pts: [[fuelB[0], HDR_Y, FUEL_Z], fuelB] },
   // start air, drawn before the fuel branches it crosses
   {
+    id: "air:charge",
+    medium: "air",
+    r: GEN_AIR_R,
+    pts: [
+      compressorOut,
+      at(compressorOut, null, -8, null),
+      [AIR_LANE_X, -8, compressorOut[2]],
+      at(receiverIn, AIR_LANE_X, null, null),
+      receiverIn,
+    ],
+  },
+  {
     id: "air:main",
     medium: "air",
     r: GEN_AIR_R,
     bend: 8,
     pts: [
-      compressorOut,
-      at(compressorOut, null, airStep, null),
-      [AIR_LANE_X, airStep, compressorOut[2]],
+      receiverOut,
+      at(receiverOut, null, airStep, null),
       [AIR_LANE_X, airStep, AIR_Z],
       [AIR_LANE_X, AIR_Y, AIR_Z],
       [airA[0], AIR_Y, AIR_Z],
     ],
   },
   {
-    id: "air:ab",
+    id: "air:bc",
     medium: "air",
     r: GEN_AIR_R,
     pts: [

@@ -14,7 +14,7 @@ import { Card, Cards } from "fumadocs-ui/components/card";
   />
 </div>
 
-Tank level follows the balance of incoming and outgoing liquid. The model covers raw and treated water in the [Water Treatment Plant](/docs/templates/water-treatment), fuel in [Backup Power Facility](/docs/templates/backup-power), heat storage in [District Heating](/docs/templates/district-heating) and the chilled-water buffer in the [Pharma Cleanroom](/docs/templates/pharma-cleanroom).
+Tank level follows the balance of incoming and outgoing liquid. The model covers raw and treated water in the [Water Treatment Plant](/docs/templates/water-treatment), fuel in [Backup Power Facility](/docs/templates/backup-power) and the chilled-water buffer in the [Pharma Cleanroom](/docs/templates/pharma-cleanroom).
 
 ## Model test
 
@@ -23,7 +23,7 @@ Ask your agent to run the test.
 <div className="miravo-prompt-blocks">
 
 ```text
-Start the water treatment plant. Stick the inlet valve on water-treatment-tank-001 and show me how the inflow and level readings respond.
+Start the water treatment plant. Stick the inlet valve on water-treatment-tank-002 and show me how the inflow and level readings respond.
 ```
 
 </div>
@@ -32,15 +32,20 @@ To run the test yourself, [install Miravo](/docs#install-miravo-yourself) and ru
 
 ```bash
 miravo start -t water-treatment -d
-miravo inject water-treatment-tank-001 inlet_valve_stuck
+miravo inject water-treatment-tank-002 inlet_valve_stuck
 ```
 
-In the Console, open [**Assets**](/docs/console/assets) and select `water-treatment-tank-001`. To clear the fault, add `--clear` to the `miravo inject` command.
+In the Console, open [**Assets**](/docs/console/assets) and select `water-treatment-tank-002`. To clear the fault, add `--clear` to the `miravo inject` command.
 
 ## Readings and states
 
 | Value | Unit |
 | --- | --- |
+| Physical inventory (`inventory_percent`) | % |
+| Controlled inlet transfer (`transfer_lps`) | L/s |
+| Available flow per outlet (`available_lps`) | L/s |
+| Leak flow (`leak_lps`) | L/s |
+| Spill flow (`spill_lps`) | L/s |
 | Fill command and inlet pump state | Boolean |
 | Outlet valve position and tank level | % |
 | Inlet and outlet fractions, fill demand and high-level signal | pu |
@@ -55,12 +60,14 @@ In the Console, open [**Assets**](/docs/console/assets) and select `water-treatm
 - Level sensor drift. The indicated level rises 4 percentage points.
 - Stuck inlet valve. Inflow drops and the indicated level falls.
 - Outlet leak. Outflow rises and the indicated level falls.
-- Overflow. Inflow rises and outflow falls.
+- Overflow. The spill threshold drops by five percentage points. Liquid above the threshold leaves as `spill_lps`.
 - Temperature transmitter failure. The reading drops to zero and reports bad quality.
 
 ## Connections and settings
 
-Connect incoming pump flows and downstream draws to make level follow your process. Set the tank's own maximum outflow to zero if the downstream draws account for all outflow. With a level-controlled inlet, set the inlet shutoff below the high-level alarm. The Pharma Cleanroom buffer closes at 50% and alarms at 70%.
+With `metered: 1`, `inventory_percent` tracks the physical balance. Sensor drift affects `level_percent` only. Use `available_lps` to limit downstream draws. For a controlled transfer, bind the receiving tank’s `source_available_lps` to this limit and the source’s `draw_lps` to the receiver’s `transfer_lps`. The Pharma Cleanroom buffer returns the same pump flows it draws.
+
+Metered tanks reject writes to `fill_command` and `outlet_valve_position`, including `StartFill`, `StopFill` and `SetOutletValvePosition`. Control the connected equipment instead. Standalone tanks default to `metered: 0` and keep the local controls.
 
 ## Related pages
 

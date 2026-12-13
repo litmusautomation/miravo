@@ -1,7 +1,7 @@
 import type { MemberScalar, MemberWriteFailureReason, ParameterDefinition } from "@miravo/shared";
 import { isScalarCompatibleWithDataType, MiravoError } from "@miravo/shared";
 import type { AssetNode } from "./asset-graph.ts";
-import type { CompiledModel } from "./model-compiler.ts";
+import type { CompiledMember, CompiledModel } from "./model-compiler.ts";
 import { isBoundRangePhrase, numericOverrideError } from "./parameter-validation.ts";
 
 interface ParameterWriteValidationResult {
@@ -23,6 +23,11 @@ interface MemberWriteValidationResult {
 }
 
 const isCompatibleMemberValue = isScalarCompatibleWithDataType;
+
+export function activeReadOnlyGuard(asset: AssetNode, member: CompiledMember | undefined) {
+  const guard = member?.readOnlyWhen;
+  return guard && asset.parameters[guard.parameter] === guard.equals ? guard : undefined;
+}
 
 function isNumericParameterDefinition(
   parameter: ParameterDefinition | undefined,
@@ -181,6 +186,19 @@ export class AssetRuntimeWriters {
         error: new MiravoError(
           `setMemberValue("${assetId}", "${memberName}"): "${memberName}" is not writable.`,
           'Set the member access to "readwrite" or "write" to allow runtime writes.',
+        ),
+        context: `setMemberValue asset="${assetId}"`,
+      };
+    }
+
+    const guard = activeReadOnlyGuard(asset, member);
+    if (guard) {
+      return {
+        success: false,
+        reason: "not-writable",
+        error: new MiravoError(
+          `setMemberValue("${assetId}", "${memberName}"): read-only while ${guard.parameter}=${guard.equals}.`,
+          guard.fix,
         ),
         context: `setMemberValue asset="${assetId}"`,
       };

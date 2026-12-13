@@ -7,6 +7,7 @@ import type {
 } from "@miravo/shared";
 import { MiravoError } from "@miravo/shared";
 import type { AssetNode } from "../asset-graph.ts";
+import type { EventBus } from "../event-bus.ts";
 import type { SchedulerRuntime } from "../scheduler-helpers.ts";
 import { calendarAt, type Shifts } from "./calendar.ts";
 import { productionEffects } from "./effects.ts";
@@ -78,8 +79,11 @@ export class LineRuntime {
   readonly #pendingInitial = new Map<string, MemberChanged[]>();
   readonly #cycleRngs = new Map<string, SeededRNG>();
   readonly #plants: PlantFlowRuntime;
-  constructor(private readonly runtime: SchedulerRuntime) {
-    this.#plants = new PlantFlowRuntime(runtime);
+  constructor(
+    private readonly runtime: SchedulerRuntime,
+    bus: EventBus,
+  ) {
+    this.#plants = new PlantFlowRuntime(runtime, bus);
   }
 
   validate(template: MiravoTemplate): void {
@@ -169,7 +173,7 @@ export class LineRuntime {
    * hold room (curing room) also runs while blocked or empty, and stops only for a fault or a stop.
    */
   stationRuns(id: string, state: unknown): boolean {
-    return this.#plants.stageOf(id)?.mode === "hold" ? holdRuns(state) : state === "running";
+    return this.#plants.stageOf(id)?.config.mode === "hold" ? holdRuns(state) : state === "running";
   }
   stationLine(id: string): string | undefined {
     return (
@@ -191,7 +195,9 @@ export class LineRuntime {
   /** Names of the members the line layer publishes for a station. */
   stationMemberNames(id: string): ReadonlySet<string> {
     const stage = this.#plants.stageOf(id);
-    return stage ? plantMemberNames(stage) : new Set(PRODUCTION_MEMBERS.keys());
+    return stage
+      ? plantMemberNames(stage.config, stage.tracked)
+      : new Set(PRODUCTION_MEMBERS.keys());
   }
   flowLots(name: string): readonly LotReport[] {
     return this.#plants.lots(name);

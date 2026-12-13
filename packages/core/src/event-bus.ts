@@ -1,5 +1,6 @@
 import type { AssetGraphDelta, AssetGraphSnapshot } from "@miravo/shared";
 import mitt from "mitt";
+import type { SerialCompletion } from "./line/plant-flow-types.ts";
 
 // mitt requires a Record-compatible type (interfaces lack implicit index signatures)
 type MiravoEvents = {
@@ -11,6 +12,9 @@ type MiravoEvents = {
     readonly graph: AssetGraphSnapshot;
     readonly delta: AssetGraphDelta;
   };
+
+  /** Every tracked piece handed off or scrapped, including intermediate cycles within a tick. */
+  "flow:serial": SerialCompletion;
 
   "asset:created": {
     readonly id: string;

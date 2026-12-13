@@ -14,7 +14,7 @@ import { Card, Cards } from "fumadocs-ui/components/card";
   />
 </div>
 
-La bande accélère et transporte les pièces entre les détecteurs d'entrée et de sortie. L'[Usine intelligente](/fr/docs/templates/smart-factory) l'utilise aux postes de lavage et d'inspection.
+La bande accélère et transporte les pièces entre les détecteurs d'entrée et de sortie. L'[Usine intelligente](/fr/docs/templates/smart-factory) l'utilise au lavage. Une [cellule d'inspection](/fr/docs/models/inspection-marker) distincte marque les pièces acceptées après pressage.
 
 ## Test du modèle
 
@@ -41,6 +41,7 @@ Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `
 
 | Valeur | Unité |
 | --- | --- |
+| Pièces transférées (`transferred_parts`) | nombre |
 | Consigne, référence et vitesse mesurée | m/s |
 | Commande et état de marche, présence d'une pièce aux deux extrémités | Booléen |
 | Signaux de détection et de transfert des pièces | pu |
@@ -54,13 +55,15 @@ Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `
 ## Modes de panne
 
 - Désalignement de la bande. Le courant et la tension augmentent pendant 15 minutes simulées avant la panne. La tension présente ensuite un pic et le moteur tire plus de courant.
-- Patinage de la bande. La bande ralentit et le courant moteur présente un pic.
+- Patinage de la bande. La bande ralentit et le courant moteur présente un pic. Le patinage réduit aussi la cadence du poste à 85 % uniquement en mode `station_mode: 1`.
 - Défaillance du roulement. Le tambour de tête chauffe, la tension augmente et la production s'arrête.
 - Défaillance de l'entraînement. Le courant et la température du tambour augmentent d'abord. La bande perd ensuite sa vitesse en 10 secondes et la production reste arrêtée jusqu'à l'effacement du défaut.
 
 ## Raccordements et réglages
 
-La bande fait 20 m de long par défaut, avec une vitesse nominale de 1,5 m/s. Utilisez `SetSpeed` pour modifier la consigne et `Maintain` pour remettre l'usure à zéro et effacer les défauts.
+Dans l’usine intelligente, `station_mode: 1` lie la présence au cycle de la station et `transferred_parts` au nombre de pièces conformes. La recette fixe la vitesse. Miravo refuse les écritures dans `speed_setpoint`, y compris les appels à `SetSpeed`, `Start` et `Stop`. Utilisez `run_command` pour arrêter ou redémarrer la bande.
+
+La bande autonome mesure 20 m et avance à 1,5 m/s par défaut. Utilisez `SetSpeed` pour modifier la vitesse et `Maintain` pour effacer les défauts et remettre l’usure à zéro.
 
 ## Pages liées
 

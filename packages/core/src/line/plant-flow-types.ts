@@ -58,8 +58,35 @@ export interface Lot {
   flagged: boolean;
 }
 
+interface SerialStep {
+  readonly station: string;
+  readonly started: number;
+  readonly finished: number;
+  readonly disposition: "good" | "scrap";
+  readonly handedOff: number | null;
+}
+
+export interface Serial {
+  readonly serialId: string;
+  readonly serialSeq: number;
+  history: readonly SerialStep[];
+}
+
+/** One station outcome, with simulation times in seconds from the start of the simulation. */
+export interface SerialCompletion extends Readonly<Serial> {
+  readonly flow: string;
+  readonly runId: string;
+  readonly station: string;
+  readonly disposition: "good" | "scrap";
+  readonly lotId: string;
+  readonly lotSeq: number;
+  readonly productCode: string;
+  readonly productId: number;
+}
+
 /** A FIFO run of one lot in a buffer or hold. */
 export interface Run {
+  readonly serial?: Serial | undefined;
   readonly lot: Lot;
   readonly product: PlantProduct;
   units: number;
@@ -84,6 +111,7 @@ export interface Effects {
 
 /** Work a station holds: one batch cycle, one lot being run, or one lot being created. */
 export interface Work {
+  serial?: Serial;
   readonly lot: Lot;
   /** Input units this work took (batch) or has consumed so far (rate). */
   taken: number;
@@ -117,6 +145,9 @@ export interface FlowStation {
   actual: number;
   phase: "idle" | "cycle" | "out";
   work: Work | undefined;
+  openLot?: Lot | undefined;
+  lastSerial?: SerialCompletion;
+  lastHistory?: string;
   progress: number;
   started: number;
   factor: number;
@@ -150,6 +181,7 @@ export interface Shipping {
 }
 
 export interface Stage {
+  readonly tracked: boolean;
   readonly config: PlantStage;
   readonly id: string;
   readonly stations: FlowStation[];
@@ -165,6 +197,7 @@ export interface Stage {
 }
 
 export interface FlowEnv {
+  completed(event: SerialCompletion): void;
   effectsOf(stationId: string, baseScrap: number): Effects;
   manualStop(stationId: string): boolean;
   hasAsset(stationId: string): boolean;

@@ -41,6 +41,8 @@ In the Console, open [**Assets**](/docs/console/assets) and select `sub-hospital
 
 | Value | Unit |
 | --- | --- |
+| Supply and return losses (`line_loss_kw`) | kW |
+| Rate of heat storage in pipes (`pipe_charge_kw`) | kW |
 | Run command and running state | Boolean |
 | Occupancy | pu |
 | Outdoor, plant supply, primary and secondary temperatures | °C |
@@ -59,7 +61,9 @@ In the Console, open [**Assets**](/docs/console/assets) and select `sub-hospital
 
 ## Connections and settings
 
-Feed boiler supply temperature to each substation and set its pipe delay to see when a boiler fault reaches each customer. Without a connection, the model uses 92 °C. You can also share one outdoor temperature across customers.
+In District Heating, the [thermal buffer](/docs/models/thermal-buffer) supplies `network_supply_temp` and `flow_service_pu`. With `pipe_flow_m3h` set to the design flow, actual flow determines travel time in both directions. The pipe clock (`pipe_elapsed_s`, in seconds) keeps running when flow stops because the water still loses heat. `line_loss_kw` counts heat lost along both pipes. `pipe_charge_kw` tracks heat entering or leaving the pipes’ stored water.
+
+Compare `heat_delivered_kw` with 1.163 times `primary_flow` in m³/h times `delta_t` in kelvin. Use the local primary temperatures, not the plant supply and network return. Unbound supply defaults to 92 °C.
 
 ## Related pages
 

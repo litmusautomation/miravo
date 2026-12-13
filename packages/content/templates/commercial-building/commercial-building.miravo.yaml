@@ -1,23 +1,7 @@
-# COMMERCIAL BUILDING — Building Management System (BMS)
-#
-# Simulates a three-floor office tower with per-floor HVAC rooftop
-# units, a central chilled water plant, a hot water heating loop,
-# and an emergency diesel generator.
-#
-# Each floor has its own RTU with occupancy-driven cooling. Floor 3
-# RTU is 12,000 hours old — expect elevated power draw and supply
-# air temp from lifecycle degradation. The boiler has 7000 hours
-# (degraded stage likely) with rising fuel consumption and CO.
-#
-# The diesel generator stays in standby (run_command=false) by
-# default — start it via the Start method to simulate a power outage.
-#
-# 10 assets · 6 unique models · ~130 tags
-
 kind: MiravoTemplate
 version: "1"
 name: "Commercial Building BMS"
-description: "Three-floor commercial building with rooftop HVAC per floor, chilled water plant, hot water heating loop, emergency backup generator, and mixed equipment ages."
+description: "Three office floors share weather, occupancy controls, chilled and hot water plants, and common ventilation. Electric and gas meters track consumption. The standby diesel exercises on an isolated load bank."
 
 namespace:
   enterprise: miravo-facilities
@@ -32,142 +16,251 @@ protocols:
     port: 1502
 
 areas:
-  # ── HVAC ─────────────────────────────────────────────────────
-  # Each floor has a dedicated rooftop unit. Floor 1 is recently
-  # installed, floor 2 has moderate wear, floor 3 is aging and
-  # will show higher power draw and warmer supply air from
-  # degraded compressor performance.
   - name: hvac
-    protocol_scope: [opcua] # BMS-connected rooftop units
+    protocol_scope: [opcua]
     lines:
       - name: floor-1
         assets:
-          - model: hvac-rtu # New unit — baseline performance
+          - model: hvac-rtu
+            id: rtu-001
             count: 1
-            variation: 0.03
-            parameters:
-              rated_airflow_cfm: 4500
-              cooling_capacity_kw: 32
+            variation: 0
+            parameters: { hydronic_mode: 1, rated_airflow_cfm: 4500, cooling_capacity_kw: 32 }
+            inputs: &floor_inputs
+              occupancy_pu: { asset: bms-001, member: occupancy_pu }
+              outdoor_temp_c: { asset: weather-001, member: dry_bulb_temp }
+              ventilation_command_rpm: { asset: bms-001, member: ventilation_rpm }
+              ventilation_feedback_rpm:
+                - { asset: motor-001, member: speed_feedback }
+                - { asset: motor-002, member: speed_feedback }
+              cooling_water_c: { asset: chiller-001, member: supply_temp }
+              cooling_service_pu: { asset: chiller-001, member: cooling_service_pu }
+              heating_water_c: { asset: boiler-001, member: supply_temperature }
+              heating_service_pu: { asset: boiler-001, member: heating_service_pu }
       - name: floor-2
         assets:
-          - model: hvac-rtu # Moderate wear
+          - model: hvac-rtu
+            id: rtu-002
             count: 1
-            variation: 0.03
+            variation: 0
             starting_hours: 8000
-            parameters:
-              rated_airflow_cfm: 5200
-              cooling_capacity_kw: 38
+            parameters: { hydronic_mode: 1, rated_airflow_cfm: 5200, cooling_capacity_kw: 38 }
+            inputs: *floor_inputs
       - name: floor-3
         assets:
-          - model: hvac-rtu # Aging — degraded performance
+          - model: hvac-rtu
+            id: rtu-003
             count: 1
-            variation: 0.03
+            variation: 0
             starting_hours: 12000
-            parameters:
-              rated_airflow_cfm: 5200
-              cooling_capacity_kw: 38
+            parameters: { hydronic_mode: 1, rated_airflow_cfm: 5200, cooling_capacity_kw: 38 }
+            inputs: *floor_inputs
+      - name: controls
+        assets:
+          - model: weather-station
+            id: weather-001
+            count: 1
+            variation: 0
+            parameters: { mean_temp_c: 16, daily_swing_c: 9 }
+          - model: building-controls
+            id: bms-001
+            count: 1
+            variation: 0
+            inputs:
+              floor_1_pu: { asset: rtu-001, member: occupied_fraction }
+              floor_2_pu: { asset: rtu-002, member: occupied_fraction }
+              floor_3_pu: { asset: rtu-003, member: occupied_fraction }
+              airflow_cfm:
+                - { asset: rtu-001, member: supply_airflow_cfm }
+                - { asset: rtu-002, member: supply_airflow_cfm }
+                - { asset: rtu-003, member: supply_airflow_cfm }
 
-  # ── CHILLED WATER ────────────────────────────────────────────
-  # Central chiller plant serving AHU coils across all floors.
-  # The chiller supplies 7°C chilled water; the pump circulates
-  # it through building risers. Pump has 4000 hours on it.
   - name: chilled-water
-    protocol_scope: [opcua] # Chiller plant PLC
+    protocol_scope: [opcua]
     lines:
       - name: plant
         assets:
-          - model: industrial-chiller # Central chiller (35 hours)
+          - model: industrial-chiller
             id: chiller-001
             count: 1
-            variation: 0.03
+            variation: 0
             starting_hours: 35
             parameters:
-              cooling_capacity_kw: 50
+              local_loop: 1
+              cooling_capacity_kw: 110
               supply_temp_setpoint_c: 7
-          - model: centrifugal-pump # CHW circulation pump
+              stage1_on_load_pu: 0.02
+              stage1_off_load_pu: 0.005
+            inputs:
+              coil_cooling_kw:
+                - { asset: rtu-001, member: cooling_delivered_kw }
+                - { asset: rtu-002, member: cooling_delivered_kw }
+                - { asset: rtu-003, member: cooling_delivered_kw }
+              load_demand_kw:
+                - { asset: rtu-001, member: cooling_request_kw }
+                - { asset: rtu-002, member: cooling_request_kw }
+                - { asset: rtu-003, member: cooling_request_kw }
+              flow_m3h: { asset: pump-001, member: flow_rate }
+          - model: centrifugal-pump
             id: pump-001
             count: 1
-            variation: 0.04
+            variation: 0
             starting_hours: 4000
-            parameters:
-              rated_flow: 40
-              rated_head: 20
-              motor_power_kw: 7.5
+            parameters: { flow_follow: 1, rated_flow: 18, rated_head: 20, motor_power_kw: 2.2 }
+            inputs:
+              flow_demand_lpm: { asset: chiller-001, member: flow_demand_lpm }
 
-  # ── HEATING ──────────────────────────────────────────────────
-  # Hot water boiler with circulation pump for perimeter heating
-  # radiators. The boiler has 7000 hours — expect degraded fuel
-  # efficiency and elevated CO. The circulation pump is newer.
   - name: heating
-    protocol_scope: [opcua] # Boiler room on BMS PLC
+    protocol_scope: [opcua]
     lines:
       - name: boiler-room
         assets:
-          - model: hot-water-boiler # 2+ seasons of operation
+          - model: hot-water-boiler
             id: boiler-001
             count: 1
-            variation: 0.03
+            variation: 0
             starting_hours: 7000
             parameters:
-              rated_output_kw: 600
-              supply_temp_setpoint_c: 78
+              metered_heat: 1
+              local_loop: 1
+              demand_follow: 1
+              rated_output_kw: 100
+              supply_temp_setpoint_c: 68
+              return_temp_design_c: 60
               rated_pressure_bar: 3.5
-          - model: centrifugal-pump # Heating loop circulation
+            inputs:
+              coil_heat_kw:
+                - { asset: rtu-001, member: heating_delivered_kw }
+                - { asset: rtu-002, member: heating_delivered_kw }
+                - { asset: rtu-003, member: heating_delivered_kw }
+              load_a_kw:
+                - { asset: rtu-001, member: heating_request_kw }
+                - { asset: rtu-002, member: heating_request_kw }
+                - { asset: rtu-003, member: heating_request_kw }
+              flow_m3h: { asset: pump-002, member: flow_rate }
+          - model: centrifugal-pump
             id: pump-002
-            protocol_scope: [mqtt] # IoT-connected circulator pump
+            protocol_scope: [mqtt]
             count: 1
-            variation: 0.03
-            parameters:
-              rated_flow: 30
-              rated_head: 12
-              motor_power_kw: 4
+            variation: 0
+            parameters: { flow_follow: 1, rated_flow: 11, rated_head: 12, motor_power_kw: 1 }
+            inputs:
+              flow_demand_lpm: { asset: boiler-001, member: flow_demand_lpm }
 
-  # ── ELECTRICAL ───────────────────────────────────────────────
-  # Two AHU supply fan motors (5.5 kW each, aged) plus an
-  # emergency diesel generator in standby. The generator boots
-  # stopped — use the Start method to simulate emergency power.
   - name: electrical
     lines:
       - name: ahu-fans
-        protocol_scope: [modbus] # Fan VFDs via Modbus TCP
+        protocol_scope: [modbus]
         assets:
-          - model: ac-induction-motor # AHU supply fan A (aged)
+          - model: ac-induction-motor
             id: motor-001
             count: 1
-            variation: 0.03
+            variation: 0
             starting_hours: 5000
             parameters:
-              rated_power_kw: 5.5
-              rated_rpm: 1450
-              rated_current: 11
-          - model: ac-induction-motor # AHU supply fan B (aged)
+              {
+                drive_follow: 1,
+                impeller_load: 1,
+                rated_power_kw: 5.5,
+                rated_rpm: 1450,
+                rated_current: 11,
+              }
+            inputs:
+              drive_speed_rpm: { asset: bms-001, member: ventilation_rpm, pipe: false }
+          - model: ac-induction-motor
             id: motor-002
             count: 1
-            variation: 0.03
+            variation: 0
             starting_hours: 5000
             parameters:
-              rated_power_kw: 5.5
-              rated_rpm: 1450
-              rated_current: 11
+              {
+                drive_follow: 1,
+                impeller_load: 1,
+                rated_power_kw: 5.5,
+                rated_rpm: 1450,
+                rated_current: 11,
+              }
+            inputs:
+              drive_speed_rpm: { asset: bms-001, member: ventilation_rpm, pipe: false }
       - name: emergency-power
-        protocol_scope: [mqtt] # Remote genset monitoring gateway
+        protocol_scope: [mqtt]
         assets:
-          - model: diesel-generator # Standby emergency genset
+          - model: diesel-generator
             count: 1
             variation: 0.02
-            parameters:
-              rated_power_kva: 500
-              fuel_capacity_l: 2000
+            parameters: { rated_power_kva: 500, fuel_capacity_l: 2000 }
+      - name: metering
+        protocol_scope: [opcua]
+        assets:
+          - model: utility-meter
+            id: floor-1-meter
+            count: 1
+            variation: 0
+            parameters: { residual_kw: 0 }
+            inputs:
+              load_kw:
+                - { asset: rtu-001, member: power_draw }
+                - { asset: bms-001, member: floor_1_load_kw }
+          - model: utility-meter
+            id: floor-2-meter
+            count: 1
+            variation: 0
+            parameters: { residual_kw: 0 }
+            inputs:
+              load_kw:
+                - { asset: rtu-002, member: power_draw }
+                - { asset: bms-001, member: floor_2_load_kw }
+          - model: utility-meter
+            id: floor-3-meter
+            count: 1
+            variation: 0
+            parameters: { residual_kw: 0 }
+            inputs:
+              load_kw:
+                - { asset: rtu-003, member: power_draw }
+                - { asset: bms-001, member: floor_3_load_kw }
+          - model: utility-meter
+            id: plant-meter
+            count: 1
+            variation: 0
+            parameters: { residual_kw: 0, nominal_voltage_v: 400, base_power_factor: 0.9 }
+            inputs:
+              load_kw:
+                - { asset: chiller-001, member: power_draw }
+                - { asset: motor-001, member: power_draw }
+                - { asset: motor-002, member: power_draw }
+              load_current_a:
+                - { asset: pump-001, member: motor_current }
+                - { asset: pump-002, member: motor_current }
+          - model: utility-meter
+            id: electric-main
+            count: 1
+            variation: 0
+            parameters: { residual_kw: 0 }
+            inputs:
+              load_kw:
+                - { asset: floor-1-meter, member: power_kw }
+                - { asset: floor-2-meter, member: power_kw }
+                - { asset: floor-3-meter, member: power_kw }
+                - { asset: plant-meter, member: power_kw }
+          - model: utility-meter
+            id: gas-main
+            count: 1
+            variation: 0
+            parameters: { medium_gas: 1, residual_m3h: 0 }
+            inputs:
+              load_m3h: { asset: boiler-001, member: fuel_flow }
 
-# Pipework the simulation does not bind: each circulation pump delivers into its source, and the
-# chilled-water loop runs from the chiller through both air-handler fans and back to its pump.
+# The shared service fractions and flow measurements are signal ports.
 pipes:
   - { from: pump-001, to: chiller-001, medium: coolant }
+  - { from: chiller-001, to: rtu-001, medium: coolant }
+  - { from: chiller-001, to: rtu-002, medium: coolant }
+  - { from: chiller-001, to: rtu-003, medium: coolant }
   - { from: pump-002, to: boiler-001, medium: heat }
-  - { from: chiller-001, to: motor-001, medium: coolant }
-  - { from: chiller-001, to: motor-002, medium: coolant }
-  - { from: motor-001, to: pump-001, medium: coolant }
-  - { from: motor-002, to: pump-001, medium: coolant }
+  - { from: boiler-001, to: rtu-001, medium: heat }
+  - { from: boiler-001, to: rtu-002, medium: heat }
+  - { from: boiler-001, to: rtu-003, medium: heat }
 
 settings:
   tick_interval_ms: 1000

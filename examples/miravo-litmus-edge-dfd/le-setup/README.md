@@ -76,7 +76,7 @@ LE_ADMIN_PASSWORD=YourStrongPassword1!
 LITMUS_EDGE_LICENSE_KEY=1234-5678-9012-3456
 ```
 
-On success, le-setup writes the generated API token to the `acme-le-bootstrap` Docker volume, outside the checkout. Miravo mounts the volume read-only and uses the token to save the Litmus Edge target in its console. Grafana starts after le-setup exits 0.
+On success, le-setup writes the generated API token to the `detroit-v2-le-bootstrap` Docker volume, outside the checkout. Miravo mounts the volume read-only and uses the token to save the Litmus Edge target in its console. Grafana starts after le-setup exits 0.
 
 To run standalone:
 
@@ -114,7 +114,7 @@ Check logs: `docker logs le-setup`. Common causes:
 | Symptom                                                   | Cause                                                          | Fix                                                                                            |
 | --------------------------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | `readiness/boot: timed out after 300000ms`                | LE took more than 5 minutes to boot                            | Check `docker logs litmus-edge`; increase memory/CPU allocation                                |
-| `login failed with both configured and default passwords` | Wrong `LE_ADMIN_PASSWORD`                                      | Verify the password; delete the `acme-le-data` volume and restart to wipe LE state                  |
+| `login failed with both configured and default passwords` | Wrong `LE_ADMIN_PASSWORD`                                      | Verify the password; delete the `detroit-v2-le-data` volume and restart to wipe LE state                  |
 | `driver "X" not found in LE`                              | Template references a driver not installed in this LE build    | Check DeviceHub → Drivers in the LE UI                                                         |
 | `failed to write /data/.env`                              | Bootstrap volume is missing or not writable                   | Mount a new named volume at `/data` so Docker initializes it from the setup image.             |
 | Analytics groups timeout                                  | Analytics or Stats wasn't ready when the template was uploaded | Restart le-setup: `docker compose restart le-setup`                                            |

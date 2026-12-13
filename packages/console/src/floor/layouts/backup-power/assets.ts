@@ -2,6 +2,8 @@ import { type PathRole, resolveByPath } from "../by-path";
 import type { FloorThing, Resolution, ResolveInput } from "../layout";
 
 interface BackupIds {
+  readonly switchgear: string;
+  readonly receiver: string;
   readonly genA: string;
   readonly genB: string;
   readonly genC: string;
@@ -18,6 +20,8 @@ interface BackupIds {
 type Role = keyof BackupIds;
 
 const ROLES: readonly PathRole<Role>[] = [
+  ["switchgear", "automatic-switchgear", "power", "distribution", 0],
+  ["receiver", "compressed-air-system", "support", "start-air", 0],
   ["genA", "diesel-generator", "power", "gensets", 0],
   ["genB", "diesel-generator", "power", "gensets", 1],
   ["genC", "diesel-generator", "power", "gensets", 2],
@@ -43,8 +47,9 @@ function backupThings(ids: BackupIds): readonly FloorThing[] {
     area,
   });
   return [
-    thing(ids.genA, "Genset A (primary)", "Power"),
-    thing(ids.genB, "Genset B", "Power"),
+    thing(ids.switchgear, "Automatic switchgear", "Power"),
+    thing(ids.genA, "Genset A (duty)", "Power"),
+    thing(ids.genB, "Genset B (duty)", "Power"),
     thing(ids.genC, "Genset C (reserve)", "Power"),
     thing(ids.bulk, "Bulk fuel tank", "Fuel"),
     thing(ids.day, "Day tank", "Fuel"),
@@ -53,6 +58,7 @@ function backupThings(ids: BackupIds): readonly FloorThing[] {
     thing(ids.pumpA, "Chilled-water pump 1", "Cooling"),
     thing(ids.pumpB, "Chilled-water pump 2", "Cooling"),
     thing(ids.compressor, "Start-air compressor", "Support"),
+    thing(ids.receiver, "Start-air receiver", "Support"),
     thing(ids.fan, "Hall ventilation fan", "Support"),
   ];
 }

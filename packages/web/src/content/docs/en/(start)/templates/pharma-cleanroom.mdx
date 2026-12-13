@@ -44,7 +44,7 @@ On **Factory**, select **Open floor** on the template's card. Watch pressure ste
   />
 </Figure>
 
-Read `differential_pressure` against each room's target pressure relative to the corridor. The clean steam stand-in (`clean-steam-001`) models a hot-water loop.
+Read `differential_pressure` against each room's target pressure relative to the corridor. `boundary_dp_pa` measures the signed pressure difference to the next less clean room, or to the corridor for gowning. A step below 5 Pa or a room below its minimum for about two minutes triggers `dp_alarm`.
 
 | Room | Asset | Pressure target |
 | --- | --- | --- |
@@ -52,6 +52,10 @@ Read `differential_pressure` against each room's target pressure relative to the
 | Grade C | `zone-c-001` | 30 Pa |
 | Grade D | `zone-d-001` | 20 Pa |
 | Gowning | `gowning-001` | 10 Pa |
+
+`makeup-air-001` serves B and C. `makeup-air-002` serves D and gowning. Local recirculation continues if makeup air fails. An open door or reversed pressure can admit particles from the adjacent room. After airflow recovers, pressure can return to normal before particle counts do.
+
+Room demand drives the chillers. Both pumps return water to the same buffer. On the floor, follow the pump flow and `flow_proven` to see which chiller has circulation. A hot-water boiler (`clean-steam-001`) supplies humidification heat as a stand-in for clean steam.
 
 ## Faults and recovery
 

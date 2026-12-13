@@ -22,7 +22,7 @@ const ROLES: readonly PathRole<Role>[] = [
   ["rawPumpB", "centrifugal-pump", "intake", "raw-inlet", 1],
   ["rawTank", "storage-tank", "intake", "raw-inlet", 0],
   ["blower", "air-compressor", "treatment", "aeration", 0],
-  ["dosePump", "centrifugal-pump", "treatment", "chemical-dosing", 0],
+  ["dosePump", "water-treatment-skid", "treatment", "chemical-dosing", 0],
   ["mixer", "ac-induction-motor", "treatment", "mixing", 0],
   ["sludgePump", "centrifugal-pump", "treatment", "clarifier", 0],
   ["clarifier", "storage-tank", "treatment", "clarifier", 0],

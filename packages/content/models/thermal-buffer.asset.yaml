@@ -1,0 +1,188 @@
+schema_version: "2"
+model:
+  name: thermal-buffer
+  namespace: com.miravo.industrial.districtheating
+  description: "Sealed district heating accumulator with a mixed hot store, primary recirculation and a flow-weighted network return."
+display:
+  headline: [liquid_temperature, inflow_rate, outflow_rate]
+
+parameters:
+  nameplate_volume_l: { type: float, default: 100000, min: 50000, max: 500000, unit: L }
+  nameplate_height_m: { type: float, default: 8, min: 1, max: 20, unit: m }
+  nameplate_diameter_m: { type: float, default: 4, min: 1, max: 10, unit: m }
+
+inputs:
+  primary_m3h: { default: 0, unit: m3/h, description: "Total primary pump flow." }
+  trunk_m3h: { default: 0, unit: m3/h, description: "Total network pump flow." }
+  requested_m3h:
+    { default: 0, unit: m3/h, description: "Sum of customer requests before rationing." }
+  branch_m3h: { default: 0, unit: m3/h, description: "Sum of actual customer flows." }
+  return_kw:
+    { default: 0, unit: kW, description: "Customer return enthalpy above 0 degC, after heat loss." }
+  boiler_kw: { default: 0, unit: kW, description: "Total useful boiler heat." }
+  delivered_kw: { default: 0, unit: kW, description: "Heat metered by customers." }
+  line_loss_kw: { default: 0, unit: kW, description: "Outbound and return pipe losses." }
+  pipe_charge_kw:
+    { default: 0, unit: kW, description: "Net rate of heat storage in supply and return mains." }
+
+members:
+  level_percent:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 100]
+    default: 100
+    generator: { type: expression, expression: "100" }
+
+  inflow_rate:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: L/s
+    generator: { type: expression, expression: "$port.primary_m3h / 3.6" }
+
+  outflow_rate:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: L/s
+    generator: { type: expression, expression: "$port.trunk_m3h / 3.6" }
+
+  trunk_request_m3h:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: m3/h
+    generator:
+      type: expression
+      expression: "max($port.requested_m3h, 15 * clamp(1000 * $port.requested_m3h, 0, 1))"
+
+  flow_service_pu:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    default: 0
+    eu_range: [0, 1]
+    generator:
+      {
+        type: expression,
+        expression: "min(1, $port.trunk_m3h / max(0.000001, $port.requested_m3h))",
+      }
+
+  trunk_bypass_m3h:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: m3/h
+    generator: { type: expression, expression: "max(0, $port.trunk_m3h - $port.requested_m3h)" }
+
+  network_return_temp:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    default: 40
+    generator:
+      type: expression
+      expression: >-
+        $prev.liquid_temperature + ($port.return_kw / 1.163 - $port.branch_m3h * $prev.liquid_temperature)
+        / max(0.000001, $port.branch_m3h)
+
+  # Excess primary circulation draws hot water from the store. If the network draws more,
+  # all primary paths see network return and the rest of the return goes into storage.
+  boiler_return_temp:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    default: 40
+    generator:
+      type: expression
+      expression: >-
+        $prev.liquid_temperature + (network_return_temp - $prev.liquid_temperature)
+        * min(1, $port.branch_m3h / max(0.000001, $port.primary_m3h))
+
+  standing_loss_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    generator: { type: expression, expression: "0.08 * max(0, $prev.liquid_temperature - 20)" }
+
+  distribution_loss_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    generator: { type: expression, expression: "$port.line_loss_kw" }
+
+  network_draw_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    generator:
+      type: expression
+      expression: "$port.delivered_kw + distribution_loss_kw + $port.pipe_charge_kw"
+
+  net_heat_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    generator:
+      { type: expression, expression: "$port.boiler_kw - network_draw_kw - standing_loss_kw" }
+
+  liquid_temperature:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    default: 90
+    eu_range: [0, 130]
+    generator:
+      type: integrator
+      initial_value: 90
+      gain: "1000 / (3600 * 1.163 * $param.nameplate_volume_l)"
+      bias_rate: 0
+      wrap: false
+      wrap_at: null
+      input: { member: net_heat_kw }
+
+  heat_request_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    generator:
+      type: expression
+      expression: "max(0, network_draw_kw + standing_loss_kw + 350 * (90 - liquid_temperature))"
+
+  # A 5 kW staging band keeps lag burners off for substep mismatches between
+  # the current demand and the previous sample of upstream production.
+  lag_request_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    generator: { type: expression, expression: "max(0, heat_request_kw - 5)" }
+
+  trim_request_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    generator: { type: expression, expression: "max(0, lag_request_kw - 5)" }
+
+  primary_request_m3h:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: m3/h
+    generator:
+      type: expression
+      # With three parallel paths the lead needs ~31 m³/h to carry the
+      # office alone at a 15 K lift, or low fire on hot recirculation.
+      expression: "clamp(20 + $port.branch_m3h + 4 * max(0, 90 - liquid_temperature), 95, 150)"

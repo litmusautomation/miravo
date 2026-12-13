@@ -64,6 +64,7 @@ export const CHILLER_AT: readonly [number, number] = [
   MACHINE_Y,
 ];
 
+export const GAS_AT: readonly [number, number] = [-24, -190];
 export const BOILER_AT: readonly [number, number] = [FLUE_AT[0] - BOILER_STACK_TOP[0], FLUE_AT[1]];
 export const BOILER_SUPPLY_AT: Vec3 = [
   BOILER_AT[0] + BOILER_SUPPLY[0],

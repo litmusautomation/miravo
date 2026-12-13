@@ -1,25 +1,7 @@
-# BACKUP POWER — Data Center Critical Infrastructure
-#
-# Simulates a Tier III data center backup power plant with N+1
-# diesel generation, dual cooling, and fuel storage.
-#
-# Three 1000 kVA gensets: A (primary, 14000 hours — near degraded),
-# B (secondary, 6000 hours), C (reserve, new). All boot in standby
-# — use Start method to bring online.
-#
-# Fuel system: 20,000 L bulk tank feeds a 3,000 L day tank that
-# provides immediate fuel buffer for the generators.
-#
-# Cooling: dual industrial chillers (N+1) supply 12°C chilled water
-# to CRAC units via two circulation pumps. One chiller has 50 hours.
-#
-# Support: start-air compressor (3000 hours) for diesel cranking
-# and a ventilation motor for the generator hall.
-
 kind: MiravoTemplate
 version: "1"
 name: "Backup Power Facility"
-description: "Data center backup power with N+1 diesel generation, bulk fuel storage, dual chiller cooling plant, and start-air compressor. Genset A has high runtime hours."
+description: "Data center open-transition emergency bus: two 800 kW duty sets plus reserve, shared day fuel, start air and redundant chilled water for one hall. Write switchgear-001.grid_available false to lose utility power."
 
 namespace:
   enterprise: resilience-campus
@@ -34,158 +16,200 @@ protocols:
     port: 1502
 
 areas:
-  # ── GENERATION ───────────────────────────────────────────────
-  # Three gensets in N+1 configuration. Genset A has been the
-  # primary unit for years — its fuel efficiency is declining
-  # and coolant temperature runs higher than B or C. All three
-  # boot in standby (run_command=false by design).
   - name: power
-    protocol_scope: [modbus] # Generator controllers (ComAp/DEIF) via Modbus TCP
+    protocol_scope: [modbus]
     lines:
       - name: gensets
         assets:
-          - model: diesel-generator # Genset A — primary (aging)
+          - model: diesel-generator
             id: generator-001
             count: 1
-            variation: 0.02
             starting_hours: 14000
-            parameters:
-              rated_power_kva: 1000
-              fuel_capacity_l: 4000
-          - model: diesel-generator # Genset B — secondary
+            parameters: { rated_power_kva: 1000, fuel_rate_full_load_lph: 208, automatic: 1 }
+            inputs:
+              remote_start: { asset: switchgear-001, member: start_duty }
+              bus_deviation_hz: { asset: switchgear-001, member: bus_deviation_hz }
+              dispatch_kw: { asset: switchgear-001, member: dispatch_a_kw }
+              day_level_pct: { asset: tank-002, member: inventory_percent }
+              air_bar: { asset: air-receiver-001, member: header_pressure }
+          - model: diesel-generator
             id: generator-002
             count: 1
-            variation: 0.02
             starting_hours: 6000
-            parameters:
-              rated_power_kva: 1000
-              fuel_capacity_l: 4000
-          - model: diesel-generator # Genset C — reserve (new)
+            parameters: { rated_power_kva: 1000, fuel_rate_full_load_lph: 208, automatic: 1 }
+            inputs:
+              remote_start: { asset: switchgear-001, member: start_duty }
+              bus_deviation_hz: { asset: switchgear-001, member: bus_deviation_hz }
+              dispatch_kw: { asset: switchgear-001, member: dispatch_b_kw }
+              day_level_pct: { asset: tank-002, member: inventory_percent }
+              air_bar: { asset: air-receiver-001, member: header_pressure }
+          - model: diesel-generator
             id: generator-003
             count: 1
-            variation: 0.02
-            parameters:
-              rated_power_kva: 1000
-              fuel_capacity_l: 4000
+            parameters: { rated_power_kva: 1000, fuel_rate_full_load_lph: 208, automatic: 1 }
+            inputs:
+              remote_start: { asset: switchgear-001, member: start_reserve }
+              bus_deviation_hz: { asset: switchgear-001, member: bus_deviation_hz }
+              dispatch_kw: { asset: switchgear-001, member: dispatch_c_kw }
+              day_level_pct: { asset: tank-002, member: inventory_percent }
+              air_bar: { asset: air-receiver-001, member: header_pressure }
+      - name: distribution
+        assets:
+          - model: automatic-switchgear
+            id: switchgear-001
+            count: 1
+            inputs:
+              ready_a: { asset: generator-001, member: ready }
+              ready_b: { asset: generator-002, member: ready }
+              ready_c: { asset: generator-003, member: ready }
+              delivered_kw:
+                - { asset: generator-001, member: load_actual }
+                - { asset: generator-002, member: load_actual }
+                - { asset: generator-003, member: load_actual }
+              engines_at_speed:
+                - { asset: generator-001, member: at_speed }
+                - { asset: generator-002, member: at_speed }
+                - { asset: generator-003, member: at_speed }
+              air_current_a: { asset: compressor-001, member: motor_current }
+              fan_kw: { asset: motor-001, member: power_draw }
+              chiller_kw:
+                - { asset: chiller-001, member: power_draw }
+                - { asset: chiller-002, member: power_draw }
+              pump_current_a:
+                - { asset: pump-001, member: motor_current }
+                - { asset: pump-002, member: motor_current }
+              duty_speed_rpm: { asset: pump-001, member: speed_feedback }
+              cooling_kw:
+                - { asset: chiller-001, member: cooling_load_kw }
+                - { asset: chiller-002, member: cooling_load_kw }
 
-  # ── FUEL ─────────────────────────────────────────────────────
-  # Two-tier fuel storage: the bulk tank (20,000 L) is the main
-  # reservoir; the day tank (3,000 L) provides immediate buffer
-  # and is automatically refilled from bulk via level control.
   - name: fuel
-    protocol_scope: [mqtt] # Wireless fuel level sensors
+    protocol_scope: [mqtt]
     lines:
       - name: storage
         assets:
-          - model: storage-tank # Bulk fuel storage
+          - model: storage-tank
             id: tank-001
             count: 1
-            variation: 0.01
             parameters:
+              metered: 1
               nameplate_volume_l: 20000
               nameplate_diameter_m: 2.6
               nameplate_height_m: 3.8
-              max_inflow_lps: 8
-              max_outflow_lps: 5
               level_high_pct: 95
               level_low_pct: 25
-          - model: storage-tank # Day tank (immediate buffer)
+            inputs:
+              draw_lps: { asset: tank-002, member: transfer_lps, medium: fuel }
+          - model: storage-tank
             id: tank-002
             count: 1
-            variation: 0.01
             parameters:
+              metered: 1
+              inlet_control: 2
               nameplate_volume_l: 3000
               nameplate_diameter_m: 1.2
               nameplate_height_m: 2.65
-              max_inflow_lps: 4
-              max_outflow_lps: 2
+              max_inflow_lps: 1
               level_high_pct: 90
-              level_low_pct: 30
+              level_low_pct: 45
+            inputs:
+              source_available_lps: { asset: tank-001, member: available_lps }
+              draw_lph:
+                - { asset: generator-001, member: fuel_rate }
+                - { asset: generator-002, member: fuel_rate }
+                - { asset: generator-003, member: fuel_rate }
 
-  # ── COOLING ──────────────────────────────────────────────────
-  # Dual chillers keep the data hall at 12°C supply water. One
-  # chiller has 50 hours (approaching early wear). Two pumps
-  # circulate chilled water through the CRAC units — both have
-  # 4000 hours of runtime.
   - name: cooling
-    protocol_scope: [opcua] # Chiller plant PLCs
+    protocol_scope: [opcua]
     lines:
       - name: chiller-plant
         assets:
-          - model: industrial-chiller # Chiller A (50 hours)
+          - model: industrial-chiller
             id: chiller-001
             count: 1
-            variation: 0.03
             starting_hours: 50
-            parameters:
-              cooling_capacity_kw: 70
-              supply_temp_setpoint_c: 12
-          - model: industrial-chiller # Chiller B (new)
+            parameters: { cooling_capacity_kw: 200, supply_temp_setpoint_c: 12 }
+            inputs:
+              load_demand_kw: { asset: switchgear-001, member: hall_heat_kw }
+              power_available: { asset: switchgear-001, member: power_available }
+              flow_m3h:
+                - { asset: pump-001, member: flow_rate }
+                - { asset: pump-002, member: flow_rate }
+          - model: industrial-chiller
             id: chiller-002
             count: 1
-            variation: 0.03
-            parameters:
-              cooling_capacity_kw: 70
-              supply_temp_setpoint_c: 12
+            parameters: { cooling_capacity_kw: 200, supply_temp_setpoint_c: 12, standby_unit: 1 }
+            inputs:
+              duty_compressor_stage: { asset: chiller-001, member: cooling_permit }
+              load_demand_kw: { asset: switchgear-001, member: hall_heat_kw }
+              power_available: { asset: switchgear-001, member: power_available }
+              flow_m3h:
+                - { asset: pump-001, member: flow_rate }
+                - { asset: pump-002, member: flow_rate }
       - name: chilled-water
         assets:
-          - model: centrifugal-pump # CHW circulation pump 1 (aged)
+          - model: centrifugal-pump
             id: pump-001
             count: 1
-            variation: 0.03
             starting_hours: 4000
-            parameters:
-              rated_flow: 45
-              rated_head: 18
-              motor_power_kw: 7.5
-          - model: centrifugal-pump # CHW circulation pump 2 (aged)
+            parameters: { rated_flow: 35, rated_head: 18, motor_power_kw: 4, flow_follow: 1 }
+            inputs:
+              flow_demand_lpm:
+                - { asset: chiller-001, member: flow_demand_lpm }
+                - { asset: chiller-002, member: flow_demand_lpm }
+          - model: centrifugal-pump
             id: pump-002
             count: 1
-            variation: 0.03
             starting_hours: 4000
             parameters:
-              rated_flow: 45
-              rated_head: 18
-              motor_power_kw: 7.5
+              { rated_flow: 35, rated_head: 18, motor_power_kw: 4, flow_follow: 1, standby_unit: 1 }
+            inputs:
+              duty_speed_rpm: { asset: pump-001, member: speed_feedback }
+              duty_fault_count: { asset: switchgear-001, member: standby_call }
+              flow_demand_lpm:
+                - { asset: chiller-001, member: flow_demand_lpm }
+                - { asset: chiller-002, member: flow_demand_lpm }
 
-  # ── SUPPORT ──────────────────────────────────────────────────
-  # Start-air compressor provides compressed air for diesel
-  # cranking (10 bar). Ventilation motor exhausts heat from
-  # the generator hall.
   - name: support
-    protocol_scope: [opcua] # BMS-integrated start-air and ventilation
+    protocol_scope: [opcua]
     lines:
       - name: start-air
         assets:
-          - model: air-compressor # Start air (3000 hours)
+          - model: air-compressor
             id: compressor-001
             count: 1
-            variation: 0.02
             starting_hours: 3000
             parameters:
-              rated_cfm: 60
-              rated_pressure: 10
-              motor_power_kw: 11
+              {
+                rated_cfm: 60,
+                rated_pressure: 10,
+                load_pressure: 8.5,
+                unload_pressure: 10,
+                motor_power_kw: 11,
+              }
+            inputs:
+              header_pressure_in: { asset: air-receiver-001, member: header_pressure }
+          - model: compressed-air-system
+            id: air-receiver-001
+            count: 1
+            parameters: { receiver_volume_l: 3000, leak_cfm: 0.5, rated_flow_cfm: 1000 }
+            inputs:
+              supply_flow_cfm: { asset: compressor-001, member: discharge_flow }
+              demand_cfm:
+                - { asset: generator-001, member: air_demand_cfm }
+                - { asset: generator-002, member: air_demand_cfm }
+                - { asset: generator-003, member: air_demand_cfm }
       - name: ventilation
         assets:
-          - model: ac-induction-motor # Hall ventilation fan
+          - model: ac-induction-motor
+            id: motor-001
             count: 1
-            variation: 0.02
-            parameters:
-              rated_power_kw: 7.5
-              rated_rpm: 1450
+            parameters: { rated_power_kw: 7.5, rated_rpm: 1450, drive_follow: 1, impeller_load: 1 }
+            inputs:
+              drive_speed_rpm: { asset: switchgear-001, member: ventilation_rpm }
 
-# Pipework the simulation does not bind: fuel from the bulk tank to the day tank and on to every
-# genset, start air from the compressor to every genset, and chilled water from both circulation
-# pumps into both chillers.
 pipes:
-  - { from: tank-001, to: tank-002, medium: fuel }
-  - { from: tank-002, to: generator-001, medium: fuel }
-  - { from: tank-002, to: generator-002, medium: fuel }
-  - { from: tank-002, to: generator-003, medium: fuel }
-  - { from: compressor-001, to: generator-001, medium: air }
-  - { from: compressor-001, to: generator-002, medium: air }
-  - { from: compressor-001, to: generator-003, medium: air }
+  - { from: compressor-001, to: air-receiver-001, medium: air }
   - { from: pump-001, to: chiller-001, medium: coolant }
   - { from: pump-001, to: chiller-002, medium: coolant }
   - { from: pump-002, to: chiller-001, medium: coolant }

@@ -44,7 +44,7 @@ Sur **Factory**, sélectionnez **Open floor** sur la carte du template. La press
   />
 </Figure>
 
-Comparez `differential_pressure` à la pression cible de chaque zone par rapport au couloir. L'équipement qui tient lieu de générateur de vapeur propre (`clean-steam-001`) simule une boucle d'eau chaude.
+Comparez `differential_pressure` à la pression cible de chaque zone par rapport au couloir. `boundary_dp_pa` mesure l'écart de pression signé avec la salle voisine moins propre, ou avec le couloir pour le sas. Un écart inférieur à 5 Pa ou une pression de salle sous son minimum pendant environ deux minutes déclenche `dp_alarm`.
 
 | Zone | Équipement | Pression cible |
 | --- | --- | --- |
@@ -52,6 +52,10 @@ Comparez `differential_pressure` à la pression cible de chaque zone par rapport
 | Grade C | `zone-c-001` | 30 Pa |
 | Grade D | `zone-d-001` | 20 Pa |
 | Sas d'habillage | `gowning-001` | 10 Pa |
+
+`makeup-air-001` alimente B et C. `makeup-air-002` alimente D et le sas. La recirculation locale continue en cas de perte d'air neuf. Une porte ouverte ou une inversion de pression peut laisser entrer des particules de la salle voisine. Une fois le débit d'air rétabli, la pression peut revenir à la normale avant les concentrations de particules.
+
+La demande des salles pilote les groupes froids. Les deux pompes renvoient l'eau dans la même cuve tampon. Dans l'atelier, suivez le débit des pompes et `flow_proven` pour repérer le groupe froid irrigué. Une chaudière à eau chaude (`clean-steam-001`) fournit la chaleur d'humidification en guise de générateur de vapeur propre.
 
 ## Défauts et reprise
 

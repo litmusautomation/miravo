@@ -45,12 +45,12 @@ Pour lancer vous-même un template, exécutez `miravo start -t <name>` avec un n
 
 ## Comparaison des templates
 
-| Template | Machines | Essai |
+| Template | Assets | Essai |
 | --- | --- | --- |
-| `smart-factory` | 10 | Fuite d'air comprimé |
+| `smart-factory` | 11 | Retrouver le parcours d'une pièce emballée jusqu'au CNC |
 | `water-treatment` | 11 | Relais d'une pompe à 30x |
-| `commercial-building` | 10 | Unités de toiture neuves et usées |
-| `backup-power` | 11 | Démarrage d'un groupe de secours |
+| `commercial-building` | 18 | Comparer les compteurs d'étage selon l'occupation |
+| `backup-power` | 13 | Passage sur secours et retour au réseau |
 | `district-heating` | 12 | Panne de chaudière suivie sur deux sous-stations |
 | `pharma-cleanroom` | 12 | Alarme de pression en grade B |
 | `proveit-kestrel-pharma` | 28 | Arrêt de l'enduiseuse au-delà de la durée de vie de 4 h |
@@ -59,6 +59,12 @@ Pour lancer vous-même un template, exécutez `miravo start -t <name>` avec un n
   `smart-factory` est le template par défaut. Pour en changer sans redémarrer, utilisez **Unload** sur
   **Factory**, puis **Launch** dans le [catalogue de la Console](/fr/docs/console/catalog).
 </Callout>
+
+## Mise à jour des clients existants
+
+Vérifiez le nombre d'assets avec `miravo templates list --source builtin --json`. Lorsque l'un des six premiers templates change, Miravo le recharge à neuf au lieu de restaurer son état enregistré. Vérifiez les noms et types de tags dans **Tags**. Même les ID inchangés peuvent désigner de nouveaux modèles : `test-001`, `pump-003` de la station de traitement et `accumulator-001` représentent désormais une tête de marquage, un module de traitement et un accumulateur thermique.
+
+De nouveaux membres numériques peuvent décaler les registres Modbus. Régénérez les tables d'adresses et les exports Litmus Edge à partir de l'usine en marche. Pour S7, utilisez `GET /api/manifest`, car les décalages conservés peuvent différer de ceux d'une installation neuve.
 
 ## Pages liées
 

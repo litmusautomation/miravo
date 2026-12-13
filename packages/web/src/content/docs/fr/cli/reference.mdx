@@ -427,14 +427,14 @@ Codes de sortie : `0` succès, `1` multiplicateur invalide ou entrée locale inc
 
 ## miravo set
 
-Modifie un paramètre numérique d'un équipement en marche. L'usine sauvegarde la nouvelle valeur et actualise les mesures qui en dépendent au tick suivant. Les exemples utilisent une `centrifugal-pump` créée sous le nom `pump-001` avec [`miravo spawn`](#miravo-spawn).
+Modifie un paramètre numérique d'un équipement en marche. L'usine sauvegarde la nouvelle valeur et actualise les mesures qui en dépendent au tick suivant. Pour ces exemples, utilisez [`miravo spawn`](#miravo-spawn) pour créer une `centrifugal-pump` sous le nom `pump-001` et une `weather-station` sous le nom `weather-001`.
 
 ```bash tab="Définir un paramètre"
 miravo set pump-001 rated_rpm 3000
 ```
 
 ```bash tab="Valeur négative"
-miravo set pump-001 head_offset -- -5
+miravo set weather-001 mean_temp_c -- -5
 ```
 
 | Argument      | Rôle |

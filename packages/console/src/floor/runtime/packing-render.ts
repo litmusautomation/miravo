@@ -74,20 +74,23 @@ export function createPackingRender(
     const markup = workpiece({ x: s.cx, y: s.cy, w: TOTE.w, d: TOTE.d, r: 0.8 }, s.z, TOTE.h, P);
     const g = make("g", { class: "sf-part" }, toteBox);
     g.innerHTML = markup;
-    for (const box of [fullBox, amrBox])
-      make("g", { class: "sf-part", "data-on": "" }, box).innerHTML = markup;
-    return g;
+    const loaded = [fullBox, amrBox].map((box) => {
+      const part = make("g", { class: "sf-part" }, box);
+      part.innerHTML = markup;
+      return part;
+    });
+    return { filling: g, loaded };
   });
   let wasSwap = false;
-  let wasLane = false;
+  let loadedCount = 0;
 
   return {
     draw(scrap, amrFaults, t, still) {
       const { swap, lane, amr } = state;
+      setAttr(fullBody, "data-on", swap.t >= 0 || lane.has ? "" : null);
       if (swap.t >= 0) {
         const out = smooth(Math.min(1, swap.t / 1.1));
         const inn = smooth(Math.max(0, Math.min(1, (swap.t - 1.1) / 0.9)));
-        setAttr(fullBody, "data-on", "");
         fullBody?.setAttribute("transform", translateAlong(P, [out * 27, 0, 0]));
         const tr = translateAlong(P, [0, (1 - inn) * 44, 0]);
         const op = swap.t > 1.1 ? "1" : "0";
@@ -96,23 +99,16 @@ export function createPackingRender(
           if (g) g.style.opacity = op;
         }
       } else if (wasSwap) {
-        fullBody?.setAttribute("transform", translateAlong(P, [27, 0, 0]));
         for (const g of [toteBody, toteOver]) {
           if (g) g.style.opacity = "";
           g?.removeAttribute("transform");
         }
       }
       wasSwap = swap.t >= 0;
-      if (lane.t >= 0)
-        fullBody?.setAttribute(
-          "transform",
-          translateAlong(P, [27 + smooth(Math.min(1, lane.t)) * 28, 0, 0]),
-        );
-      else if (wasLane) {
-        setAttr(fullBody, "data-on", null);
-        fullBody?.removeAttribute("transform");
+      if (lane.has) {
+        const progress = smooth(Math.max(0, Math.min(1, lane.t)));
+        fullBody?.setAttribute("transform", translateAlong(P, [27 + progress * 28, 0, 0]));
       }
-      wasLane = lane.t >= 0;
 
       amrG?.setAttribute("transform", translateAlong(P, [amr.at[0], amr.at[1], 0]));
       if (amrG)
@@ -150,7 +146,12 @@ export function createPackingRender(
       setAttr(scanBeam, "d", beam);
       if (scrap !== undefined)
         for (const [i, g] of scrapParts.entries()) setAttr(g, "data-on", i < scrap ? "" : null);
-      for (const [i, g] of toteParts.entries()) setAttr(g, "data-on", i < state.count ? "" : null);
+      for (const [i, part] of toteParts.entries()) {
+        setAttr(part.filling, "data-on", i < state.count ? "" : null);
+        if (loadedCount !== state.capacity)
+          for (const g of part.loaded) setAttr(g, "data-on", i < state.capacity ? "" : null);
+      }
+      loadedCount = state.capacity;
       pusherG?.setAttribute("transform", translateAlong(P, [0, state.pusher.ext, 0]));
       if (pusherRod)
         pusherRod.innerHTML = solidSvg(

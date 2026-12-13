@@ -41,6 +41,8 @@ Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `
 
 | Valeur | Unité |
 | --- | --- |
+| Pertes à l’aller et au retour (`line_loss_kw`) | kW |
+| Puissance stockée dans les conduites (`pipe_charge_kw`) | kW |
 | Commande et état de marche | Booléen |
 | Occupation | pu |
 | Températures extérieure, de départ chaudière, du primaire et du secondaire | °C |
@@ -59,7 +61,9 @@ Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `
 
 ## Raccordements et réglages
 
-Reliez la température de départ de la chaudière à chaque sous-station et réglez son délai de conduite pour voir quand une panne atteint chaque client. Sans raccordement, le modèle utilise 92 °C. Vous pouvez aussi partager la même température extérieure entre les clients.
+Dans le chauffage urbain, l’[accumulateur thermique](/fr/docs/models/thermal-buffer) fournit `network_supply_temp` et `flow_service_pu`. Avec `pipe_flow_m3h` réglé au débit nominal, le débit réel détermine le temps de transport à l’aller et au retour. L’horloge des conduites (`pipe_elapsed_s`, en secondes) continue d’avancer à débit nul, car l’eau perd encore de la chaleur. `line_loss_kw` compte les pertes des deux conduites. `pipe_charge_kw` suit la puissance stockée ou restituée par l’eau des conduites.
+
+Comparez `heat_delivered_kw` à 1,163 fois `primary_flow` en m³/h fois `delta_t` en kelvins. Utilisez les températures primaires locales, pas le départ de la centrale et le retour réseau. Sans liaison, le départ vaut 92 °C.
 
 ## Pages liées
 

@@ -14,7 +14,7 @@ import { Card, Cards } from "fumadocs-ui/components/card";
   />
 </div>
 
-The chiller stages its compressor to meet cooling demand. If demand exceeds capacity, supply water warms above its setpoint. In the [Pharma Cleanroom](/docs/templates/pharma-cleanroom), a standby chiller takes over when the duty compressor is off. The [Backup Power Facility](/docs/templates/backup-power), [Smart Factory](/docs/templates/smart-factory) and [Commercial Building](/docs/templates/commercial-building) also use this model.
+The chiller stages its compressor to meet cooling demand. If demand exceeds capacity, supply water warms above its setpoint. In the [Pharma Cleanroom](/docs/templates/pharma-cleanroom), a standby chiller takes over when the duty unit loses its cooling permit. The [Backup Power Facility](/docs/templates/backup-power), [Smart Factory](/docs/templates/smart-factory) and [Commercial Building](/docs/templates/commercial-building) also use this model.
 
 ## Model test
 
@@ -41,13 +41,15 @@ In the Console, open [**Assets**](/docs/console/assets) and select `chiller-001`
 
 | Value | Unit |
 | --- | --- |
+| Requested pump flow (`flow_demand_lpm`) | L/min |
+| Fraction of cooling demand served (`cooling_service_pu`) | pu |
 | Run command and compressor state | Boolean |
 | Compressor demand and output by stage, condenser fan signal | pu |
 | Active compressor stage | 0 to 2 |
 | Supply and return temperatures, supply target and temperature differences | °C |
 | Condenser temperature offset | K |
 | Refrigerant suction and discharge pressures | bar |
-| Coolant flow | L/min |
+| Coolant flow (`coolant_flow_rate`) | 0–10,000 L/min |
 | Base, requested, delivered and unmet cooling load | pu |
 | Cooling load and electrical power | kW |
 | Compressor operating time and starts | h, count |
@@ -63,7 +65,7 @@ In the Console, open [**Assets**](/docs/console/assets) and select `chiller-001`
 
 ## Connections and settings
 
-Bind `load_demand_kw` to the cooling duty of the consumers on the loop, for example a mixer's jacket cooling and a curing room's delivered cooling; the chiller sums the bindings and carries that load as a share of its capacity. Unbound, it carries the base load of the loop. For a standby pair, feed the duty compressor stage to the standby. The standalone chiller assumes air cooling with 35 °C entering the condenser. For water cooling, feed the supply temperature from a [cooling tower](/docs/models/cooling-tower) to the condenser. Cooler water lowers discharge pressure and compressor power.
+Bind `load_demand_kw` to the cooling duty of the consumers on the loop, for example a mixer's jacket cooling and a curing room's delivered cooling; the chiller sums the bindings and carries that load as a share of its capacity. Unbound, it carries the base load of the loop. On a metered loop, send `flow_demand_lpm` to the pump and return its measured flow to `flow_m3h`. The compressor needs proven flow. Bind the standby’s `duty_compressor_stage` to the duty unit’s `cooling_permit` on this loop, or to `compressor_stage` on a standalone loop. The standalone chiller assumes air cooling with 35 °C entering the condenser. For water cooling, feed the supply temperature from a [cooling tower](/docs/models/cooling-tower) to the condenser. Cooler water lowers discharge pressure and compressor power.
 
 ## Related pages
 

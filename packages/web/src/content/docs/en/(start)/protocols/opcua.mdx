@@ -34,7 +34,7 @@ Use `--opcua-port` or `--opcua-host` to change the endpoint. For a client on ano
 
 1. Point [UaExpert](https://www.unified-automation.com/products/development-tools/uaexpert.html) or [Prosys OPC UA Browser](https://prosysopc.com/products/opc-ua-browser/) at `opc.tcp://localhost:4840` with the settings above.
 2. Browse from `Root/Objects` into `MiravoWorks / smart-factory / production / machining / cnc-001`.
-3. Subscribe to `spindle_speed_feedback`. The spindle follows a program with setpoints between 7500 and 11000 rpm over a 600-second simulated cycle.
+3. Subscribe to `spindle_speed_feedback`. The spindle switches from roughing to finishing at 40% of the cycle. The setpoints are 8000 and 10500 rpm for `hub-a`, or 7500 and 9500 rpm for `hub-b`.
 
 Node IDs use `ns=1;s=<browse path>/<member>`. The CNC setpoint is a `Double` `AnalogItemType` with `EngineeringUnits` of `rpm` and an `EURange` of `0` to `12000`.
 

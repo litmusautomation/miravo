@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { chillerSvg } from "../../geometry/chiller";
+import { RECEIVER_PLAN, receiverSvg } from "../../geometry/plant-skids";
 import { PUMP_PLAN, pumpSvg } from "../../geometry/pump";
 import { walkwaySvg } from "../../geometry/walkway";
 import { translateAlong } from "../../kit/iso";
@@ -36,6 +37,8 @@ import {
   PUMP_AT,
   PUMP_LOCAL,
   PUMP_SCALE,
+  RECEIVER_AT,
+  RECEIVER_SCALE,
   ROBOTS,
   SHIFT,
   UTIL,
@@ -84,6 +87,9 @@ function SmartFactoryScene({ ids }: { readonly ids: SmartFactoryIds }) {
         </Placed>
         <Placed from={COMP_LOCAL} to={COMP_AT}>
           <AirCompressor id={ids.comp} plan={PLANS.comp} intro={3} />
+        </Placed>
+        <Placed to={RECEIVER_AT} scale={RECEIVER_SCALE}>
+          <AssetMarkup id={ids.receiver} plan={RECEIVER_PLAN} intro={3} draw={receiverSvg} />
         </Placed>
       </g>
       <Markup html={`${pipes.off}<g data-flows=""></g>`} data={{ pipes: "" }} />

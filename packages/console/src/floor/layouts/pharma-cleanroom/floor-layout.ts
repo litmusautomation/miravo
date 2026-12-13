@@ -14,7 +14,7 @@ const pharmaLayout: FloorLayout<PharmaIds> = {
   width: WIDTH,
   height: HEIGHT,
   label:
-    "Isometric model of the Pharma Cleanroom suite: the gowning room and the Grade D, C and B rooms along a viewing corridor, each with its air handler on the mezzanine above; and the utilities yard with two make-up air units, two chillers and their chilled-water pumps, the buffer tank and the clean-steam generator. Every moving part follows live values from the running engine.",
+    "Isometric model of the Pharma Cleanroom suite: the gowning room and the Grade D, C and B rooms along a viewing corridor, each with its air handler on the mezzanine above; and the utilities yard with two make-up air units, two chillers and their chilled-water pumps, the buffer tank and the humidification boiler. Every moving part follows live values from the running engine.",
   kit,
   flows: pipes.flows,
   joints: pipes.joints,
