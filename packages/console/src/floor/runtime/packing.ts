@@ -106,8 +106,10 @@ export function placed(s: PackingState): void {
 }
 
 export function toteFloorZ(s: PackingState, x: number, y: number): number | null {
-  if (x > TOTE.x && x < TOTE.x + TOTE_OPEN.w && y > TOTE.y && y < TOTE.y + TOTE_OPEN.d)
-    return 1 + Math.floor(Math.max(0, s.count) / (TOTE.cols * TOTE.rows)) * TOTE.h;
+  if (x > TOTE.x && x < TOTE.x + TOTE_OPEN.w && y > TOTE.y && y < TOTE.y + TOTE_OPEN.d) {
+    const layers = Math.floor(Math.max(0, s.count) / (TOTE.cols * TOTE.rows));
+    return 1 + Math.min(layers, TOTE.layers) * TOTE.h;
+  }
   return null;
 }
 
