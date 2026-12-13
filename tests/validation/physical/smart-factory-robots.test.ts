@@ -149,21 +149,19 @@ describe("Smart factory: the robots' vacuum runs on shop air", () => {
 
     s.runtime.triggerFault("air-001", "header_leak");
     expect(invokeMethod("compressor-001", "Stop", {}, s.runtime).success).toBe(true);
-    let one = 0;
-    let two = 0;
-    wasOne = false;
-    wasTwo = false;
+    const held = new Map<string, number>();
     let clampLoss = false;
     let vacuumMin1 = 100;
     let vacuumMin2 = 100;
     run(s, 4 * MINUTE, () => {
       if (active(s, "press-001", "air_pressure_loss")) clampLoss = true;
-      const a = active(s, "robot-001", "gripper_misgrip");
-      const b = active(s, "robot-002", "gripper_misgrip");
-      if (a && !wasOne) one++;
-      if (b && !wasTwo) two++;
-      wasOne = a;
-      wasTwo = b;
+      if (s.read("air-001", "header_pressure") < 5.5) {
+        for (const id of ["robot-001", "robot-002"]) {
+          if (!held.has(id) && active(s, id, "gripper_misgrip")) {
+            held.set(id, s.read(id, "serial_seq"));
+          }
+        }
+      }
       const v1 = s.read("robot-001", "vacuum_level");
       const v2 = s.read("robot-002", "vacuum_level");
       if (v1 > 0) vacuumMin1 = Math.min(vacuumMin1, v1);
@@ -174,8 +172,16 @@ describe("Smart factory: the robots' vacuum runs on shop air", () => {
     const pressed = s.read("press-001", "good_count");
     expect(vacuumMin1).toBeLessThan(40);
     expect(vacuumMin2).toBeLessThan(40);
-    expect(one).toBeGreaterThanOrEqual(5);
-    expect(two).toBeGreaterThanOrEqual(5);
+    expect(held.size).toBe(2);
+    const progress = () => [...held.keys()].map((id) => s.read(id, "cycle_progress"));
+    const stopped = progress();
+    run(s, 10 * MINUTE, () => {
+      expect(progress()).toEqual(stopped);
+      for (const [id, serial] of held) {
+        expect(active(s, id, "gripper_misgrip")).toBe(true);
+        expect(s.read(id, "serial_seq")).toBe(serial);
+      }
+    });
     expect(text(s, "robot-001", "state_label")).toBe("down_unplanned");
     expect(text(s, "robot-001", "stop_reason")).toBe("gripper_misgrip");
 
@@ -188,6 +194,10 @@ describe("Smart factory: the robots' vacuum runs on shop air", () => {
       const v = s.read("robot-001", "vacuum_level");
       if (v > 0) recovered.push(v);
     });
+    for (const [id, serial] of held) {
+      expect(serial).toBeGreaterThan(0);
+      expect(s.read(id, "last_serial_seq")).toBeGreaterThanOrEqual(serial);
+    }
     expect(s.read("press-001", "good_count")).toBeGreaterThan(pressed);
     expect(recovered.length).toBeGreaterThan(30);
     expect(Math.min(...recovered)).toBeGreaterThan(65);

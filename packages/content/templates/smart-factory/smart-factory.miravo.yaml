@@ -25,7 +25,13 @@ areas:
               supply_air_pressure: { asset: air-001, member: header_pressure }
               cycle_length_s: { asset: robot-001, member: cycle_length_s }
               completed_parts: { asset: robot-001, member: good_count }
-          - { model: belt-conveyor, id: wash-001 }
+          - model: belt-conveyor
+            id: wash-001
+            parameters: { station_mode: 1, belt_length_m: 45, travel_time_s: 30 }
+            inputs:
+              cycle_progress: { asset: wash-001, member: cycle_progress }
+              cycle_input_units: { asset: wash-001, member: cycle_input_units }
+              completed_parts: { asset: wash-001, member: good_count }
           - model: hydraulic-press
             id: press-001
             inputs:

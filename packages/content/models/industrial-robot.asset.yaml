@@ -230,6 +230,24 @@ members:
         running * (max(0, $port.cycle_length_s) + clamp(-$port.cycle_length_s, 0, 1)
         * (clamp(-$port.packed_parts, 0, 1) * standalone_cycle_s + clamp(1 + $port.packed_parts, 0, 1) * $param.nominal_cycle_s))
 
+  # A station keeps the ejector on while holding a part, even when the axes stop.
+  grip_request:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: expression
+      expression: "(1 - $param.mobile) * max(motion_request, clamp($port.cycle_length_s, 0, 1))"
+
+  grip_enabled:
+    kind: variable
+    data_type: Boolean
+    access: read
+    default: false
+    binding: { type: threshold, member: grip_request, operator: ">", threshold: 0.5 }
+
   air_demand_cfm:
     kind: variable
     data_type: Double
@@ -238,7 +256,7 @@ members:
     eu_range: [0, 4]
     generator:
       type: expression
-      expression: "4 * (1 - $param.mobile) * running * clamp(($port.supply_air_pressure - 1.5) / 5.5, 0, 1)"
+      expression: "4 * grip_request * clamp(($port.supply_air_pressure - 1.5) / 5.5, 0, 1)"
 
   # --- Vacuum gripper (arm only) ---
   # Ejector vacuum depth in % of full vacuum. The regulator holds 5.5 bar at the ejector until the
@@ -253,7 +271,7 @@ members:
     eu_range: [0, 100]
     generator:
       type: gate
-      enabled_member: motion_enabled
+      enabled_member: grip_enabled
       disabled_value: 0
       input:
         generator:
@@ -514,6 +532,16 @@ members:
       type: health-state
     default: "healthy"
 
+  grip_demand:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: expression
+      expression: "grip_request * max(running, clamp($port.cycle_length_s, 0, 1))"
+
 lifecycle:
   running_member: running
   hours_member: runtime_hours
@@ -554,15 +582,12 @@ lifecycle:
         power_draw: { multiplier: 1.15 }
 
 faults:
-  # Vacuum too weak to hold the part. The strong-vacuum tail of the noise never reaches the
-  # threshold at a healthy 8 bar header; low air or worn cups raise the chance, and a header
-  # below about 6 bar misgrips on every cycle. Gated on battery_soc_pct at 100 so it only exists
-  # on an arm. The robot retries after a short stop.
+  # Recheck vacuum before releasing the stop. Standalone arms retry on their next motion.
   - name: gripper_misgrip
     production_effect: stop
     trigger:
-      condition: "vacuum_level < 75.5 AND battery_soc_pct > 99.9 AND axis_load_pct > 5"
-      rate_per_hour: 360000
+      condition: "vacuum_level < 75.5 AND grip_demand > 0.5"
+      rate_per_hour: 36000000
     effects:
       axis_load_pct: { multiplier: 0, duration_s: 25 }
 
