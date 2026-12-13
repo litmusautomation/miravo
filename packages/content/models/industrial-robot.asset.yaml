@@ -472,7 +472,9 @@ members:
       type: expression
       expression: >-
         clamp(1 + packed_total - $prev.packed_total, 0, 1)
-        * ($prev.motion_cycles + (moving_seconds - $prev.moving_seconds) / $param.nominal_cycle_s)
+        * min($prev.motion_cycles + (moving_seconds - $prev.moving_seconds) / $param.nominal_cycle_s,
+        max($prev.pick_count, floor(packed_total / $param.parts_per_tote),
+        moving_seconds * max(1 - $param.mobile, -$port.packed_parts)))
 
   pick_count:
     kind: variable

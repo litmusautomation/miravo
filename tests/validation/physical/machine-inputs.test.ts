@@ -21,7 +21,7 @@ async function machine(
   const faults = new FaultEngine();
   const runtime = new AssetRuntime(bus, graph, createSeededRNG(42), lifecycle, faults);
   const scheduler = new Scheduler(
-    { tickIntervalMs, timeMultiplier: 1 },
+    { tickIntervalMs, timeMultiplier: 1, maxStepS: tickIntervalMs / 1000 },
     runtime,
     graph,
     lifecycle,
@@ -54,6 +54,9 @@ async function machine(
   const node = graph.getNode("machine-001");
   return {
     set: (key: string, value: number) => runtime.setMemberValue("signals-001", key, value),
+    parameter: (key: string, value: number) => {
+      expect(runtime.setParameter("machine-001", key, value).success).toBe(true);
+    },
     command: (running: boolean) => runtime.setMemberValue("machine-001", "run_command", running),
     tick: (steps = 1) => {
       for (let i = 0; i < steps; i++) scheduler.tick();
@@ -146,6 +149,46 @@ test("AMR waits for full totes, delivers the backlog and parks", async () => {
   expect(amr.read("pick_count")).toBe(2);
   expect(amr.read("running")).toBe(false);
   expect(amr.read("power_draw")).toBe(0);
+});
+
+test.each([
+  [1000, 2.5],
+  [250, 2.1],
+  [4000, 2],
+])("AMR cannot bank excess travel at %i ms steps and %f s per trip", async (ms, cycle) => {
+  const amr = await machine(
+    "industrial-robot",
+    { packed_parts: 10 },
+    { mobile: 1, nominal_cycle_s: cycle },
+    ms,
+  );
+  amr.tick(15);
+  expect(amr.read("running")).toBe(false);
+  expect(amr.read("pick_count")).toBe(1);
+  amr.parameter("nominal_cycle_s", 200);
+  amr.set("packed_parts", 20);
+  amr.tick(200000 / ms);
+  expect(amr.read("pick_count")).toBe(1);
+  amr.tick();
+  expect(amr.read("pick_count")).toBe(2);
+  amr.parameter("parts_per_tote", 30);
+  amr.tick(3);
+  expect(amr.read("pick_count")).toBe(2);
+  expect(amr.read("running")).toBe(false);
+});
+
+test("a long step carries travel into a waiting tote and leaves standalone patrols uncapped", async () => {
+  const params = { mobile: 1, nominal_cycle_s: 3 };
+  const amr = await machine("industrial-robot", { packed_parts: 20 }, params, 4000);
+  amr.tick();
+  expect(amr.read("pick_count")).toBe(1);
+  expect(amr.read("motion_cycles")).toBeCloseTo(4 / 3);
+  amr.tick();
+  expect(amr.read("motion_cycles")).toBe(2);
+
+  const patrol = await machine("industrial-robot", {}, params, 4000);
+  patrol.tick(3);
+  expect(patrol.read("pick_count")).toBe(4);
 });
 
 test("a new run discards delivered totes and partial trip time without resetting the battery", async () => {
