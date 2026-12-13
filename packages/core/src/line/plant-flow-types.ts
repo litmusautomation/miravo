@@ -183,6 +183,15 @@ export interface Shipping {
 
 export interface Stage {
   readonly tracked: boolean;
+  readonly stock:
+    | {
+        readonly transferSeconds: number;
+        readonly lotSize: number;
+        received: number;
+        consumed: number;
+        refillAt: number;
+      }
+    | undefined;
   readonly config: PlantStage;
   readonly id: string;
   readonly stations: FlowStation[];

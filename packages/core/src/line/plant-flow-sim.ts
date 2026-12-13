@@ -74,6 +74,11 @@ function scrapOf(flow: Flow, s: FlowStation, units: number): number {
 /** Resolve everything that happens at `time` without time passing, until nothing changes. */
 export function settle(flow: Flow, time: number): void {
   const calendar = calendarAt(flow.shifts, time);
+  const stock = flow.stages[0]?.stock;
+  if (stock && stock.refillAt <= time + EPS) {
+    stock.received += stock.lotSize;
+    stock.refillAt = Infinity;
+  }
   for (let pass = 0; pass < 100_000; pass++) {
     let changed = advanceQa(flow, time);
     for (let i = flow.stages.length - 1; i >= 0; i--) {
@@ -171,8 +176,14 @@ function startWork(flow: Flow, s: FlowStation, time: number): Work | undefined {
     const size = Math.max(1, Math.round(config.emit));
     const quota = flow.config.serials?.pieces_per_lot;
     let lot = s.openLot;
+    if (!lot && startClean(s, peekScheduled(flow), time)) return undefined;
+    const stock = stage.stock;
+    if (stock) {
+      if (stock.consumed >= stock.received) return undefined;
+      stock.consumed++;
+      if (stock.consumed === stock.received) stock.refillAt = time + stock.transferSeconds;
+    }
     if (!lot) {
-      if (startClean(s, peekScheduled(flow), time)) return undefined;
       flow.sourceLots++;
       lot = newLot(flow, nextScheduled(flow), time, 0);
       ledgerOf(lot, stage).firstIn = time;
@@ -441,6 +452,7 @@ export function nextEvent(flow: Flow, time: number): number {
   };
   for (const stage of flow.stages) {
     const config = stage.config;
+    if (stage.stock) consider(stage.stock.refillAt);
     const expiry = config.buffer?.expiry_s;
     if (expiry)
       for (const run of stage.buffer) if (run.claims === 0) consider(run.waitingSince + expiry);

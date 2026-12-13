@@ -123,6 +123,7 @@ flows:
       - id: rough
         mode: batch
         stations: [cnc-op10]
+        stock: { transfer_s: 60 }
         cycle_s: 45
         cycle_cv: 0.05
         minor_stops: { rate_per_hour: 4, mean_s: 40 }

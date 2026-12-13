@@ -197,6 +197,16 @@ export function buildFlow(config: PlantFlow, shifts: Shifts, env: FlowEnv, time:
   const stages: Stage[] = config.stages.map((stage) => ({
     config: stage,
     tracked: !!config.serials,
+    stock:
+      stage.mode === "batch" && stage.stock && config.serials
+        ? {
+            transferSeconds: stage.stock.transfer_s,
+            lotSize: config.serials.pieces_per_lot,
+            received: config.serials.pieces_per_lot,
+            consumed: 0,
+            refillAt: Infinity,
+          }
+        : undefined,
     id: stage.id,
     stations: [],
     upstream: [],
