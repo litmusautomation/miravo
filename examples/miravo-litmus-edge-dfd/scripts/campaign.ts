@@ -11,7 +11,7 @@ const path = join(import.meta.dir, "../miravo/acme-detroit/acme-detroit.miravo.y
 const usage =
   "Usage: bun scripts/campaign.ts --out NEW_DIRECTORY [--seed UINT32] [--days 1..90 | --minutes 10..1440 | --pair]";
 
-async function boot(seed?: number) {
+export async function boot(seed?: number) {
   const template = await loadTemplate(path);
   const validation = await validateFullTemplate(path, [
     join(import.meta.dir, "../../../packages/content/models"),
