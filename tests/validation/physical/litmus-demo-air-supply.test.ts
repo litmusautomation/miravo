@@ -66,6 +66,12 @@ describe("Litmus demo: Detroit shop air", () => {
       draws.add(active[0]);
     }
     expect(draws).toEqual(new Set(consumers));
+
+    idle.runtime.triggerFault("compressor-001", "valve_leak");
+    run(idle, 240);
+    expect(idle.read("compressor-001", "header_pressure")).toBeLessThan(4.5);
+    idle.scheduler.tick();
+    expect(idle.read("compressor-001", "header_pressure")).toBeGreaterThan(7.5);
     expect([...s.errors, ...idle.errors]).toEqual([]);
   });
 
@@ -138,8 +144,18 @@ describe("Litmus demo: Detroit shop air", () => {
       checkLeak();
     });
     const released = new Set<string>();
+    let previous = header();
     for (let t = 0; t <= 60 && released.size < consumers.length; t++) {
       s.scheduler.tick();
+      if (t === 1) {
+        expect(text(s, "compressor-001", "fault_active")).toBe("false");
+        expect(header()).toBeLessThan(4.5);
+      }
+      if (t > 0 && previous < 7.5) {
+        expect(header()).toBeGreaterThan(previous);
+        expect(header() - previous).toBeLessThan(0.9);
+      }
+      previous = header();
       for (const id of consumers) {
         if (stopped(id)) {
           expect(released.has(id)).toBe(false);
