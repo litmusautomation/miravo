@@ -31,7 +31,7 @@ const services = [
   ["chiller", "industrial-chiller", "Process chiller"],
   ["pump", "centrifugal-pump", "Coolant pump"],
   ["drive", "variable-frequency-drive", "Pump drive"],
-  ["generator", "diesel-generator", "Standby generator"],
+  ["generator", "standby-generator", "Standby generator"],
 ] as const;
 const equipment = [...stations, ...services];
 
@@ -40,7 +40,11 @@ export function resolveDetroit({ template, assets, line }: ResolveInput): Resolu
   const ids = namespaces.find((candidate) =>
     equipment.every(([role, model]) => {
       const id = candidate[role];
-      return template.assetIds.includes(id) && assets.some((a) => a.id === id && a.model === model);
+      const installed = assets.find((a) => a.id === id)?.model;
+      return (
+        template.assetIds.includes(id) &&
+        (installed === model || (role === "generator" && installed === "diesel-generator"))
+      );
     }),
   );
   if (!ids) return { status: "mismatch" };

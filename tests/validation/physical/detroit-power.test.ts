@@ -2,8 +2,12 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
-import { loadTemplate } from "../../../packages/core/src/config-loader.ts";
-import { scopeTemplateAssetIds } from "../../../packages/shared/src/lib/template-scope.ts";
+import {
+  buildRuntimeTemplateBundleMap,
+  createRuntimeTemplateLoader,
+} from "../../../packages/cli/src/commands/start/template-loader.ts";
+import { ContentCatalog, createEngine } from "../../../packages/core/src/index.ts";
+import { allocateRegisterBlocks } from "../../../packages/protocols/modbus/src/register-allocator.ts";
 import { bootTemplate, type TemplateStack } from "../template-stack.ts";
 
 const path = resolve(
@@ -20,7 +24,7 @@ async function boot() {
   return s;
 }
 
-function advance(s: TemplateStack, seconds: number) {
+function advance(s: Pick<TemplateStack, "scheduler">, seconds: number) {
   for (let i = 0; i < seconds; i++) s.scheduler.tick();
 }
 
@@ -108,30 +112,64 @@ test("concurrent air recharge and coolant speed increase raise the short-window 
   expect(staggered.grid).toBeLessThan(concurrent.grid);
 });
 
-test("scoped Detroit feeder stops the namespaced flow even when standby is isolated", async () => {
+test("scoped Detroit outage stops the flow without shifting the legacy backup plant's registers", async () => {
   const dir = await mkdtemp(resolve(tmpdir(), "detroit-power-"));
   try {
-    const scoped = scopeTemplateAssetIds(await loadTemplate(path), "acme-detroit");
-    const file = resolve(dir, "plant.miravo.yaml");
-    await Bun.write(file, JSON.stringify(scoped));
-    const s = await bootTemplate(file, { seed: 20261015, timeMultiplier: 1 });
+    const catalog = new ContentCatalog({ cwd: dir, miravoHome: dir });
+    const s = createEngine({
+      factoryName: "detroit",
+      seed: 20261015,
+      persistence: { enabled: false },
+    });
+    s.setTemplateLoader(createRuntimeTemplateLoader(await buildRuntimeTemplateBundleMap(catalog)));
+    const load = (templatePath: string) => s.execute({ type: "loadTemplate", templatePath });
+    expect((await load(path)).success).toBe(true);
+    const read = (asset: string, member: string) =>
+      s.runtime.getAsset(asset)?.members.get(member)?.value;
     const id = `acme-detroit-${gen}`;
     const source = "acme-detroit-cnc-op10";
     advance(s, 20);
     expect(s.runtime.getAssets().size).toBe(11);
-    const progress = s.read(source, "cycle_progress");
+    const progress = read(source, "cycle_progress");
     expect(progress).toBeGreaterThan(0);
     expect(s.runtime.setMemberValue(id, "available", false)).toBe(true);
     expect(s.runtime.setMemberValue(id, "grid_available", false)).toBe(true);
     advance(s, 90);
-    expect(s.read(source, "cycle_progress")).toBe(progress);
-    expect(s.read(source, "good_count")).toBe(0);
-    expect(s.read(id, "fuel_consumed_total")).toBe(0);
-    expect(s.read(id, "unserved_kw")).toBeGreaterThan(5);
-    expect(s.errors).toEqual([]);
+    expect(read(source, "cycle_progress")).toBe(progress);
+    expect(read(source, "good_count")).toBe(0);
+    expect(read(id, "fuel_consumed_total")).toBe(0);
+    expect(read(id, "unserved_kw")).toBeGreaterThan(5);
+
+    expect((await load("backup-power")).success).toBe(true);
+    const legacy = [...s.runtime.getAssets().values()].filter(
+      (a) => a.assetType === "diesel-generator",
+    );
+    const { state } = allocateRegisterBlocks(
+      legacy.map((a) => ({ assetId: a.id, members: a.memberDefs })),
+    );
+    expect(state.blocks.get("backup-power-generator-002")?.base).toBe(64);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test("a 50 kVA set reserved for 40 kW essential service cannot energize utilities", async () => {
+  const s = await boot();
+  expect(s.runtime.setParameter(gen, "rated_power_kva", 50).success).toBe(true);
+  expect(s.runtime.setParameter(gen, "essential_kw", 40).success).toBe(true);
+  expect(s.runtime.setMemberValue(gen, "grid_available", false)).toBe(true);
+  for (let t = 0; t < 60; t++) {
+    s.scheduler.tick();
+    expect(s.read(gen, "utility_permit")).toBe(0);
+  }
+  expect(s.read(gen, "load_actual")).toBe(40);
+  expect(s.read(gen, "unserved_kw")).toBeCloseTo(
+    s.read(gen, "production_kw") + s.read(gen, "utility_kw"),
+  );
+  expect(s.read("vfd-001", "output_frequency")).toBe(0);
+  expect(s.read("chiller-001", "cooling_permit")).toBe(0);
+  expect(s.read("compressor-001", "motor_current")).toBe(0);
+  expect(s.errors).toEqual([]);
 });
 
 test("Detroit sheds production, starts on qualified voltage, restores utilities first and cools down unloaded", async () => {

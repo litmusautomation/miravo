@@ -121,10 +121,10 @@ areas:
               load_current_a: { asset: pump-coolant, member: motor_current }
       - name: Standby-Power
         assets:
-          - model: diesel-generator
+          - model: standby-generator
             id: genset-001
             protocol_scope: [modbus]
-            parameters: { rated_power_kva: 500, rated_frequency_hz: 60, site_standby: 1, essential_kw: 5 }
+            parameters: { rated_power_kva: 500, rated_frequency_hz: 60, essential_kw: 5, utility_pickup_kw: 40 }
             inputs:
               machine_kw:
                 - { asset: cnc-op10, member: power_draw }

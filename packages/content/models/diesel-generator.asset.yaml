@@ -15,15 +15,8 @@ parameters:
   fuel_rate_full_load_lph: { type: float, default: 92, min: 10, max: 2000, unit: L/h }
   coolant_capacity_l: { type: float, default: 50, min: 10, max: 500, unit: L }
   automatic: { type: int, default: 0, min: 0, max: 1 }
-  site_standby: { type: int, default: 0, min: 0, max: 1 }
-  essential_kw: { type: float, default: 0, min: 0, max: 40, unit: kW }
 
 inputs:
-  machine_kw: { default: 0, unit: kW, description: "Production machine submeters." }
-  belt_a: { default: 0, unit: A, description: "Conveyor motor current." }
-  air_a: { default: 0, unit: A, description: "Air compressor motor current." }
-  chiller_kw: { default: 0, unit: kW, description: "Chiller feeder." }
-  drive_kw: { default: 0, unit: kW, description: "Drive output including the pump motor." }
   bus_deviation_hz:
     { default: 0, unit: Hz, description: "Common island frequency deviation during load steps." }
   remote_start:
@@ -83,7 +76,15 @@ members:
   manufacturer: { kind: property, data_type: String, access: read, default: "Miravo Industrial" }
   run_command: { kind: variable, data_type: Boolean, access: readwrite, default: false }
   available: { kind: variable, data_type: Boolean, access: readwrite, default: true }
-  load_setpoint: { kind: variable, data_type: Double, access: readwrite, default: 0, unit: kW, eu_range: [0, 4000] }
+  load_setpoint:
+    {
+      kind: variable,
+      data_type: Double,
+      access: readwrite,
+      default: 0,
+      unit: kW,
+      eu_range: [0, 4000],
+    }
 
   elapsed_s:
     kind: variable
@@ -138,10 +139,12 @@ members:
       initial_state: off
       input: { generator: { type: expression, expression: "$port.air_bar" } }
 
-  protection_ok: {
-    kind: variable, data_type: Double, access: read, unit: pu,
+  protection_ok:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
     generator: { type: expression, expression: "1" }
-  }
 
   start_request:
     kind: variable
@@ -150,9 +153,7 @@ members:
     unit: pu
     generator:
       type: expression
-      expression: >-
-        (1 - $param.site_standby) * ((1 - $param.automatic) * run_command + $param.automatic * available * protection_ok * $port.remote_start)
-        + $param.site_standby * available * protection_ok * $prev.standby_request
+      expression: "(1 - $param.automatic) * run_command + $param.automatic * available * protection_ok * $port.remote_start"
 
   # The starter interlock drops out of the circuit once the engine fires.
   run_seconds:
@@ -167,10 +168,13 @@ members:
         ($prev.run_seconds + elapsed_s - $prev.elapsed_s) * max(starter_permit, $prev.at_speed)
         * fuel_permit * start_request
 
-  at_speed: {
-    kind: variable, data_type: Double, access: read, unit: pu, default: 0,
+  at_speed:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    default: 0
     generator: { type: expression, expression: "floor(min(1, run_seconds / 4))" }
-  }
 
   running:
     kind: variable
@@ -216,14 +220,26 @@ members:
       enabled_member: running
       disabled_value: 0
       input:
-        generator: { type: expression, expression: "frequency_live + $param.automatic * $port.bus_deviation_hz" }
+        {
+          generator:
+            {
+              type: expression,
+              expression: "frequency_live + $param.automatic * $port.bus_deviation_hz",
+            },
+        }
     observation_effects:
       - { type: white_noise, strength: 0.001 }
 
-  voltage_live: {
-    kind: variable, data_type: Double, access: read, unit: V,
-    generator: { type: expression, expression: "frequency * $param.rated_voltage_v / $param.rated_frequency_hz" }
-  }
+  voltage_live:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: V
+    generator:
+      {
+        type: expression,
+        expression: "frequency * $param.rated_voltage_v / $param.rated_frequency_hz",
+      }
 
   voltage:
     kind: variable
@@ -249,10 +265,13 @@ members:
         * floor(clamp(2 - pow(frequency - $param.rated_frequency_hz, 2), 0, 1))
         * floor(clamp(1.0025 - pow(voltage / $param.rated_voltage_v - 1, 2), 0, 1))
 
-  ready: {
-    kind: variable, data_type: Double, access: read, unit: pu, default: 0,
+  ready:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    default: 0
     generator: { type: expression, expression: "floor(min(1, qualified_s / 3))" }
-  }
 
   load_reference:
     kind: variable
@@ -261,10 +280,7 @@ members:
     unit: kW
     generator:
       type: expression
-      expression: >-
-        min($param.rated_power_kva * 0.8, (1 - $param.site_standby) * ((1 - $param.automatic) * load_setpoint + $param.automatic * $port.dispatch_kw)
-        + $param.site_standby * (1 - floor(min(1, $prev.stable_s / 15))) * ready
-        * ($param.essential_kw + $prev.utility_permit * max(0, $port.chiller_kw + 0.588897 * $port.air_a + $port.drive_kw / 0.97)))
+      expression: "min($param.rated_power_kva * 0.8, (1 - $param.automatic) * load_setpoint + $param.automatic * $port.dispatch_kw)"
 
   load_actual:
     kind: variable
@@ -317,7 +333,13 @@ members:
       gain: 1
       bias: 25
       input:
-        generator: { type: expression, expression: "45 * at_speed + 22 * load_actual / (0.8 * $param.rated_power_kva)" }
+        {
+          generator:
+            {
+              type: expression,
+              expression: "45 * at_speed + 22 * load_actual / (0.8 * $param.rated_power_kva)",
+            },
+        }
     observation_effects:
       - { type: white_noise, strength: 0.003, scale: 75 }
 
@@ -334,7 +356,13 @@ members:
       gain: 1
       bias: 25
       input:
-        generator: { type: expression, expression: "135 * at_speed + 320 * load_actual / (0.8 * $param.rated_power_kva)" }
+        {
+          generator:
+            {
+              type: expression,
+              expression: "135 * at_speed + 320 * load_actual / (0.8 * $param.rated_power_kva)",
+            },
+        }
     observation_effects:
       - { type: white_noise, strength: 0.003, scale: 350 }
 
@@ -355,8 +383,19 @@ members:
         max: 28,
       }
 
-  fault_active: { kind: variable, data_type: Boolean, access: read, binding: { type: fault-active }, default: false }
-  fault_count: { kind: variable, data_type: UInt16, access: read, unit: count, binding: { type: fault-count }, default: 0 }
+  fault_active:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding: { type: fault-active }
+    default: false
+  fault_count:
+    kind: variable
+    data_type: UInt16
+    access: read
+    unit: count
+    binding: { type: fault-count }
+    default: 0
   active_fault_code:
     kind: variable
     data_type: String
@@ -386,52 +425,6 @@ members:
     enum_values: [healthy, early_wear, degraded, advanced_wear, critical, faulted]
     binding: { type: health-state }
     default: "healthy"
-
-  grid_available: { kind: variable, data_type: Boolean, access: readwrite, default: true }
-  stable_s: {
-    kind: variable, data_type: Double, access: read, unit: s, default: 45,
-    generator: { type: expression, expression: "grid_available * min(45, $prev.stable_s + elapsed_s - $prev.elapsed_s)" }
-  }
-  loss_s: {
-    kind: variable, data_type: Double, access: read, unit: s, default: 0,
-    generator: { type: expression, expression: "(1 - grid_available) * ($prev.loss_s + elapsed_s - $prev.elapsed_s)" }
-  }
-  grid_closed: {
-    kind: variable, data_type: Double, access: read, unit: pu, default: 1,
-    generator: { type: expression, expression: "grid_available * floor(min(1, $prev.stable_s / 15))" }
-  }
-  standby_request: {
-    kind: variable, data_type: Double, access: read, unit: pu, default: 0,
-    generator: { type: expression, expression: "max(floor(min(1, loss_s / 2)), $prev.standby_request * (1 - floor(stable_s / 45)))" }
-  }
-  utility_permit: {
-    kind: variable, data_type: Double, access: read, unit: pu, default: 1,
-    generator: { type: expression, expression: "max(grid_closed, (1 - floor(min(1, $prev.stable_s / 15))) * floor(min(1, qualified_s / 6)))" }
-  }
-
-  # Hold the last energized sample as interrupted demand. Three-phase 400 V motors at PF 0.85; drive efficiency 97%.
-  production_kw: {
-    kind: variable, data_type: Double, access: read, unit: kW, default: 0,
-    generator: { type: expression, expression: "max(grid_closed, $prev.grid_closed) * max(0, $port.machine_kw + 0.588897 * $port.belt_a)
-      + (1 - max(grid_closed, $prev.grid_closed)) * $prev.production_kw" }
-  }
-  utility_kw: {
-    kind: variable, data_type: Double, access: read, unit: kW, default: 0,
-    generator: { type: expression, expression: "$prev.utility_permit * max(0, $port.chiller_kw + 0.588897 * $port.air_a + $port.drive_kw / 0.97)
-      + (1 - $prev.utility_permit) * $prev.utility_kw" }
-  }
-  demand_kw: {
-    kind: variable, data_type: Double, access: read, unit: kW,
-    generator: { type: expression, expression: "$param.site_standby * ($param.essential_kw + utility_kw + production_kw)" }
-  }
-  grid_kw: {
-    kind: variable, data_type: Double, access: read, unit: kW,
-    generator: { type: expression, expression: "grid_closed * demand_kw" }
-  }
-  unserved_kw: {
-    kind: variable, data_type: Double, access: read, unit: kW,
-    generator: { type: expression, expression: "max(0, demand_kw - grid_kw - load_actual)" }
-  }
 
 lifecycle:
   running_member: running
@@ -467,19 +460,34 @@ faults:
       load_reference: { multiplier: 0.85, duration_s: 600 }
       exhaust_temperature: { offset: 30, duration_s: 600 }
   - name: coolant_leak
-    trigger: { lifecycle_stage: degraded, condition: "coolant_temperature > 90 AND load_actual > 10", rate_per_hour: 1.44 }
+    trigger:
+      {
+        lifecycle_stage: degraded,
+        condition: "coolant_temperature > 90 AND load_actual > 10",
+        rate_per_hour: 1.44,
+      }
     effects:
       protection_ok: { multiplier: 0, duration_s: 240 }
       coolant_temperature: { offset: 15, duration_s: 240 }
       load_reference: { multiplier: 0.9, duration_s: 240 }
   - name: governor_fault
-    trigger: { lifecycle_stage: degraded, condition: "frequency < 49.5 AND load_actual > 5", rate_per_hour: 1.08 }
+    trigger:
+      {
+        lifecycle_stage: degraded,
+        condition: "frequency < 49.5 AND load_actual > 5",
+        rate_per_hour: 1.08,
+      }
     effects:
       protection_ok: { multiplier: 0, duration_s: 300 }
       frequency: { spike: 1.03, duration_s: 300 }
       voltage_live: { offset: 12, duration_s: 300 }
   - name: starter_battery_weak
-    trigger: { lifecycle_stage: advanced_wear, condition: "run_seconds > 0 AND run_seconds < 4", rate_per_hour: 0.432 }
+    trigger:
+      {
+        lifecycle_stage: advanced_wear,
+        condition: "run_seconds > 0 AND run_seconds < 4",
+        rate_per_hour: 0.432,
+      }
     effects:
       starter_permit: { multiplier: 0, duration_s: 500 }
       battery_voltage: { offset: -2, duration_s: 500 }
