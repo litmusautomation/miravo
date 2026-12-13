@@ -27,7 +27,7 @@ areas:
               completed_parts: { asset: robot-001, member: good_count }
           - model: belt-conveyor
             id: wash-001
-            parameters: { station_mode: 1, belt_length_m: 45, travel_time_s: 30 }
+            parameters: { station_mode: 1, design_speed_mps: 1.5, belt_length_m: 45, travel_time_s: 30 }
             inputs:
               cycle_progress: { asset: wash-001, member: cycle_progress }
               cycle_input_units: { asset: wash-001, member: cycle_input_units }
@@ -109,7 +109,8 @@ flows:
         stations: [wash-001]
         from: [unload]
         buffer: { capacity: 5 }
-        cycle_s: 30
+        # Allow one drive tick plus 45 m at 90% of recipe speed under critical wear.
+        cycle_s: 35
         unit: piece
       - id: press
         mode: batch

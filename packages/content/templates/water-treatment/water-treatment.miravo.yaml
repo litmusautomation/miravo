@@ -67,7 +67,9 @@ areas:
               flow_setpoint_m3h: 200
               destination_low_pct: 25
               destination_high_pct: 90
+              suction_pressure_nominal: 2
             inputs:
+              parallel_head_m: { asset: pump-002, member: differential_head }
               destination_level_pct: { asset: tank-001, member: inventory_percent }
           - model: centrifugal-pump # Pump B — standby (overhauled)
             id: pump-002
@@ -83,7 +85,9 @@ areas:
               flow_follow: 1
               flow_setpoint_m3h: 200
               standby_unit: 1
+              suction_pressure_nominal: 2
             inputs:
+              parallel_head_m: { asset: pump-001, member: differential_head }
               destination_level_pct: { asset: tank-001, member: inventory_percent }
               duty_speed_rpm: { asset: pump-001, member: speed_feedback }
               duty_fault_count: { asset: pump-001, member: fault_count }
@@ -230,7 +234,9 @@ areas:
               rated_head: 25
               motor_power_kw: 22
               flow_follow: 1
+              suction_pressure_nominal: 2
             inputs:
+              parallel_head_m: { asset: pump-006, member: differential_head }
               flow_demand_m3h: { asset: pump-003, member: municipal_demand_m3h }
               source_level_pct: { asset: tank-003, member: inventory_percent }
               source_available_lps: { asset: tank-003, member: available_lps }
@@ -244,7 +250,9 @@ areas:
               motor_power_kw: 22
               flow_follow: 1
               standby_unit: 1
+              suction_pressure_nominal: 2
             inputs:
+              parallel_head_m: { asset: pump-005, member: differential_head }
               flow_demand_m3h: { asset: pump-003, member: municipal_demand_m3h }
               source_level_pct: { asset: tank-003, member: inventory_percent }
               source_available_lps: { asset: tank-003, member: available_lps }

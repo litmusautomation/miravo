@@ -131,6 +131,10 @@ members:
     kind: variable
     data_type: Double
     access: readwrite
+    read_only_when:
+      parameter: station_mode
+      equals: 1
+      fix: "The station recipe fixes belt speed. Write run_command to stop or restart the belt."
     unit: m/s
     eu_range: [0, 10]
     generator:
@@ -161,14 +165,28 @@ members:
     unit: m/s
     eu_range: [0, 10]
     generator:
-      type: slew-rate-limiter
-      rate_up: 0.5
-      rate_down: 0.8
-      initial_value: 1.5
-      min: 0
-      max: 2.0
-      input:
-        member: speed_reference
+      type: weighted-sum
+      terms:
+        - weight: "1 - $param.station_mode"
+          input:
+            generator:
+              type: slew-rate-limiter
+              rate_up: 0.5
+              rate_down: 0.8
+              initial_value: 1.5
+              min: 0
+              max: 2.0
+              input: { member: speed_reference }
+        - weight: "$param.station_mode"
+          input:
+            generator:
+              type: slew-rate-limiter
+              rate_up: 1.5
+              rate_down: 0.8
+              initial_value: 0
+              min: 0
+              max: 2.0
+              input: { member: speed_reference }
 
   running:
     kind: variable
@@ -592,6 +610,7 @@ faults:
       motor_current: { offset: 2, duration_s: 200 }
 
   - name: belt_slip
+    production_effect: { derate: 0.85 }
     trigger:
       lifecycle_stage: degraded
       condition: "head_pulley_temp > 45 AND speed_feedback > 0.1"
