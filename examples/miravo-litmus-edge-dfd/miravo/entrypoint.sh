@@ -70,13 +70,15 @@ if [ -n "${TOKEN_FILE}" ]; then
 fi
 owner="${DETROIT_PROJECT:?Missing Compose project}:${mode}"
 if [ -f "${owner_file}" ] || [ -f "${id_file}" ]; then
-  if ! grep -Fxq "${owner}" "${owner_file}" || ! grep -Fxq "${MIRAVO_ID}" "${id_file}"; then
+  if ! id=$(cat "${id_file}") || [ "${#id}" -ne 36 ] || ! printf '%s\n' "$id" | grep -Eq '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$' ||
+    [ "$(cat "${owner_file}")" != "${owner}:${id}" ]; then
     echo 'Detroit volume ownership mismatch. Use a fresh Compose project (-p NAME).' >&2
     exit 1
   fi
 else
-  printf '%s\n' "${owner}" >"${owner_file}"
-  printf '%s\n' "${MIRAVO_ID}" >"${id_file}"
+  id=$(cat /proc/sys/kernel/random/uuid)
+  printf '%s\n' "${owner}:${id}" >"${owner_file}"
+  printf '%s\n' "${id}" >"${id_file}"
 fi
 
 rm -f "${MIRAVO_HOME}/detached.json"
@@ -87,4 +89,4 @@ elif [ -n "${TOKEN_FILE}" ]; then
   watch_target &
 fi
 
-exec "${MIRAVO_BIN}" "$@"
+exec "$@"

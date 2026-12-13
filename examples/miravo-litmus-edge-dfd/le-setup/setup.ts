@@ -1,7 +1,9 @@
 import { basicAuth, LEClient } from "./http.js";
+import { bindDetroitIdentity, type DetroitExport, loadPlantIdentity } from "./identity.js";
 import { bootstrapAuth } from "./le-bootstrap.js";
 import { waitForLE } from "./le-readiness.js";
 import { importTemplate } from "./le-template.js";
+import { ownedResources } from "./ownership.js";
 import { log, retry } from "./retry.js";
 
 interface Config {
@@ -107,7 +109,9 @@ async function main(): Promise<void> {
   if (!(await templateFile.exists()))
     throw new Error(`template file not found: ${config.templatePath}`);
 
-  const template = JSON.parse(await templateFile.text()) as Record<string, unknown>;
+  const identity = await loadPlantIdentity(Bun.env.DETROIT_PROJECT ?? "");
+  const source = (await templateFile.json()) as DetroitExport & Record<string, unknown>;
+  const template = bindDetroitIdentity(source, identity);
   const a2 = template.analytics2 as Analytics2 | undefined;
 
   const client = new LEClient({ baseUrl, timeoutMs: 90_000 });
@@ -125,10 +129,17 @@ async function main(): Promise<void> {
     waitForStatsService(client, apiToken),
   ]);
 
+  await ownedResources(client, apiToken, template, "before");
   await importTemplate(client, apiToken, template, config.plantEventsPassword);
+  const devices = await retry(() => ownedResources(client, apiToken, template, "after"), {
+    maxAttempts: 5,
+    initialDelayMs: 1000,
+    maxDelayMs: 5000,
+    label: "ownership",
+  });
 
   const [devicesStarted, groupsReady] = await Promise.all([
-    ensureDevicesRunning(client, apiToken),
+    ensureDevicesRunning(client, apiToken, devices),
     waitForAnalyticsGroups(client, apiToken, a2),
   ]);
 
@@ -393,10 +404,12 @@ async function releaseGroupLocks(
  *
  * Returns the number of devices verified.
  */
-async function ensureDevicesRunning(client: LEClient, apiToken: string): Promise<number> {
+async function ensureDevicesRunning(
+  client: LEClient,
+  apiToken: string,
+  devices: LEDeviceSummary[],
+): Promise<number> {
   const auth = basicAuth(apiToken);
-  const devices = await listDevices(client, auth);
-  if (devices.length === 0) return 0;
 
   const opcuaDriverId = await resolveDriverIdByName(client, auth, OPCUA_DRIVER_NAME);
   const opcuaDevices =
@@ -490,18 +503,6 @@ async function startDevicesInParallel(
     ),
   );
   return results.flatMap((result) => result.errors ?? []);
-}
-
-async function listDevices(client: LEClient, auth: string): Promise<LEDeviceSummary[]> {
-  const { data, errors } = await client.gql<{ ListDevices: LEDeviceSummary[] }>(
-    "/devicehub/v2",
-    "{ ListDevices(input: {}) { ID Name DriverID } }",
-    undefined,
-    auth,
-  );
-  const error = getFirstGraphQLError(errors);
-  if (error) throw new Error(`ListDevices: ${error}`);
-  return data?.ListDevices ?? [];
 }
 
 async function loadOpcuaProbeRegisterIds(

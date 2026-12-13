@@ -3,7 +3,7 @@ FROM oven/bun:1.4.3-alpine
 WORKDIR /app
 
 COPY --chown=bun:bun \
-     setup.ts http.ts retry.ts \
+     setup.ts http.ts retry.ts identity.ts ownership.ts \
      le-readiness.ts le-bootstrap.ts le-template.ts \
      ./
 

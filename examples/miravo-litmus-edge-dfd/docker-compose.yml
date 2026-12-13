@@ -38,12 +38,11 @@ services:
     cap_drop:
       - ALL
     entrypoint: ["/bin/sh", "/entrypoint.sh"]
-    command: ["-q", "start", "--log-format", "json", "--template", "acme-detroit"]
+    command: ["/usr/local/bin/miravo", "-q", "start", "--log-format", "json", "--template", "acme-detroit"]
     environment:
       DETROIT_PROJECT: ${COMPOSE_PROJECT_NAME}
       MIRAVO_HOME: /data/miravo
       MIRAVO_NAME: acme
-      MIRAVO_ID: b61f2973-e31d-4ee3-bdbd-eddef372177b
       MIRAVO_ADMIN_PASSWORD: ${MIRAVO_ADMIN_PASSWORD:-Miravo@Demo1}
       MIRAVO_OPCUA_HOST: "0.0.0.0"
       MIRAVO_MODBUS_HOST: "0.0.0.0"
@@ -128,7 +127,9 @@ services:
     volumes:
       - ./le-setup/le-template.json:/data/le-template.json:ro
       - edge-bootstrap:/data
+      - line-home:/plant:ro
     environment:
+      DETROIT_PROJECT: ${COMPOSE_PROJECT_NAME}
       LE_ACCEPT_EULA: ${LE_ACCEPT_EULA:-N}
       LE_HOST: litmus-edge
       LE_PORT: "443"

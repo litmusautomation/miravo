@@ -2,6 +2,8 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { bindDetroitIdentity, loadPlantIdentity } from "./le-setup/identity.ts";
+import source from "./le-setup/le-template.json";
 
 interface Project {
   services: Record<
@@ -122,17 +124,78 @@ test("appliance mode publishes only five lab endpoints and needs no local Edge o
   );
 });
 
+test("fresh project identities persist across restarts and bind all exported owners without moving resources", async () => {
+  const ids = new Set<string>();
+  for (const project of ["det01-a", "det01-b"]) {
+    const home = await mkdtemp(join(tmpdir(), "detroit-home-"));
+    try {
+      const { services } = render(project);
+      const start = () =>
+        Bun.spawnSync(["sh", "miravo/entrypoint.sh", "true"], {
+          cwd: import.meta.dir,
+          env: {
+            PATH: Bun.env.PATH,
+            DETROIT_PROJECT: services.miravo?.environment?.DETROIT_PROJECT,
+            MIRAVO_HOME: home,
+          },
+        });
+      expect(start().exitCode).toBe(0);
+      const id = (await Bun.file(join(home, "miravo-id")).text()).trim();
+      expect(start().exitCode).toBe(0);
+      expect((await Bun.file(join(home, "miravo-id")).text()).trim()).toBe(id);
+      const baked = source.devicehub.Devs[0]?.Dev.meta_tags.miravo.split(":")[0] ?? "";
+      const bound = bindDetroitIdentity(source, id);
+      expect(id).not.toBe(baked);
+      expect(JSON.stringify(bound)).toEqual(JSON.stringify(source).replaceAll(baked, id));
+      ids.add(id);
+      const bootstrap = join(home, "bootstrap");
+      await Bun.write(join(home, "detroit-owner"), `${project}:bundled:${id}`);
+      await Bun.write(join(bootstrap, "detroit-owner"), `${project}:bundled:${id}`);
+      expect(await loadPlantIdentity(project, home, bootstrap)).toBe(id);
+      await Bun.write(join(bootstrap, "detroit-owner"), `other:bundled:${id}`);
+      await expect(loadPlantIdentity(project, home, bootstrap)).rejects.toThrow(
+        "ownership mismatch",
+      );
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
+  }
+  expect(ids.size).toBe(2);
+});
+
+test("mixed, missing and wrongly assigned export markers fail before import", () => {
+  const id = crypto.randomUUID();
+  const corrupted = structuredClone(source);
+  const first = corrupted.devicehub.Devs[0].Dev.meta_tags;
+  const original = first.miravo;
+  first.miravo = corrupted.devicehub.Devs[1].Dev.meta_tags.miravo;
+  expect(() => bindDetroitIdentity(corrupted, id)).toThrow("ownership mismatch");
+  first.miravo = original;
+  for (const group of [corrupted.dtwin.instances, corrupted.dtwin.models]) {
+    const marker = group[0].staticAttributes.find((attr) => attr.key === "miravo");
+    if (!marker) throw new Error("Expected Detroit marker");
+    const before = marker.value;
+    marker.value = `${id}:acme-detroit`;
+    expect(() => bindDetroitIdentity(corrupted, id)).toThrow("ownership mismatch");
+    marker.value = before;
+    marker.key = "unrelated";
+    expect(() => bindDetroitIdentity(corrupted, id)).toThrow("ownership mismatch");
+    marker.key = "miravo";
+  }
+});
+
 test("a foreign project or export identity cannot overwrite the plant ledger", async () => {
   const home = await mkdtemp(join(tmpdir(), "detroit-home-"));
   try {
     const marker = join(home, "detached.json");
     await Bun.write(marker, "existing");
+    const expected = crypto.randomUUID();
     for (const [owner, id] of [
-      ["other:appliance", "expected"],
-      ["det01:bundled", "expected"],
-      ["det01:appliance", "foreign"],
+      ["other:appliance", expected],
+      ["det01:bundled", expected],
+      ["det01:appliance", crypto.randomUUID()],
     ] as const) {
-      await Bun.write(join(home, "detroit-owner"), owner);
+      await Bun.write(join(home, "detroit-owner"), `${owner}:${expected}`);
       await Bun.write(join(home, "miravo-id"), id);
       const result = Bun.spawnSync(["sh", "miravo/entrypoint.sh"], {
         cwd: import.meta.dir,
@@ -140,7 +203,6 @@ test("a foreign project or export identity cannot overwrite the plant ledger", a
           PATH: Bun.env.PATH,
           DETROIT_PROJECT: "det01",
           MIRAVO_HOME: home,
-          MIRAVO_ID: "expected",
         },
       });
       expect(result.exitCode).toBe(1);
