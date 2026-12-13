@@ -76,9 +76,17 @@ parameters:
     max: 1
 
 inputs:
+  flow_m3h:
+    default: -1
+    unit: m3/h
+    description: "Sum of pump flow_rate at the evaporator header. Unbound (-1) uses internal design flow. Drive the pump from flow_demand_lpm, not delivered flow."
+  power_available:
+    default: 1
+    unit: pu
+    description: "Electrical service permissive (0 disconnected, 1 energized)."
   duty_compressor_stage:
     default: 0
-    description: "compressor_stage of the duty chiller this unit backs up. Only read when standby_unit is 1: while the duty compressor stage is 0 (stopped, tripped, faulted) the standby takes the full load; at 1 or more it idles. Unbound, a standby unit carries the load like a duty unit."
+    description: "For standby_unit 1 bind the duty cooling_permit on a metered header, or compressor_stage on a standalone loop. A positive duty signal inhibits the standby."
   load_demand_kw:
     default: -1
     unit: kW
@@ -179,6 +187,48 @@ members:
       - type: quantize
         bits: 14
 
+  measured_flow:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: expression
+      expression: "clamp($port.flow_m3h + 1, 0, 1)"
+
+  cooling_permit:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    default: 0
+    generator:
+      type: expression
+      expression: "run_command * floor(clamp($port.power_available, 0, 1)) * (1 - $param.standby_unit * clamp($port.duty_compressor_stage, 0, 1))"
+
+  # Wait one port snapshot on restart so the standby isolates before duty opens.
+  flow_demand_lpm:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: L/min
+    eu_range: [0, 1000]
+    generator:
+      type: expression
+      expression: "min(cooling_permit, $prev.cooling_permit) * clamp(1000 * max($port.load_demand_kw, 1 - clamp($port.load_demand_kw + 1, 0, 1)), 0, 1) * $param.cooling_capacity_kw / (0.06978 * $param.design_delta_t_k)"
+
+  flow_proven:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: expression
+      expression: "(1 - measured_flow) * cooling_permit + measured_flow * floor(clamp(min(flow_demand_lpm, $port.flow_m3h * 100), 0, 1))"
+
   # --- Compressor staging (dual hysteresis-relay summed to 0/1/2) ---
   # Stages follow cooling load (declared at the end, read one tick late).
   # Stage 1: ON above stage1_on_load_pu, OFF below stage1_off_load_pu
@@ -207,11 +257,8 @@ members:
     eu_range: [0, 1]
     default: 0
     generator:
-      type: gate
-      enabled_member: run_command
-      disabled_value: 0
-      input:
-        member: compressor_stage1_demand
+      type: expression
+      expression: "flow_proven * compressor_stage1_demand"
 
   # Stage 2: ON above stage2_on_load_pu, OFF below stage2_off_load_pu
   compressor_stage2_demand:
@@ -239,11 +286,8 @@ members:
     eu_range: [0, 1]
     default: 0
     generator:
-      type: gate
-      enabled_member: run_command
-      disabled_value: 0
-      input:
-        member: compressor_stage2_demand
+      type: expression
+      expression: "flow_proven * compressor_stage2_demand"
 
   # Combined stage: 0 (off), 1 (stage 1), or 2 (both stages)
   compressor_stage:
@@ -460,6 +504,21 @@ members:
           min: 0.9
           max: 1.0
 
+  standby_power_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 1]
+    generator:
+      type: mean-reverting-noise
+      mean: 0.5
+      tau: 60
+      sigma: 0.2
+      initial_value: 0.5
+      min: 0
+      max: 1
+
   # power_draw = standby 0.5 kW (pump) + kW_per_kW × cooling delivered + fan 0.5 kW + noise
   # Sanity (35 kW unit, 50% load): 17.5 kW cooling × 0.24 = 4.2 kW compressor, ~5.2 kW total
   # The compressor term scales 2.5 % per K of condenser offset: 29.4 degC tower water (-5.6 K)
@@ -471,39 +530,25 @@ members:
     unit: kW
     eu_range: [0, 90]
     generator:
-      type: weighted-sum
-      bias: 0.5
-      terms:
-        - weight: "$param.compressor_kw_per_kw_cooling"
-          input:
-            previous_member: cooling_load_kw
-        - weight: "$param.compressor_kw_per_kw_cooling * 0.025"
-          input:
-            generator:
-              type: expression
-              expression: "condenser_offset_k * $prev.cooling_load_kw"
-        - weight: 0.5
-          input:
-            member: condenser_fan_tag
-        - weight: 1.0
-          input:
-            generator:
-              type: mean-reverting-noise
-              mean: 0
-              tau: 60
-              sigma: 0.2
-              initial_value: 0
-              min: -0.5
-              max: 0.5
+      type: expression
+      expression: "floor(clamp($port.power_available, 0, 1)) * (standby_power_kw + $param.compressor_kw_per_kw_cooling * (1 + 0.025 * condenser_offset_k) * $prev.cooling_load_kw + 0.5 * condenser_fan_tag)"
       min: 0
       max: 90
     observation_effects:
       - type: white_noise
         strength: 0.003
 
-  # Evaporator water flow: the design flow of the rating (90 L/min at the 35 kW, 5.5 K defaults,
-  # i.e. capacity / delta-T), through the unit only while a compressor is running (a stopped unit
-  # has none). A standby or tripped unit is isolated and carries no flow.
+  internal_pump:
+    kind: variable
+    data_type: Boolean
+    access: read
+    default: true
+    binding:
+      type: threshold
+      member: measured_flow
+      operator: "<"
+      threshold: 0.5
+
   coolant_flow_rate:
     kind: variable
     data_type: Double
@@ -511,26 +556,36 @@ members:
     unit: L/min
     eu_range: [0, 1000]
     generator:
-      type: gate
-      enabled_member: compressor_active
-      disabled_value: 0
-      input:
-        generator:
-          type: weighted-sum
-          bias: 0
-          terms:
-            - weight: "$param.cooling_capacity_kw / 35 * 5.5 / $param.design_delta_t_k"
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: 1
+          input:
+            generator:
+              type: expression
+              expression: "measured_flow * flow_proven * $port.flow_m3h / 0.06"
+        - weight: "$param.cooling_capacity_kw / 35 * 5.5 / $param.design_delta_t_k"
+          input:
+            generator:
+              type: gate
+              enabled_member: internal_pump
+              disabled_value: 0
               input:
                 generator:
-                  type: mean-reverting-noise
-                  mean: 90
-                  tau: 300
-                  sigma: 3
-                  initial_value: 90
-                  min: 70
-                  max: 100
-          min: 0
-          max: 1000
+                  type: gate
+                  enabled_member: compressor_active
+                  disabled_value: 0
+                  input:
+                    generator:
+                      type: mean-reverting-noise
+                      mean: 90
+                      tau: 300
+                      sigma: 3
+                      initial_value: 90
+                      min: 70
+                      max: 100
+      min: 0
+      max: 1000
     observation_effects:
       - type: white_noise
         strength: 0.003
@@ -651,7 +706,20 @@ members:
       min: 0
       max: 2
 
-  # Load the running stages cannot carry (each stage = 55% of capacity)
+  # The second stage brings a metered machine to nameplate, not 110%.
+  available_capacity_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 220]
+    generator:
+      type: expression
+      expression: >-
+        min(0.55 * compressor_stage * $param.cooling_capacity_kw,
+        (1.1 - 0.1 * measured_flow) * $param.cooling_capacity_kw,
+        (1 - measured_flow) * 220 + coolant_flow_rate * 0.06978 * $param.design_delta_t_k)
+
   unmet_load_pu:
     kind: variable
     data_type: Double
@@ -660,18 +728,8 @@ members:
     eu_range: [0, 2]
     default: 0
     generator:
-      type: weighted-sum
-      bias: 0
-      terms:
-        - weight: 1.0
-          input:
-            member: cooling_load_pu
-        - weight: -0.55
-          input:
-            member: compressor_stage1_tag
-        - weight: -0.55
-          input:
-            member: compressor_stage2_tag
+      type: expression
+      expression: "cooling_load_pu - available_capacity_kw / $param.cooling_capacity_kw"
       min: 0
       max: 2
 
@@ -712,7 +770,19 @@ members:
       min: 0
       max: 400
 
-  # Delta-T follows delivered load (constant flow); zero when stopped
+  cooling_service_pu:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: expression
+      expression: "cooling_load_kw / max(0.000001, $port.load_demand_kw, cooling_load_pu * $param.cooling_capacity_kw)"
+      min: 0
+      max: 1
+
+  # Delta-T follows delivered load; zero when stopped
   load_delta_t:
     kind: variable
     data_type: Double
@@ -730,12 +800,8 @@ members:
       max: 15
       input:
         generator:
-          type: weighted-sum
-          bias: 0
-          terms:
-            - weight: "$param.design_delta_t_k"
-              input:
-                member: delivered_load_pu
+          type: expression
+          expression: "(1 - measured_flow) * $param.design_delta_t_k * delivered_load_pu + measured_flow * cooling_load_kw / max(0.000001, 0.06978 * coolant_flow_rate)"
 
   # Regulated target: setpoint plus a small control error and stage-cycling
   # ripple, rising with unmet load (15 K per 100% unmet). Ambient when stopped.
@@ -748,7 +814,7 @@ members:
     default: 7
     generator:
       type: gate
-      enabled_member: run_command
+      enabled_member: compressor_active
       disabled_value: 25
       input:
         generator:
@@ -841,6 +907,7 @@ faults:
       lifecycle_stage: early_wear
       rate_per_hour: 0.72
     effects:
+      available_capacity_kw: { multiplier: 0.7, onset_s: 200, duration_s: 800 }
       refrigerant_pressure_suction: { multiplier: 0.75, onset_s: 200, duration_s: 800 }
       refrigerant_pressure_discharge: { multiplier: 0.85, onset_s: 200, duration_s: 800 }
       supply_temp: { offset: 3, onset_s: 200, duration_s: 800 }
@@ -851,6 +918,7 @@ faults:
       condition: "compressor_stage > 1.5"
       rate_per_hour: 1.8
     effects:
+      cooling_permit: { multiplier: 0, duration_s: 300 }
       power_draw: { multiplier: 0.1, duration_s: 300 }
       compressor_stage1_tag: { multiplier: 0, duration_s: 300 }
       compressor_stage2_tag: { multiplier: 0, duration_s: 300 }
@@ -861,6 +929,7 @@ faults:
       condition: "refrigerant_pressure_discharge > 12 AND compressor_stage > 0.5"
       rate_per_hour: 1.44
     effects:
+      available_capacity_kw: { multiplier: 0.9, onset_s: 150, duration_s: 600 }
       refrigerant_pressure_discharge: { multiplier: 1.25, onset_s: 150, duration_s: 600 }
       power_draw: { multiplier: 1.2, onset_s: 150, duration_s: 600 }
 
@@ -871,6 +940,7 @@ faults:
       lifecycle_stage: critical
       rate_per_hour: 2.4
     effects:
+      cooling_permit: { multiplier: 0 }
       power_draw: { multiplier: 0.1 }
       compressor_stage1_tag: { multiplier: 0 }
       compressor_stage2_tag: { multiplier: 0 }

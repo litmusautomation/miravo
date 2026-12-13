@@ -65,11 +65,30 @@ parameters:
     min: 0
     max: 5
 
+  metered_heat:
+    type: int
+    default: 0
+    min: 0
+    max: 1
+  parallel_units:
+    type: int
+    default: 1
+    min: 1
+    max: 6
+
 inputs:
+  flow_m3h:
+    default: -1
+    unit: m3/h
+    description: "In metered_heat mode bind summed primary pump flow_rate, split equally across parallel_units. Unbound (-1) assumes an internal design-flow pump."
+  upstream_heat_kw:
+    default: 0
+    unit: kW
+    description: "In metered_heat mode bind heat_delivered_kw of all earlier boilers. This replaces fixed stage offsets; low loads use duty-averaged firing."
   load_a_kw:
     default: 0
     unit: kW
-    description: "Heat delivered to a customer this plant serves (a substation's heat_delivered_kw). The load_a..d inputs add up to the heat the boiler group must produce. Only read when demand_follow is 1."
+    description: "Heat requested by consumers. The load_a..d inputs add up to the group request when demand_follow or metered_heat is 1."
   load_b_kw:
     default: 0
     unit: kW
@@ -85,7 +104,7 @@ inputs:
   loop_return_temp:
     default: 60
     unit: degC
-    description: "Temperature of the water coming back from the network (a substation's primary_return_temp). Only read when demand_follow is 1; otherwise the return is the supply minus 4 K."
+    description: "Mixed network return temperature when demand_follow or metered_heat is 1. Otherwise the return is the delayed supply minus 4 K."
 
 methods:
   Start:
@@ -205,6 +224,60 @@ members:
       min: "$param.min_firing_pct"
       max: 100
 
+  heat_request_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 100000]
+    generator:
+      type: expression
+      expression: "clamp($port.load_a_kw + $port.load_b_kw + $port.load_c_kw + $port.load_d_kw, 0, 100000)"
+
+  flow_demand_lpm:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: L/min
+    eu_range: [0, 75000]
+    generator:
+      type: expression
+      expression: "run_command * $param.metered_heat * clamp(heat_request_kw, 0, 1) * $param.rated_output_kw / (0.06978 * max(1, $param.supply_temp_setpoint_c - $param.return_temp_design_c))"
+
+  primary_flow_lpm:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: L/min
+    eu_range: [0, 75000]
+    generator:
+      type: expression
+      expression: "(1 - clamp($port.flow_m3h + 1, 0, 1)) * flow_demand_lpm + max(0, $port.flow_m3h) / (0.06 * $param.parallel_units)"
+      max: 75000
+
+  primary_flow_present:
+    kind: variable
+    data_type: Boolean
+    access: read
+    default: false
+    binding:
+      type: threshold
+      member: primary_flow_lpm
+      operator: ">"
+      threshold: 0
+
+  available_capacity_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 5000]
+    generator:
+      type: expression
+      expression: >-
+        run_command * min($param.rated_output_kw, (1 - $param.metered_heat) * $param.rated_output_kw
+        + primary_flow_lpm * 0.06978 * max(0, $param.supply_temp_setpoint_c - $port.loop_return_temp))
+
   firing_reference:
     kind: variable
     data_type: Double
@@ -222,11 +295,15 @@ members:
           # boiler cuts in at min_firing_pct and stays until the load falls 0.02 of a rating below
           # its cut-in (0.06 of hysteresis).
           type: expression
-          expression: "(1 - $param.demand_follow) * firing_schedule + $param.demand_follow * max(100 * clamp(($port.load_a_kw + $port.load_b_kw + $port.load_c_kw + $port.load_d_kw) / $param.rated_output_kw - $param.stage, 0, 1), $param.min_firing_pct * max(1 - min(1, $param.stage), clamp((($port.load_a_kw + $port.load_b_kw + $port.load_c_kw + $port.load_d_kw) / $param.rated_output_kw - $param.stage + 0.06 * clamp($prev.firing_rate / 10, 0, 1) - 0.04) * 50, 0, 1)))"
+          expression: >-
+            $param.metered_heat * 100 * clamp(heat_request_kw - $port.upstream_heat_kw, 0, available_capacity_kw) / $param.rated_output_kw
+            + (1 - $param.metered_heat) * ((1 - $param.demand_follow) * firing_schedule
+            + $param.demand_follow * max(100 * clamp(heat_request_kw / $param.rated_output_kw - $param.stage, 0, 1),
+            $param.min_firing_pct * max(1 - min(1, $param.stage), clamp((heat_request_kw / $param.rated_output_kw - $param.stage + 0.06 * clamp($prev.firing_rate / 10, 0, 1) - 0.04) * 50, 0, 1))))
           min: 0
           max: 100
 
-  firing_rate:
+  burner_ramp_pct:
     kind: variable
     data_type: Double
     access: read
@@ -243,15 +320,36 @@ members:
       input:
         member: firing_reference
 
+  firing_rate:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 100]
+    default: 55
+    generator:
+      type: expression
+      expression: "min(burner_ramp_pct, firing_reference + (1 - $param.metered_heat) * 100)"
+
+  firing_signal:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: expression
+      expression: "clamp(firing_rate - 5 * (1 - $param.metered_heat), 0, 1)"
+
   running:
     kind: variable
     data_type: Boolean
     access: read
     binding:
       type: threshold
-      member: firing_rate
+      member: firing_signal
       operator: ">"
-      threshold: 5
+      threshold: 0
     default: false
 
   circulation_pump_tag:
@@ -296,9 +394,32 @@ members:
       threshold: 0.5
     default: false
 
-  # Regulated outlet target: the boiler holds its setpoint (small control error)
-  # while firing, and the water cools toward ambient when it stops.
-  supply_target:
+  heat_delivered_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 5000]
+    generator:
+      type: gate
+      enabled_member: circulation_pump_running
+      disabled_value: 0
+      input:
+        generator:
+          type: expression
+          expression: "$param.rated_output_kw * firing_rate / 100"
+
+  heating_service_pu:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: expression
+      expression: "clamp(heat_delivered_kw / max(0.000001, heat_request_kw), 0, 1)"
+
+  regulated_target:
     kind: variable
     data_type: Double
     access: read
@@ -323,6 +444,20 @@ members:
                   initial_value: 0
                   min: -1
                   max: 1
+
+  supply_target:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [0, 120]
+    generator:
+      type: expression
+      expression: >-
+        (1 - $param.metered_heat) * regulated_target + $param.metered_heat * (22 + primary_flow_present
+        * ($port.loop_return_temp + heat_delivered_kw / max(0.000001, primary_flow_lpm * 0.06978) - 22))
+      min: 0
+      max: 120
 
   supply_temperature:
     kind: variable
@@ -374,7 +509,7 @@ members:
     eu_range: [0, 100]
     generator:
       type: expression
-      expression: "$param.demand_follow * $port.loop_return_temp + (1 - $param.demand_follow) * (return_temp_delayed - 4)"
+      expression: "max($param.demand_follow, $param.metered_heat) * $port.loop_return_temp + (1 - max($param.demand_follow, $param.metered_heat)) * (return_temp_delayed - 4)"
       min: 0
       max: 150
 
@@ -385,11 +520,8 @@ members:
     unit: degC
     eu_range: [0, 100]
     generator:
-      type: gate
-      enabled_member: circulation_pump_running
-      disabled_value: 22
-      input:
-        member: circulated_return_reference
+      type: expression
+      expression: "22 + max(circulation_pump_running, $param.metered_heat * primary_flow_present) * (circulated_return_reference - 22)"
 
   return_temperature:
     kind: variable
@@ -405,7 +537,7 @@ members:
       gain: 1
       bias: 0
       min: 20
-      max: 95
+      max: 100
       input:
         member: return_temp_reference
     observation_effects:
@@ -655,9 +787,9 @@ members:
     enum_values: [stopped, running, faulted]
     binding:
       type: availability-state
-      member: firing_rate
+      member: firing_signal
       operator: ">"
-      threshold: 5
+      threshold: 0
     default: "stopped"
 
 faults:
@@ -667,7 +799,8 @@ faults:
       condition: "flue_gas_temperature > 240 AND firing_rate > 5"
       rate_per_hour: 1.26
     effects:
-      supply_temperature: { multiplier: 0.93, duration_s: 900 }
+      regulated_target: { multiplier: 0.93, duration_s: 900 }
+      available_capacity_kw: { multiplier: 0.93, duration_s: 900 }
       fuel_flow: { multiplier: 1.08, duration_s: 900 }
 
   - name: flame_instability
@@ -684,6 +817,7 @@ faults:
       condition: "system_pressure > 3.8 AND firing_rate > 5"
       rate_per_hour: 0.9
     effects:
+      available_capacity_kw: { multiplier: 0, duration_s: 180 }
       circulation_pump_tag: { multiplier: 0, duration_s: 180 }
       system_pressure: { offset: -0.35, duration_s: 180 }
 
@@ -708,10 +842,12 @@ lifecycle:
       duration_hours: [300, 700]
       effects:
         fuel_flow: { multiplier: 1.08 }
-        supply_temperature: { multiplier: 0.95 }
+        regulated_target: { multiplier: 0.95 }
+        available_capacity_kw: { multiplier: 0.95 }
         system_pressure: { offset: 0.12 }
     - name: critical
       duration_hours: [200, 500]
       effects:
-        supply_temperature: { multiplier: 0.9 }
+        regulated_target: { multiplier: 0.9 }
+        available_capacity_kw: { multiplier: 0.9 }
         system_pressure: { offset: 0.25 }
