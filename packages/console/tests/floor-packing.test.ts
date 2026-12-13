@@ -134,6 +134,39 @@ describe("AMR", () => {
     }
   });
 
+  test.each([0, 9, 10, 13])(
+    "a delayed dispatch after a suspended resize moves only the full tote from %i packs",
+    (good) => {
+      const sim = make();
+      const feed = new FakeFeed();
+      const run = (frames: number) => {
+        for (let i = 0; i < frames; i++) stepLine(sim, feed, 1 / 30, feed.time++ / 30, false);
+      };
+      feed.set(IDS.packer, { good });
+      feed.params.set(`${IDS.amr}/mobile`, 0);
+      feed.params.set(`${IDS.amr}/parts_per_tote`, 20);
+      feed.members.set(`${IDS.amr}/running`, 1);
+      feed.members.set(`${IDS.amr}/committed_parts`, 0);
+      feed.members.set(`${IDS.amr}/dispatched_totes`, 0);
+      feed.members.set(`${IDS.amr}/pick_count`, 0);
+      run(1);
+      feed.params.set(`${IDS.amr}/parts_per_tote`, 10);
+      run(30);
+      feed.params.set(`${IDS.amr}/mobile`, 1);
+      run(90);
+      expect(sim.pack.lane.has).toBe(false);
+      expect(sim.pack.amr.leg).toBe(-1);
+      const totes = good >= 10 ? 1 : 0;
+      feed.members.set(`${IDS.amr}/committed_parts`, totes * 10);
+      feed.members.set(`${IDS.amr}/dispatched_totes`, totes);
+      run(2700);
+      expect(sim.pack.amr.trips).toBe(totes);
+      expect(sim.pack.amr.leg).toBe(-1);
+      expect(sim.pack.lane.has).toBe(false);
+      expect(sim.pack.count).toBe(good - totes * 10);
+    },
+  );
+
   test.each(["placing", "exchange", "pickup", "outbound"])(
     "a resize and arm-mode pause during %s keep the last dispatched tote",
     (phase) => {
@@ -153,9 +186,11 @@ describe("AMR", () => {
       feed.members.set(`${IDS.amr}/running`, 1);
       run(1);
       const { swap, lane, amr } = sim.pack;
+      expect(swap.t).toBe(-1);
       if (phase !== "placing") {
         while (swap.t < 0 && feed.time < 270) run(1);
         expect(swap.t).toBeGreaterThanOrEqual(0);
+        expect(sim.robots.find((r) => r.spec.pack)?.state.moved).toBe(1);
         run(15);
       }
       if (phase === "pickup" || phase === "outbound") {

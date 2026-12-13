@@ -61,6 +61,7 @@ const AWAY_S = 8;
 export interface PackingState {
   capacity: number;
   committedParts: number;
+  rebasedParts: number;
   reserved: boolean;
   count: number;
   swap: { t: number; pending: boolean };
@@ -81,6 +82,7 @@ export function createPackingState(capacity: number): PackingState {
   return {
     capacity,
     committedParts: 0,
+    rebasedParts: 0,
     reserved: false,
     count: -1,
     swap: { t: -1, pending: false },
@@ -94,6 +96,7 @@ export function createPackingState(capacity: number): PackingState {
 export function resetPacking(s: PackingState, resetTrip: boolean): void {
   const fresh = createPackingState(s.capacity);
   s.count = fresh.count;
+  s.rebasedParts = fresh.rebasedParts;
   s.lastScrap = fresh.lastScrap;
   if (resetTrip) {
     s.committedParts = 0;
@@ -140,8 +143,11 @@ export function stepPacking(
 ): void {
   s.committedParts = committedParts;
   if (packer && s.count < 0) {
-    s.count = Math.max(0, packer.good - committedParts) % s.capacity;
-    if (s.reserved && !s.lane.has && s.swap.t < 0) s.swap.pending = true;
+    s.rebasedParts = Math.max(packer.good, committedParts);
+    s.count = (s.rebasedParts - committedParts) % s.capacity;
+  }
+  if (s.reserved && committedParts <= s.rebasedParts && !s.lane.has && s.swap.t < 0) {
+    s.swap.pending = true;
   }
   if (test) {
     if (s.lastScrap >= 0 && test.scrap > s.lastScrap) s.pusher.until = t + 0.6;
