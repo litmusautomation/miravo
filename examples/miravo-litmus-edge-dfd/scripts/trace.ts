@@ -37,11 +37,24 @@ export async function trace(scenario: "healthy" | "bearing" | "scheduled" | "ear
     if (event.station === source && trueDimensionMm !== undefined)
       dimensions.set(event.serialId, trueDimensionMm);
   });
-  const seconds = short ? 550 : 24000;
+  const seconds = short ? 2200 : 24000;
   while (time() < seconds) {
     if (scenario === "bearing") {
       if (time() === 250) runtime.triggerFault(source, "bearing_wear");
-      if (time() === 380) runtime.maintainAsset(source, { reason: "manual", stage: "degraded" });
+      if (time() === 380 && !runtime.setMemberValue(source, "run_command", false))
+        throw new Error("Stop OP10 before servicing the bearing.");
+      if (time() === 680) {
+        if (
+          members?.get("running")?.value !== false ||
+          members.get("stop_reason")?.value !== "manual_stop"
+        )
+          throw new Error("Wait for OP10 to coast down under manual hold before service.");
+        if (
+          !runtime.maintainAsset(source, { reason: "manual", stage: "degraded" }) ||
+          !runtime.setMemberValue(source, "run_command", true)
+        )
+          throw new Error("Complete bearing service and restore OP10's run command.");
+      }
     }
     if (scenario === "early-insert" && time() === 14500) {
       if (members?.get("stop_reason")?.value !== "break")
@@ -61,6 +74,12 @@ export async function trace(scenario: "healthy" | "bearing" | "scheduled" | "ear
         vibration: read("vibration_x"),
         temperature: read("bearing_temp"),
         power: read("power_draw"),
+        running: members?.get("running")?.value,
+        stopReason: members?.get("stop_reason")?.value,
+        hours: read("runtime_hours"),
+        progress: read("cycle_progress"),
+        serial: read("serial_seq"),
+        completed: read("good_count") + read("scrap_count"),
       });
     if (members?.get("stop_reason")?.value === "changeover") {
       const wear = read("tool_wear_pct");

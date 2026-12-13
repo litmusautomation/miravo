@@ -63,17 +63,50 @@ test("03: vibration leads bearing heating at matched cutting load and service re
   expect(control.privateRecord.warningAt).toBeUndefined();
   expect(incident.privateRecord.warningAt).toBeGreaterThan(250);
   expect(incident.privateRecord.warningAt).toBeLessThan(380);
+  const { samples, completions } = incident.observations;
+  const interrupted = samples[379];
+  const hold = samples.slice(380, 680);
+  const stopped = hold.find((s) => s.running === false);
+  if (!interrupted || !stopped)
+    throw new Error("Observe OP10 cutting and coasting to rest before service.");
+  expect(interrupted.running).toBe(true);
+  expect(interrupted.progress).toBeGreaterThan(0);
+  expect(hold).toHaveLength(300);
+  expect(
+    hold.every(
+      (s) =>
+        s.stopReason === "manual_stop" &&
+        s.serial === interrupted.serial &&
+        s.progress === interrupted.progress &&
+        s.completed === interrupted.completed,
+    ),
+  ).toBe(true);
+  const idle = hold.filter((s) => s.second >= stopped.second);
+  expect(idle.length).toBeGreaterThan(280);
+  expect(
+    idle.every(
+      (s) => s.running === false && s.load === 0 && s.power === 0 && s.hours === stopped.hours,
+    ),
+  ).toBe(true);
+  expect(control.observations.samples[679]?.completed).toBeGreaterThan(interrupted.completed);
   expect(incident.privateRecord.maintenance[0]).toMatchObject({
     assetId: "cnc-op10",
     reason: "manual",
-    second: 380,
+    second: 680,
   });
   expect(incident.privateRecord.faults.filter((f) => f.fault === "bearing_wear")).toMatchObject([
     { active: true, second: 250 },
-    { active: false, second: 380 },
+    { active: false, second: 680 },
   ]);
-  const after = cutting(incident, 410, 550);
-  const healthy = cutting(control, 410, 550);
+  const resumed = completions.find(
+    (e) => e.station === "cnc-op10" && e.serialSeq === interrupted.serial,
+  );
+  expect(resumed?.history[0]?.started).toBeLessThan(380);
+  expect(resumed?.history[0]?.finished).toBeGreaterThan(680);
+  expect(samples.at(-1)?.hours).toBeGreaterThan(stopped.hours);
+  expect(samples.at(-1)?.completed).toBeGreaterThan(interrupted.completed);
+  const after = cutting(incident, 1600, 2200);
+  const healthy = cutting(control, 1600, 2200);
   expect(Math.abs(after.load - healthy.load)).toBeLessThan(2);
   expect(Math.abs(after.temperature - healthy.temperature)).toBeLessThan(2);
   expect(Math.abs(after.vibration - healthy.vibration)).toBeLessThan(2);
