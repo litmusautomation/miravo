@@ -32,9 +32,16 @@ function compare(a: string, b: string) {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
+function utcKey(instant: string) {
+  const seconds = instant.slice(0, 19);
+  let end = instant.length - 1;
+  while (end > 20 && instant[end - 1] === "0") end--;
+  return seconds + instant.slice(20, end);
+}
+
 function arrival(a: { ingestedAt: string }, b: { ingestedAt: string }) {
   return (
-    Date.parse(a.ingestedAt) - Date.parse(b.ingestedAt) ||
+    compare(utcKey(a.ingestedAt), utcKey(b.ingestedAt)) ||
     compare(JSON.stringify(a), JSON.stringify(b))
   );
 }
@@ -51,11 +58,11 @@ export function replayRecording(
     throw new Error("Recording clock mismatch. Keep fixture, accelerated and live runs separate.");
   if (window) {
     const instant = z.iso.datetime();
-    const from = Date.parse(instant.parse(window.from));
-    const to = Date.parse(instant.parse(window.to));
+    const from = utcKey(instant.parse(window.from));
+    const to = utcKey(instant.parse(window.to));
     if (to < from) throw new Error("Set the replay end at or after its start.");
     const inside = ({ ingestedAt }: { ingestedAt: string }) => {
-      const time = Date.parse(ingestedAt);
+      const time = utcKey(ingestedAt);
       return time >= from && time < to;
     };
     data.observations = data.observations.filter(inside);

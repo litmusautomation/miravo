@@ -64,6 +64,19 @@ test("replay includes arrivals at the start, excludes the end, and allows empty 
   expect(() => window(delayed, close)).toThrow();
 });
 
+test("replay orders and clips arrivals at full UTC fractional precision", () => {
+  const at = (fraction: string) => `2026-01-01T00:00:00.${fraction}Z`;
+  const earlier = { ...synthetic.observations[0], ingestedAt: at("150500000000000000001") };
+  const later = { ...synthetic.observations[1], ingestedAt: at("150500000000000000002") };
+  const source = { ...synthetic, observations: [later, synthetic.observations[0], earlier] };
+  const replay = (from: string, to: string) =>
+    recording.replayRecording(source, "fixture", { from, to }).data.observations;
+  expect(replay(at("150500"), at("200"))).toEqual([earlier, later]);
+  expect(replay(`${earlier.ingestedAt.slice(0, -1)}0Z`, later.ingestedAt)).toEqual([earlier]);
+  expect(replay(at("15"), at("150000"))).toEqual([]);
+  expect(() => replay(later.ingestedAt, earlier.ingestedAt)).toThrow(/end/);
+});
+
 test("rejects incompatible versions, private fields, fabricated clocks and invalid quality", () => {
   expect(() => recording.replayRecording(synthetic, "live")).toThrow(/clock/);
   const first = synthetic.observations[0];
