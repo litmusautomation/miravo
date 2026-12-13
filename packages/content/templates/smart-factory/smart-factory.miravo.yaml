@@ -1,7 +1,7 @@
 kind: MiravoTemplate
 version: "1"
 name: Smart Factory
-description: "Discrete machining line: CNC → unload robot → transfer/wash → press → inspection conveyor → packing robot, with shared utilities and a tote AMR."
+description: "Serial machining line: CNC → unload robot → transfer through wash → press → inspection and marking → packing robot, with shared utilities and a tote AMR."
 namespace:
   enterprise: MiravoWorks
   site: smart-factory
@@ -10,91 +10,125 @@ areas:
     lines:
       - name: machining
         assets:
-          - { model: cnc-spindle, id: cnc-001 }
-          # Unload arm: lifts finished parts from the CNC into the washer. Its vacuum gripper runs on shop air, so low header pressure raises its misgrips.
-          - {
-              model: industrial-robot,
-              id: robot-001,
-              parameters: { nominal_cycle_s: 18 },
-              inputs: { supply_air_pressure: { asset: compressor-001, member: header_pressure } },
-            }
-          # A conveyor represents transfer through wash; no washer model exists.
+          - model: cnc-spindle
+            id: cnc-001
+            inputs:
+              cycle_progress: { asset: cnc-001, member: cycle_progress }
+              product_id: { asset: cnc-001, member: product_id }
+              cooling_flow_m3h: { asset: pump-001, member: flow_rate }
+              cooling_supply_temp_c: { asset: chiller-001, member: supply_temp }
+              cooling_service_pu: { asset: chiller-001, member: cooling_service_pu }
+          - model: industrial-robot
+            id: robot-001
+            parameters: { nominal_cycle_s: 18 }
+            inputs:
+              supply_air_pressure: { asset: air-001, member: header_pressure }
+              cycle_length_s: { asset: robot-001, member: cycle_length_s }
+              completed_parts: { asset: robot-001, member: good_count }
           - { model: belt-conveyor, id: wash-001 }
-          # The press clamps with shop air: its supply_air_pressure input follows the utility compressor's header.
-          - {
-              model: hydraulic-press,
-              id: press-001,
-              inputs: { supply_air_pressure: { asset: compressor-001, member: header_pressure } },
-            }
-          # Inspection conveyor is the test station; flow models pass/fail as scrap.
-          - { model: belt-conveyor, id: test-001 }
-          # Packing arm: a lighter, faster arm that boxes parts after inspection, on the same shop air.
-          - {
-              model: industrial-robot,
-              id: robot-002,
-              parameters: { payload_kg: 8, reach_m: 1.1, rated_power_kw: 2 },
-              inputs: { supply_air_pressure: { asset: compressor-001, member: header_pressure } },
-            }
-        flow:
-          source: unlimited
-          stations:
-            - asset: cnc-001
-              ideal_cycle_s: 45
-              scrap_rate: 0.01
-              buffer_after: { capacity: 10, initial: 2 }
-            # Dropped parts during transfer are the robot stations' scrap.
-            - asset: robot-001
-              ideal_cycle_s: 18
-              scrap_rate: 0.002
-              buffer_after: { capacity: 5, initial: 2 }
-            - asset: wash-001
-              ideal_cycle_s: 30
-              buffer_after: { capacity: 5, initial: 2 }
-            - asset: press-001
-              ideal_cycle_s: 35
-              scrap_rate: 0.005
-              buffer_after: { capacity: 5, initial: 2 }
-            - asset: test-001
-              ideal_cycle_s: 25
-              scrap_rate: 0.01
-              buffer_after: { capacity: 5, initial: 2 }
-            - asset: robot-002
-              ideal_cycle_s: 12
-              scrap_rate: 0.001
+          - model: hydraulic-press
+            id: press-001
+            inputs:
+              supply_air_pressure: { asset: air-001, member: header_pressure }
+              cycle_progress: { asset: press-001, member: cycle_progress }
+              cycle_length_s: { asset: press-001, member: cycle_length_s }
+          - model: inspection-marker
+            id: test-001
+            inputs:
+              cycle_progress: { asset: test-001, member: cycle_progress }
+              accepted_serial: { asset: test-001, member: last_serial_seq }
+              rejected_parts: { asset: test-001, member: scrap_count }
+          - model: industrial-robot
+            id: robot-002
+            parameters: { payload_kg: 8, reach_m: 1.1, rated_power_kw: 2 }
+            inputs:
+              supply_air_pressure: { asset: air-001, member: header_pressure }
+              cycle_length_s: { asset: robot-002, member: cycle_length_s }
+              completed_parts: { asset: robot-002, member: good_count }
   - name: utilities
     lines:
       - name: services
         assets:
-          # Process-coolant loop for machining: warmer than building chilled water.
-          - {
-              model: industrial-chiller,
-              id: chiller-001,
-              parameters: { supply_temp_setpoint_c: 15 },
-            }
-          - { model: air-compressor, id: compressor-001 }
-          # The loop's circulation pump: it pushes the CNC return back into the chiller and holds the
-          # chiller's evaporator flow (90 L/min = 5.4 m3/h, about half its 10 m3/h rating).
-          - {
-              model: centrifugal-pump,
-              id: pump-001,
-              parameters: { rated_flow: 10, rated_head: 30, motor_power_kw: 2.2, flow_follow: 1 },
-              inputs: { flow_demand_lpm: { asset: chiller-001, member: coolant_flow_rate } },
-            }
-          # Tote shuttle between the washer and the packing cell: the mobile variant of the robot model, with no gripper and no air port.
-          - {
-              model: industrial-robot,
-              id: amr-001,
-              parameters:
-                {
-                  mobile: 1,
-                  payload_kg: 100,
-                  reach_m: 40,
-                  rated_power_kw: 0.8,
-                  nominal_cycle_s: 200,
-                },
-            }
-# The coolant loop the simulation does not bind: chiller to CNC, CNC back to the pump, pump to chiller.
-# The shop-air line to the press is bound through the press's supply_air_pressure.
+          - model: industrial-chiller
+            id: chiller-001
+            parameters: { supply_temp_setpoint_c: 18, stage1_on_load_pu: 0.04, stage1_off_load_pu: 0.01 }
+            inputs:
+              load_demand_kw: { asset: cnc-001, member: cooling_demand_kw }
+              flow_m3h: { asset: pump-001, member: flow_rate }
+          - model: air-compressor
+            id: compressor-001
+            parameters: { rated_cfm: 20, motor_power_kw: 4 }
+            inputs:
+              header_pressure_in: { asset: air-001, member: header_pressure }
+          - model: centrifugal-pump
+            id: pump-001
+            parameters: { rated_flow: 10, rated_head: 30, motor_power_kw: 2.2, flow_follow: 1 }
+            inputs:
+              flow_demand_lpm: { asset: chiller-001, member: flow_demand_lpm }
+          - model: industrial-robot
+            id: amr-001
+            parameters: { mobile: 1, payload_kg: 100, reach_m: 40, rated_power_kw: 0.8, nominal_cycle_s: 200 }
+            inputs:
+              packed_parts: { asset: robot-002, member: good_count }
+          - model: compressed-air-system
+            id: air-001
+            parameters: { receiver_volume_l: 200, leak_cfm: 2, rated_flow_cfm: 20 }
+            inputs:
+              supply_flow_cfm: { asset: compressor-001, member: discharge_flow }
+              demand_cfm:
+                - { asset: robot-001, member: air_demand_cfm }
+                - { asset: press-001, member: air_demand_cfm }
+                - { asset: robot-002, member: air_demand_cfm }
+flows:
+  - name: machining
+    serials: { pieces_per_lot: 500 }
+    products:
+      - { code: hub-a, id: 1, name: Standard hub, lot_prefix: HA }
+      - { code: hub-b, id: 2, name: Reduced-speed hub, lot_prefix: HB }
+    schedule:
+      - { product: hub-a, lots: 1, clean_min: 20 }
+      - { product: hub-b, lots: 1, clean_min: 20 }
+    stages:
+      - { id: cut, mode: batch, stations: [cnc-001], cycle_s: 45, unit: piece, scrap_rate: 0.01 }
+      - id: unload
+        mode: batch
+        stations: [robot-001]
+        from: [cut]
+        buffer: { capacity: 10 }
+        cycle_s: 18
+        unit: piece
+        scrap_rate: 0.002
+      - id: wash
+        mode: batch
+        stations: [wash-001]
+        from: [unload]
+        buffer: { capacity: 5 }
+        cycle_s: 30
+        unit: piece
+      - id: press
+        mode: batch
+        stations: [press-001]
+        from: [wash]
+        buffer: { capacity: 5 }
+        cycle_s: 35
+        unit: piece
+        scrap_rate: 0.005
+      - id: mark
+        mode: batch
+        stations: [test-001]
+        from: [press]
+        buffer: { capacity: 5 }
+        cycle_s: 25
+        unit: piece
+        scrap_rate: 0.01
+      - id: pack
+        mode: batch
+        stations: [robot-002]
+        from: [mark]
+        buffer: { capacity: 5 }
+        cycle_s: 12
+        unit: piece
+        scrap_rate: 0.001
 pipes:
   - { from: chiller-001, to: cnc-001, medium: coolant }
   - { from: cnc-001, to: pump-001, medium: coolant }
@@ -111,8 +145,6 @@ shifts:
       start: "14:00"
       end: "22:00"
       breaks: [{ start: "18:00", minutes: 15 }]
-  changeovers:
-    - { station: cnc-001, every_parts: 500, minutes: 20 }
 settings:
   seed: 20261004
   tick_interval_ms: 1000
