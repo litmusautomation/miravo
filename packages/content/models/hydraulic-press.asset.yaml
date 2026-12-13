@@ -34,6 +34,8 @@ parameters:
     unit: kW
 
 inputs:
+  cycle_progress: { default: -1, description: "Station cycle fraction. Unbound runs the standalone 10.7 s stroke." }
+  cycle_length_s: { default: 0, unit: s, description: "Station cycle duration including derate, for ram speed." }
   supply_air_pressure:
     default: 8
     unit: bar
@@ -100,7 +102,38 @@ members:
     access: readwrite
     default: true
 
-  # --- Press cycle (10.7s repeating timetable) ---
+  stroke_clock:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: s
+    eu_range: [0, 10.7]
+    generator:
+      type: timetable
+      repeat: true
+      interpolation: linear
+      points:
+        - { time: 0, value: 0 }
+        - { time: 10.7, value: 10.7 }
+
+  stroke_position:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: expression
+      expression: "max($port.cycle_progress, 0) + clamp(-$port.cycle_progress, 0, 1) * run_command * stroke_clock / 10.7"
+
+  stroke_engaged:
+    kind: variable
+    data_type: Boolean
+    access: read
+    default: false
+    binding: { type: threshold, member: stroke_position, operator: ">", threshold: 0 }
+
+  # --- Press cycle ---
   # Phase codes: 0=idle, 1=clamping, 2=approach, 3=pressing, 4=dwell, 5=return, 6=unclamp
   # Durations: idle 3s, clamping 1.5s, approach 0.8s, pressing 2s, dwell 1.5s, return 0.9s, unclamp 1s
   press_phase:
@@ -110,22 +143,16 @@ members:
     eu_range: [0, 6]
     generator:
       type: gate
-      enabled_member: run_command
+      enabled_member: stroke_engaged
       disabled_value: 0
       input:
         generator:
-          type: timetable
-          repeat: true
-          interpolation: step
-          points:
-            - { time: 0, value: 0 }
-            - { time: 3, value: 1 }
-            - { time: 4.5, value: 2 }
-            - { time: 5.3, value: 3 }
-            - { time: 7.3, value: 4 }
-            - { time: 8.8, value: 5 }
-            - { time: 9.7, value: 6 }
-            - { time: 10.7, value: 0 }
+          type: expression
+          expression: >-
+            floor(1 + stroke_position - 3 / 10.7) + floor(1 + stroke_position - 4.5 / 10.7)
+            + floor(1 + stroke_position - 5.3 / 10.7) + floor(1 + stroke_position - 7.3 / 10.7)
+            + floor(1 + stroke_position - 8.8 / 10.7) + floor(1 + stroke_position - 9.7 / 10.7)
+            - 6 * floor(stroke_position)
 
   # Clamping demand: 1 during clamping through dwell (phases 1-4), 0 during return/unclamp/idle
   clamping_demand:
@@ -135,19 +162,18 @@ members:
     unit: pu
     eu_range: [0, 1]
     generator:
-      type: gate
-      enabled_member: run_command
-      disabled_value: 0
-      input:
-        generator:
-          type: timetable
-          repeat: true
-          interpolation: step
-          points:
-            - { time: 0, value: 0 }
-            - { time: 3, value: 1 }
-            - { time: 8.8, value: 0 }
-            - { time: 10.7, value: 0 }
+      type: expression
+      expression: "clamp(min(press_phase, 5 - press_phase), 0, 1)"
+
+  air_demand_cfm:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: cfm
+    eu_range: [0, 12]
+    generator:
+      type: expression
+      expression: "run_command * (12 * max(0, 1 - pow(press_phase - 1, 2)) + 8 * max(0, press_phase - 5)) * clamp(($port.supply_air_pressure - 1.5) / 5.5, 0, 1)"
 
   clamp_active:
     kind: variable
@@ -216,7 +242,7 @@ members:
     eu_range: [0, 300]
     generator:
       type: gate
-      enabled_member: run_command
+      enabled_member: stroke_engaged
       disabled_value: 0
       input:
         generator:
@@ -226,19 +252,12 @@ members:
             - weight: 1.0
               input:
                 generator:
-                  type: timetable
-                  repeat: true
-                  interpolation: linear
-                  points:
-                    - { time: 0, value: 0 }
-                    - { time: 3, value: 0 }
-                    - { time: 4.5, value: 0 }
-                    - { time: 5.3, value: 150 }
-                    - { time: 5.8, value: 280 }
-                    - { time: 7.3, value: 280 }
-                    - { time: 8.8, value: 280 }
-                    - { time: 9.7, value: 0 }
-                    - { time: 10.7, value: 0 }
+                  type: expression
+                  expression: >-
+                    (150 + 110 * clamp(1 + $port.cycle_progress, 0, 1)) * clamp((10.7 * stroke_position - 4.5) / 0.8, 0, 1)
+                    + 130 * clamp(-$port.cycle_progress, 0, 1) * clamp((10.7 * stroke_position - 5.3) / 0.5, 0, 1)
+                    + 20 * clamp(1 + $port.cycle_progress, 0, 1) * clamp((10.7 * stroke_position - 5.3) / 2, 0, 1)
+                    - 280 * clamp((10.7 * stroke_position - 8.8) / 0.9, 0, 1)
             # Stroke repeatability: a few tenths of a millimetre cycle to cycle
             - weight: 1.0
               input:
@@ -257,8 +276,7 @@ members:
         strength: 0.002
         scale: 150
 
-  # Ram speed per phase: approach 188mm/s, pressing 10mm/s (slow), return 311mm/s
-  # MRN overlay simulates hydraulic warm-up and oil viscosity variation
+  # Station stroke: 260 mm rapid approach, 20 mm press fit, 280 mm return.
   ram_speed:
     kind: variable
     data_type: Double
@@ -271,34 +289,11 @@ members:
       disabled_value: 0
       input:
         generator:
-          type: weighted-sum
-          bias: 0
-          terms:
-            - weight: 1.0
-              input:
-                generator:
-                  type: timetable
-                  repeat: true
-                  interpolation: step
-                  points:
-                    - { time: 0, value: 0 }
-                    - { time: 3, value: 0 }
-                    - { time: 4.5, value: 188 }
-                    - { time: 5.3, value: 10 }
-                    - { time: 7.3, value: 0 }
-                    - { time: 8.8, value: 311 }
-                    - { time: 9.7, value: 0 }
-                    - { time: 10.7, value: 0 }
-            - weight: 1.0
-              input:
-                generator:
-                  type: mean-reverting-noise
-                  mean: 0
-                  tau: 15
-                  sigma: 8
-                  initial_value: 0
-                  min: -20
-                  max: 20
+          type: expression
+          expression: >-
+            ((188 + 137 * clamp(1 + $port.cycle_progress, 0, 1)) * max(0, 1 - pow(press_phase - 2, 2))
+            + 10 * max(0, 1 - pow(press_phase - 3, 2)) + 311 * max(0, 1 - pow(press_phase - 5, 2)))
+            * 10.7 / max(1, $port.cycle_length_s + 10.7 * clamp(-$port.cycle_progress, 0, 1))
           min: 0
           max: 500
 
@@ -312,7 +307,7 @@ members:
     eu_range: [0, 200]
     generator:
       type: gate
-      enabled_member: run_command
+      enabled_member: clamp_active
       disabled_value: 0
       input:
         generator:
@@ -322,18 +317,8 @@ members:
             - weight: 1.0
               input:
                 generator:
-                  type: timetable
-                  repeat: true
-                  interpolation: step
-                  points:
-                    - { time: 0, value: 0 }
-                    - { time: 3, value: 0 }
-                    - { time: 4.5, value: 5 }
-                    - { time: 5.3, value: 120 }
-                    - { time: 7.3, value: 120 }
-                    - { time: 8.8, value: 0 }
-                    - { time: 9.7, value: 0 }
-                    - { time: 10.7, value: 0 }
+                  type: expression
+                  expression: "5 * max(0, 1 - pow(press_phase - 2, 2)) + 120 * clamp(min(press_phase - 2, 5 - press_phase), 0, 1)"
             - weight: 1.0
               input:
                 generator:

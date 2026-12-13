@@ -210,7 +210,7 @@ members:
       min: "$param.load_pressure - 2.3 * ($param.unload_pressure - $param.load_pressure)"
       max: "$param.load_pressure + 1.7 * ($param.unload_pressure - $param.load_pressure)"
 
-  header_pressure:
+  internal_pressure:
     kind: variable
     data_type: Double
     access: read
@@ -223,10 +223,18 @@ members:
       initial_value: "$param.load_pressure + 0.3 * ($param.unload_pressure - $param.load_pressure)"
       gain: 1
       bias: 0
-      input:
-        generator:
-          type: expression
-          expression: "clamp($port.header_pressure_in + 1, 0, 1) * $port.header_pressure_in + (1 - clamp($port.header_pressure_in + 1, 0, 1)) * header_pressure_target"
+      input: { member: header_pressure_target }
+
+  header_pressure:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: bar
+    eu_range: [0, 20]
+    default: 7.8
+    generator:
+      type: expression
+      expression: "max(0, $port.header_pressure_in) + clamp(-$port.header_pressure_in, 0, 1) * internal_pressure"
     observation_effects:
       - type: white_noise
         strength: 0.002
@@ -610,10 +618,12 @@ faults:
     precursor:
       duration_s: 1800
       effects:
-        header_pressure: { multiplier: 0.95 }
+        internal_pressure: { multiplier: 0.95 }
+        discharge_flow: { multiplier: 0.95 }
     effects:
       motor_current: { offset: 2, duration_s: 240 }
-      header_pressure: { multiplier: 0.4, onset_s: 30, duration_s: 240 }
+      internal_pressure: { multiplier: 0.4, onset_s: 30, duration_s: 240 }
+      discharge_flow: { multiplier: 0, onset_s: 30, duration_s: 240 }
 
   - name: bearing_wear
     trigger:
@@ -647,4 +657,4 @@ faults:
         oil_temperature: { offset: 4 }
     effects:
       compressor_load_tag: { multiplier: 0, onset_s: 30 }
-      header_pressure: { multiplier: 0.5, onset_s: 600 }
+      internal_pressure: { multiplier: 0.5, onset_s: 600 }
