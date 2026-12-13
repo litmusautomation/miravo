@@ -27,7 +27,8 @@ areas:
               completed_parts: { asset: robot-001, member: good_count }
           - model: belt-conveyor
             id: wash-001
-            parameters: { station_mode: 1, design_speed_mps: 1.5, belt_length_m: 45, travel_time_s: 30 }
+            parameters:
+              { station_mode: 1, design_speed_mps: 1.5, belt_length_m: 45, travel_time_s: 30 }
             inputs:
               cycle_progress: { asset: wash-001, member: cycle_progress }
               cycle_input_units: { asset: wash-001, member: cycle_input_units }
@@ -57,7 +58,8 @@ areas:
         assets:
           - model: industrial-chiller
             id: chiller-001
-            parameters: { supply_temp_setpoint_c: 18, stage1_on_load_pu: 0.04, stage1_off_load_pu: 0.01 }
+            parameters:
+              { supply_temp_setpoint_c: 18, stage1_on_load_pu: 0.04, stage1_off_load_pu: 0.01 }
             inputs:
               load_demand_kw: { asset: cnc-001, member: cooling_demand_kw }
               flow_m3h: { asset: pump-001, member: flow_rate }
@@ -73,7 +75,8 @@ areas:
               flow_demand_lpm: { asset: chiller-001, member: flow_demand_lpm }
           - model: industrial-robot
             id: amr-001
-            parameters: { mobile: 1, payload_kg: 100, reach_m: 40, rated_power_kw: 0.8, nominal_cycle_s: 200 }
+            parameters:
+              { mobile: 1, payload_kg: 100, reach_m: 40, rated_power_kw: 0.8, nominal_cycle_s: 200 }
             inputs:
               packed_parts: { asset: robot-002, member: good_count }
           - model: compressed-air-system

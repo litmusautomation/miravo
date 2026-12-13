@@ -59,14 +59,22 @@ areas:
           - model: centrifugal-pump
             id: primary-pump-002
             starting_hours: 1500
-            parameters: { rated_flow: 150, rated_head: 25, motor_power_kw: 15, flow_follow: 1, standby_unit: 1 }
+            parameters:
+              {
+                rated_flow: 150,
+                rated_head: 25,
+                motor_power_kw: 15,
+                flow_follow: 1,
+                standby_unit: 1,
+              }
             inputs:
               flow_demand_m3h: *charge
               duty_speed_rpm: { asset: primary-pump-001, member: speed_feedback }
               duty_fault_count: { asset: primary-pump-001, member: fault_count }
           - model: thermal-buffer
             id: accumulator-001
-            parameters: { nameplate_volume_l: 100000, nameplate_height_m: 8, nameplate_diameter_m: 4 }
+            parameters:
+              { nameplate_volume_l: 100000, nameplate_height_m: 8, nameplate_diameter_m: 4 }
             inputs:
               primary_m3h:
                 - { asset: primary-pump-001, member: flow_rate }
@@ -121,7 +129,14 @@ areas:
           - model: centrifugal-pump
             id: network-pump-002
             starting_hours: 800
-            parameters: { rated_flow: 150, rated_head: 60, motor_power_kw: 55, flow_follow: 1, standby_unit: 1 }
+            parameters:
+              {
+                rated_flow: 150,
+                rated_head: 60,
+                motor_power_kw: 55,
+                flow_follow: 1,
+                standby_unit: 1,
+              }
             inputs:
               flow_demand_m3h: *trunk
               duty_speed_rpm: { asset: network-pump-001, member: speed_feedback }
@@ -142,7 +157,8 @@ areas:
           - model: heat-substation
             id: sub-university-001
             starting_hours: 5000
-            parameters: { design_load_kw: 2500, pipe_delay_min: 10, pipe_flow_m3h: 38, shared_weather: 1 }
+            parameters:
+              { design_load_kw: 2500, pipe_delay_min: 10, pipe_flow_m3h: 38, shared_weather: 1 }
             inputs: &customer
               network_supply_temp: *supply
               flow_service_pu: *service
@@ -152,14 +168,16 @@ areas:
           - model: heat-substation
             id: sub-residential-001
             starting_hours: 8500
-            parameters: { design_load_kw: 1200, pipe_delay_min: 18, pipe_flow_m3h: 18, shared_weather: 1 }
+            parameters:
+              { design_load_kw: 1200, pipe_delay_min: 18, pipe_flow_m3h: 18, shared_weather: 1 }
             inputs: *customer
       - name: office-park
         assets:
           - model: heat-substation
             id: sub-office-001
             starting_hours: 500
-            parameters: { design_load_kw: 600, pipe_delay_min: 28, pipe_flow_m3h: 9, shared_weather: 1 }
+            parameters:
+              { design_load_kw: 600, pipe_delay_min: 28, pipe_flow_m3h: 9, shared_weather: 1 }
             inputs: *customer
 
 pipes:

@@ -784,7 +784,14 @@ members:
       type: integrator
       initial_value: 90
       gain: &pipe_enabled "min(1, $param.pipe_flow_m3h)"
-      input: { generator: { type: expression, expression: "cell_turnover * (plant_supply_temp - $prev.supply_cell_1) - ($prev.supply_cell_1 - 10) / 45000" } }
+      input:
+        {
+          generator:
+            {
+              type: expression,
+              expression: "cell_turnover * (plant_supply_temp - $prev.supply_cell_1) - ($prev.supply_cell_1 - 10) / 45000",
+            },
+        }
   supply_cell_2:
     kind: variable
     data_type: Double
@@ -795,7 +802,14 @@ members:
       type: integrator
       initial_value: 90
       gain: *pipe_enabled
-      input: { generator: { type: expression, expression: "cell_turnover * ($prev.supply_cell_1 - $prev.supply_cell_2) - ($prev.supply_cell_2 - 10) / 45000" } }
+      input:
+        {
+          generator:
+            {
+              type: expression,
+              expression: "cell_turnover * ($prev.supply_cell_1 - $prev.supply_cell_2) - ($prev.supply_cell_2 - 10) / 45000",
+            },
+        }
   supply_cell_3:
     kind: variable
     data_type: Double
@@ -806,7 +820,14 @@ members:
       type: integrator
       initial_value: 90
       gain: *pipe_enabled
-      input: { generator: { type: expression, expression: "cell_turnover * ($prev.supply_cell_2 - $prev.supply_cell_3) - ($prev.supply_cell_3 - 10) / 45000" } }
+      input:
+        {
+          generator:
+            {
+              type: expression,
+              expression: "cell_turnover * ($prev.supply_cell_2 - $prev.supply_cell_3) - ($prev.supply_cell_3 - 10) / 45000",
+            },
+        }
   supply_cell_4:
     kind: variable
     data_type: Double
@@ -817,7 +838,14 @@ members:
       type: integrator
       initial_value: 90
       gain: *pipe_enabled
-      input: { generator: { type: expression, expression: "cell_turnover * ($prev.supply_cell_3 - $prev.supply_cell_4) - ($prev.supply_cell_4 - 10) / 45000" } }
+      input:
+        {
+          generator:
+            {
+              type: expression,
+              expression: "cell_turnover * ($prev.supply_cell_3 - $prev.supply_cell_4) - ($prev.supply_cell_4 - 10) / 45000",
+            },
+        }
   supply_cell_5:
     kind: variable
     data_type: Double
@@ -828,7 +856,14 @@ members:
       type: integrator
       initial_value: 90
       gain: *pipe_enabled
-      input: { generator: { type: expression, expression: "cell_turnover * ($prev.supply_cell_4 - $prev.supply_cell_5) - ($prev.supply_cell_5 - 10) / 45000" } }
+      input:
+        {
+          generator:
+            {
+              type: expression,
+              expression: "cell_turnover * ($prev.supply_cell_4 - $prev.supply_cell_5) - ($prev.supply_cell_5 - 10) / 45000",
+            },
+        }
   supply_cell_6:
     kind: variable
     data_type: Double
@@ -839,7 +874,14 @@ members:
       type: integrator
       initial_value: 90
       gain: *pipe_enabled
-      input: { generator: { type: expression, expression: "cell_turnover * ($prev.supply_cell_5 - $prev.supply_cell_6) - ($prev.supply_cell_6 - 10) / 45000" } }
+      input:
+        {
+          generator:
+            {
+              type: expression,
+              expression: "cell_turnover * ($prev.supply_cell_5 - $prev.supply_cell_6) - ($prev.supply_cell_6 - 10) / 45000",
+            },
+        }
   return_cell_1:
     kind: variable
     data_type: Double
@@ -850,7 +892,14 @@ members:
       type: integrator
       initial_value: 40
       gain: *pipe_enabled
-      input: { generator: { type: expression, expression: "cell_turnover * (primary_return_temp - $prev.return_cell_1) - ($prev.return_cell_1 - 10) / 45000" } }
+      input:
+        {
+          generator:
+            {
+              type: expression,
+              expression: "cell_turnover * (primary_return_temp - $prev.return_cell_1) - ($prev.return_cell_1 - 10) / 45000",
+            },
+        }
   return_cell_2:
     kind: variable
     data_type: Double
@@ -861,7 +910,14 @@ members:
       type: integrator
       initial_value: 40
       gain: *pipe_enabled
-      input: { generator: { type: expression, expression: "cell_turnover * ($prev.return_cell_1 - $prev.return_cell_2) - ($prev.return_cell_2 - 10) / 45000" } }
+      input:
+        {
+          generator:
+            {
+              type: expression,
+              expression: "cell_turnover * ($prev.return_cell_1 - $prev.return_cell_2) - ($prev.return_cell_2 - 10) / 45000",
+            },
+        }
   return_cell_3:
     kind: variable
     data_type: Double
@@ -872,7 +928,14 @@ members:
       type: integrator
       initial_value: 40
       gain: *pipe_enabled
-      input: { generator: { type: expression, expression: "cell_turnover * ($prev.return_cell_2 - $prev.return_cell_3) - ($prev.return_cell_3 - 10) / 45000" } }
+      input:
+        {
+          generator:
+            {
+              type: expression,
+              expression: "cell_turnover * ($prev.return_cell_2 - $prev.return_cell_3) - ($prev.return_cell_3 - 10) / 45000",
+            },
+        }
   return_cell_4:
     kind: variable
     data_type: Double
@@ -883,7 +946,14 @@ members:
       type: integrator
       initial_value: 40
       gain: *pipe_enabled
-      input: { generator: { type: expression, expression: "cell_turnover * ($prev.return_cell_3 - $prev.return_cell_4) - ($prev.return_cell_4 - 10) / 45000" } }
+      input:
+        {
+          generator:
+            {
+              type: expression,
+              expression: "cell_turnover * ($prev.return_cell_3 - $prev.return_cell_4) - ($prev.return_cell_4 - 10) / 45000",
+            },
+        }
   return_cell_5:
     kind: variable
     data_type: Double
@@ -894,7 +964,14 @@ members:
       type: integrator
       initial_value: 40
       gain: *pipe_enabled
-      input: { generator: { type: expression, expression: "cell_turnover * ($prev.return_cell_4 - $prev.return_cell_5) - ($prev.return_cell_5 - 10) / 45000" } }
+      input:
+        {
+          generator:
+            {
+              type: expression,
+              expression: "cell_turnover * ($prev.return_cell_4 - $prev.return_cell_5) - ($prev.return_cell_5 - 10) / 45000",
+            },
+        }
   return_cell_6:
     kind: variable
     data_type: Double
@@ -905,7 +982,14 @@ members:
       type: integrator
       initial_value: 40
       gain: *pipe_enabled
-      input: { generator: { type: expression, expression: "cell_turnover * ($prev.return_cell_5 - $prev.return_cell_6) - ($prev.return_cell_6 - 10) / 45000" } }
+      input:
+        {
+          generator:
+            {
+              type: expression,
+              expression: "cell_turnover * ($prev.return_cell_5 - $prev.return_cell_6) - ($prev.return_cell_6 - 10) / 45000",
+            },
+        }
 
 faults:
   - name: hx_fouling

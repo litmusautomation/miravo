@@ -213,7 +213,8 @@ areas:
             variation: 0.03
             parameters: { rated_flow: 60, rated_head: 25, motor_power_kw: 11, flow_follow: 1 }
             inputs:
-              source_level_pct: &level { asset: chw-buffer-001, member: inventory_percent, medium: coolant }
+              source_level_pct:
+                &level { asset: chw-buffer-001, member: inventory_percent, medium: coolant }
               source_available_lps: &available { asset: chw-buffer-001, member: available_lps }
               flow_demand_lpm: &call
                 - { asset: chiller-001, member: flow_demand_lpm }
@@ -222,7 +223,14 @@ areas:
             id: chw-pump-002
             starting_hours: 1000
             variation: 0.03
-            parameters: { rated_flow: 60, rated_head: 25, motor_power_kw: 11, flow_follow: 1, standby_unit: 1 }
+            parameters:
+              {
+                rated_flow: 60,
+                rated_head: 25,
+                motor_power_kw: 11,
+                flow_follow: 1,
+                standby_unit: 1,
+              }
             inputs:
               source_level_pct: *level
               source_available_lps: *available
@@ -256,7 +264,13 @@ areas:
             id: clean-steam-001
             starting_hours: 1500
             variation: 0.02
-            parameters: { rated_output_kw: 300, supply_temp_setpoint_c: 100, rated_pressure_bar: 3, metered_heat: 1 }
+            parameters:
+              {
+                rated_output_kw: 300,
+                supply_temp_setpoint_c: 100,
+                rated_pressure_bar: 3,
+                metered_heat: 1,
+              }
             inputs:
               load_a_kw:
                 - { asset: zone-b-001, member: humidification_request_kw }

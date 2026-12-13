@@ -28,11 +28,22 @@ parameters:
     unit: s
 
 inputs:
-  cycle_progress: { default: -1, description: "Fraction of the station cycle. Unbound runs the standalone 600 s program." }
+  cycle_progress:
+    {
+      default: -1,
+      description: "Fraction of the station cycle. Unbound runs the standalone 600 s program.",
+    }
   product_id: { default: 1, description: "Station recipe: 1 standard, 2 reduced speed." }
-  cooling_flow_m3h: { default: -1, unit: m3/h, description: "Measured pump flow. Unbound uses internal cooling." }
-  cooling_service_pu: { default: 1, unit: pu, description: "Fraction of requested duty the chiller delivers. Bind with cooling_flow_m3h." }
-  cooling_supply_temp_c: { default: 18, unit: degC, description: "Chiller supply at the coolant heat exchanger." }
+  cooling_flow_m3h:
+    { default: -1, unit: m3/h, description: "Measured pump flow. Unbound uses internal cooling." }
+  cooling_service_pu:
+    {
+      default: 1,
+      unit: pu,
+      description: "Fraction of requested duty the chiller delivers. Bind with cooling_flow_m3h.",
+    }
+  cooling_supply_temp_c:
+    { default: 18, unit: degC, description: "Chiller supply at the coolant heat exchanger." }
 
 methods:
   Start:
@@ -772,7 +783,16 @@ members:
     kind: variable
     data_type: String
     access: read
-    enum_values: [none, bearing_wear, tool_breakage, thermal_overload, coolant_overtemp, coolant_sensor_failure, spindle_seizure]
+    enum_values:
+      [
+        none,
+        bearing_wear,
+        tool_breakage,
+        thermal_overload,
+        coolant_overtemp,
+        coolant_sensor_failure,
+        spindle_seizure,
+      ]
     binding:
       type: active-fault-code
       fallback: none

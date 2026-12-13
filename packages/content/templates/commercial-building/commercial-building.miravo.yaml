@@ -157,7 +157,14 @@ areas:
             count: 1
             variation: 0
             starting_hours: 5000
-            parameters: { drive_follow: 1, impeller_load: 1, rated_power_kw: 5.5, rated_rpm: 1450, rated_current: 11 }
+            parameters:
+              {
+                drive_follow: 1,
+                impeller_load: 1,
+                rated_power_kw: 5.5,
+                rated_rpm: 1450,
+                rated_current: 11,
+              }
             inputs:
               drive_speed_rpm: { asset: bms-001, member: ventilation_rpm, pipe: false }
           - model: ac-induction-motor
@@ -165,7 +172,14 @@ areas:
             count: 1
             variation: 0
             starting_hours: 5000
-            parameters: { drive_follow: 1, impeller_load: 1, rated_power_kw: 5.5, rated_rpm: 1450, rated_current: 11 }
+            parameters:
+              {
+                drive_follow: 1,
+                impeller_load: 1,
+                rated_power_kw: 5.5,
+                rated_rpm: 1450,
+                rated_current: 11,
+              }
             inputs:
               drive_speed_rpm: { asset: bms-001, member: ventilation_rpm, pipe: false }
       - name: emergency-power

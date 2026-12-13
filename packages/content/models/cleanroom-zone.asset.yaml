@@ -129,15 +129,51 @@ parameters:
     unit: count/m3
 
 inputs:
-  makeup_header_m3h: { default: -1, unit: m3/h, description: "Outdoor air before branch dampers. Unbound (-1) retains standalone control." }
+  makeup_header_m3h:
+    {
+      default: -1,
+      unit: m3/h,
+      description: "Outdoor air before branch dampers. Unbound (-1) retains standalone control.",
+    }
   adjacent_pa: { default: 0, unit: Pa, description: "Next lower grade relative to corridor." }
-  adjacent_0_5um: { default: -1, unit: count/m3, description: "Downstream concentration or -1 for corridor background." }
-  adjacent_5um: { default: -1, unit: count/m3, description: "Downstream concentration or -1 for corridor background." }
-  duty_service: { default: 1, unit: pu, flow: in, medium: coolant, description: "Cooling fraction carried by the duty unit." }
+  adjacent_0_5um:
+    {
+      default: -1,
+      unit: count/m3,
+      description: "Downstream concentration or -1 for corridor background.",
+    }
+  adjacent_5um:
+    {
+      default: -1,
+      unit: count/m3,
+      description: "Downstream concentration or -1 for corridor background.",
+    }
+  duty_service:
+    {
+      default: 1,
+      unit: pu,
+      flow: in,
+      medium: coolant,
+      description: "Cooling fraction carried by the duty unit.",
+    }
   duty_supply_c: { default: 7, unit: degC, description: "Duty leaving water temperature." }
-  standby_service: { default: 0, unit: pu, flow: in, medium: coolant, description: "Cooling fraction carried by the standby unit." }
+  standby_service:
+    {
+      default: 0,
+      unit: pu,
+      flow: in,
+      medium: coolant,
+      description: "Cooling fraction carried by the standby unit.",
+    }
   standby_supply_c: { default: 7, unit: degC, description: "Standby leaving water temperature." }
-  heat_service: { default: 1, unit: pu, flow: in, medium: steam, description: "Boiler heat available to the humidifier." }
+  heat_service:
+    {
+      default: 1,
+      unit: pu,
+      flow: in,
+      medium: steam,
+      description: "Boiler heat available to the humidifier.",
+    }
   makeup_air_temp:
     default: 16
     unit: degC
@@ -484,7 +520,11 @@ members:
     data_type: Double
     access: read
     unit: m3/h
-    generator: { type: expression, expression: "max(0, $param.makeup_share * $port.makeup_header_m3h - makeup_flow_m3h)" }
+    generator:
+      {
+        type: expression,
+        expression: "max(0, $param.makeup_share * $port.makeup_header_m3h - makeup_flow_m3h)",
+      }
 
   recirculation_m3h:
     kind: variable
@@ -911,7 +951,11 @@ members:
     data_type: Double
     access: read
     unit: pu
-    generator: { type: expression, expression: "clamp((shift_activity - 0.1) / 0.8, 0, 1) * max(1 - suite_control, staffed)" }
+    generator:
+      {
+        type: expression,
+        expression: "clamp((shift_activity - 0.1) / 0.8, 0, 1) * max(1 - suite_control, staffed)",
+      }
 
   exchange_pu:
     kind: variable
@@ -1555,7 +1599,8 @@ faults:
       condition: "fan_speed > 20 AND humidifier_output > 5"
       rate_per_hour: 1.0
     effects:
-      humidifier_output: &humidifier_failure { multiplier: 0, onset_s: 300, recovery_s: 600, duration_s: 2400 }
+      humidifier_output:
+        &humidifier_failure { multiplier: 0, onset_s: 300, recovery_s: 600, duration_s: 2400 }
       humidification_request_kw: *humidifier_failure
 
   - name: door_left_open
@@ -1581,7 +1626,8 @@ faults:
       condition: "fan_speed > 20 AND humidifier_output > 5"
       rate_per_hour: 0.008
     effects:
-      humidifier_output: &humidifier_trip { multiplier: 0, onset_s: 300, recovery_s: 600, duration_s: 1800 }
+      humidifier_output:
+        &humidifier_trip { multiplier: 0, onset_s: 300, recovery_s: 600, duration_s: 1800 }
       humidification_request_kw: *humidifier_trip
 
   # Local coil isolation reduces both plant load and effective room service.
@@ -1590,7 +1636,8 @@ faults:
       condition: "fan_speed > 20"
       rate_per_hour: 0.01
     effects:
-      cooling_request_kw: &coil_loss { multiplier: 0, onset_s: 900, recovery_s: 900, duration_s: 3600 }
+      cooling_request_kw:
+        &coil_loss { multiplier: 0, onset_s: 900, recovery_s: 900, duration_s: 3600 }
       coil_service_pu: *coil_loss
 
 lifecycle:

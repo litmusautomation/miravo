@@ -40,9 +40,22 @@ parameters:
   parts_per_tote: { type: int, default: 10, min: 1, max: 1000 }
 
 inputs:
-  cycle_length_s: { default: -1, unit: s, description: "Arm station cycle including derate. Unbound uses the nominal arm cycle." }
-  completed_parts: { default: -1, description: "Arm station good_count. Unbound estimates picks from motion time." }
-  packed_parts: { default: -1, description: "AMR dispatch from cumulative packer good_count. Unbound patrols continuously." }
+  cycle_length_s:
+    {
+      default: -1,
+      unit: s,
+      description: "Arm station cycle including derate. Unbound uses the nominal arm cycle.",
+    }
+  completed_parts:
+    {
+      default: -1,
+      description: "Arm station good_count. Unbound estimates picks from motion time.",
+    }
+  packed_parts:
+    {
+      default: -1,
+      description: "AMR dispatch from cumulative packer good_count. Unbound patrols continuously.",
+    }
   supply_air_pressure:
     default: 8
     unit: bar

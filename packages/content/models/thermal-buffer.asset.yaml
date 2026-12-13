@@ -14,13 +14,16 @@ parameters:
 inputs:
   primary_m3h: { default: 0, unit: m3/h, description: "Total primary pump flow." }
   trunk_m3h: { default: 0, unit: m3/h, description: "Total network pump flow." }
-  requested_m3h: { default: 0, unit: m3/h, description: "Sum of customer requests before rationing." }
+  requested_m3h:
+    { default: 0, unit: m3/h, description: "Sum of customer requests before rationing." }
   branch_m3h: { default: 0, unit: m3/h, description: "Sum of actual customer flows." }
-  return_kw: { default: 0, unit: kW, description: "Customer return enthalpy above 0 degC, after heat loss." }
+  return_kw:
+    { default: 0, unit: kW, description: "Customer return enthalpy above 0 degC, after heat loss." }
   boiler_kw: { default: 0, unit: kW, description: "Total useful boiler heat." }
   delivered_kw: { default: 0, unit: kW, description: "Heat metered by customers." }
   line_loss_kw: { default: 0, unit: kW, description: "Outbound and return pipe losses." }
-  pipe_charge_kw: { default: 0, unit: kW, description: "Net rate of heat storage in supply and return mains." }
+  pipe_charge_kw:
+    { default: 0, unit: kW, description: "Net rate of heat storage in supply and return mains." }
 
 members:
   level_percent:
@@ -62,7 +65,11 @@ members:
     unit: pu
     default: 0
     eu_range: [0, 1]
-    generator: { type: expression, expression: "min(1, $port.trunk_m3h / max(0.000001, $port.requested_m3h))" }
+    generator:
+      {
+        type: expression,
+        expression: "min(1, $port.trunk_m3h / max(0.000001, $port.requested_m3h))",
+      }
 
   trunk_bypass_m3h:
     kind: variable
@@ -125,7 +132,8 @@ members:
     data_type: Double
     access: read
     unit: kW
-    generator: { type: expression, expression: "$port.boiler_kw - network_draw_kw - standing_loss_kw" }
+    generator:
+      { type: expression, expression: "$port.boiler_kw - network_draw_kw - standing_loss_kw" }
 
   liquid_temperature:
     kind: variable

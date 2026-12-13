@@ -34,8 +34,13 @@ parameters:
     unit: kW
 
 inputs:
-  cycle_progress: { default: -1, description: "Station cycle fraction. Unbound runs the standalone 10.7 s stroke." }
-  cycle_length_s: { default: 0, unit: s, description: "Station cycle duration including derate, for ram speed." }
+  cycle_progress:
+    {
+      default: -1,
+      description: "Station cycle fraction. Unbound runs the standalone 10.7 s stroke.",
+    }
+  cycle_length_s:
+    { default: 0, unit: s, description: "Station cycle duration including derate, for ram speed." }
   supply_air_pressure:
     default: 8
     unit: bar

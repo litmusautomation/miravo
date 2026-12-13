@@ -161,7 +161,8 @@ areas:
             id: pump-002
             count: 1
             starting_hours: 4000
-            parameters: { rated_flow: 35, rated_head: 18, motor_power_kw: 4, flow_follow: 1, standby_unit: 1 }
+            parameters:
+              { rated_flow: 35, rated_head: 18, motor_power_kw: 4, flow_follow: 1, standby_unit: 1 }
             inputs:
               duty_speed_rpm: { asset: pump-001, member: speed_feedback }
               duty_fault_count: { asset: switchgear-001, member: standby_call }
@@ -178,7 +179,14 @@ areas:
             id: compressor-001
             count: 1
             starting_hours: 3000
-            parameters: { rated_cfm: 60, rated_pressure: 10, load_pressure: 8.5, unload_pressure: 10, motor_power_kw: 11 }
+            parameters:
+              {
+                rated_cfm: 60,
+                rated_pressure: 10,
+                load_pressure: 8.5,
+                unload_pressure: 10,
+                motor_power_kw: 11,
+              }
             inputs:
               header_pressure_in: { asset: air-receiver-001, member: header_pressure }
           - model: compressed-air-system

@@ -17,11 +17,21 @@ parameters:
   automatic: { type: int, default: 0, min: 0, max: 1 }
 
 inputs:
-  bus_deviation_hz: { default: 0, unit: Hz, description: "Common island frequency deviation during load steps." }
-  remote_start: { default: 0, unit: pu, description: "Automatic start and cooldown hold from switchgear." }
+  bus_deviation_hz:
+    { default: 0, unit: Hz, description: "Common island frequency deviation during load steps." }
+  remote_start:
+    { default: 0, unit: pu, description: "Automatic start and cooldown hold from switchgear." }
   dispatch_kw: { default: 0, unit: kW, description: "Synchronized share assigned by switchgear." }
-  day_level_pct: { default: 0, unit: "%", flow: in, medium: fuel, description: "Day tank inventory in automatic service." }
-  air_bar: { default: 10, unit: bar, flow: in, medium: air, description: "Start-air header pressure." }
+  day_level_pct:
+    {
+      default: 0,
+      unit: "%",
+      flow: in,
+      medium: fuel,
+      description: "Day tank inventory in automatic service.",
+    }
+  air_bar:
+    { default: 10, unit: bar, flow: in, medium: air, description: "Start-air header pressure." }
 
 methods:
   Start:
@@ -66,7 +76,15 @@ members:
   manufacturer: { kind: property, data_type: String, access: read, default: "Miravo Industrial" }
   run_command: { kind: variable, data_type: Boolean, access: readwrite, default: false }
   available: { kind: variable, data_type: Boolean, access: readwrite, default: true }
-  load_setpoint: { kind: variable, data_type: Double, access: readwrite, default: 0, unit: kW, eu_range: [0, 4000] }
+  load_setpoint:
+    {
+      kind: variable,
+      data_type: Double,
+      access: readwrite,
+      default: 0,
+      unit: kW,
+      eu_range: [0, 4000],
+    }
 
   elapsed_s:
     kind: variable
@@ -201,7 +219,14 @@ members:
       type: gate
       enabled_member: running
       disabled_value: 0
-      input: { generator: { type: expression, expression: "frequency_live + $param.automatic * $port.bus_deviation_hz" } }
+      input:
+        {
+          generator:
+            {
+              type: expression,
+              expression: "frequency_live + $param.automatic * $port.bus_deviation_hz",
+            },
+        }
     observation_effects:
       - { type: white_noise, strength: 0.001 }
 
@@ -210,7 +235,11 @@ members:
     data_type: Double
     access: read
     unit: V
-    generator: { type: expression, expression: "frequency * $param.rated_voltage_v / $param.rated_frequency_hz" }
+    generator:
+      {
+        type: expression,
+        expression: "frequency * $param.rated_voltage_v / $param.rated_frequency_hz",
+      }
 
   voltage:
     kind: variable
@@ -218,7 +247,8 @@ members:
     access: read
     unit: V
     eu_range: [0, 750]
-    generator: { type: gate, enabled_member: running, disabled_value: 0, input: { member: voltage_live } }
+    generator:
+      { type: gate, enabled_member: running, disabled_value: 0, input: { member: voltage_live } }
     observation_effects:
       - { type: white_noise, strength: 0.002, scale: 400 }
 
@@ -301,7 +331,14 @@ members:
       initial_value: 25
       gain: 1
       bias: 25
-      input: { generator: { type: expression, expression: "45 * at_speed + 22 * load_actual / (0.8 * $param.rated_power_kva)" } }
+      input:
+        {
+          generator:
+            {
+              type: expression,
+              expression: "45 * at_speed + 22 * load_actual / (0.8 * $param.rated_power_kva)",
+            },
+        }
     observation_effects:
       - { type: white_noise, strength: 0.003, scale: 75 }
 
@@ -317,7 +354,14 @@ members:
       initial_value: 25
       gain: 1
       bias: 25
-      input: { generator: { type: expression, expression: "135 * at_speed + 320 * load_actual / (0.8 * $param.rated_power_kva)" } }
+      input:
+        {
+          generator:
+            {
+              type: expression,
+              expression: "135 * at_speed + 320 * load_actual / (0.8 * $param.rated_power_kva)",
+            },
+        }
     observation_effects:
       - { type: white_noise, strength: 0.003, scale: 350 }
 
@@ -327,7 +371,16 @@ members:
     access: read
     unit: V
     eu_range: [18, 30]
-    generator: { type: mean-reverting-noise, mean: 24, tau: 300, sigma: 0.3, initial_value: 24.2, min: 20, max: 28 }
+    generator:
+      {
+        type: mean-reverting-noise,
+        mean: 24,
+        tau: 300,
+        sigma: 0.3,
+        initial_value: 24.2,
+        min: 20,
+        max: 28,
+      }
 
   fault_active:
     kind: variable
@@ -346,7 +399,15 @@ members:
     kind: variable
     data_type: String
     access: read
-    enum_values: [none, fuel_filter_clogged, coolant_leak, governor_fault, starter_battery_weak, exhaust_thermocouple_failure]
+    enum_values:
+      [
+        none,
+        fuel_filter_clogged,
+        coolant_leak,
+        governor_fault,
+        starter_battery_weak,
+        exhaust_thermocouple_failure,
+      ]
     binding: { type: active-fault-code, fallback: none }
     default: "none"
   lifecycle_stage:
@@ -398,19 +459,34 @@ faults:
       load_actual: { multiplier: 0.85, duration_s: 600 }
       exhaust_temperature: { offset: 30, duration_s: 600 }
   - name: coolant_leak
-    trigger: { lifecycle_stage: degraded, condition: "coolant_temperature > 90 AND load_actual > 10", rate_per_hour: 1.44 }
+    trigger:
+      {
+        lifecycle_stage: degraded,
+        condition: "coolant_temperature > 90 AND load_actual > 10",
+        rate_per_hour: 1.44,
+      }
     effects:
       protection_ok: { multiplier: 0, duration_s: 240 }
       coolant_temperature: { offset: 15, duration_s: 240 }
       load_actual: { multiplier: 0.9, duration_s: 240 }
   - name: governor_fault
-    trigger: { lifecycle_stage: degraded, condition: "frequency < 49.5 AND load_actual > 5", rate_per_hour: 1.08 }
+    trigger:
+      {
+        lifecycle_stage: degraded,
+        condition: "frequency < 49.5 AND load_actual > 5",
+        rate_per_hour: 1.08,
+      }
     effects:
       protection_ok: { multiplier: 0, duration_s: 300 }
       frequency: { spike: 1.03, duration_s: 300 }
       voltage_live: { offset: 12, duration_s: 300 }
   - name: starter_battery_weak
-    trigger: { lifecycle_stage: advanced_wear, condition: "run_seconds > 0 AND run_seconds < 4", rate_per_hour: 0.432 }
+    trigger:
+      {
+        lifecycle_stage: advanced_wear,
+        condition: "run_seconds > 0 AND run_seconds < 4",
+        rate_per_hour: 0.432,
+      }
     effects:
       starter_permit: { multiplier: 0, duration_s: 500 }
       battery_voltage: { offset: -2, duration_s: 500 }

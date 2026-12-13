@@ -69,7 +69,8 @@ members:
     data_type: Double
     access: read
     unit: L/s
-    generator: { type: expression, expression: "$port.feed_lps * clamp(1000 * $port.feed_lps - 1, 0, 1)" }
+    generator:
+      { type: expression, expression: "$port.feed_lps * clamp(1000 * $port.feed_lps - 1, 0, 1)" }
   run_command:
     kind: variable
     data_type: Boolean
@@ -118,7 +119,8 @@ members:
     data_type: Double
     access: read
     unit: rpm
-    generator: { type: expression, expression: "1450 * pow(clamp(treatment_feed_lps / 40, 0, 1), 1 / 3)" }
+    generator:
+      { type: expression, expression: "1450 * pow(clamp(treatment_feed_lps / 40, 0, 1), 1 / 3)" }
   air_draw_cfm:
     kind: variable
     data_type: Double

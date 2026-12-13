@@ -8,10 +8,14 @@ display:
   headline: [occupancy_pu, ventilation_rpm, floor_1_load_kw]
 
 inputs:
-  floor_1_pu: { default: 0, unit: pu, description: "Effective occupancy after the floor 1 override." }
-  floor_2_pu: { default: 0, unit: pu, description: "Effective occupancy after the floor 2 override." }
-  floor_3_pu: { default: 0, unit: pu, description: "Effective occupancy after the floor 3 override." }
-  airflow_cfm: { default: 0, unit: cfm, description: "Total supply airflow across the three floors." }
+  floor_1_pu:
+    { default: 0, unit: pu, description: "Effective occupancy after the floor 1 override." }
+  floor_2_pu:
+    { default: 0, unit: pu, description: "Effective occupancy after the floor 2 override." }
+  floor_3_pu:
+    { default: 0, unit: pu, description: "Effective occupancy after the floor 3 override." }
+  airflow_cfm:
+    { default: 0, unit: cfm, description: "Total supply airflow across the three floors." }
 
 members:
   scheduled_presence_pu:
