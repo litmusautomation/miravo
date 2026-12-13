@@ -9,6 +9,7 @@ interface SmartFactoryIds {
   readonly packer: string;
   readonly chiller: string;
   readonly comp: string;
+  readonly receiver: string;
   readonly pump: string;
   readonly amr: string;
 }
@@ -20,13 +21,14 @@ const STATIONS: readonly (readonly [Role, string])[] = [
   ["robot", "industrial-robot"],
   ["wash", "belt-conveyor"],
   ["press", "hydraulic-press"],
-  ["test", "belt-conveyor"],
+  ["test", "inspection-marker"],
   ["packer", "industrial-robot"],
 ];
 
 const UTILITIES: readonly (readonly [Role, string])[] = [
   ["chiller", "industrial-chiller"],
   ["comp", "air-compressor"],
+  ["receiver", "compressed-air-system"],
   ["pump", "centrifugal-pump"],
   ["amr", "industrial-robot"],
 ];
@@ -64,6 +66,7 @@ function resolveSmartFactoryIds({
       packer: get("packer"),
       chiller: get("chiller"),
       comp: get("comp"),
+      receiver: get("receiver"),
       pump: get("pump"),
       amr: get("amr"),
     },
@@ -76,10 +79,11 @@ function smartFactoryThings(ids: SmartFactoryIds): readonly FloorThing[] {
     { key: ids.robot, assetId: ids.robot, name: "Unload robot", kind: "station" },
     { key: ids.wash, assetId: ids.wash, name: "Parts washer", kind: "station" },
     { key: ids.press, assetId: ids.press, name: "Hydraulic press", kind: "station" },
-    { key: ids.test, assetId: ids.test, name: "Inspection conveyor", kind: "station" },
+    { key: ids.test, assetId: ids.test, name: "Inspection and marking", kind: "station" },
     { key: ids.packer, assetId: ids.packer, name: "Packing robot", kind: "station" },
     { key: ids.chiller, assetId: ids.chiller, name: "Process chiller", kind: "utility" },
     { key: ids.comp, assetId: ids.comp, name: "Air compressor", kind: "utility" },
+    { key: ids.receiver, assetId: ids.receiver, name: "Air receiver", kind: "utility" },
     { key: ids.pump, assetId: ids.pump, name: "Coolant pump", kind: "utility" },
     { key: ids.amr, assetId: ids.amr, name: "AMR tote shuttle", kind: "utility" },
   ];

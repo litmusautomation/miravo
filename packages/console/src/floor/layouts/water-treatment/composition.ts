@@ -7,12 +7,18 @@ import { createLamps } from "@/floor/runtime/drivers/lamps";
 import { createMotorDriver } from "@/floor/runtime/drivers/motor";
 import { createPumpDriver } from "@/floor/runtime/drivers/pump";
 import { createTankDriver } from "@/floor/runtime/drivers/tank";
+import type { FloorFeed } from "@/floor/runtime/feed";
 import { createShaker } from "@/floor/runtime/fx-kit";
 import { clamp01 } from "@/floor/runtime/math";
 import { assetStatus, lampOf } from "@/floor/runtime/status";
 import type { WaterIds } from "./assets";
 
 const glintSpeed = (pu: number): number => (pu > 0.002 ? 6 + 26 * clamp01(pu * 3) : 0);
+
+export function aerationPu(feed: FloorFeed, skid: string, blower: string): number {
+  const rated = feed.param(blower, "rated_cfm");
+  return rated > 0 ? clamp01(feed.num(skid, "air_draw_cfm") / rated) : 0;
+}
 
 const composeWater: Compose<WaterIds> = (scene) => {
   const { svg, feed, ids } = scene;
@@ -29,53 +35,51 @@ const composeWater: Compose<WaterIds> = (scene) => {
     alertsHigh: () => true,
     ready: () => true,
   });
-  const bubbles = createBubbles(scene, () => blowers.deliveredPu(ids.blower));
+  const air = () => aerationPu(feed, ids.dosePump, ids.blower);
+  const bubbles = createBubbles(scene, air);
 
   const rated = (...of: string[]): number =>
     of.reduce((n, id) => n + feed.param(id, "rated_flow", 0), 0);
   const rawRated = (): number => rated(ids.rawPumpA, ids.rawPumpB);
   const distRated = (): number => rated(ids.distPumpA, ids.distPumpB);
   const share = (flow: number, of: number): number => (of > 0 ? flow / of : 0);
-  const flow = (id: string, member: string): number => feed.num(id, member);
-  const tankM3h = (id: string, member: string): number => flow(id, member) * 3.6;
+  const pumpFlow = (id: string) => (feed.num(id, "running") ? feed.num(id, "flow_rate") : 0);
+  const pumpSpeed = (id: string) => glintSpeed(share(pumpFlow(id), rated(id)));
+  const tankM3h = (id: string, member: string): number => feed.num(id, member) * 3.6;
   const speedOf = ({ id }: { readonly id: string }): number => {
     switch (id) {
       case "suction-a":
       case "raw-a":
-        return glintSpeed(pumps.flowPu(ids.rawPumpA));
+        return pumpSpeed(ids.rawPumpA);
       case "suction-b":
       case "raw-b":
-        return glintSpeed(pumps.flowPu(ids.rawPumpB));
+        return pumpSpeed(ids.rawPumpB);
       case "raw-in":
-        return glintSpeed(
-          share(flow(ids.rawPumpA, "flow_rate") + flow(ids.rawPumpB, "flow_rate"), rawRated()),
-        );
+        return glintSpeed(share(pumpFlow(ids.rawPumpA) + pumpFlow(ids.rawPumpB), rawRated()));
       case "to-aeration":
       case "to-mix":
-        return glintSpeed(share(tankM3h(ids.rawTank, "outflow_rate"), rawRated()));
+        return glintSpeed(share(tankM3h(ids.clarifier, "transfer_lps"), rawRated()));
       case "to-clarifier":
         return glintSpeed(share(tankM3h(ids.clarifier, "inflow_rate"), rawRated()));
       case "air":
-        return glintSpeed(blowers.deliveredPu(ids.blower));
+        return glintSpeed(air());
       case "tote":
       case "dosing":
-        return glintSpeed(pumps.flowPu(ids.dosePump));
+        return pumpSpeed(ids.dosePump);
       case "sludge-draw":
       case "sludge":
-        return glintSpeed(pumps.flowPu(ids.sludgePump));
+        return pumpSpeed(ids.sludgePump);
       case "to-well":
         return glintSpeed(share(tankM3h(ids.clearWell, "inflow_rate"), distRated()));
       case "well-out":
       case "to-outfall":
-        return glintSpeed(
-          share(flow(ids.distPumpA, "flow_rate") + flow(ids.distPumpB, "flow_rate"), distRated()),
-        );
+        return glintSpeed(share(pumpFlow(ids.distPumpA) + pumpFlow(ids.distPumpB), distRated()));
       case "well-out-a":
       case "dist-a":
-        return glintSpeed(pumps.flowPu(ids.distPumpA));
+        return pumpSpeed(ids.distPumpA);
       case "well-out-b":
       case "dist-b":
-        return glintSpeed(pumps.flowPu(ids.distPumpB));
+        return pumpSpeed(ids.distPumpB);
       default:
         return 0;
     }

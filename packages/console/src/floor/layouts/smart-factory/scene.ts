@@ -1,6 +1,7 @@
 import { CHILLER_SIDE_RETURN } from "../../geometry/chiller";
 import { floorSlabSvg } from "../../geometry/floor-slab";
 import type { PipeLayout } from "../../geometry/pipes";
+import { RECEIVER_IN, RECEIVER_OUT } from "../../geometry/plant-skids";
 import { PUMP_RISER_FOOT, PUMP_SUCTION_FACE } from "../../geometry/pump";
 import { boxCorners, corners, fitProjection, lineOnTop } from "../../kit/iso";
 import type { Kit } from "../../kit/kit";
@@ -65,7 +66,18 @@ export const PUMP_LOCAL: Vec3 = [94, -130, 0];
 export const PUMP_AT: Vec3 = [-84, -130, 0];
 export const PUMP_SCALE = 0.5625;
 export const COMP_LOCAL: Vec3 = [-68, -128, 0];
-export const COMP_AT: Vec3 = [52, -128, 0];
+export const COMP_AT: Vec3 = [22, -128, 0];
+export const RECEIVER_AT: Vec3 = [104, -100, 0];
+export const RECEIVER_SCALE = 0.8;
+
+const COMP_OUT: Vec3 = [COMP_AT[0] + SHIFT[0] - 42, COMP_AT[1] + SHIFT[1] + 14, 24];
+const receiverPort = ([x, y, z]: Vec3): Vec3 => [
+  RECEIVER_AT[0] + SHIFT[0] + x * RECEIVER_SCALE,
+  RECEIVER_AT[1] + SHIFT[1] + y * RECEIVER_SCALE,
+  z * RECEIVER_SCALE,
+];
+const AIR_IN = receiverPort(RECEIVER_IN);
+const AIR_OUT = receiverPort(RECEIVER_OUT);
 
 const pumpPort = (p: Vec3): Vec3 => [
   PUMP_AT[0] + SHIFT[0] + (p[0] - PUMP_LOCAL[0]) * PUMP_SCALE,
@@ -123,13 +135,28 @@ export const PIPE_LAYOUT: PipeLayout = {
       pts: [RISER, [RISER[0], RISER[1], CHILLER_RETURN[2]], CHILLER_RETURN],
     },
     {
+      id: "air-charge",
+      medium: "air",
+      r: 1.2,
+      pts: [
+        COMP_OUT,
+        [COMP_OUT[0], AIR_IN[1], COMP_OUT[2]],
+        [86, AIR_IN[1], COMP_OUT[2]],
+        [86, AIR_IN[1], AIR_IN[2]],
+        AIR_IN,
+      ],
+    },
+    {
       id: "air",
       medium: "air",
       r: 1.2,
       pts: [
-        [70, -204, 24],
-        [70, -192, 24],
-        [70, -192, Z],
+        AIR_OUT,
+        [AIR_OUT[0], -214, AIR_OUT[2]],
+        [200, -214, AIR_OUT[2]],
+        [200, -214, Z],
+        [200, -178, Z],
+        [70, -178, Z],
         [70, -24, Z],
       ],
     },

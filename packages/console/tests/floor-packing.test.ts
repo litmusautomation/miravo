@@ -69,6 +69,75 @@ describe("packing robot", () => {
 });
 
 describe("AMR", () => {
+  test("ten good packs exchange one tote, wait for dispatch and start the next tote from empty", () => {
+    const sim = make();
+    const feed = new FakeFeed();
+    const belt = beltOf(sim.belts, "test");
+    if (!belt) throw new Error("sim has no inspection belt");
+    feed.params.set(`${IDS.amr}/parts_per_tote`, 10);
+    let frame = 0;
+    const run = (seconds: number) => {
+      for (let n = 0; n < seconds * 30; n++) stepLine(sim, feed, 1 / 30, frame++ / 30, false);
+    };
+    const pack = (good: number) => {
+      belt.items.push({ x: TEST_STOP, push: 0, out: true });
+      feed.set(IDS.packer, { good });
+      run(9);
+    };
+    feed.set(IDS.packer, { good: 10, scrap: 2 });
+    run(1);
+    expect(sim.pack.count).toBe(0);
+    for (let i = 11; i < 20; i++) pack(i);
+    expect(sim.pack.count).toBe(9);
+    expect(sim.pack.lane.has).toBe(false);
+    pack(20);
+    expect(sim.pack.count).toBe(0);
+    expect(sim.pack.lane.has).toBe(true);
+    expect(sim.pack.amr.leg).toBe(-1);
+    feed.members.set(`${IDS.amr}/running`, 1);
+    run(0.5);
+    expect(sim.pack.lane.t).toBeGreaterThan(0);
+    feed.members.set(`${IDS.amr}/running`, 0);
+    run(2);
+    expect(sim.pack.lane.has).toBe(true);
+    expect(sim.pack.amr.carrying).toBe(false);
+    feed.members.set(`${IDS.amr}/running`, 1);
+    run(2);
+    expect(sim.pack.amr.carrying).toBe(true);
+    pack(21);
+    expect(sim.pack.count).toBe(1);
+    run(40);
+    expect(sim.pack.amr.trips).toBe(1);
+    expect(sim.pack.amr.leg).toBe(-1);
+  });
+
+  test("late batch data, count jumps and reset rebase the tote without replaying an old pickup", () => {
+    const sim = make();
+    const feed = new FakeFeed();
+    const tick = (good: number) => {
+      feed.set(IDS.packer, { good });
+      stepLine(sim, feed, 1 / 30, feed.time++, false);
+    };
+    tick(27);
+    feed.params.set(`${IDS.amr}/parts_per_tote`, 10);
+    tick(27);
+    expect(sim.pack.count).toBe(7);
+    tick(39);
+    expect(sim.pack.count).toBe(9);
+    const belt = beltOf(sim.belts, "test");
+    if (!belt) throw new Error("sim has no inspection belt");
+    belt.items.push({ x: TEST_STOP, push: 0, out: true });
+    for (let i = 0; i < 135; i++) tick(40);
+    expect(sim.pack.swap.t).toBeGreaterThan(0);
+    feed.members.set(`${IDS.amr}/running`, 1);
+    for (let i = 0; i < 300; i++) tick(0);
+    expect(sim.pack.count).toBe(0);
+    expect(sim.pack.swap.t).toBe(-1);
+    expect(sim.pack.lane.has).toBe(false);
+    expect(sim.pack.amr.leg).toBe(-1);
+    expect(sim.pack.amr.carrying).toBe(false);
+  });
+
   test("takes a full tote, runs every leg in order and returns to the dock", () => {
     const sim = make();
     const feed = new FakeFeed();
