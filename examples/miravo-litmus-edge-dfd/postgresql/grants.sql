@@ -1,4 +1,30 @@
+WITH required(relation, kind, columns) AS (
+  VALUES
+    ('public.downtime_events'::regclass, 'r', ARRAY[
+      'id bigint', 'inserted_at timestamp with time zone', 'event_id text', 'status text',
+      'site text', 'area text', 'line text', 'station text', 'category text', 'reason text',
+      'started_ms bigint', 'ended_ms bigint', 'duration_s double precision']),
+    ('public.correlation_events'::regclass, 'r', ARRAY[
+      'id bigint', 'inserted_at timestamp with time zone', 'event_id text', 'status text',
+      'site text', 'root_asset text', 'root_signal text', 'root_value double precision',
+      'affected_assets text', 'summary text', 'started_ms bigint', 'ended_ms bigint',
+      'duration_s double precision', 'lost_parts integer']),
+    ('public.downtime'::regclass, 'v', ARRAY[
+      'event_id text', 'status text', 'site text', 'area text', 'line text', 'station text',
+      'category text', 'reason text', 'started_at timestamp with time zone',
+      'ended_at timestamp with time zone', 'duration_s double precision']),
+    ('public.correlations'::regclass, 'v', ARRAY[
+      'event_id text', 'status text', 'site text', 'root_asset text', 'root_signal text',
+      'root_value double precision', 'affected_assets text', 'summary text',
+      'started_at timestamp with time zone', 'ended_at timestamp with time zone',
+      'duration_s double precision', 'lost_parts integer'])
+)
 SELECT pg_get_userbyid(datdba) = 'detroit_owner'
+  AND (SELECT bool_and(c.relkind::text = r.kind AND r.columns <@ ARRAY(
+         SELECT a.attname || ' ' || format_type(a.atttypid, a.atttypmod)
+         FROM pg_attribute a
+         WHERE a.attrelid = r.relation AND a.attnum > 0 AND NOT a.attisdropped
+       )) FROM required r JOIN pg_class c ON c.oid = r.relation)
   AND (SELECT count(*) = 2 FROM pg_roles
        WHERE rolname IN ('acme', 'acme_reader') AND rolcanlogin
          AND NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls)
