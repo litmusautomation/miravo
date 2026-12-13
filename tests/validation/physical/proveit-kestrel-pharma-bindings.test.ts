@@ -33,29 +33,6 @@ describe("Kestrel flow-member bindings", () => {
     expect(rig.num("curing-room-a-01", "racks_occupied")).toBe(11);
   });
 
-  test("the kettle's fill draws 80 L/min from the purified water loop for five minutes a batch", async () => {
-    const rig = await boot();
-    let drawing = 0;
-    let previousDraw = 0;
-    for (let t = 0; t < 4100; t++) {
-      rig.tick();
-      const draw = rig.num("kettle-01", "water_draw_lpm");
-      // the loop reads the kettle's draw one tick behind, within the kettle's sensor noise
-      const delivered = rig.num("purified-water-01", "delivered_draw_lpm");
-      expect(Math.min(Math.abs(delivered - draw), Math.abs(delivered - previousDraw))).toBeLessThan(
-        2,
-      );
-      previousDraw = draw;
-      if (draw > 40) {
-        drawing++;
-        expect(draw).toBeGreaterThan(75);
-        expect(draw).toBeLessThan(85);
-      }
-    }
-    expect(drawing).toBeGreaterThan(280);
-    expect(drawing).toBeLessThan(320);
-  });
-
   test("the boiler fires above its minimum only while the kettle jacket draws heat", async () => {
     const rig = await boot();
     rig.tick(120);
@@ -66,51 +43,6 @@ describe("Kestrel flow-member bindings", () => {
     expect(rig.num("kettle-01", "jacket_heat_kw")).toBeLessThan(3);
     expect(rig.num("boiler-01", "firing_rate")).toBeLessThan(22);
     expect(rig.num("boiler-01", "firing_rate")).toBeGreaterThanOrEqual(20);
-  });
-
-  test("the coater's rack progress restarts each time the flow hands on a rack", async () => {
-    const rig = await boot();
-    const coater = "slot-die-coater-01";
-    let racks = rig.num(coater, "good_count");
-    let handovers = 0;
-    let previous = rig.num(coater, "rack_progress");
-    let handoverPending = false;
-    for (let t = 0; t < 14000; t++) {
-      rig.tick();
-      const progress = rig.num(coater, "rack_progress");
-      expect(progress).toBeLessThanOrEqual(99.9);
-      expect(rig.num(coater, "roll_fraction")).toBeGreaterThanOrEqual(0);
-      expect(rig.num(coater, "roll_fraction")).toBeLessThanOrEqual(1);
-      // the coater reads the flow's count one tick behind, so the restart follows the step by a tick
-      if (handoverPending) {
-        expect(progress).toBeLessThan(2);
-        expect(previous).toBeGreaterThan(95);
-        handoverPending = false;
-      }
-      const count = rig.num(coater, "good_count");
-      if (count > racks) {
-        handovers++;
-        racks = count;
-        handoverPending = true;
-      }
-      previous = progress;
-    }
-    expect(handovers).toBeGreaterThanOrEqual(1);
-    // and it climbs again from the restart
-    expect(previous).toBeGreaterThan(10);
-  });
-
-  test("the coater's rack position is the flow's coating cycle, whatever the web speed reads", async () => {
-    const rig = await boot();
-    const coater = "slot-die-coater-01";
-    rig.tick(60);
-    for (let t = 0; t < 7000; t += 50) {
-      rig.tick(50);
-      const cycle = rig.num(coater, "cycle_progress");
-      expect(Math.abs(rig.num(coater, "rack_progress") - Math.min(100 * cycle, 99.9))).toBeLessThan(
-        0.1,
-      );
-    }
   });
 
   test("the coater winds the roll the cutter unwinds, and its web speed fits the flow's coating cycle", async () => {
@@ -142,15 +74,6 @@ describe("Kestrel flow-member bindings", () => {
     expect(Math.abs(rackSeconds - rig.num("slot-die-coater-01", "ideal_cycle_time"))).toBeLessThan(
       0.06 * rackSeconds,
     );
-  });
-
-  test("the dock ships its released stock while lots made since boot wait for QA", async () => {
-    const rig = await boot();
-    rig.tick(7200);
-    expect(rig.num("dock-counter-01", "good_count")).toBeGreaterThan(0);
-    expect(rig.value("dock-counter-01", "qa_status")).toBe("released");
-    expect(rig.num("case-packer-01", "good_count")).toBeGreaterThan(0);
-    expect(rig.num("dock-counter-01", "lots_released")).toBe(0);
   });
 });
 

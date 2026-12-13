@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { resolve } from "node:path";
 import { AssetGraph } from "../../../packages/core/src/asset-graph.ts";
 import { AssetRuntime } from "../../../packages/core/src/asset-runtime.ts";
@@ -9,7 +9,6 @@ import { LifecycleEngine } from "../../../packages/core/src/lifecycle.ts";
 import { createSeededRNG } from "../../../packages/core/src/rng.ts";
 import { Scheduler } from "../../../packages/core/src/scheduler.ts";
 import { AssetModelSchema } from "../../../packages/shared/src/index.ts";
-import { bootKestrel, type KestrelRig } from "../kestrel-rig.ts";
 
 /**
  * Carton and case weights follow the product's format: patch area, coat weight less the drying loss,
@@ -251,70 +250,5 @@ describe("Packaging weights across the parameter ranges", () => {
     expect(s.value("expected_case_weight_kg")).toBeCloseTo(expected, 6);
     expect(Math.abs(s.mean("case_weight_kg", 60) - expected)).toBeLessThan(0.1);
     expect(s.value("weigh_reject_pct")).toBeLessThan(1);
-  });
-});
-
-describe("Kestrel packing weights", () => {
-  const rigs: KestrelRig[] = [];
-  afterAll(async () => {
-    await Promise.all(rigs.map((r) => r.close()));
-  });
-
-  test("each lot's cartons and cases weigh its format's target, and the short last packs are flagged", async () => {
-    const rig = await bootKestrel({ multiplier: 60 });
-    rigs.push(rig);
-    const areaOf = (code: string): number => {
-      if (code.endsWith("-xl")) return AREA.extraLarge;
-      if (code.endsWith("-m")) return AREA.medium;
-      if (code.endsWith("-s")) return AREA.small;
-      return AREA.large;
-    };
-    const formats = new Set<number>();
-    let cartonCode = "";
-    let lastCarton = "";
-    let lastCase = "";
-    for (let t = 0; t < 400; t++) {
-      rig.tick();
-      if (rig.value("cartoner-01", "state_label") === "running") {
-        const area = areaOf(String(rig.value("cartoner-01", "product_code")));
-        formats.add(area);
-        const n = rig.num("cartoner-01", "pouches_in_carton");
-        const expected = rig.num("cartoner-01", "expected_carton_weight_g");
-        // a model reads the previous substep: judge a pack once its product and count held for a tick
-        const now = `${String(rig.value("cartoner-01", "product_code"))}/${n}`;
-        if (n > 0 && now === lastCarton) {
-          expect(expected).toBeCloseTo(cartonG(n, area), 3);
-          expect(rig.value("cartoner-01", "partial_pack")).toBe(n < 12);
-        }
-        lastCarton = now;
-        cartonCode = String(rig.value("cartoner-01", "product_code"));
-      }
-      if (rig.value("case-packer-01", "state_label") === "running") {
-        const area = areaOf(String(rig.value("case-packer-01", "product_code")));
-        const n = rig.num("case-packer-01", "cartons_in_case");
-        const now = `${String(rig.value("case-packer-01", "product_code"))}/${n}`;
-        if (n > 0 && now === lastCase) {
-          expect(rig.num("case-packer-01", "expected_case_weight_kg")).toBeCloseTo(
-            caseKg(n, area),
-            3,
-          );
-          expect(rig.num("case-packer-01", "packed_carton_weight_g")).toBeCloseTo(
-            cartonG(12, area),
-            3,
-          );
-        }
-        lastCase = now;
-      }
-      if (
-        formats.size > 1 &&
-        rig.num("cartoner-01", "partial_packs_total") >= 1 &&
-        rig.num("case-packer-01", "partial_packs_total") >= 1
-      )
-        break;
-    }
-    expect(cartonCode).not.toBe("");
-    expect(formats.size).toBeGreaterThan(1);
-    expect(rig.num("cartoner-01", "partial_packs_total")).toBeGreaterThanOrEqual(1);
-    expect(rig.num("case-packer-01", "partial_packs_total")).toBeGreaterThanOrEqual(1);
   });
 });

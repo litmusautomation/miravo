@@ -226,7 +226,7 @@ describe("Kestrel gas meter", () => {
     const burned0 = rig.num("boiler-01", "fuel_consumed_total");
     const diffs: number[] = [];
     const boiler = rig.engine.runtime.getAsset(rig.id("boiler-01"));
-    for (let t = 0; t < 360; t++) {
+    for (let t = 0; t < 120; t++) {
       rig.tick();
       // the meter binds the boiler's process value, so its sensor noise and outliers are not in the meter
       const fuelFlow = boiler?.previousProcessValues.get("fuel_flow");

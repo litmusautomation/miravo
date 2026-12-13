@@ -10,8 +10,6 @@ import { createEngine } from "../../packages/core/src/engine.ts";
 
 const KESTREL = "proveit-kestrel-pharma";
 const SEED = 20270214;
-export const HOUR = 3600;
-export const DAY = 24 * HOUR;
 
 const TEMPLATE_DIR = resolve(import.meta.dir, "../../packages/content/templates", KESTREL);
 
