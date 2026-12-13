@@ -568,6 +568,18 @@ function createAssetModelSchema(limits: AssetModelValidationLimits = {}) {
           }
           seenFaultNames.add(fault.name);
 
+          const effect = fault.production_effect;
+          if (effect && effect !== "stop" && "derate" in effect && effect.when) {
+            const { parameter } = effect.when;
+            if (!numericParameterNames.has(parameter)) {
+              ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                path: ["faults", fi, "production_effect", "when", "parameter"],
+                message: `Invalid derate parameter "${parameter}". Fix: name a declared int or float parameter.`,
+              });
+            }
+          }
+
           const path = ["faults", fi, "effects"] as const;
           for (const effectKey of Object.keys(fault.effects)) {
             addEffectTargetIssue(effectKey, path, `Fault "${fault.name}"`);

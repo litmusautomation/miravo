@@ -610,7 +610,7 @@ faults:
       motor_current: { offset: 2, duration_s: 200 }
 
   - name: belt_slip
-    production_effect: { derate: 0.85 }
+    production_effect: { derate: 0.85, when: { parameter: station_mode, equals: 1 } }
     trigger:
       lifecycle_stage: degraded
       condition: "head_pulley_temp > 45 AND speed_feedback > 0.1"

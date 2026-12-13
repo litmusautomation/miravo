@@ -717,7 +717,15 @@ const FaultSchema = z
     production_effect: z
       .union([
         z.literal("stop"),
-        z.object({ derate: z.number().positive().max(1) }).strict(),
+        z
+          .object({
+            derate: z.number().positive().max(1),
+            when: z
+              .object({ parameter: z.string().min(1), equals: z.number() })
+              .strict()
+              .optional(),
+          })
+          .strict(),
         z.object({ scrap: z.number().min(0).max(1) }).strict(),
       ])
       .optional(),
