@@ -463,6 +463,7 @@ members:
     default: 0
     generator: { type: expression, expression: "max(0, $port.packed_parts)" }
 
+  # With a packer bound, arm motion cannot advance a suspended tote trip.
   motion_cycles:
     kind: variable
     data_type: Double
@@ -473,9 +474,10 @@ members:
       type: expression
       expression: >-
         clamp(1 + packed_total - $prev.packed_total, 0, 1)
-        * min($prev.motion_cycles + (moving_seconds - $prev.moving_seconds) / $param.nominal_cycle_s,
+        * min($prev.motion_cycles + max($param.mobile, -$port.packed_parts)
+        * (moving_seconds - $prev.moving_seconds) / $param.nominal_cycle_s,
         max($prev.dispatched_totes + floor((packed_total - $prev.committed_parts) / $param.parts_per_tote),
-        moving_seconds * max(1 - $param.mobile, -$port.packed_parts)))
+        moving_seconds * -$port.packed_parts))
 
   pick_count:
     kind: variable
@@ -570,7 +572,7 @@ members:
     generator:
       type: expression
       expression: >-
-        $param.mobile * clamp(1 + $port.packed_parts, 0, 1) * -floor(0.000000001 - motion_cycles)
+        clamp(1 + $port.packed_parts, 0, 1) * -floor(0.000000001 - motion_cycles)
 
   committed_parts:
     kind: variable

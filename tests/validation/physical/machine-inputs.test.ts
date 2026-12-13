@@ -177,25 +177,92 @@ test.each([
   expect(amr.read("running")).toBe(false);
 });
 
-test.each([5, 30])("a parked AMR needs %i new parts after a capacity edit", async (capacity) => {
-  const amr = await machine(
+test.each([
+  [5, 0],
+  [30, 0],
+  [5, 1],
+  [30, 1],
+])(
+  "a parked AMR needs %i new parts after a capacity edit (arm ticks: %i)",
+  async (capacity, armTicks) => {
+    const amr = await machine(
+      "industrial-robot",
+      { packed_parts: 20 },
+      { mobile: 1, nominal_cycle_s: 2 },
+    );
+    amr.tick(6);
+    expect(amr.read("pick_count")).toBe(2);
+    if (armTicks) {
+      amr.parameter("mobile", 0);
+      amr.tick(armTicks);
+      amr.parameter("mobile", 1);
+    }
+    amr.parameter("parts_per_tote", capacity);
+    amr.tick(5);
+    expect(amr.read("pick_count")).toBe(2);
+    expect(amr.read("committed_parts")).toBe(20);
+    expect(amr.read("running")).toBe(false);
+    amr.set("packed_parts", 20 + capacity - 1);
+    amr.tick(4);
+    expect(amr.read("running")).toBe(false);
+    amr.set("packed_parts", 20 + capacity);
+    amr.tick(4);
+    expect(amr.read("pick_count")).toBe(3);
+    expect(amr.read("running")).toBe(false);
+  },
+);
+
+test("arm motion pauses a loaded trip without reserving waiting parts", async () => {
+  const robot = await machine(
+    "industrial-robot",
+    { packed_parts: 14 },
+    { mobile: 1, nominal_cycle_s: 4 },
+  );
+  robot.tick(2);
+  expect(robot.read("motion_cycles")).toBe(0.5);
+  robot.parameter("mobile", 0);
+  robot.parameter("parts_per_tote", 5);
+  robot.set("packed_parts", 15);
+  robot.tick(10);
+  expect(robot.read("air_demand_cfm")).toBeGreaterThan(0);
+  expect(robot.read("motion_cycles")).toBe(0.5);
+  expect(robot.read("dispatched_totes")).toBe(1);
+  expect(robot.read("committed_parts")).toBe(10);
+  robot.parameter("mobile", 1);
+  robot.tick(2);
+  expect(robot.read("pick_count")).toBe(1);
+  expect(robot.read("committed_parts")).toBe(10);
+  robot.tick(5);
+  expect(robot.read("pick_count")).toBe(2);
+  expect(robot.read("committed_parts")).toBe(15);
+  expect(robot.read("running")).toBe(false);
+});
+
+test("a packer reset during arm motion cancels the suspended load", async () => {
+  const robot = await machine(
     "industrial-robot",
     { packed_parts: 20 },
-    { mobile: 1, nominal_cycle_s: 2 },
+    { mobile: 1, nominal_cycle_s: 4 },
   );
-  amr.tick(6);
-  expect(amr.read("pick_count")).toBe(2);
-  amr.parameter("parts_per_tote", capacity);
-  amr.tick(5);
-  expect(amr.read("pick_count")).toBe(2);
-  expect(amr.read("running")).toBe(false);
-  amr.set("packed_parts", 20 + capacity - 1);
-  amr.tick(4);
-  expect(amr.read("running")).toBe(false);
-  amr.set("packed_parts", 20 + capacity);
-  amr.tick(4);
-  expect(amr.read("pick_count")).toBe(3);
-  expect(amr.read("running")).toBe(false);
+  robot.tick(6);
+  expect(robot.read("motion_cycles")).toBe(1.5);
+  robot.parameter("mobile", 0);
+  robot.set("packed_parts", 0);
+  robot.tick(5);
+  expect(robot.read("motion_cycles")).toBe(0);
+  expect(robot.read("committed_parts")).toBe(0);
+  expect(robot.read("dispatched_totes")).toBe(0);
+  robot.parameter("mobile", 1);
+  robot.parameter("parts_per_tote", 5);
+  robot.set("packed_parts", 5);
+  robot.tick();
+  expect(robot.read("packed_total")).toBe(0);
+  robot.tick(3);
+  expect(robot.read("motion_cycles")).toBe(0.75);
+  expect(robot.read("pick_count")).toBe(0);
+  robot.tick();
+  expect(robot.read("pick_count")).toBe(1);
+  expect(robot.read("committed_parts")).toBe(5);
 });
 
 test("capacity edits keep loads in transit and resize only the waiting backlog", async () => {
