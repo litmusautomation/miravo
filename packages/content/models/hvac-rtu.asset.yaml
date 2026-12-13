@@ -45,6 +45,30 @@ parameters:
     max: 35
     unit: degC
 
+  hydronic_mode:
+    type: int
+    default: 0
+    min: 0
+    max: 1
+
+inputs:
+  occupancy_pu:
+    default: -1
+    unit: pu
+    description: "Occupied fraction (0 to 1). Unbound (-1) uses the local gains schedule. SetOccupiedMode(false) overrides occupancy to vacant."
+  outdoor_temp_c:
+    default: -100
+    unit: degC
+    description: "Shared outdoor dry-bulb temperature. Unbound (-100) uses local weather."
+  cooling_service_pu:
+    default: 0
+    unit: pu
+    description: "Sum of chiller cooling_service_pu shares. Unbound hydronic coils receive no cooling."
+  heating_service_pu:
+    default: 0
+    unit: pu
+    description: "Sum of boiler heating_service_pu shares. Unbound hydronic coils receive no heat."
+
 methods:
   Start:
     description: "Start the rooftop unit."
@@ -52,8 +76,6 @@ methods:
       type: set-members
       writes:
         - member: run_command
-          value: true
-        - member: occupied_command
           value: true
     output_arguments:
       accepted:
@@ -65,8 +87,6 @@ methods:
       type: set-members
       writes:
         - member: run_command
-          value: false
-        - member: occupied_command
           value: false
     output_arguments:
       accepted:
@@ -145,21 +165,30 @@ members:
     access: readwrite
     default: true
 
+  occupied_fraction:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: expression
+      expression: "occupied_command * clamp(max($port.occupancy_pu, -$port.occupancy_pu * run_command), 0, 1)"
+
   occupied:
     kind: variable
     data_type: Boolean
     access: read
-    generator:
-      type: gate
-      enabled_member: run_command
-      disabled_value: false
-      input:
-        member: occupied_command
+    binding:
+      type: threshold
+      member: occupied_fraction
+      operator: ">"
+      threshold: 0
     default: true
 
   # Internal heat gain from people, equipment, and lighting — breaks smooth
   # sinusoidal outdoor pattern with realistic step-changes at shift boundaries
-  internal_heat_gain:
+  scheduled_gain_kw:
     kind: variable
     data_type: Double
     access: read
@@ -197,7 +226,17 @@ members:
       min: 0
       max: 20
 
-  outdoor_air_temp:
+  internal_heat_gain:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 20]
+    generator:
+      type: expression
+      expression: "scheduled_gain_kw + clamp($port.occupancy_pu + 1, 0, 1) * (2 + 12 * occupied_fraction - scheduled_gain_kw)"
+
+  local_weather_c:
     kind: variable
     data_type: Double
     access: read
@@ -223,6 +262,18 @@ members:
               sigma: 1
       min: -10
       max: 45
+
+  outdoor_air_temp:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [-40, 50]
+    generator:
+      type: expression
+      expression: "local_weather_c + clamp($port.outdoor_temp_c + 100, 0, 1) * ($port.outdoor_temp_c - local_weather_c)"
+      min: -40
+      max: 50
     observation_effects:
       - type: white_noise
         strength: 0.002
@@ -247,20 +298,28 @@ members:
       initial_value: 25
       gain: 1
       bias: 0
-      min: 16
-      max: 32
+      min: 10
+      max: 40
       input:
         generator:
           type: weighted-sum
-          bias: 16
+          bias: "16 * (1 - $param.hydronic_mode)"
           terms:
-            - weight: 0.42
+            # 1 kW/K envelope; 0.57 W/K per cfm of outdoor air.
+            - weight: "$param.hydronic_mode"
+              input:
+                generator:
+                  type: expression
+                  expression: >-
+                    outdoor_air_temp + internal_heat_gain + $prev.heating_delivered_kw - $prev.cooling_delivered_kw
+                    + 0.00057 * $prev.supply_airflow_cfm * $param.outdoor_air_fraction * (outdoor_air_temp - $prev.zone_temperature)
+            - weight: "0.42 * (1 - $param.hydronic_mode)"
               input:
                 member: outdoor_air_temp
-            - weight: 2.5
+            - weight: "2.5 * (1 - $param.hydronic_mode)"
               input:
                 member: occupied
-            - weight: -0.55
+            - weight: "-0.55 * (1 - $param.hydronic_mode)"
               input:
                 generator:
                   type: weighted-sum
@@ -274,18 +333,18 @@ members:
                         previous_member: supply_air_temp
                   min: 0
                   max: 20
-            - weight: 0.15
+            - weight: "0.15 * (1 - $param.hydronic_mode)"
               input:
                 member: internal_heat_gain
-            - weight: 1.0
+            - weight: "1 - $param.hydronic_mode"
               input:
                 generator:
                   type: mean-reverting-noise
                   mean: 0
                   tau: 900
                   sigma: 0.4
-          min: 14
-          max: 34
+          min: "14 - 54 * $param.hydronic_mode"
+          max: "34 + 66 * $param.hydronic_mode"
     observation_effects:
       - type: white_noise
         strength: 0.003
@@ -310,8 +369,8 @@ members:
       initial_value: 23
       gain: 1
       bias: 0
-      min: 16
-      max: 32
+      min: 10
+      max: 40
       input:
         member: zone_temperature
     observation_effects:
@@ -380,7 +439,9 @@ members:
       enabled_member: run_command
       disabled_value: 0
       input:
-        member: compressor_stage1_demand_tag
+        generator:
+          type: expression
+          expression: "(1 - $param.hydronic_mode) * compressor_stage1_demand_tag"
 
   compressor_stage2_demand_tag:
     kind: variable
@@ -410,7 +471,9 @@ members:
       enabled_member: run_command
       disabled_value: 0
       input:
-        member: compressor_stage2_demand_tag
+        generator:
+          type: expression
+          expression: "(1 - $param.hydronic_mode) * compressor_stage2_demand_tag"
 
   compressor_stage1_active:
     kind: variable
@@ -463,6 +526,11 @@ members:
             - weight: 1.0
               input:
                 member: mixed_air_temp
+            - weight: "$param.hydronic_mode"
+              input:
+                generator:
+                  type: expression
+                  expression: "($prev.heating_delivered_kw - $prev.cooling_delivered_kw) / max(0.001, 0.00057 * $prev.supply_airflow_cfm)"
             - weight: "$param.cooling_capacity_kw"
               input:
                 generator:
@@ -502,6 +570,18 @@ members:
       - type: quantize
         bits: 14
 
+  coil_error_k:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [-30, 30]
+    generator:
+      type: expression
+      expression: >-
+        $param.hydronic_mode * run_command * (max(0, zone_temperature - $param.zone_setpoint_cool_c - 4 * (1 - occupied_fraction))
+        - max(0, $param.zone_setpoint_cool_c - 3 - 4 * (1 - occupied_fraction) - zone_temperature))
+
   supply_fan_speed:
     kind: variable
     data_type: Double
@@ -517,16 +597,21 @@ members:
           type: weighted-sum
           bias: 0
           terms:
-            - weight: 30
+            - weight: "30 * (1 - $param.hydronic_mode)"
               input:
                 member: occupied
+            - weight: "$param.hydronic_mode"
+              input:
+                generator:
+                  type: expression
+                  expression: "min(100, 25 + 35 * occupied_fraction + 25 * max(coil_error_k, -coil_error_k))"
             - weight: 35
               input:
                 member: compressor_stage1_tag
             - weight: 25
               input:
                 member: compressor_stage2_tag
-            - weight: 1.0
+            - weight: "1 - $param.hydronic_mode"
               input:
                 generator:
                   type: mean-reverting-noise
@@ -562,6 +647,58 @@ members:
               offset: 0
       min: 0
       max: 50000
+
+  makeup_air_m3h:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: m3/h
+    eu_range: [0, 85000]
+    generator:
+      type: expression
+      expression: "1.699 * $param.outdoor_air_fraction * supply_airflow_cfm"
+
+  cooling_request_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 200]
+    generator:
+      type: expression
+      expression: "min($param.cooling_capacity_kw * clamp(coil_error_k / 2, 0, 1), 0.00057 * supply_airflow_cfm * max(0, mixed_air_temp - 10))"
+
+  heating_request_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 200]
+    generator:
+      type: expression
+      expression: "min($param.cooling_capacity_kw * clamp(-coil_error_k / 2, 0, 1), 0.00057 * supply_airflow_cfm * max(0, 40 - mixed_air_temp))"
+
+  cooling_delivered_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 200]
+    default: 0
+    generator:
+      type: expression
+      expression: "cooling_request_kw * clamp($port.cooling_service_pu, 0, 1)"
+
+  heating_delivered_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 200]
+    default: 0
+    generator:
+      type: expression
+      expression: "heating_request_kw * clamp($port.heating_service_pu, 0, 1)"
 
   power_draw:
     kind: variable
@@ -600,11 +737,11 @@ members:
     observation_effects:
       - type: white_noise
         strength: 0.006
-        scale: 125
+        scale: 10
       - type: drift
         tau: 600
         sigma: 0.002
-        scale: 125
+        scale: 10
 
   energy_total:
     kind: variable
@@ -697,12 +834,11 @@ faults:
   - name: refrigerant_leak
     trigger:
       lifecycle_stage: degraded
-      condition: "supply_fan_speed > 5 AND supply_air_temp > 18"
+      condition: "supply_fan_speed > 5 AND compressor_stage1_tag > 0.5 AND supply_air_temp > 18"
       rate_per_hour: 1.26
     effects:
       supply_air_temp: { multiplier: 1.08, duration_s: 500 }
-      compressor_stage1_tag: { multiplier: 1.0, duration_s: 500 }
-      power_draw: { offset: 2.5, duration_s: 500 }
+      power_draw: { multiplier: 1.25, duration_s: 500 }
 
   - name: dirty_filter
     trigger:
@@ -710,8 +846,9 @@ faults:
       condition: "supply_fan_speed > 5"
       rate_per_hour: 2.16
     effects:
-      supply_fan_speed: { offset: 10, duration_s: 400 }
-      power_draw: { offset: 1.2, duration_s: 400 }
+      supply_fan_speed: { multiplier: 1.15, duration_s: 400 }
+      supply_airflow_cfm: { multiplier: 0.75, duration_s: 400 }
+      power_draw: { multiplier: 1.3, duration_s: 400 }
 
   - name: compressor_failure
     trigger:
