@@ -14,9 +14,13 @@ const {
 } = await import(script);
 
 interface Template {
+  analytics2: { Variables: { DBValue?: string; Value?: string }[] };
+  stats: { devices: { id: string }[] };
   devicehub: {
     Devs: {
+      Registers: { id: string; deviceId: string; tag_name: string; meta: string | object }[];
       Dev: {
+        id: string;
         settings: Record<string, string> | string;
         driverId: string;
         meta_tags: string | object;
@@ -78,6 +82,10 @@ function mixEncodings(template: Template) {
     const value = device[key];
     device[key] = typeof value === "string" ? JSON.parse(value) : JSON.stringify(value);
   }
+  const register = template.devicehub.Devs[0]?.Registers[0];
+  if (!register) throw new Error("Missing Detroit register");
+  register.meta =
+    typeof register.meta === "string" ? JSON.parse(register.meta) : JSON.stringify(register.meta);
   connector.config =
     typeof connector.config === "string"
       ? JSON.parse(connector.config)
@@ -118,6 +126,56 @@ test("rejects missing or unsuitable Compose bindings and malformed or conflictin
     ).toThrow("DETROIT_POSTGRES_PORT");
   }
 });
+
+test("rejects dangling, missing, duplicated or cross-device register bindings", () => {
+  const template: Template = JSON.parse(source);
+  const first = template.devicehub.Devs[0];
+  const last = template.devicehub.Devs.at(-1);
+  const register = last?.Registers.at(-1);
+  const other = first?.Registers[0];
+  if (!first || !last || !register || !other) throw new Error("Missing Detroit register");
+  const reject = () =>
+    expect(() => renderApplianceTemplate(JSON.stringify(template), { DETROIT_HOST: host })).toThrow(
+      /sanitized/,
+    );
+  const original = { ...register };
+  for (const change of [
+    { deviceId: first.Dev.id },
+    { deviceId: "" },
+    { id: other.id },
+    { id: "" },
+    { meta: other.meta },
+  ]) {
+    Object.assign(register, change);
+    reject();
+    Object.assign(register, original);
+  }
+  const registers = last.Registers;
+  last.Registers = [...registers, { ...register, id: crypto.randomUUID() }];
+  reject();
+  last.Registers = [];
+  reject();
+  last.Registers = registers;
+  const owner = first.Dev.id;
+  first.Dev.id = crypto.randomUUID();
+  reject();
+  first.Dev.id = owner;
+  template.stats.devices.pop();
+  reject();
+});
+
+test.each(["DBValue", "Value"] as const)(
+  "rejects a populated analytics %s anywhere in the export",
+  (key) => {
+    const template: Template = JSON.parse(source);
+    const variable = template.analytics2.Variables.at(-1);
+    if (!variable) throw new Error("Missing Detroit analytics variable");
+    variable[key] = JSON.stringify({ window: [1, 2] });
+    expect(() => renderApplianceTemplate(JSON.stringify(template), { DETROIT_HOST: host })).toThrow(
+      /sanitized/,
+    );
+  },
+);
 
 test("refuses incompatible, incomplete or unsanitized exports instead of partially routing them", () => {
   const template: Template = JSON.parse(source);

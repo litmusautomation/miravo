@@ -6,14 +6,23 @@ import { LE_DRIVER_IDS } from "../../../packages/cli/src/lib/le/le-drivers.ts";
 type Fields = Record<string, unknown>;
 interface Device {
   id: string;
+  name: string;
   driverId: string;
   stopped: boolean;
   meta_tags: Fields | string;
   settings: Fields | string;
 }
+interface Register {
+  id: string;
+  deviceId: string;
+  tag_name: string;
+  meta: Fields | string;
+}
 interface Template {
   version: string;
-  devicehub: { Devs: { Dev: Device }[] };
+  analytics2: { Variables: { DBValue?: string; Value?: string }[] };
+  stats: { devices: { id: string; name: string }[] };
+  devicehub: { Devs: { Dev: Device; Registers: Register[] }[] };
   cc: { instances: { providerId: string; config: Fields | string }[] };
 }
 
@@ -90,6 +99,19 @@ function replaceRoute(raw: Fields | string, original: Fields, replacement: Field
   return typeof raw === "string" ? JSON.stringify(value) : value;
 }
 
+function checkRegisters(registers: Register[], owner: string, asset: string, ids: Set<string>) {
+  requireSource(Array.isArray(registers) && registers.length > 0);
+  const tags = new Set<string>();
+  for (const register of registers) {
+    requireSource(register?.deviceId === owner && fields(register.meta)["asset"] === asset);
+    const { id, tag_name: tag } = register;
+    requireSource(typeof id === "string" && id.trim() && !ids.has(id));
+    requireSource(typeof tag === "string" && tag.trim() && !tags.has(tag));
+    ids.add(id);
+    tags.add(tag);
+  }
+}
+
 export function renderApplianceTemplate(
   source: string,
   env: Readonly<Record<string, string | undefined>>,
@@ -100,13 +122,26 @@ export function renderApplianceTemplate(
   requireSource(
     template?.version === "2.0.0" &&
       Array.isArray(template.devicehub?.Devs) &&
-      Array.isArray(template.cc?.instances),
+      Array.isArray(template.cc?.instances) &&
+      Array.isArray(template.stats?.devices) &&
+      Array.isArray(template.analytics2?.Variables) &&
+      template.analytics2.Variables.length > 0,
   );
+  for (const variable of template.analytics2.Variables) {
+    requireSource(variable && ("DBValue" in variable || "Value" in variable));
+    for (const key of ["DBValue", "Value"] as const) {
+      if (key in variable) requireSource(variable[key] === "{}");
+    }
+  }
   const remaining = new Map(controllers);
-  const ids = new Set<string>();
-  for (const { Dev } of template.devicehub.Devs) {
-    requireSource(Dev?.stopped === true && Dev.id && !ids.has(Dev.id));
-    ids.add(Dev.id);
+  const devices = new Map<string, string>();
+  const registerIds = new Set<string>();
+  for (const { Dev, Registers } of template.devicehub.Devs) {
+    requireSource(
+      Dev?.stopped === true && typeof Dev.id === "string" && Dev.id.trim() && !devices.has(Dev.id),
+    );
+    requireSource(typeof Dev.name === "string" && Dev.name.trim());
+    devices.set(Dev.id, Dev.name);
     const marker = fields(Dev.meta_tags)["miravo"];
     requireSource(typeof marker === "string");
     const asset = /^[^:]+:acme-detroit:acme-detroit-([^:]+)$/.exec(marker)?.[1] ?? "";
@@ -116,6 +151,7 @@ export function renderApplianceTemplate(
         typeof Dev.driverId === "string" &&
         Dev.driverId.toUpperCase() === LE_DRIVER_IDS[protocol],
     );
+    checkRegisters(Registers, Dev.id, asset, registerIds);
     remaining.delete(asset);
     const alias = `${asset}.det.acme.internal`;
     const port = String(target[protocol]);
@@ -152,6 +188,10 @@ export function renderApplianceTemplate(
       }
     }
   }
+  for (const entry of template.stats.devices) {
+    requireSource(entry && devices.get(entry.id) === entry.name && devices.delete(entry.id));
+  }
+  requireSource(devices.size === 0);
   const tables = new Set(["downtime_events", "correlation_events"]);
   for (const connector of template.cc.instances) {
     requireSource(connector?.providerId === "postgresql");
