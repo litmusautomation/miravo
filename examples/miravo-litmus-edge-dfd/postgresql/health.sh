@@ -11,3 +11,9 @@ if ! echo 'SELECT true' | check acme "$PLANT_EVENTS_PASSWORD" ||
   echo 'Detroit database login or grants incompatible. Restore the original passwords and schema or use a fresh Compose project (-p NAME).' >&2
   exit 1
 fi
+
+if [ -n "${DETROIT_HOST:-}" ] && [ -z "${DETROIT_EXTERNAL_HISTORY:-}" ] &&
+  ! check acme_reader "$POSTGRES_READER_PASSWORD" < /detroit/history-grants.sql; then
+  echo 'Native Detroit history missing or incompatible. For an events-only project, apply /detroit/history.sql once as detroit_owner in acme. Otherwise restore the schema and grants or use a fresh Compose project (-p NAME).' >&2
+  exit 1
+fi

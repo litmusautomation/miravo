@@ -7,6 +7,7 @@ const demo = resolve(import.meta.dir, "../../../../../examples/miravo-litmus-edg
 const script = join(demo, "scripts/appliance-template.ts");
 const source = await Bun.file(join(demo, "le-setup/le-template.json")).text();
 const host = "192.0.2.15";
+const externalHistory = { LE_TSDB_URL: "http://history.example.invalid:8086" };
 const {
   renderApplianceTemplate,
 }: {
@@ -72,13 +73,13 @@ function expected(ports: number[]): Template {
   return template;
 }
 
-test("explicit output changes only the eleven routes and two masked connectors and never overwrites", async () => {
+test("external TSDB preview changes only the eleven routes and two masked connectors and never overwrites", async () => {
   const dir = await mkdtemp(join(tmpdir(), "detroit-export-"));
   try {
     const output = join(dir, "appliance.json");
     const render = () =>
       Bun.$`bun ${script} --output ${output}`
-        .env({ PATH: Bun.env["PATH"], DETROIT_HOST: host })
+        .env({ PATH: Bun.env["PATH"], DETROIT_HOST: host, ...externalHistory })
         .quiet();
     await render();
     if (process.platform !== "win32") expect((await stat(output)).mode & 0o777).toBe(0o600);
@@ -91,7 +92,7 @@ test("explicit output changes only the eleven routes and two masked connectors a
   }
 });
 
-test("private toolkit upload binds every owner and fills only the two event database passwords", async () => {
+test("external TSDB upload binds every owner and fills only the two event database passwords", async () => {
   const dir = await mkdtemp(join(tmpdir(), "detroit-upload-"));
   const output = join(dir, "import.json");
   const id = crypto.randomUUID();
@@ -101,6 +102,7 @@ test("private toolkit upload binds every owner and fills only the two event data
       .env({
         PATH: Bun.env["PATH"],
         DETROIT_HOST: host,
+        ...externalHistory,
         DETROIT_MIRAVO_ID: runtime,
         POSTGRES_PASSWORD: secret,
       })
@@ -140,6 +142,97 @@ test("private toolkit upload binds every owner and fills only the two event data
   }
 });
 
+interface Connector {
+  id: string;
+  config: string;
+  topics: { id: string; localName: string; remoteName: string }[];
+}
+
+test("the native upload adds project-scoped history routes without exposing credentials in the preview", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "detroit-history-"));
+  const output = join(dir, "upload.json");
+  const password = crypto.randomUUID();
+  const env = {
+    DETROIT_HOST: host,
+    DETROIT_MIRAVO_ID: crypto.randomUUID(),
+    POSTGRES_PASSWORD: password,
+    DETROIT_POSTGRES_PORT: "25432",
+  };
+  try {
+    const preview = renderApplianceTemplate(source, env);
+    expect(preview).not.toContain(password);
+    const expected: Connector[] = JSON.parse(preview).cc.instances;
+    const other: Connector[] = JSON.parse(
+      renderApplianceTemplate(source, { ...env, DETROIT_MIRAVO_ID: crypto.randomUUID() }),
+    ).cc.instances;
+    await Bun.$`bun ${script} --upload-output ${output}`
+      .env({ PATH: Bun.env["PATH"], ...env })
+      .quiet();
+    const upload = await Bun.file(output).json();
+    for (const connector of expected) {
+      const config = JSON.parse(connector.config);
+      expect(config).toMatchObject({
+        username: "acme",
+        database: "acme",
+        hostname: host,
+        port: 25432,
+        password: "***",
+        createTable: false,
+      });
+      connector.config = JSON.stringify({ ...config, password });
+    }
+    expect(upload.cc.instances).toEqual(expected);
+    const ids = (connectors: Connector[]) =>
+      new Set(connectors.flatMap((c) => [c.id, ...c.topics.map((t) => t.id)]));
+    expect(ids(expected).size).toBe(32);
+    const others = ids(other);
+    for (const id of ids(expected.slice(2))) expect(others.has(id)).toBe(false);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("native history covers only dashboard publishers and keeps the sensor axes separate", () => {
+  const rendered = renderApplianceTemplate(source, { DETROIT_HOST: host });
+  const instances: Connector[] = JSON.parse(rendered).cc.instances;
+  const routes = new Map<string, Record<string, string>>();
+  for (const connector of instances.slice(2)) {
+    const config = JSON.parse(connector.config);
+    const [topic] = connector.topics;
+    if (!topic) throw new Error("Missing dashboard subscription");
+    expect(topic).toMatchObject({ enabled: true, isLocalToRemote: true, remoteName: config.table });
+    expect(config.mapping.observed_ms).toBe("{{.timestamp}}");
+    routes.set(topic.localName, config.mapping);
+  }
+  expect(routes.size).toBe(14);
+  for (const [device, tags] of Object.entries({
+    cnc_op10: ["bearing_temp", "vibration_x", "vibration_y", "vibration_z"],
+    compressor_001: ["header_pressure", "discharge_flow", "motor_current"],
+    chiller_001: ["supply_temp", "supply_target"],
+  })) {
+    for (const tag of tags) {
+      const alias = `devicehub.alias.acme_detroit_${device}.${tag}`;
+      expect(routes.get(alias)?.["value"]).toBe("{{.value}}");
+      expect(instances.find((c) => c.topics[0]?.localName === alias)?.topics[0]?.remoteName).toBe(
+        `history_${tag}`,
+      );
+    }
+  }
+  for (const [name, field] of Object.entries({
+    "line1.oee": "line_oee",
+    energy: "kw_plant",
+    health: "worst_asset",
+    predictive: "cnc_op20_tool_hours_to_change",
+    anomaly: "moving_average",
+  })) {
+    expect(routes.get(`acme.detroit.kpi.${name}`)?.[field]).toBe(`{{.${field}}}`);
+  }
+  const missing = source.replace("acme.detroit.kpi.anomaly", "acme.detroit.kpi.renamed");
+  expect(() => renderApplianceTemplate(missing, { DETROIT_HOST: host })).toThrow(
+    "Missing Detroit publisher",
+  );
+});
+
 function mixEncodings(template: Template) {
   const device = template.devicehub.Devs[0]?.Dev;
   const connector = template.cc.instances[0];
@@ -162,6 +255,7 @@ function mixEncodings(template: Template) {
 test("published ports override every route without changing mixed Edge encodings or bindings", () => {
   const rendered = renderApplianceTemplate(JSON.stringify(mixEncodings(JSON.parse(source))), {
     DETROIT_HOST: host,
+    ...externalHistory,
     DETROIT_OPCUA_PORT: "24840",
     DETROIT_MODBUS_PORT: "2502",
     DETROIT_S7_PORT: "2102",

@@ -2,7 +2,8 @@ import { writeFile } from "node:fs/promises";
 import { isIPv4 } from "node:net";
 import { join } from "node:path";
 import { LE_DRIVER_IDS } from "../../../packages/cli/src/lib/le/le-drivers.ts";
-import { bindDetroitIdentity } from "../le-setup/identity.ts";
+import { bindDetroitIdentity, validateRuntimeId } from "../le-setup/identity.ts";
+import { historyConnectors } from "./history.ts";
 
 type Fields = Record<string, unknown>;
 interface Device {
@@ -31,7 +32,14 @@ interface TwinInstance extends Twin {
 interface Template {
   version: string;
   dtwin: { models: Twin[]; instances: TwinInstance[] };
-  analytics2: { Variables: { DBValue?: string; Value?: string }[] };
+  analytics2: {
+    Variables: { DBValue?: string; Value?: string }[];
+    Processors: {
+      FunctionName: string;
+      IsActive: boolean;
+      Config: { settings: { topic?: string } };
+    }[];
+  };
   stats: { devices: { id: string; name: string }[] };
   devicehub: { Devs: { Dev: Device; Registers: Register[] }[] };
   cc: { instances: { providerId: string; config: Fields | string }[] };
@@ -149,6 +157,7 @@ function routeTemplate(source: string, env: Environment): Template {
   const remaining = new Map(controllers);
   const devices = new Map<string, string>();
   const registerIds = new Set<string>();
+  const published = new Set<string>();
   const twins = new Map(template.dtwin.instances.map((twin) => [twin.name, twin]));
   requireSource(twins.size === template.dtwin.instances.length);
   for (const { Dev, Registers } of template.devicehub.Devs) {
@@ -167,6 +176,7 @@ function routeTemplate(source: string, env: Environment): Template {
         Dev.driverId.toUpperCase() === LE_DRIVER_IDS[protocol],
     );
     const tags = checkRegisters(Registers, Dev.id, asset, registerIds);
+    for (const tag of tags) published.add(`devicehub.alias.${Dev.name}.${tag}`);
     const twin = twins.get(Dev.name);
     requireSource(
       twin &&
@@ -240,6 +250,25 @@ function routeTemplate(source: string, env: Environment): Template {
     );
   }
   requireSource(remaining.size === 0 && tables.size === 0);
+  if (!env["LE_TSDB_URL"]) {
+    const base = template.cc.instances[0];
+    requireSource(base && Array.isArray(template.analytics2.Processors));
+    for (const processor of template.analytics2.Processors) {
+      if (processor.IsActive && processor.FunctionName === "DataHub Publish") {
+        const topic = processor.Config.settings.topic;
+        if (topic) published.add(topic);
+      }
+    }
+    const runtime = env["DETROIT_MIRAVO_ID"];
+    if (runtime) validateRuntimeId(runtime);
+    template.cc.instances.push(
+      ...historyConnectors(
+        fields(base.config),
+        runtime ?? "00000000-0000-0000-0000-000000000000",
+        published,
+      ),
+    );
+  }
   return template;
 }
 
