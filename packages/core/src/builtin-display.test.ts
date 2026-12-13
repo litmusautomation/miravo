@@ -140,9 +140,9 @@ const EXPECTED: ReadonlyMap<string, readonly string[]> = new Map([
       "chiller-001 -> cnc-001 (coolant)",
       "cnc-001 -> pump-001 (coolant)",
       "pump-001 -> chiller-001 (coolant)",
-      "compressor-001 -> press-001 (air)",
-      "compressor-001 -> robot-001 (air)",
-      "compressor-001 -> robot-002 (air)",
+      "air-001 -> press-001 (air)",
+      "air-001 -> robot-001 (air)",
+      "air-001 -> robot-002 (air)",
     ],
   ],
   [
@@ -152,9 +152,11 @@ const EXPECTED: ReadonlyMap<string, readonly string[]> = new Map([
       "tank-002 -> generator-001 (fuel)",
       "tank-002 -> generator-002 (fuel)",
       "tank-002 -> generator-003 (fuel)",
-      "compressor-001 -> generator-001 (air)",
-      "compressor-001 -> generator-002 (air)",
-      "compressor-001 -> generator-003 (air)",
+      "compressor-001 -> air-receiver-001 (air)",
+      "air-receiver-001 -> generator-001 (air)",
+      "air-receiver-001 -> generator-002 (air)",
+      "air-receiver-001 -> generator-003 (air)",
+      "switchgear-001 -> motor-001 (power)",
       "pump-001 -> chiller-001 (coolant)",
       "pump-001 -> chiller-002 (coolant)",
       "pump-002 -> chiller-001 (coolant)",
@@ -166,10 +168,12 @@ const EXPECTED: ReadonlyMap<string, readonly string[]> = new Map([
     [
       "pump-001 -> chiller-001 (coolant)",
       "pump-002 -> boiler-001 (heat)",
-      "chiller-001 -> motor-001 (coolant)",
-      "chiller-001 -> motor-002 (coolant)",
-      "motor-001 -> pump-001 (coolant)",
-      "motor-002 -> pump-001 (coolant)",
+      "chiller-001 -> rtu-001 (coolant)",
+      "chiller-001 -> rtu-002 (coolant)",
+      "chiller-001 -> rtu-003 (coolant)",
+      "boiler-001 -> rtu-001 (heat)",
+      "boiler-001 -> rtu-002 (heat)",
+      "boiler-001 -> rtu-003 (heat)",
     ],
   ],
   [
@@ -205,8 +209,8 @@ describe("built-in templates declare the pipework their floors draw", () => {
 describe("built-in models declare their headline members", () => {
   const names = [...new Bun.Glob("*.asset.yaml").scanSync(modelsDir)].sort();
 
-  test("all 33 models are present", () => {
-    expect(names).toHaveLength(33);
+  test("all shared models have display coverage", () => {
+    expect(names).toHaveLength(38);
   });
 
   for (const file of names) {

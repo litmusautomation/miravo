@@ -32,12 +32,14 @@ const MODELS: readonly ModelExpectation[] = [
   {
     file: "centrifugal-pump.asset.yaml",
     name: "centrifugal-pump",
-    memberCount: 24,
+    memberCount: 26,
     methodCount: 6,
     faultCount: 4,
     lifecycleStageCount: 5,
     requiredMembers: [
       "running",
+      "flow_rate",
+      "speed_feedback",
       "availability_state",
       "fault_active",
       "fault_count",
@@ -66,12 +68,14 @@ const MODELS: readonly ModelExpectation[] = [
   {
     file: "air-compressor.asset.yaml",
     name: "air-compressor",
-    memberCount: 23,
+    memberCount: 24,
     methodCount: 5,
     faultCount: 4,
     lifecycleStageCount: 5,
     requiredMembers: [
       "running",
+      "header_pressure",
+      "discharge_flow",
       "availability_state",
       "fault_active",
       "fault_count",
@@ -101,7 +105,7 @@ const MODELS: readonly ModelExpectation[] = [
   {
     file: "hot-water-boiler.asset.yaml",
     name: "hot-water-boiler",
-    memberCount: 29,
+    memberCount: 39,
     methodCount: 4,
     faultCount: 3,
     lifecycleStageCount: 5,
@@ -114,18 +118,23 @@ const MODELS: readonly ModelExpectation[] = [
       "lifecycle_stage",
       "health_state",
       "circulation_pump_running",
+      "primary_flow_lpm",
+      "heat_delivered_kw",
     ],
   },
   {
     file: "hvac-rtu.asset.yaml",
     name: "hvac-rtu",
-    memberCount: 29,
+    memberCount: 39,
     methodCount: 5,
     faultCount: 3,
     lifecycleStageCount: 5,
     requiredMembers: [
       "running",
       "occupied",
+      "occupied_fraction",
+      "cooling_request_kw",
+      "heating_request_kw",
       "compressor_stage1_active",
       "compressor_stage2_active",
       "availability_state",
@@ -139,12 +148,16 @@ const MODELS: readonly ModelExpectation[] = [
   {
     file: "storage-tank.asset.yaml",
     name: "storage-tank",
-    memberCount: 23,
+    memberCount: 35,
     methodCount: 4,
     faultCount: 5,
     lifecycleStageCount: 3,
     requiredMembers: [
       "fill_command",
+      "transfer_lps",
+      "available_lps",
+      "draw_rate_lps",
+      "spill_lps",
       "running",
       "availability_state",
       "fault_active",
@@ -159,12 +172,15 @@ const MODELS: readonly ModelExpectation[] = [
   {
     file: "diesel-generator.asset.yaml",
     name: "diesel-generator",
-    memberCount: 23,
+    memberCount: 34,
     methodCount: 4,
     faultCount: 5,
     lifecycleStageCount: 5,
     requiredMembers: [
       "running",
+      "start_request",
+      "ready",
+      "air_demand_cfm",
       "fault_active",
       "fault_count",
       "active_fault_code",
@@ -175,12 +191,14 @@ const MODELS: readonly ModelExpectation[] = [
   {
     file: "cnc-spindle.asset.yaml",
     name: "cnc-spindle",
-    memberCount: 23,
+    memberCount: 30,
     methodCount: 3,
-    faultCount: 5,
+    faultCount: 6,
     lifecycleStageCount: 5,
     requiredMembers: [
       "running",
+      "cooling_demand_kw",
+      "coolant_run_inhibit",
       "fault_active",
       "fault_count",
       "active_fault_code",
@@ -191,12 +209,14 @@ const MODELS: readonly ModelExpectation[] = [
   {
     file: "hydraulic-press.asset.yaml",
     name: "hydraulic-press",
-    memberCount: 21,
+    memberCount: 25,
     methodCount: 3,
     faultCount: 5,
     lifecycleStageCount: 5,
     requiredMembers: [
       "clamp_active",
+      "air_demand_cfm",
+      "stroke_position",
       "fault_active",
       "fault_count",
       "active_fault_code",
@@ -207,13 +227,15 @@ const MODELS: readonly ModelExpectation[] = [
   {
     file: "industrial-robot.asset.yaml",
     name: "industrial-robot",
-    memberCount: 19,
+    memberCount: 26,
     methodCount: 4,
     faultCount: 5,
     lifecycleStageCount: 5,
     requiredMembers: [
       "running",
       "battery_soc_pct",
+      "packed_total",
+      "air_demand_cfm",
       "fault_active",
       "fault_count",
       "active_fault_code",
@@ -224,7 +246,7 @@ const MODELS: readonly ModelExpectation[] = [
   {
     file: "cleanroom-zone.asset.yaml",
     name: "cleanroom-zone",
-    memberCount: 62,
+    memberCount: 80,
     methodCount: 6,
     faultCount: 7,
     lifecycleStageCount: 5,
@@ -232,6 +254,9 @@ const MODELS: readonly ModelExpectation[] = [
       "running",
       "door_open",
       "differential_pressure",
+      "boundary_dp_pa",
+      "makeup_flow_m3h",
+      "recirculation_m3h",
       "air_changes_per_hour",
       "particle_count_0_5um",
       "particle_count_5um",
@@ -247,13 +272,15 @@ const MODELS: readonly ModelExpectation[] = [
   {
     file: "heat-substation.asset.yaml",
     name: "heat-substation",
-    memberCount: 30,
+    memberCount: 38,
     methodCount: 3,
     faultCount: 3,
     lifecycleStageCount: 5,
     requiredMembers: [
       "running",
       "primary_supply_temp",
+      "network_return_temp",
+      "line_loss_kw",
       "delta_t",
       "availability_state",
       "fault_active",
@@ -359,12 +386,14 @@ const MODELS: readonly ModelExpectation[] = [
   {
     file: "industrial-chiller.asset.yaml",
     name: "industrial-chiller",
-    memberCount: 34,
+    memberCount: 42,
     methodCount: 3,
     faultCount: 4,
     lifecycleStageCount: 5,
     requiredMembers: [
       "compressor_active",
+      "flow_demand_lpm",
+      "cooling_service_pu",
       "availability_state",
       "fault_active",
       "fault_count",
@@ -538,6 +567,62 @@ const MODELS: readonly ModelExpectation[] = [
       "lifecycle_stage",
       "health_state",
     ],
+  },
+  {
+    file: "automatic-switchgear.asset.yaml",
+    name: "automatic-switchgear",
+    memberCount: 40,
+    methodCount: 0,
+    faultCount: 0,
+    lifecycleStageCount: 0,
+    requiredMembers: ["grid_available", "grid_closed", "island_closed", "served_kw", "unserved_kw"],
+  },
+  {
+    file: "building-controls.asset.yaml",
+    name: "building-controls",
+    memberCount: 7,
+    methodCount: 0,
+    faultCount: 0,
+    lifecycleStageCount: 0,
+    requiredMembers: ["occupancy_override", "occupancy_pu", "ventilation_rpm", "floor_1_load_kw"],
+  },
+  {
+    file: "inspection-marker.asset.yaml",
+    name: "inspection-marker",
+    memberCount: 18,
+    methodCount: 1,
+    faultCount: 1,
+    lifecycleStageCount: 0,
+    requiredMembers: [
+      "inspecting",
+      "marked_serial_seq",
+      "mark_count",
+      "reject_total",
+      "last_result",
+    ],
+  },
+  {
+    file: "thermal-buffer.asset.yaml",
+    name: "thermal-buffer",
+    memberCount: 17,
+    methodCount: 0,
+    faultCount: 0,
+    lifecycleStageCount: 0,
+    requiredMembers: [
+      "liquid_temperature",
+      "network_return_temp",
+      "standing_loss_kw",
+      "net_heat_kw",
+    ],
+  },
+  {
+    file: "water-treatment-skid.asset.yaml",
+    name: "water-treatment-skid",
+    memberCount: 17,
+    methodCount: 3,
+    faultCount: 1,
+    lifecycleStageCount: 0,
+    requiredMembers: ["running", "dose_mg_l", "treatment_feed_lps", "municipal_demand_m3h"],
   },
   {
     file: "utility-meter.asset.yaml",
@@ -795,7 +880,7 @@ describe("Built-in models", () => {
     const model = await loadAssetModel(modelPath("hvac-rtu"));
     const mixedAir = model.members["mixed_air_temp"];
     expect(mixedAir?.kind).toBe("variable");
-    if (!mixedAir || mixedAir.kind !== "variable") {
+    if (mixedAir?.kind !== "variable") {
       throw new Error("Expected mixed_air_temp to be a variable member.");
     }
     expect(mixedAir["generator"]?.type).toBe("weighted-sum");
@@ -821,7 +906,7 @@ describe("Built-in models", () => {
     const model = await loadAssetModel(modelPath("storage-tank"));
     const highSwitch = model.members["level_switch_high_tag"];
     expect(highSwitch?.kind).toBe("variable");
-    if (!highSwitch || highSwitch.kind !== "variable") {
+    if (highSwitch?.kind !== "variable") {
       throw new Error("Expected level_switch_high_tag to be a variable member.");
     }
     expect(highSwitch["generator"]?.type).toBe("hysteresis-relay");
@@ -851,9 +936,9 @@ const TEMPLATES: readonly TemplateExpectation[] = [
     id: "smart-factory",
     name: "Smart Factory",
     description:
-      "Discrete machining line: CNC → unload robot → transfer/wash → press → inspection conveyor → packing robot, with shared utilities and a tote AMR.",
+      "Serial machining line: CNC → unload robot → transfer through wash → press → inspection and marking → packing robot, with shared utilities and a tote AMR.",
     areaCount: 2,
-    assetAssignmentCount: 10,
+    assetAssignmentCount: 11,
   },
   {
     file: "water-treatment.miravo.yaml",
@@ -871,9 +956,9 @@ const TEMPLATES: readonly TemplateExpectation[] = [
     id: "commercial-building",
     name: "Commercial Building BMS",
     description:
-      "Three-floor commercial building with rooftop HVAC per floor, chilled water plant, hot water heating loop, emergency backup generator, and mixed equipment ages.",
+      "Three office floors share weather, occupancy controls, chilled and hot water plants, and common ventilation. Electric and gas meters track consumption. The standby diesel exercises on an isolated load bank.",
     areaCount: 4,
-    assetAssignmentCount: 10,
+    assetAssignmentCount: 18,
   },
   {
     file: "backup-power.miravo.yaml",
@@ -881,9 +966,9 @@ const TEMPLATES: readonly TemplateExpectation[] = [
     id: "backup-power",
     name: "Backup Power Facility",
     description:
-      "Data center backup power with N+1 diesel generation, bulk fuel storage, dual chiller cooling plant, and start-air compressor. Genset A has high runtime hours.",
+      "Data center open-transition emergency bus: two 800 kW duty sets plus reserve, shared day fuel, start air and redundant chilled water for one hall. Write switchgear-001.grid_available false to lose utility power.",
     areaCount: 4,
-    assetAssignmentCount: 11,
+    assetAssignmentCount: 13,
   },
   {
     file: "district-heating.miravo.yaml",
@@ -891,7 +976,7 @@ const TEMPLATES: readonly TemplateExpectation[] = [
     id: "district-heating",
     name: "District Heating",
     description:
-      "City district heating: three gas boilers, thermal accumulator, primary and trunk network pumps, and four customer substations (hospital, university, residential, office) with seasonal demand and different pipe delays.",
+      "City district heating: three staged gas boilers, a sealed 100 m³ accumulator, primary and trunk pumps, and four customer substations with seasonal demand and different pipe delays.",
     areaCount: 3,
     assetAssignmentCount: 12,
   },
@@ -901,7 +986,7 @@ const TEMPLATES: readonly TemplateExpectation[] = [
     id: "pharma-cleanroom",
     name: "Pharma Cleanroom",
     description:
-      "GMP sterile suite: Grade B, C, D and gowning cleanrooms with a pressure cascade, make-up air units, duty/standby chilled water plant, and a clean steam stand-in.",
+      "GMP sterile suite: four pressure-controlled rooms, two make-up air units, duty/standby chilled water and boiler heat for humidification.",
     areaCount: 3,
     assetAssignmentCount: 12,
   },
@@ -1030,7 +1115,7 @@ describe("Discovery integration", () => {
     }
   });
 
-  test("discoverTemplates finds all 4 shipped templates", async () => {
+  test("discoverTemplates finds all shipped templates", async () => {
     const templates = await discoverTemplates(templateBundlesDir);
     expect(templates.length).toBe(BUILTIN_TEMPLATES.length);
     assertDiscoveredTemplates(templates, BUILTIN_TEMPLATES);
