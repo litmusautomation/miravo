@@ -9,7 +9,7 @@ import {
   TRAILER_MEMBERS,
 } from "./lot-members.ts";
 import { definition } from "./member-definition.ts";
-import { CYCLE_MEMBERS } from "./plant-flow-progress.ts";
+import { CYCLE_MEMBERS, STOCK_MEMBERS } from "./plant-flow-progress.ts";
 
 export const STATES = [
   "running",
@@ -67,6 +67,7 @@ function plantMemberGroups(
     PRODUCTION_MEMBERS,
     LOT_MEMBERS,
     ...(tracked ? [SERIAL_MEMBERS] : []),
+    ...(stage.mode === "batch" && stage.stock ? [STOCK_MEMBERS] : []),
     ...(stage.mode === "hold" ? [HOLD_MEMBERS] : [CYCLE_MEMBERS]),
     ...(stage.release ? [RELEASE_MEMBERS] : []),
     ...(stage.mode === "rate" && stage.trailer

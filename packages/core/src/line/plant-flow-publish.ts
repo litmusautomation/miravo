@@ -53,6 +53,12 @@ export function stationValues(flow: Flow, s: FlowStation, time: number): Map<str
   for (const [name, value] of lotValues(lot, count)) values.set(name, value);
   values.set("last_lot_id", s.previous.lot?.id ?? "");
   values.set("last_lot_count", s.previous.n);
+  if (stage.stock) {
+    const { received, consumed } = stage.stock;
+    values.set("stock_remaining", received - consumed);
+    values.set("stock_received", received);
+    values.set("stock_consumed", consumed);
+  }
   if (stage.tracked) {
     const current = s.work?.serial;
     const last = s.lastSerial;

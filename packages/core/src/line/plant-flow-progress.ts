@@ -21,6 +21,12 @@ export const CYCLE_MEMBERS: ReadonlyMap<string, MemberDefinition> = new Map([
   ["short_cycles", definition("UInt32")],
 ]);
 
+export const STOCK_MEMBERS: ReadonlyMap<string, MemberDefinition> = new Map([
+  ["stock_remaining", definition("UInt32")],
+  ["stock_received", definition("UInt32")],
+  ["stock_consumed", definition("UInt32")],
+]);
+
 /** `cycle_progress`, `cycle_length_s`, `cycle_input_units` and `cycle_input_gap` of a batch or rate station. */
 export function cycleValues(s: FlowStation): readonly [number, number, number, number] {
   const config = s.stage.config;

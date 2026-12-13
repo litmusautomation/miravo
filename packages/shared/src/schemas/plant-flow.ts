@@ -97,6 +97,11 @@ const BatchStageSchema = z
     mode: z.literal("batch"),
     cycle_s: z.number().positive(),
     minor_stops: MinorStopsSchema.optional(),
+    /** Start with one lot of blanks. Transfer another lot this many seconds after the last reservation. */
+    stock: z
+      .object({ transfer_s: z.number().positive().max(86400) })
+      .strict()
+      .optional(),
     cycle_cv: z.number().min(0).max(0.5).default(0.02),
   })
   .strict();
@@ -237,6 +242,11 @@ const PlantFlowSchema = z
         `A flow has exactly one source stage (no 'from'); found ${sources.length}.`,
       );
     flow.stages.forEach((stage, i) => {
+      if (stage.mode === "batch" && stage.stock && (!flow.serials || stage.from?.length))
+        issue(
+          ["stages", i, "stock"],
+          "Stock requires a serial source. Fix: enable serials and put stock only on the stage without 'from'.",
+        );
       if (!stage.from?.length && stage.buffer)
         issue(
           ["stages", i, "buffer"],
