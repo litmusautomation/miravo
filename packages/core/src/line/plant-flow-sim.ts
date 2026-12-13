@@ -7,6 +7,7 @@ import {
   trailerOf,
 } from "./plant-flow-dock.ts";
 import { inControl, settleHold } from "./plant-flow-hold.ts";
+import { checkDimension } from "./plant-flow-inspection.ts";
 import {
   advanceQa,
   closeCounted,
@@ -247,7 +248,12 @@ function bankEarned(flow: Flow, s: FlowStation, time: number): boolean {
   let changed = false;
   if (s.stage.config.mode === "batch") {
     if (s.phase === "cycle" && s.progress >= 1 - EPS) {
-      const scrap = scrapOf(flow, s, w.planned);
+      const decision = checkDimension(flow, s, w, time);
+      if (decision === "recheck") {
+        s.progress = 0;
+        return true;
+      }
+      const scrap = decision === "reject" ? 1 : scrapOf(flow, s, w.planned);
       s.scrap += scrap;
       ledgerOf(w.lot, s.stage).scrapCycle += scrap;
       w.pending = w.planned - scrap;

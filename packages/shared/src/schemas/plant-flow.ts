@@ -97,6 +97,28 @@ const BatchStageSchema = z
     mode: z.literal("batch"),
     cycle_s: z.number().positive(),
     minor_stops: MinorStopsSchema.optional(),
+    machining: z
+      .strictObject({
+        wear_pct_member: Identifier,
+        drift_mm_per_pct: z.number(),
+        process_sigma_mm: z.number().nonnegative(),
+        recipes: z
+          .array(
+            z.strictObject({
+              product: Identifier,
+              nominal_mm: z.number().positive(),
+              tolerance_mm: z.number().positive(),
+            }),
+          )
+          .min(1),
+      })
+      .optional(),
+    inspection: z
+      .strictObject({
+        gauge_sigma_mm: z.number().nonnegative(),
+        recheck_mm: z.number().nonnegative(),
+      })
+      .optional(),
     /** Start with one lot of blanks. Transfer another lot this many seconds after the last reservation. */
     stock: z
       .object({ transfer_s: z.number().positive().max(86400) })
@@ -311,6 +333,37 @@ const PlantFlowSchema = z
     });
     const next = new Map(flow.stages.map((s) => [s.id, [] as string[]]));
     for (const s of flow.stages) for (const f of s.from ?? []) next.get(f)?.push(s.id);
+    const cuts = flow.stages.filter((s) => s.mode === "batch" && s.machining);
+    const gauges = flow.stages.filter((s) => s.mode === "batch" && s.inspection);
+    if (cuts.length || gauges.length) {
+      const cut = cuts[0];
+      const gauge = gauges[0];
+      if (!flow.serials || cuts.length !== 1 || gauges.length !== 1 || cut === gauge)
+        issue(
+          ["stages"],
+          "Dimensional inspection requires serials. Fix: enable serials and configure exactly one machining stage and one separate inspection stage.",
+        );
+      if (cut?.mode === "batch" && cut.machining) {
+        const codes = cut.machining.recipes.map((r) => r.product);
+        if (
+          codes.length !== products.size ||
+          new Set(codes).size !== products.size ||
+          codes.some((code) => !products.has(code))
+        )
+          issue(["stages"], "Invalid machining recipes. Fix: provide one recipe per product.");
+        const seen = new Set<string>();
+        let id = next.get(cut.id)?.[0];
+        while (id && !seen.has(id)) {
+          seen.add(id);
+          id = next.get(id)?.[0];
+        }
+        if (gauge && !seen.has(gauge.id))
+          issue(
+            ["stages"],
+            "Inspection needs a machined piece. Fix: route machining upstream of inspection.",
+          );
+      }
+    }
     if (flow.serials) {
       const stations = new Set<string>();
       flow.stages.forEach((stage, i) => {

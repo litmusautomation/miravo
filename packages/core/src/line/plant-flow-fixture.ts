@@ -57,6 +57,7 @@ export function flowRig(
         run_command: { kind: "variable", data_type: "Boolean", access: "readwrite", default: true },
         alarm: { kind: "variable", data_type: "Boolean", access: "readwrite", default: false },
         label: { kind: "variable", data_type: "String", access: "readwrite", default: "ok" },
+        wear: { kind: "variable", data_type: "Double", access: "readwrite", default: 0 },
       },
       faults: [
         { name: "stop", trigger: { rate_per_hour: 0 }, effects: {}, production_effect: "stop" },
