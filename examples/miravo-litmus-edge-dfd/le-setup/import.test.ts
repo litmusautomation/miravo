@@ -205,6 +205,18 @@ test("an unrecorded partial import cannot be adopted even with a matching device
   expect(edge.sessions).toBe(0);
 });
 
+test("duplicate workspaces block upload but repeated positions share one checkout per group", async () => {
+  const { edge, run } = project();
+  const changed = structuredClone(template);
+  const { Workspaces } = changed.analytics2;
+  Workspaces.push({ ...Workspaces[0] });
+  await expect(run(changed)).rejects.toThrow("analytics workspaces");
+  expect(edge.sessions).toBe(0);
+  const { groupsReady } = await run();
+  expect(groupsReady).toBe(6);
+  expect(edge.checkouts).toBe(6);
+});
+
 test("a pre-existing workspace name cannot authorize an upload or forced checkout", async () => {
   const { edge, run } = project();
   edge.groups = ["energy"];

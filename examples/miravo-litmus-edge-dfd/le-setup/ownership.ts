@@ -262,12 +262,12 @@ export async function ownedResources(
   return devices;
 }
 
-export function analyticsGroups(template: DetroitExport) {
-  const { analytics2 } = template;
+export function analyticsGroups({ analytics2 }: DetroitExport) {
   const groups = new Set(analytics2.Positions.map((p) => p.GroupName));
   const workspaces = new Set(analytics2.Workspaces.map((w) => w.Name));
   if (
     groups.size !== 6 ||
+    analytics2.Workspaces.length !== 6 ||
     workspaces.size !== 6 ||
     [...groups].some((name) => !name || !workspaces.has(name))
   )
