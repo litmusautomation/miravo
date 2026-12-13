@@ -8,6 +8,7 @@ display:
   headline: [differential_pressure, room_temperature, relative_humidity]
 
 parameters:
+  makeup_share: { type: float, default: 1, min: 0, max: 1, unit: pu }
   target_ach:
     type: float
     default: 20
@@ -128,6 +129,15 @@ parameters:
     unit: count/m3
 
 inputs:
+  makeup_header_m3h: { default: -1, unit: m3/h, description: "Outdoor air before branch dampers. Unbound (-1) retains standalone control." }
+  adjacent_pa: { default: 0, unit: Pa, description: "Next lower grade relative to corridor." }
+  adjacent_0_5um: { default: -1, unit: count/m3, description: "Downstream concentration or -1 for corridor background." }
+  adjacent_5um: { default: -1, unit: count/m3, description: "Downstream concentration or -1 for corridor background." }
+  duty_service: { default: 1, unit: pu, flow: in, medium: coolant, description: "Cooling fraction carried by the duty unit." }
+  duty_supply_c: { default: 7, unit: degC, description: "Duty leaving water temperature." }
+  standby_service: { default: 0, unit: pu, flow: in, medium: coolant, description: "Cooling fraction carried by the standby unit." }
+  standby_supply_c: { default: 7, unit: degC, description: "Standby leaving water temperature." }
+  heat_service: { default: 1, unit: pu, flow: in, medium: steam, description: "Boiler heat available to the humidifier." }
   makeup_air_temp:
     default: 16
     unit: degC
@@ -446,9 +456,55 @@ members:
       offset: 0
 
   # --- Pressure cascade ---
-  # The offset method holds the room at the setpoint at design airflow; losing
-  # airflow collapses the cascade 4x faster than the flow loss itself, and an
-  # open door vents about 70 % of it. Stopped, the room equalizes to 0 Pa.
+  suite_control:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    generator: { type: expression, expression: "clamp(1 + $port.makeup_header_m3h, 0, 1)" }
+
+  makeup_design_m3h:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: m3/h
+    generator: { type: expression, expression: "0.15 * $param.target_ach * $param.room_volume_m3" }
+
+  makeup_flow_m3h:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: m3/h
+    generator:
+      type: expression
+      expression: "min((1 - suite_control) * makeup_design_m3h + $param.makeup_share * max(0, $port.makeup_header_m3h), makeup_design_m3h, supply_airflow)"
+
+  makeup_bypass_m3h:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: m3/h
+    generator: { type: expression, expression: "max(0, $param.makeup_share * $port.makeup_header_m3h - makeup_flow_m3h)" }
+
+  recirculation_m3h:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: m3/h
+    generator: { type: expression, expression: "max(0, supply_airflow - makeup_flow_m3h)" }
+
+  # Exhaust takes 80% of design makeup, leaving the balance for leakage. The
+  # local AHU recirculates on loss of outdoor air but cannot hold pressure.
+  offset_pu:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    generator:
+      type: expression
+      expression: "min(4 * ach_ratio - 3, 1.1 - suite_control * 5 * (1 - makeup_flow_m3h / max(1, makeup_design_m3h)))"
+      min: -0.2
+      max: 1.1
   pressure_target_pa:
     kind: variable
     data_type: Double
@@ -462,14 +518,15 @@ members:
       input:
         generator:
           type: weighted-sum
-          bias: "$param.pressure_setpoint_pa * -3"
+          bias: 0
           terms:
-            - weight: "$param.pressure_setpoint_pa * 4"
+            - weight: 1
               input:
-                member: ach_ratio
-            - weight: "$param.pressure_setpoint_pa * -0.7"
-              input:
-                member: door_open
+                generator:
+                  type: expression
+                  expression: >-
+                    $param.pressure_setpoint_pa * offset_pu * (1 - door_open)
+                    + door_open * (suite_control * $port.adjacent_pa + (1 - suite_control) * 0.3 * $param.pressure_setpoint_pa)
             - weight: 1.0
               input:
                 generator:
@@ -505,6 +562,23 @@ members:
         strength: 0.003
       - type: quantize
         bits: 12
+
+  boundary_dp_pa:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: Pa
+    eu_range: [-80, 80]
+    generator: { type: expression, expression: "differential_pressure - $port.adjacent_pa" }
+
+  pressure_margin_pa:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: Pa
+    generator:
+      type: expression
+      expression: "min(differential_pressure - $param.dp_alarm_min_pa, boundary_dp_pa - 5 + 100 * (1 - suite_control))"
 
   hepa_filter_dp:
     kind: variable
@@ -543,6 +617,40 @@ members:
       - type: quantize
         bits: 12
 
+  # Air heat capacity ~0.335 Wh/(m3 K). Equivalent coil drop includes
+  # process gains, shift load and sensible correction on the outdoor fraction.
+  cooling_request_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    generator:
+      type: expression
+      expression: >-
+        max(0, 0.000335 * (supply_airflow * (8 + 4 * shift_activity + 20 - $param.temp_setpoint_c)
+        + makeup_flow_m3h * ($port.makeup_air_temp - 16)))
+
+  # A warm evaporator cannot immediately serve the coil after a transfer.
+  coil_service_pu:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    generator:
+      type: expression
+      expression: >-
+        $port.duty_service * clamp((18 - $port.duty_supply_c) / 10, 0, 1)
+        + $port.standby_service * clamp((18 - $port.standby_supply_c) / 10, 0, 1)
+      min: 0
+      max: 1
+
+  cooling_delivered_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    generator: { type: expression, expression: "cooling_request_kw * coil_service_pu" }
+
   # --- Temperature ---
   room_temperature:
     kind: variable
@@ -567,16 +675,21 @@ members:
           input:
             generator:
               type: weighted-sum
-              bias: -0.48
+              bias: 0
               terms:
+                - weight: 1
+                  input:
+                    generator:
+                      type: expression
+                      expression: "(1 - coil_service_pu) * (4 + 2 * shift_activity)"
                 - weight: 1.0
                   input:
                     param: temp_setpoint_c
-                # The suite AHU holds the setpoint; 10 K of make-up air swing around its 16 degC
-                # design supply leaks 0.3 K into the room (bias cancels this term at the default).
                 - weight: 0.03
                   input:
-                    port: makeup_air_temp
+                    generator:
+                      type: expression
+                      expression: "($port.makeup_air_temp - 16) * makeup_flow_m3h / max(1, makeup_design_m3h)"
                 - weight: 0.3
                   input:
                     member: shift_activity
@@ -631,6 +744,15 @@ members:
       min: 0
       max: 100
 
+  humidification_request_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    generator:
+      type: expression
+      expression: "run_command * supply_airflow * 0.00003 * humidifier_demand"
+
   humidifier_output:
     kind: variable
     data_type: Double
@@ -651,7 +773,9 @@ members:
           enabled_member: run_command
           disabled_value: 0
           input:
-            member: humidifier_demand
+            generator:
+              type: expression
+              expression: "humidifier_demand * clamp($port.heat_service, 0, 1)"
 
   supply_dewpoint:
     kind: variable
@@ -713,10 +837,9 @@ members:
         resolution: 0.1
 
   # --- Particles (per m3) ---
-  # Steady-state count = (generation by activity + ingress from the adjacent lower grade while
-  # the cascade is lost) x counting noise / dilution. Dilution is the delivered air relative to
-  # design, so airflow loss raises counts and an open door or lost cascade floods the room.
-  # The count follows the target with a 2 min particle clearance time.
+  # A well-mixed room exchanges up to 20% of design flow with its neighbor on
+  # reversal. Filtration follows measured ACH; exchange also displaces room air.
+  # Standalone zones retain the 120 s response to the original diluted target.
   corridor_ingress:
     kind: variable
     data_type: Double
@@ -725,7 +848,9 @@ members:
     eu_range: [0, 1]
     generator:
       type: expression
-      expression: "clamp((0.9 * $param.pressure_setpoint_pa - differential_pressure) / (0.9 * $param.pressure_setpoint_pa), 0, 1)"
+      expression: >-
+        suite_control * max(0.35 * door_open, clamp((1 - boundary_dp_pa) / 6, 0, 1))
+        + (1 - suite_control) * clamp(1 - differential_pressure / (0.9 * $param.pressure_setpoint_pa), 0, 1)
       min: 0
       max: 1
 
@@ -775,6 +900,29 @@ members:
       min: 0.5
       max: 1.5
 
+  particle_activity:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    generator: { type: expression, expression: "clamp((shift_activity - 0.1) / 0.8, 0, 1) * max(1 - suite_control, staffed)" }
+
+  exchange_pu:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    generator: { type: expression, expression: "0.2 * corridor_ingress * suite_control" }
+
+  clearance_ach:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: ACH
+    generator:
+      type: expression
+      expression: "suite_control * air_changes_per_hour + exchange_pu * $param.target_ach + (1 - suite_control) * 30"
+
   particle_target_0_5um:
     kind: variable
     data_type: Double
@@ -783,7 +931,11 @@ members:
     eu_range: [0, 400000000]
     generator:
       type: expression
-      expression: "($param.particle_rest_0_5um + ($param.particle_op_0_5um - $param.particle_rest_0_5um) * clamp((shift_activity - 0.1) / 0.8, 0, 1) + $param.particle_ingress_0_5um * (0.2 + 0.8 * clamp((shift_activity - 0.1) / 0.8, 0, 1)) * corridor_ingress) * particle_noise_0_5um / max(ach_ratio, 0.25)"
+      expression: >-
+        (($param.particle_rest_0_5um + ($param.particle_op_0_5um - $param.particle_rest_0_5um) * particle_activity)
+        * particle_noise_0_5um + corridor_ingress * (0.2 * max(0, $port.adjacent_0_5um)
+        + clamp(-$port.adjacent_0_5um, 0, 1) * $param.particle_ingress_0_5um * (0.2 + 0.8 * particle_activity)
+        * particle_noise_0_5um)) / max(ach_ratio + exchange_pu, 0.25)
       min: 0
       max: 400000000
 
@@ -795,9 +947,62 @@ members:
     eu_range: [0, 40000000]
     generator:
       type: expression
-      expression: "($param.particle_rest_5um + ($param.particle_op_5um - $param.particle_rest_5um) * clamp((shift_activity - 0.1) / 0.8, 0, 1) + $param.particle_ingress_5um * (0.2 + 0.8 * clamp((shift_activity - 0.1) / 0.8, 0, 1)) * corridor_ingress) * particle_noise_5um / max(ach_ratio, 0.25)"
+      expression: >-
+        (($param.particle_rest_5um + ($param.particle_op_5um - $param.particle_rest_5um) * particle_activity)
+        * particle_noise_5um + corridor_ingress * (0.2 * max(0, $port.adjacent_5um)
+        + clamp(-$port.adjacent_5um, 0, 1) * $param.particle_ingress_5um * (0.2 + 0.8 * particle_activity)
+        * particle_noise_5um)) / max(ach_ratio + exchange_pu, 0.25)
       min: 0
       max: 40000000
+
+  particle_source_ach:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: ACH
+    generator:
+      type: expression
+      expression: "suite_control * $param.target_ach * max(ach_ratio + exchange_pu, 0.25) + (1 - suite_control) * 30"
+
+  concentration_0_5um:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: count/m3
+    eu_range: [0, 400000000]
+    generator:
+      type: integrator
+      initial_value: "$param.particle_rest_0_5um + 0.7 * ($param.particle_op_0_5um - $param.particle_rest_0_5um)"
+      gain: 0.00027777777778
+      bias_rate: 0
+      min: 0
+      max: 400000000
+      wrap: false
+      wrap_at: null
+      input:
+        generator:
+          type: expression
+          expression: "particle_target_0_5um * particle_source_ach - $prev.concentration_0_5um * clearance_ach"
+
+  concentration_5um:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: count/m3
+    eu_range: [0, 40000000]
+    generator:
+      type: integrator
+      initial_value: "$param.particle_rest_5um + 0.7 * ($param.particle_op_5um - $param.particle_rest_5um)"
+      gain: 0.00027777777778
+      bias_rate: 0
+      min: 0
+      max: 40000000
+      wrap: false
+      wrap_at: null
+      input:
+        generator:
+          type: expression
+          expression: "particle_target_5um * particle_source_ach - $prev.concentration_5um * clearance_ach"
 
   particle_count_0_5um:
     kind: variable
@@ -805,16 +1010,7 @@ members:
     access: read
     unit: count/m3
     eu_range: [0, 400000000]
-    generator:
-      type: first-order-lag
-      tau: 120
-      initial_value: "$param.particle_rest_0_5um + 0.7 * ($param.particle_op_0_5um - $param.particle_rest_0_5um)"
-      gain: 1
-      bias: 0
-      min: 0
-      max: 400000000
-      input:
-        member: particle_target_0_5um
+    generator: { type: expression, expression: "concentration_0_5um" }
 
   particle_count_5um:
     kind: variable
@@ -822,16 +1018,7 @@ members:
     access: read
     unit: count/m3
     eu_range: [0, 40000000]
-    generator:
-      type: first-order-lag
-      tau: 120
-      initial_value: "$param.particle_rest_5um + 0.7 * ($param.particle_op_5um - $param.particle_rest_5um)"
-      gain: 1
-      bias: 0
-      min: 0
-      max: 40000000
-      input:
-        member: particle_target_5um
+    generator: { type: expression, expression: "min(concentration_0_5um, concentration_5um)" }
 
   # --- Environmental monitoring (EU GMP Annex 1) ---
   # The limit that applies follows the room state: in operation while staffed, at rest once the
@@ -964,13 +1151,13 @@ members:
             generator:
               type: hysteresis-relay
               mode: falling
-              on_threshold: "$param.dp_alarm_min_pa"
-              off_threshold: "$param.dp_alarm_min_pa + 2"
+              on_threshold: 0
+              off_threshold: 2
               output_on: 1
               output_off: 0
               initial_state: off
               input:
-                member: differential_pressure
+                member: pressure_margin_pa
 
   temp_deviation:
     kind: variable

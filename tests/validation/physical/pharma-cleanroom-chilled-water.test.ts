@@ -64,13 +64,75 @@ describe("Pharma cleanroom: chiller water flow", () => {
     expect(stack.read("chiller-001", "compressor_stage")).toBeGreaterThanOrEqual(1);
     expect(stack.read("chiller-001", "coolant_flow_rate")).toBeGreaterThan(400);
     expect(stack.read("chiller-001", "coolant_flow_rate")).toBeLessThan(600);
-    expect(stack.read("chiller-002", "coolant_flow_rate")).toBe(0);
+    const isolated = (id: string) => {
+      expect(stack.graph.getNode(id)?.previousProcessValues.get("coolant_flow_rate")).toBe(0);
+      expect(stack.read(id, "flow_proven")).toBe(0);
+      expect(stack.read(id, "cooling_service_pu")).toBe(0);
+      expect(Math.abs(stack.read(id, "coolant_flow_rate"))).toBeLessThan(2);
+    };
+    isolated("chiller-002");
 
     stack.runtime.setMemberValue("chiller-001", "run_command", false);
     run(60);
-    expect(stack.read("chiller-001", "coolant_flow_rate")).toBe(0);
+    isolated("chiller-001");
     expect(stack.read("chiller-002", "coolant_flow_rate")).toBeGreaterThan(400);
     expect(stack.read("chiller-002", "coolant_flow_rate")).toBeLessThan(600);
+    expect(stack.errors).toEqual([]);
+  });
+});
+
+describe("Pharma cleanroom: measured flow and heat delivery", () => {
+  for (const prefix of ["chiller", "chw-pump"]) {
+    test(`both ${prefix} units stopped: no cooling until flow and cold water return`, async () => {
+      const { stack, run } = await boot();
+      const { read, runtime } = stack;
+      run(300);
+      const initial = read("zone-b-001", "room_temperature");
+      for (const id of [1, 2]) runtime.setMemberValue(`${prefix}-00${id}`, "run_command", false);
+      run(60);
+      for (const id of ["chiller-001", "chiller-002"]) {
+        expect(read(id, "flow_proven")).toBe(0);
+        expect(read(id, "cooling_load_kw")).toBe(0);
+      }
+      expect(read("zone-b-001", "cooling_delivered_kw")).toBe(0);
+      expect(read("zone-b-001", "cooling_request_kw")).toBeGreaterThan(15);
+      run(540);
+      expect(read("zone-b-001", "room_temperature")).toBeGreaterThan(initial + 3);
+      expect(read("zone-b-001", "temp_alarm_tag")).toBe(1);
+      runtime.setMemberValue(`${prefix}-001`, "run_command", true);
+      run(60);
+      expect(read("chiller-001", "flow_proven")).toBe(1);
+      expect(read("zone-b-001", "coil_service_pu")).toBeLessThan(0.4);
+      run(1200);
+      expect(read("zone-b-001", "coil_service_pu")).toBeCloseTo(1, 2);
+      expect(Math.abs(read("zone-b-001", "room_temperature") - initial)).toBeLessThan(0.8);
+      expect(read("zone-b-001", "temp_alarm_tag")).toBe(0);
+      expect(stack.errors).toEqual([]);
+    });
+  }
+
+  test("the pump header and the four air handlers reconcile to duty flow and cooling within 1%", async () => {
+    const { stack, run } = await boot();
+    const { read, runtime } = stack;
+    run(600);
+    const sum = (tag: string) =>
+      ["zone-b-001", "zone-c-001", "zone-d-001", "gowning-001"].reduce(
+        (total, id) => total + read(id, tag),
+        0,
+      );
+    const initial = read("chiller-001", "cooling_load_kw");
+    const balance = () => {
+      const load = read("chiller-001", "cooling_load_kw");
+      const flow = read("chiller-001", "coolant_flow_rate");
+      expect(Math.abs((flow * 0.06) / read("chw-pump-001", "flow_rate") - 1)).toBeLessThan(0.01);
+      expect(Math.abs(sum("cooling_delivered_kw") / load - 1)).toBeLessThan(0.01);
+      expect(Math.abs(sum("cooling_request_kw") / load - 1)).toBeLessThan(0.01);
+    };
+    balance();
+    runtime.setMemberValue("zone-c-001", "run_command", false);
+    run(100);
+    balance();
+    expect(read("chiller-001", "cooling_load_kw")).toBeLessThan(initial - 15);
     expect(stack.errors).toEqual([]);
   });
 });
