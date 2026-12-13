@@ -36,7 +36,7 @@ Vérifiez l'état de la ligne depuis un autre terminal avec [`miravo status --js
 
 Sur **Factory**, sélectionnez **Open floor** sur la carte du template. Suivez les pièces de l'usinage au déchargement, puis au lavage, au pressage, au contrôle et à l'emballage. Un robot mobile transporte des bacs à côté de la ligne.
 
-Deux convoyeurs représentent les postes de lavage et de contrôle. Le convoyeur de lavage simule uniquement le transfert des pièces. Le contrôle utilise un taux de rebut pour décider si une pièce passe ou échoue, sans simuler d'instrument de mesure.
+Le flux `machining` attribue un numéro de série dès l'usinage CNC. Le convoyeur de lavage suit la pièce pendant son cycle. En `test-001`, une tête de contrôle et de marquage remplace le second convoyeur. Seule une pièce acceptée met à jour `marked_serial_seq`. Le robot mobile collecte dix pièces emballées par bac.
 
 <Figure caption="La ligne d'usinage à six postes et ses utilités dans la Console.">
   <img
@@ -46,19 +46,23 @@ Deux convoyeurs représentent les postes de lavage et de contrôle. Le convoyeur
   />
 </Figure>
 
-La ligne démarre le lundi à 6 h et tourne avec deux équipes en semaine. Toutes les 500 pièces usinées, un changement de série arrête la production pendant 20 minutes simulées. Pour reproduire un test, gardez la graine fixe (`20261004`), les mêmes réglages, la même version de Miravo et les mêmes modèles.
+La ligne démarre le lundi à 6 h et tourne avec deux équipes en semaine. Le CNC alterne entre `hub-a` et `hub-b` toutes les 500 pièces lancées, rebuts compris. Seul le CNC s'arrête pendant les 20 minutes du changement de série. Les postes en aval continuent de traiter les pièces en attente. Pour reproduire un test, gardez la graine fixe (`20261004`), les mêmes réglages, la même version de Miravo et les mêmes modèles.
+
+Pour la dernière pièce emballée, lisez ensemble `last_serial_id`, `last_serial_product_code`, `last_serial_lot_id` et `last_serial_history` sur `robot-002`. L'historique JSON comprend les six postes, même ceux qui précèdent le marquage. Les rebuts des postes précédents n'arrivent jamais à l'emballage. Mesurez la production avec `good_count`, pas avec le numéro de série. Voir le [suivi des pièces](/fr/docs/core/production-lines#piece-tracking).
 
 ## Arrêts et production
 
 <div className="miravo-prompt-blocks">
 
 ```text
-Déclenche valve_leak sur compressor-001 dans la simulation. Montre-moi ce qui arrive à la presse et aux deux bras robotisés quand la pression d'air baisse.
+Déclenche header_leak sur air-001 dans la simulation. Montre-moi ce qui arrive à la presse et aux deux bras robotisés quand la pression d'air baisse.
 ```
 
 </div>
 
-Pour déclencher la même fuite depuis le terminal, exécutez `miravo inject compressor-001 valve_leak`. Observez la baisse de `header_pressure` et l'arrêt de la presse. Les deux bras robotisés peuvent lâcher des pièces jusqu'au rétablissement de l'air comprimé. Supprimez la fuite avec `miravo inject compressor-001 valve_leak --clear`.
+Exécutez `miravo inject air-001 header_leak`. Observez la baisse de `header_pressure` sur le réservoir commun. La presse peut perdre sa pression de serrage et les deux bras peuvent lâcher des pièces. Supprimez la fuite avec `miravo inject air-001 header_leak --clear`.
+
+Le groupe froid suit la demande du CNC. Arrêtez `pump-001` pour couper la circulation et observez le réchauffement du liquide avant l'arrêt sur défaut du CNC.
 
 Pour tester la saturation d'un tampon, exécutez `miravo inject robot-001 collision_stop`. Le convoyeur de lavage manque de pièces et la CNC s'arrête quand son tampon est plein. Utilisez `ResetFault` sur le robot pour repartir. Pour calculer le TRS, gardez les compteurs de chaque exécution séparés. La [référence TRS](/fr/docs/core/production-lines#référence-trs) montre comment le calculer à partir des valeurs publiées.
 

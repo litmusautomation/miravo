@@ -30,7 +30,7 @@ miravo start -t smart-factory --fresh --seed 42 --speed 15 -d
 miravo inject compressor-001 valve_leak --gradual
 ```
 
-La fuite s'installe pendant 30 minutes simulées, environ deux minutes à 15x, avant que le compresseur tombe en panne. La presse et le robot utilisent son air, donc une fuite manquée les arrête.
+La fuite s'installe pendant 30 minutes simulées, environ deux minutes à 15x, avant que le débit du compresseur tombe à zéro. Le réservoir amortit la perte. Comparez `discharge_flow` sur `compressor-001` à `header_pressure` sur `air-001`.
 
 ## Ce que vous pouvez tester
 

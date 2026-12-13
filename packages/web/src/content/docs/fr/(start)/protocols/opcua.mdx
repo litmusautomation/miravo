@@ -34,7 +34,7 @@ Utilisez `--opcua-port` ou `--opcua-host` pour modifier l'endpoint. Pour un clie
 
 1. Connectez [UaExpert](https://www.unified-automation.com/products/development-tools/uaexpert.html) ou [Prosys OPC UA Browser](https://prosysopc.com/products/opc-ua-browser/) à `opc.tcp://localhost:4840` avec les réglages ci-dessus.
 2. Depuis `Root/Objects`, ouvrez `MiravoWorks / smart-factory / production / machining / cnc-001`.
-3. Abonnez-vous à `spindle_speed_feedback`. La broche suit un programme dont les consignes vont de 7500 à 11000 tr/min sur un cycle de 600 secondes simulées.
+3. Abonnez-vous à `spindle_speed_feedback`. La broche passe de l'ébauche à la finition à 40 % du cycle. Les consignes sont de 8000 et 10500 tr/min pour `hub-a`, ou de 7500 et 9500 tr/min pour `hub-b`.
 
 Les identifiants de nœud suivent le format `ns=1;s=<chemin>/<membre>`. La consigne de la broche est de type `Double` et `AnalogItemType`. Son unité `EngineeringUnits` est `rpm` et sa plage `EURange` va de `0` à `12000`.
 

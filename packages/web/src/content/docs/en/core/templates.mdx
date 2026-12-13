@@ -175,7 +175,7 @@ An optional `flow` on a line defines serial stations. Each station references an
 
 An optional top-level `flows` list defines plant flows: stages joined by `from`, with parallel pools, splits, merges, timed holds and lots that keep one id from stage to stage. Each stage names explicit assignment ids with `count: 1` that appear in the template's areas, in any area or line. A station belongs to one stage of one flow and to no line `flow`. See [Plant flows](/docs/core/production-lines#plant-flows).
 
-The built-in Smart Factory template shows both. It has ten assets: CNC, unload robot, transfer and wash conveyor, press, inspection conveyor and packing robot on the line, plus a chiller, compressor, pump and tote AMR. It uses seed `20261004` and two weekday shifts with breaks. Every asset is exposed on the template's MQTT, OPC UA and Modbus TCP endpoints.
+Smart Factory uses a top-level `machining` flow with [piece tracking](/docs/core/production-lines#piece-tracking). Its eleven assets are a CNC, unload robot, wash conveyor, press, inspection marker, packing robot, chiller, compressor, air receiver, pump and tote AMR. It uses seed `20261004` and two weekday shifts with breaks. Every asset is exposed on the template's MQTT, OPC UA and Modbus TCP endpoints.
 
 ### Simulated-time steps
 
@@ -209,7 +209,7 @@ In the running factory, every asset id starts with the template id. An `id: cnc-
 | `namespace` | `{ enterprise, site }` or `{ prefix }` |
 | `areas[].lines[].assets[]` | `model`, `id`, `count`, `variation`, `starting_hours`, `maintenance`, `parameters`, `inputs` (`asset`, `member`, `medium`, `pipe: false`, or a list of 2 to 64 such bindings), `display`, `protocol_scope` |
 | `areas[].lines[].flow` | Serial stations. See [Production lines](/docs/core/production-lines). |
-| `flows[]` | Plant flows: `name`, `products`, `schedule`, `stages`. See [Plant flows](/docs/core/production-lines#plant-flows). |
+| `flows[]` | Plant flows: `name`, `products`, `schedule`, `stages` and optional `serials`. See [Plant flows](/docs/core/production-lines#plant-flows). |
 | `pipes` | Optional list of `{ from, to, medium }` physical connections the simulation does not bind. See [Pipes and display names](#declare-pipes). |
 | `protocols` | `mqtt`, `sparkplug`, `opcua`, `modbus`, `s7` |
 | `shifts` | Weekly schedule. See [Production lines](/docs/core/production-lines). |

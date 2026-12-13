@@ -76,7 +76,7 @@ A changeover can also reset members of the station's model with `resets`, for ex
 
 ### Manual station stops
 
-A user-written `run_command: false` puts the station in `down_planned` with reason `manual_stop`. Only explicit line membership enables this gating. When the station stops or runs, Miravo also writes the writable Boolean `run_command` itself (false when stopped, true when running) without creating a user override. Physics settles through the model's own generators over the following substeps.
+A user-written `run_command: false` puts the station in `down_planned` with reason `manual_stop`. This applies only to declared line or plant flow stations. When the station stops or runs, Miravo also writes the writable Boolean `run_command` itself (false when stopped, true when running) without creating a user override. Physics settles through the model's own generators over the following substeps.
 
 ### Fault effects
 
@@ -174,16 +174,16 @@ Every stage sets `unit` (the output unit, such as `roll`, `patch` or `pouch`), `
 
 | Mode | Behavior |
 | --- | --- |
-| `batch` | Needs `cycle_s` and `cycle_cv` (default 0.02). A free station takes `take` units from the head lot and never mixes two lots in a cycle. After `cycle_s` x (1 + abs(N(0, `cycle_cv`))) it emits `emit` x taken / `take` units of the same lot, rounded up for a partial pack. A head run with fewer than `take` units left is taken whole once nothing upstream still holds the lot. The source starts a new lot each cycle with `emit` units. |
+| `batch` | Needs `cycle_s` and `cycle_cv` (default 0.02). A free station takes `take` units from the head lot and never mixes two lots in a cycle. After `cycle_s` x (1 + abs(N(0, `cycle_cv`))) it emits `emit` x taken / `take` units of the same lot, rounded up for a partial pack. A head run with fewer than `take` units left is taken whole once nothing upstream still holds the lot. Without `serials`, the source starts a new lot each cycle with `emit` units. |
 | `rate` | Needs `rate_per_min` in output units. While running, a station emits at that rate and consumes input at the rate x `take` / `emit`. Output counts whole units. A lot's run finishes before the next one starts, and a lot's output is the rounded input x `emit` / `take`. The source starts a lot of `emit` units. |
 | `hold` | Needs `dwell_s` and `capacity`, and takes exactly one station: the room. A lot enters while the units held plus the lot fit in `capacity`. An oversized lot may enter an empty room. Each lot leaves no sooner than its entry time plus `dwell_s` of qualifying cure, strictly first in, first out, once a later stage has room. A hold ignores shifts and breaks, and sanitation skips it. Add `control` to count only the time the room is in control (see [Cure control](#cure-control)). |
 | `rate` with `trailer` | A loading dock. The stage consumes only while a trailer is docked and its door is open (see [Loading docks](#loading-docks)). |
 
 ### Lots, FIFO and routing
 
-Each source cycle starts a new lot of the product the `schedule` names. A schedule entry runs `lots` lots, then the next entry, and the rotation repeats. The lot id is `<lot_prefix>-<lot_seq>` with `lot_seq` as six digits, counted per flow from 1 (`PN-000001`). The lot keeps its product and id through every stage.
+By default, each source cycle starts a new lot of the product the `schedule` names. A schedule entry runs `lots` lots, then the next entry, and the rotation repeats. The lot id is `<lot_prefix>-<lot_seq>` with `lot_seq` as six digits, counted per flow from 1 (`PN-000001`). The lot keeps its product and id through every stage.
 
-A buffer holds FIFO runs of lots. The same lot arriving twice in a row joins one run. When a stage hands off output, it picks a downstream stage whose `products` filter admits the product and whose buffer can accept the output. If several qualify, the most free buffer space wins, with ties going to the first declared. A rate stage routes each unit separately, so one lot can span sibling stages. If no stage has room, the station is `blocked` and holds its output. A consumer waiting for more of its lot accepts a chunk past capacity, so a buffer close to `take` does not deadlock the stage before it. The last stage hands its output out of the flow. When lots interleave in a rate stage's buffer, a station that has used up its run takes the lot at the head of the buffer instead of waiting for its own lot's next chunk, and its output for the first lot is still exactly the rounded share of its input. A stopped machine holds only the lots in its own buffer: a sibling stage carries on with the other lots.
+A buffer holds FIFO runs of lots. Consecutive arrivals from the same lot join one run unless `serials` keeps each piece separate. When a stage hands off output, it picks a downstream stage whose `products` filter admits the product and whose buffer can accept the output. If several qualify, the most free buffer space wins, with ties going to the first declared. A rate stage routes each unit separately, so one lot can span sibling stages. If no stage has room, the station is `blocked` and holds its output. A consumer waiting for more of its lot accepts a chunk past capacity, so a buffer close to `take` does not deadlock the stage before it. The last stage hands its output out of the flow. When lots interleave in a rate stage's buffer, a station that has used up its run takes the lot at the head of the buffer instead of waiting for its own lot's next chunk, and its output for the first lot is still exactly the rounded share of its input. A stopped machine holds only the lots in its own buffer: a sibling stage carries on with the other lots.
 
 `buffer.expiry_s` scraps material that waited longer than that, for example a gel with a pot life. The wait counts from when the producing cycle finished, not from when the material reached the buffer, so output blocked behind a full buffer spoils on the same clock, and it is scrapped on time even while the producing station is off shift. A batch that finishes at shift close is ready from that moment. A stopped station still books earned output and retires completed work with nothing left to hand off, so it does not delay QA. Starting new work and handing off output still require the station to be allowed to run. Runs a station is drawing from are exempt. Expired units count once, in the consuming stage's first station `scrap_count`, in output units; the producer counts them as made.
 
@@ -203,9 +203,26 @@ Validation follows the products. A stage must route only the products that can r
 
 Each trailer is one shipment. With `destinations: [{ id, weight }]`, the stage draws a destination for each trailer by weight from the seeded stream. Cases loaded count against that destination, so the per-destination totals always sum to `good_count`. Cases ship only while the door is open: a case earned in the last moment before the door closes waits for the next trailer and counts against that one.
 
+<h3 id="piece-tracking">Piece tracking</h3>
+
+For a single path like Smart Factory's `machining` flow, add `serials: { pieces_per_lot: 500 }` beside `schedule` in a top-level `flows` entry. A lot covers 1 to 10,000 starts at the source, including rejects. When the product changes, only the source stops for the previous product's `clean_min` (`down_planned`, `changeover`). Downstream stations can finish earlier pieces.
+
+Use one distinct station per stage, `mode: batch`, `take: 1`, `emit: 1` and whole-piece buffer capacities. Omit seeds, expiry, release, product filters, forks and merges. A line's `flow` and plant flows without `serials` keep their existing members and behavior.
+
+| Members | Meaning |
+| --- | --- |
+| `serial_id`, `serial_seq` | Current piece, or an empty string and zero between pieces |
+| `last_serial_id`, `last_serial_seq` | Last piece handed off successfully at this station |
+| `last_serial_lot_id`, `last_serial_lot_seq`, `last_serial_product_code`, `last_serial_product_id` | Lot and product of that same piece, even after the next one starts |
+| `last_serial_history` | JSON array in process order, initially `[]`. Each step records `station`, `disposition` and the simulated seconds `started`, `finished` and `handedOff` |
+
+Scrap never advances or replaces a successful handoff. The `serial_id` format is `<run_id>:<serial_seq>`. The sequence starts at 1 and continues across lots within a run. Calculate OEE from station counts and durations, not sequence numbers. Snapshots can skip completions. Only the in-process `flow:serial` event reports every outcome, including scrap.
+
+Read full histories over MQTT or OPC UA. Modbus carries numeric sequences and product IDs but omits strings. S7 strings stop at 254 Latin-1 characters.
+
 ### Schedule and sanitation
 
-`clean_min` on a schedule entry sets the sanitation time owed when a station next switches from that product to a different one. A schedule boundary alone does not start a clean. Every lot carries the `clean_min` of its own entry. A batch or rate station, the source included, that is about to start a lot whose product differs from the last lot it started goes `down_planned` with `stop_reason: sanitation` for the `clean_min` that last lot carried first, and the clean blocks that start and nothing else. A station cleans when the new product reaches it, so machines along a line clean one after another, and products interleaved at a merge just make a station clean more often. A station that has not started a lot since boot compares with the first seeded lot in its own buffer, and cleans for its first lot only if it has one and its product differs. Hold rooms and loading docks never clean.
+Without `serials`, `clean_min` on a schedule entry sets the sanitation time owed when a station next switches from that product to a different one. A schedule boundary alone does not start a clean. Every lot carries the `clean_min` of its own entry. A batch or rate station, the source included, that is about to start a lot whose product differs from the last lot it started goes `down_planned` with `stop_reason: sanitation` for the `clean_min` that last lot carried first, and the clean blocks that start and nothing else. A station cleans when the new product reaches it, so machines along a line clean one after another, and products interleaved at a merge just make a station clean more often. A station that has not started a lot since boot compares with the first seeded lot in its own buffer, and cleans for its first lot only if it has one and its product differs. Hold rooms and loading docks never clean.
 
 ### Seeding and reset
 
