@@ -1,0 +1,35 @@
+name: detroit-m01-appliance
+
+services:
+  litmus-edge:
+    profiles: [bundled]
+  le-setup:
+    profiles: [bundled]
+
+  miravo:
+    environment:
+      LE_TOKEN_FILE: !reset null
+    volumes: !override
+      - line-home:/data/miravo
+      - ./miravo/acme-detroit:/data/miravo/templates/acme-detroit:ro
+      - ./miravo/entrypoint.sh:/entrypoint.sh:ro
+    ports:
+      - "${DETROIT_HOST:?Set DETROIT_HOST to the lab interface IP}:${DETROIT_OPCUA_PORT:-14840}:4840"
+      - "${DETROIT_HOST:?Set DETROIT_HOST to the lab interface IP}:${DETROIT_MODBUS_PORT:-1502}:502"
+      - "${DETROIT_HOST:?Set DETROIT_HOST to the lab interface IP}:${DETROIT_S7_PORT:-1102}:102"
+
+  mqtt:
+    ports:
+      - "${DETROIT_HOST:?Set DETROIT_HOST to the lab interface IP}:${DETROIT_MQTT_PORT:-11883}:1883"
+
+  postgresql:
+    ports:
+      - "${DETROIT_HOST:?Set DETROIT_HOST to the lab interface IP}:${DETROIT_POSTGRES_PORT:-15432}:5432"
+
+  grafana:
+    depends_on: !override
+      postgresql:
+        condition: service_healthy
+    environment:
+      LE_TSDB_URL: ${LE_TSDB_URL:?Set LE_TSDB_URL to the verified appliance history endpoint}
+      LE_TSDB_USER: ${LE_TSDB_USER:-grafana}

@@ -1,0 +1,215 @@
+import { expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { bindDetroitIdentity, loadPlantIdentity } from "./le-setup/identity.ts";
+import source from "./le-setup/le-template.json";
+
+interface Project {
+  services: Record<
+    string,
+    {
+      container_name?: string;
+      ports?: { host_ip: string; published: string; target: number }[];
+      environment?: Record<string, string>;
+      networks: Record<string, { aliases?: string[] } | null>;
+      depends_on?: Record<string, { condition: string }>;
+      volumes?: { target: string }[];
+    }
+  >;
+  volumes: Record<string, { name: string }>;
+  networks: Record<string, { name: string }>;
+}
+
+function config(name: string, env: Record<string, string> = {}, appliance = false) {
+  return Bun.spawnSync(
+    [
+      "docker",
+      "compose",
+      "--env-file",
+      "/dev/null",
+      "-p",
+      name,
+      "-f",
+      "docker-compose.yml",
+      ...(appliance ? ["-f", "compose-appliance.yml"] : []),
+      "config",
+      "--format",
+      "json",
+    ],
+    { cwd: import.meta.dir, env: { PATH: Bun.env.PATH, HOME: Bun.env.HOME, ...env } },
+  );
+}
+
+function render(...args: Parameters<typeof config>): Project {
+  const result = config(...args);
+  if (result.exitCode !== 0) throw new Error(result.stderr.toString());
+  return JSON.parse(result.stdout.toString());
+}
+
+test("bundled projects can coexist without sharing state, DNS or listeners", () => {
+  const first = render("det01-a");
+  const second = render("det01-b", {
+    MIRAVO_PORT: "28080",
+    LE_UI_PORT: "28443",
+    LE_BROKER_PORT: "24222",
+    GRAFANA_PORT: "23000",
+  });
+  const resources = (project: Project) => [
+    ...Object.values(project.volumes).map((v) => v.name),
+    ...Object.values(project.networks).map((n) => n.name),
+    ...Object.values(project.services).flatMap((service) => {
+      expect(service.container_name).toBeUndefined();
+      return (service.ports ?? []).map((port) => {
+        expect(port.host_ip).toBe("127.0.0.1");
+        return port.published;
+      });
+    }),
+  ];
+  const names = [...resources(first), ...resources(second)];
+  expect(new Set(names).size).toBe(names.length);
+});
+
+test("bundled import waits for healthy inputs and requires license consent", () => {
+  const { services } = render("det01");
+  expect(services["litmus-edge"]?.environment?.ACCEPT_EULA).toBe("N");
+  const setup = services["le-setup"];
+  expect(setup?.environment?.LE_ACCEPT_EULA).toBe("N");
+  for (const input of ["litmus-edge", "miravo", "postgresql", "mqtt"]) {
+    expect(setup?.depends_on?.[input]?.condition).toBe("service_healthy");
+  }
+  expect(services.miravo?.depends_on?.mqtt?.condition).toBe("service_healthy");
+  expect(services.grafana?.depends_on?.["le-setup"]?.condition).toBe(
+    "service_completed_successfully",
+  );
+  expect(Object.keys(services.mqtt?.networks ?? {})).toEqual(["plant"]);
+  for (const name of ["grafana", "postgresql"]) {
+    expect(Object.keys(services[name]?.networks ?? {})).toEqual(["operations"]);
+  }
+});
+
+const history = { LE_TSDB_URL: "http://history.example.invalid:8086" };
+
+test("appliance mode refuses an implicit host interface", () => {
+  const result = config("det01", history, true);
+  expect(result.exitCode).not.toBe(0);
+  expect(result.stderr.toString()).toContain("DETROIT_HOST");
+});
+
+test("appliance mode publishes only five lab endpoints and needs no local Edge or token", () => {
+  const host = "192.0.2.10";
+  const { services } = render("det01", { ...history, DETROIT_HOST: host }, true);
+  expect(Object.keys(services).sort()).toEqual(["grafana", "miravo", "mqtt", "postgresql"]);
+  expect(services.miravo?.environment?.LE_TOKEN_FILE).toBeUndefined();
+  expect(services.miravo?.volumes?.map((volume) => volume.target)).not.toContain(
+    "/run/litmus-edge",
+  );
+  expect(services.grafana?.environment?.LE_TSDB_URL).toBe(history.LE_TSDB_URL);
+  expect(services.grafana?.depends_on?.postgresql?.condition).toBe("service_healthy");
+  const bindings = Object.entries(services).flatMap(
+    ([name, service]) =>
+      service.ports?.map((port) => `${name}:${port.target}=${port.host_ip}:${port.published}`) ??
+      [],
+  );
+  expect(bindings.sort()).toEqual(
+    [
+      "grafana:3000=127.0.0.1:3000",
+      "miravo:8080=127.0.0.1:8080",
+      `miravo:4840=${host}:14840`,
+      `miravo:502=${host}:1502`,
+      `miravo:102=${host}:1102`,
+      `mqtt:1883=${host}:11883`,
+      `postgresql:5432=${host}:15432`,
+    ].sort(),
+  );
+});
+
+test("fresh project identities persist across restarts and bind all exported owners without moving resources", async () => {
+  const ids = new Set<string>();
+  for (const project of ["det01-a", "det01-b"]) {
+    const home = await mkdtemp(join(tmpdir(), "detroit-home-"));
+    try {
+      const { services } = render(project);
+      const start = () =>
+        Bun.spawnSync(["sh", "miravo/entrypoint.sh", "true"], {
+          cwd: import.meta.dir,
+          env: {
+            PATH: Bun.env.PATH,
+            DETROIT_PROJECT: services.miravo?.environment?.DETROIT_PROJECT,
+            MIRAVO_HOME: home,
+          },
+        });
+      expect(start().exitCode).toBe(0);
+      const id = (await Bun.file(join(home, "miravo-id")).text()).trim();
+      expect(start().exitCode).toBe(0);
+      expect((await Bun.file(join(home, "miravo-id")).text()).trim()).toBe(id);
+      const baked = source.devicehub.Devs[0]?.Dev.meta_tags.miravo.split(":")[0] ?? "";
+      const bound = bindDetroitIdentity(source, id);
+      expect(id).not.toBe(baked);
+      expect(JSON.stringify(bound)).toEqual(JSON.stringify(source).replaceAll(baked, id));
+      ids.add(id);
+      const bootstrap = join(home, "bootstrap");
+      await Bun.write(join(home, "detroit-owner"), `${project}:bundled:${id}`);
+      await Bun.write(join(bootstrap, "detroit-owner"), `${project}:bundled:${id}`);
+      expect(await loadPlantIdentity(project, home, bootstrap)).toBe(id);
+      await Bun.write(join(bootstrap, "detroit-owner"), `other:bundled:${id}`);
+      await expect(loadPlantIdentity(project, home, bootstrap)).rejects.toThrow(
+        "ownership mismatch",
+      );
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
+  }
+  expect(ids.size).toBe(2);
+});
+
+test("mixed, missing and wrongly assigned export markers fail before import", () => {
+  const id = crypto.randomUUID();
+  const corrupted = structuredClone(source);
+  const first = corrupted.devicehub.Devs[0].Dev.meta_tags;
+  const original = first.miravo;
+  first.miravo = corrupted.devicehub.Devs[1].Dev.meta_tags.miravo;
+  expect(() => bindDetroitIdentity(corrupted, id)).toThrow("ownership mismatch");
+  first.miravo = original;
+  for (const group of [corrupted.dtwin.instances, corrupted.dtwin.models]) {
+    const marker = group[0].staticAttributes.find((attr) => attr.key === "miravo");
+    if (!marker) throw new Error("Expected Detroit marker");
+    const before = marker.value;
+    marker.value = `${id}:acme-detroit`;
+    expect(() => bindDetroitIdentity(corrupted, id)).toThrow("ownership mismatch");
+    marker.value = before;
+    marker.key = "unrelated";
+    expect(() => bindDetroitIdentity(corrupted, id)).toThrow("ownership mismatch");
+    marker.key = "miravo";
+  }
+});
+
+test("a foreign project or export identity cannot overwrite the plant ledger", async () => {
+  const home = await mkdtemp(join(tmpdir(), "detroit-home-"));
+  try {
+    const marker = join(home, "detached.json");
+    await Bun.write(marker, "existing");
+    const expected = crypto.randomUUID();
+    for (const [owner, id] of [
+      ["other:appliance", expected],
+      ["det01:bundled", expected],
+      ["det01:appliance", crypto.randomUUID()],
+    ] as const) {
+      await Bun.write(join(home, "detroit-owner"), `${owner}:${expected}`);
+      await Bun.write(join(home, "miravo-id"), id);
+      const result = Bun.spawnSync(["sh", "miravo/entrypoint.sh"], {
+        cwd: import.meta.dir,
+        env: {
+          PATH: Bun.env.PATH,
+          DETROIT_PROJECT: "det01",
+          MIRAVO_HOME: home,
+        },
+      });
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr.toString()).toContain("ownership mismatch");
+      expect(await Bun.file(marker).text()).toBe("existing");
+    }
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});

@@ -2,12 +2,15 @@ FROM oven/bun:1.4.3-alpine
 
 WORKDIR /app
 
+COPY package.json bun.lock ./
+RUN bun install --frozen-lockfile --ignore-scripts
+
 COPY --chown=bun:bun \
-     setup.ts http.ts retry.ts \
+     wire.ts wire-routes.ts wire-client.ts \
+     setup.ts http.ts retry.ts identity.ts ownership.ts observations.ts \
      le-readiness.ts le-bootstrap.ts le-template.ts \
      ./
 
-# No build step — Bun runs TypeScript directly.
 # Sensitive values (LE_ADMIN_PASSWORD) must be provided at runtime via
 # docker-compose environment or --env-file — not baked into the image.
 

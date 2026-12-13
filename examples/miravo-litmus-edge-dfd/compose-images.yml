@@ -4,3 +4,8 @@ services:
     pull_policy: build
   miravo-prebuilt:
     pull_policy: missing
+  le-setup:
+    build: ./le-setup
+    pull_policy: build
+  le-setup-prebuilt:
+    pull_policy: missing
