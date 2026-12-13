@@ -1,0 +1,114 @@
+import { expect, test } from "bun:test";
+import { PersistedStateSchema } from "@miravo/shared";
+import { EventLog } from "./event-log.ts";
+import { createStatePersistence } from "./state-persistence.ts";
+import { TemplateRegistry } from "./template-registry.ts";
+import { createBareSchedulerStack, createPumpModel } from "./test-fixtures.ts";
+
+function stack() {
+  const s = createBareSchedulerStack();
+  s.runtime.registerModel(
+    createPumpModel({
+      members: {
+        running: { kind: "variable", data_type: "Boolean", access: "readwrite", default: false },
+        flow: {
+          kind: "variable",
+          data_type: "Double",
+          access: "read",
+          generator: { type: "step", values: [10], interval: 1 },
+        },
+      },
+      lifecycle: {
+        running_member: "running",
+        stages: [
+          { name: "new", duration_hours: [10, 10], effects: {} },
+          { name: "worn", duration_hours: [5, 5], effects: {} },
+        ],
+      },
+      faults: ["seized", "blocked"].map((name) => ({
+        name,
+        trigger: { rate_per_hour: 0 },
+        effects: { flow: { multiplier: 0 } },
+      })),
+    }),
+  );
+  const persistence = createStatePersistence({
+    factoryName: "repair",
+    stateDir: "/nonexistent",
+    runtime: s.runtime,
+    bus: s.bus,
+    templates: new TemplateRegistry(s.runtime, s.scheduler, s.bus),
+    getAdapters: () => [],
+    restoreAdapter: async () => {},
+  });
+  return { ...s, persistence };
+}
+
+test("spawn rejects service plans that could never match a stage or trip", () => {
+  const { runtime } = stack();
+  expect(() =>
+    runtime.spawn("pump", 1, { maintenance: { repair_after_s: { jammed: 60 } } }),
+  ).toThrow('repair_after_s "jammed" is not a model fault');
+  expect(() =>
+    runtime.spawn("pump", 1, { maintenance: { after_stage_hours: { broken: 1 } } }),
+  ).toThrow('after_stage_hours "broken" is not a lifecycle stage');
+});
+
+test("a stopped asset resumes its repair clock across restart without clearing unrelated trips", async () => {
+  const first = stack();
+  const id = "cell-pump";
+  first.runtime.spawn("pump", 1, {
+    assetName: id,
+    startingHours: 12,
+    maintenance: { repair_after_s: { seized: 4 } },
+  });
+  first.runtime.triggerFault(id, "seized");
+  first.runtime.triggerFault(id, "blocked");
+  first.scheduler.tick();
+  first.scheduler.tick();
+  const saved = PersistedStateSchema.parse(await first.persistence.serializeState());
+  const resumed = stack();
+  await resumed.persistence.restore(saved);
+  const log = new EventLog(resumed.bus);
+  const asset = resumed.runtime.getAsset(id);
+  resumed.scheduler.tick();
+  expect(asset?.activeFaults.has("seized")).toBe(true);
+  resumed.scheduler.tick();
+  expect([...(asset?.activeFaults ?? [])]).toEqual(["blocked"]);
+  expect(asset?.members.get("flow")?.value).toBe(0);
+  expect(asset?.operatingHours).toBe(12);
+  expect(asset?.lifecycleStage).toBe("new");
+  resumed.scheduler.tick();
+  expect(log.getEvents({ type: "asset:maintenance" }).events).toMatchObject([
+    { assetId: id, from: "worn", to: "new", operatingHours: 12, reason: "scheduled" },
+  ]);
+  expect(log.getEvents({ type: "fault:cleared" }).events).toMatchObject([
+    { assetId: id, fault: "seized" },
+  ]);
+  log.close();
+});
+
+test("stage service counts running hours, but a due inspection cannot shorten a repair", () => {
+  const { runtime, scheduler } = stack();
+  const [pump] = runtime.spawn("pump", 1, {
+    startingHours: 10,
+    maintenance: { after_stage_hours: { worn: 1.5 / 3600 }, repair_after_s: { seized: 4 } },
+  });
+  if (!pump) throw new Error("Spawn the worn pump.");
+  scheduler.tick();
+  scheduler.tick();
+  expect(pump.lifecycleStage).toBe("worn");
+  runtime.setMemberValue(pump.id, "running", true);
+  scheduler.tick();
+  scheduler.tick();
+  scheduler.tick();
+  expect(pump.lifecycleStage).toBe("new");
+  runtime.maintainAsset(pump.id, { reason: "manual", stage: "worn" });
+  runtime.triggerFault(pump.id, "seized");
+  scheduler.tick();
+  scheduler.tick();
+  scheduler.tick();
+  expect(pump.activeFaults.has("seized")).toBe(true);
+  scheduler.tick();
+  expect(pump.activeFaults.size).toBe(0);
+});

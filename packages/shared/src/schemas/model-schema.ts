@@ -545,6 +545,14 @@ function createAssetModelSchema(limits: AssetModelValidationLimits = {}) {
       }
 
       if (model.lifecycle) {
+        for (const name of Object.keys(model.lifecycle.maintenance?.repair_after_s ?? {})) {
+          if (!model.faults?.some((fault) => fault.name === name))
+            ctx.addIssue({
+              code: "custom",
+              path: ["lifecycle", "maintenance", "repair_after_s", name],
+              message: `Unknown repair fault "${name}". Use a fault declared by this model.`,
+            });
+        }
         const path: readonly (string | number)[] = ["lifecycle", "stages"];
         for (const stage of model.lifecycle.stages) {
           for (const effectKey of Object.keys(stage.effects)) {

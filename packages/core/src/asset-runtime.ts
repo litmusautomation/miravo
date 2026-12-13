@@ -34,6 +34,7 @@ import { compileModel } from "./model-compiler.ts";
 import { createObservationChain, type ObservationChain } from "./observation/index.ts";
 import { isBoundRangePhrase, numericOverrideError } from "./parameter-validation.ts";
 import { checkpointRNG } from "./rng.ts";
+import { maintenanceReferenceIssue } from "./template-lifecycle.ts";
 
 /** Thrown when an asset ID is already taken; `assetId` names the claimed ID. */
 export class DuplicateAssetIdError extends MiravoError {
@@ -141,6 +142,9 @@ function validateMaintenanceOption(
       "Remove maintenance from this asset, or use a model that declares lifecycle stages.",
     );
   }
+  const issue = maintenanceReferenceIssue(maintenance, compiled.lifecycle, compiled.faults);
+  if (issue)
+    throw new MiravoError(`spawn("${modelName}"): maintenance ${issue.message}`, issue.fix);
   const target = maintenance.restores_to;
   if (target !== undefined && !compiled.lifecycleStagesByName.has(target)) {
     throw new MiravoError(

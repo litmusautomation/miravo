@@ -409,6 +409,10 @@ class FaultEngine {
     return true;
   }
 
+  elapsedSeconds(assetId: string, fault: string): number {
+    return this.#faultStates.get(assetId)?.get(fault)?.elapsed ?? 0;
+  }
+
   /** Remove all fault tracking state for an asset. Called during asset removal. */
   removeAsset(id: string): void {
     this.#faultStates.delete(id);
