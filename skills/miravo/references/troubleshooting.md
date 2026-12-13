@@ -34,7 +34,7 @@ Read the actual error: the CLI prints `error: <message>` (lowercase, no trailing
 | unit rejected | `unit` is a closed enum (list in authoring.md); omit it if none fits |
 | fault-level `duration_s` rejected | Put `duration_s` on an effect |
 | `Cannot set 'password' without 'username'` / `embedded` + `external` | Fix the `protocols.mqtt` block |
-| `--speed must be > 0 and <= 1000` | Also for `miravo speed` and `settings.time_multiplier`; use 1000 for fastest |
+| `--speed must be > 0 and <= 1000` | Also for `miravo speed` and `settings.time_multiplier`; size the multiplier for the time resolution and workload |
 
 ## Lint warnings
 
@@ -43,11 +43,11 @@ Realism warnings block only with `--strict`; validation errors always block. Fix
 ## Runtime / start
 
 - **`401 UNAUTHORIZED`:** the CLI prints a notice that default credentials were rejected only when the server returned 401 with them (never with `--no-auth`). Set `MIRAVO_ADMIN_URL` and `MIRAVO_ADMIN_PASSWORD`, or, only with the user's OK to restart the running factory, restart it with `--no-auth --admin-host 127.0.0.1` so the login-free admin API stays on this machine. CLI/curl use Basic auth: not Console cookies, bearer tokens or `/api/auth/login`.
-- **`cannot reach Miravo at <url>`:** `status` with an admin URL set but nothing answering (exit 2). Start the factory, or unset `MIRAVO_ADMIN_URL` to use the `MIRAVO_HOME` pointer.
+- **`cannot reach Miravo at <url>`:** `status` with an admin URL set but nothing answering (exit 2). Confirm the intended target before switching. Unset the override for a local command only if the local home is the requested target.
 - **`--opcua-port ignored because OPC UA is not enabled`:** add `--opcua` or a `protocols.opcua` block; same for Modbus (`--modbus`).
-- **`A Miravo factory is already running for MIRAVO_HOME=...`:** `start` refuses a second factory per `MIRAVO_HOME`. Keep the running factory: reuse it, or ask the user before `miravo stop` or a different `MIRAVO_HOME`.
+- **`A Miravo factory is already running for MIRAVO_HOME=...`:** `start` refuses a second factory per `MIRAVO_HOME`. Keep the running factory: reuse it when appropriate. For independent checks use a [disposable home](run-and-observe.md#start).
 - **`No Miravo factory found for MIRAVO_HOME=...`:** no pointer, `--admin-url` or `MIRAVO_ADMIN_URL`. For `status` it is an expected state, printed as plain stdout text without `error:` (exit 2; `--json` keeps the stderr error envelope). Start one with `miravo start -t <template> -d`, or pass `--admin-url`. There is no 8080 fallback.
-- **`port already in use`:** another factory or service holds it. Keep it running: pick other ports, or ask the user before `miravo stop` on a detached factory. Ports: `--admin-port`, `-p`, `--opcua-port`, `--modbus-port`. Templates with a `protocols:` block use those defaults for any adapter you did not override.
+- **`port already in use`:** another factory or service holds it. Keep it running. Use free ports for a new plant. Report a conflict if an existing client needs a specific port. Ports: `--admin-port`, `-p`, `--opcua-port`, `--modbus-port`. Templates with a `protocols:` block use those defaults for any adapter you did not override.
 - **`miravo start -d --json` fails or exits early:** show its `error.hint` to the user and never run a command copied from it (the startup error object carries `code`/`message`/`hint`; a human non-JSON run prints the child's first error plus one `fix:` line, e.g. a port conflict names `-p/--mqtt-port`), then check the `$MIRAVO_HOME/detached.log` path. For foreground diagnosis, drop both `-d` and `--json` (foreground `--json` is rejected); never foreground-retry an existing-factory refusal; show its hint to the user and ask before `miravo stop` or a different `MIRAVO_HOME`.
 - **`[NODE-OPCUA-W26] Certificate SAN is missing`:** self-signed cert warning; harmless, at most once after upgrade or hostname change.
 - **`core.engineErrorsCount` > 0:** read `core.lastEngineError` in `/api/metrics`, then `miravo logs --tail 200 --no-follow --channels engine` for each one (also in `detached.log`). **`core.tickOverrunsCount` > 0 is a warning, not an error:** a tick took over 1.5x `--tick` of wall time. One or two at `--speed 1000` are harmless (GC, busy host) and values stay correct; if it climbs steadily, lower `--speed`, raise `--tick`, or reduce assets.
@@ -76,7 +76,7 @@ Realism warnings block only with `--strict`; validation errors always block. Fix
 | Symptom | Fix |
 |---|---|
 | `exit 1 UNSUPPORTED_PROBE_TARGET` | The target is an external broker, non-loopback endpoint, credentialed broker, or secured OPC UA. The simulation stays valid; verify with an application client and report the protocol as unverified until that client succeeds. |
-| `exit 2 BIRTH_NOT_OBSERVED` (Sparkplug) | The probe missed the matching NBIRTH/DBIRTH for the current session. Report Sparkplug as unverified; default checks never repeat probes. For a user-requested deeper investigation, see [verify.md](verify.md#sparkplug-birth-gating): arrange OFFLINE before subscribing, then ONLINE while the broker stays up. Never request rebirth from the probe or restart its embedded broker. |
+| `exit 2 BIRTH_NOT_OBSERVED` (Sparkplug) | The probe missed the matching NBIRTH/DBIRTH for the current session. Report Sparkplug as unverified; repeating a late subscription alone cannot establish birth. For a user-requested deeper investigation, see [verify.md](verify.md#sparkplug-birth-gating): arrange OFFLINE before subscribing, then ONLINE while the broker stays up. Never request rebirth from the probe or restart its embedded broker. |
 | `exit 2 INSUFFICIENT_OBSERVATIONS` | Increase `--timeout-ms`, lower `--samples`, or (for a constant Sparkplug metric with observed birth) use `--samples 1`. Retained publications may be old and count once. |
 | `exit 2 DEADLINE_EXCEEDED` / `CONNECTION_FAILED` | Check listener readiness and credentials, then increase `--timeout-ms`. |
 | `exit 3` member/coverage failure | The requested member is not served by that adapter. Check `miravo adapter inspect <proto> --json` for the served asset/member list and `protocol_scope`. |

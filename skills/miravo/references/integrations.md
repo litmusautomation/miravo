@@ -1,76 +1,99 @@
 # Litmus Edge
 
-[Litmus Edge](https://litmus.io/litmus-edge) is the industrial edge platform Miravo maps into: it ingests Miravo's OPC UA, Modbus TCP, MQTT and Siemens S7 data as if from a real plant, then adds Digital Twins, analytics and dashboards. Litmus Edge is the only shipped integration. Docs: `https://miravo.litmus.io/docs/integrations/litmus-edge`, `https://miravo.litmus.io/docs/cli/integrations/litmus-edge`. Everything lives under `miravo le`: verify flags with `miravo le --help`, `miravo le export --help`, `miravo le apply --help`, `miravo le target --help`. Supported: Litmus Edge 4.0.10 and later, tested through 4.4.2 (`target test` warns below 4.0.10). No Litmus Edge yet: run the [Detroit demo](#acmeprecision-detroit-demo-docker-compose) below, or give the user the free Developer Edition, `https://litmus.io/litmus-edge-developer-edition`, and continue once they have a host.
+## Choose the route
+
+| Goal | Action | What it establishes |
+|---|---|---|
+| Prepare files without access to Edge | Export a template and CSV | Planned device and tag mappings |
+| Connect a plant to an existing Edge | Preview and apply with an authorized Miravo target | Managed devices, models and twin instances in the selected scope |
+| Observe an existing integration | Use [destination checks](#verify-at-the-destination) | What the chosen Edge or client actually receives |
+| Run a complete local example | [Detroit Compose demo](#acmeprecision-detroit-demo-docker-compose) | A separate plant, preconfigured analytics, event store and dashboards |
+
+Applying a plant does not install the Detroit dashboards or analytics. Keep the user's chosen target. Verify `miravo le <command> --help` on the installed version. [Miravo integration guide](https://miravo.litmus.io/docs/integrations/litmus-edge)
+
+**Check both directions.** Miravo needs API access to manage Edge. Edge needs a route back to each controller or MQTT broker. Test the data path separately from API sign-in. Use a source hostname resolvable from Edge and actual reachable ports. Container aliases are local to their network. `localhost` on an appliance points to the appliance itself.
+
+Keep the admin API local. An export or a named target alone does not authorize changing network exposure. For an authorized remote connection, check current binds and restrict changes to the necessary interface and adapters. Reconfiguring a listener interrupts its clients. Preserve the old settings, use the installed adapter help, check the new route and restore on failure. Never change a shared listener for a local probe.
 
 ## Path A: export, import in the Litmus Edge UI (no direct access needed)
 
 ```bash
-miravo le export template -t <template> --source-hostname <ip-LE-can-reach> \
-  [--protocol opcua|modbus|mqtt|s7  (omit to export all assets in one file)] [--exposed-port <proto>=<port>] -o ./out/plant
+miravo le export template -t <template> --source-hostname <reachable-host> \
+  --exposed-port modbus=5502 -o ./out/plant --json
 ```
 
-Writes one Litmus Edge template JSON plus a tag CSV. Before importing into Litmus Edge, check these settings:
+The port is an example. Omit the override when the template port is correct. Repeat `--exposed-port <protocol>=<port>` for each remapped listener. This changes the exported address, not what Miravo binds. Check the returned file paths and protocol counts against the requested scope.
 
-- **One combined file covers all protocols.** Without `--protocol`, the file set (`<prefix>.le-template.json` + `<prefix>-tags.csv`) holds every asset on its scoped protocol and the command prints the count per protocol (e.g. `opcua: 6, modbus: 2, mqtt: 2`): check it against the plant. `--protocol` narrows to one protocol (prefix becomes `<id>-<protocol>`), skips assets scoped elsewhere and warns with the skipped count and per-protocol commands. Omit it unless the user wants one protocol. The template planner includes injected plant-flow members supported by the protocol, not only the reusable model's members.
-- **`--source-hostname`** defaults to `localhost`: pass an address Litmus Edge can reach (host IP; in Docker the Docker host IP, not `127.0.0.1`).
-- **Ports must match.** `le export` has no port flags: it writes the template's ports. If you started Miravo with other port flags, or Docker or a firewall remaps them, pass `--exposed-port <protocol>=<port>` (repeatable) with the port Litmus Edge must dial.
-- **Reachability.** When the user names a Litmus Edge host, verify `miravo adapter enable --help`, then reopen only its needed protocol listeners live on their current ports: `miravo adapter disable <protocol> && miravo adapter enable <protocol> -p <current-port> --host 0.0.0.0` (enable alone is rejected while the adapter runs; the factory keeps running). Confirm with `lsof -iTCP:<port> -sTCP:LISTEN` showing `*:<port>`; the enable message may still print 127.0.0.1. Preserve existing ports; keep admin on 127.0.0.1. No consent question or factory restart; report which listeners opened (OPC UA security is none; writable members accept remote writes). Check host firewall reachability; never expose admin.
-- **Import.** In the Litmus Edge UI import the template JSON. Devices import stopped: start them, then tags show live values. Use the CSV to bulk-add tags to an existing device. Verify the running factory with `miravo probe` for managed loopback listeners and with an application client for external or authenticated targets ([verify.md](verify.md#probe-each-named-protocol-once)). Treat the application-integration check itself as separate: Litmus Edge reading is proven by live tags and client counts after import, not by `miravo probe` alone.
+Without `--protocol`, each asset gets one planned protocol, preferring OPC UA when several apply. A combined export does not duplicate every device across every adapter. Use `--protocol <name>` for one route and account for skipped assets. For an existing S7 allocation, verify the running ledger before relying on an offline map.
+
+Import the JSON only when requested. Imported devices start stopped. Start the intended devices when authorized and verify them. For an existing device use the CSV to add tags. Export alone does not require a connected Edge.
 
 From a running factory: `miravo le export tags --device <name> --protocol <opcua|modbus|mqtt|s7> [--asset <id>] [-o tags.csv]` writes the tag CSV (it finds the factory of this `MIRAVO_HOME` itself; add `--admin-url` only for another one). `--device` is only a label written into the CSV `deviceName` column, not a filter: use `--asset` to narrow. `miravo le export dt <model>` writes a Digital Twins model JSON.
 
 ## Path B: apply directly
 
-1. Never ask for a key in chat. Ask for the Litmus Edge host, then give the user one command to run in their own terminal, which reads the key without echoing it:
+1. Check `miravo le target list --json` for the requested target. Use `miravo le target inspect <label>` to confirm the Edge and source. Miravo targets and Litmus Agent Toolkit profiles are separate. Do not infer a target from a matching label or copy credentials between tools.
+2. If a target is missing, have the user supply the key privately to Miravo. Never ask for or reuse a key pasted in chat. For example, in a private Bash terminal:
+
    ```bash
-   read -rs LE_TOKEN && printf %s "$LE_TOKEN" | miravo le target add --label edge --hostname <le-host> --source-hostname <ip-LE-uses-to-reach-Miravo> --api-token-stdin
+   (read -rs -p 'Edge API key: ' LE_TOKEN && printf %s "$LE_TOKEN" | miravo le target add --label demo --hostname <le-host> --source-hostname <reachable-host> --api-token-stdin)
    ```
-   Continue with the saved target once they say it ran. If they already pasted a key, use it once via `--api-token-stdin` to add or update a Miravo target, then use the saved target. Never pass the key as a command-line argument, write it to a file, echo it, or advise rotation.
-2. Save a target (only Miravo persists its credential):
-   ```bash
-   printf %s "$LE_TOKEN" | miravo le target add --label demo --hostname <le-host> --source-hostname <ip-LE-uses-to-reach-Miravo> --api-token-stdin
-   miravo le target test demo
-   miravo le target list --json     # also: inspect, update (--api-token-stdin replaces the saved token), remove
-   ```
-   `--source-hostname` is how Litmus Edge reaches Miravo (Docker host IP or reachable address). `{asset}` in it gives each asset its own controller host (`'{asset}.plant.internal'`; MQTT devices use `mqtt.plant.internal`), and every name must resolve to Miravo (DNS or Docker network aliases). Asset ids must then be hostname labels: letters, digits and inner hyphens, at most 63 characters.
-3. Preview, then apply (re-running reconciles without duplicates; unchanged devices, instances and parameter links plan as `NOOP`, so an unchanged re-apply writes nothing):
+
+   Confirm with `miravo le target test demo`. A source hostname like `'{asset}.plant.internal'` gives each asset its own controller host. The MQTT devices use `mqtt.plant.internal`. Each name must resolve to the correct endpoint. Asset IDs must then be valid hostname labels.
+3. Preview the scope. Review creations, updates, skipped resources, blockers and ownership. Apply only the requested plan with identical target, scope and exposed ports. A preview request ends at the preview.
+
    ```bash
    miravo le apply --target demo -t <template> --dry-run
    miravo le apply --target demo -t <template> --yes
    ```
-   Without `--protocol`, every asset is applied on its scoped protocol (`opcua` when it lists several). `--protocol X` limits the run to X and warns with the skipped count plus the `--protocol` runs for the rest.
-   Devices created by `apply` start immediately (a file import creates them stopped). If Miravo runs on non-default ports, pass matching `--exposed-port <proto>=<port>` on `le apply` (and on `le export template`) so Litmus Edge dials the right ports.
-   Prove Litmus Edge is reading: `miravo status` shows client counts per adapter (OPC UA sessions, Modbus and S7 clients and reads, MQTT clients). `0` means nothing is connected; `connected` alone only means the server is up.
-   Options: `--scope devices,models,assets`, `--area`, `--line`, `--asset`, `--exposed-port <proto>=<port>`, `--if-unmanaged fail|skip`. `--le-hostname` plus env `LITMUS_EDGE_API_TOKEN` (env `LITMUS_EDGE_HOSTNAME`) replace a saved target.
-4. Remove what Miravo created: `miravo le cleanup --target demo -t <template> --dry-run` (then without it, `--yes`), or `--all-managed`. `-t` removes what this Miravo instance applied for the template, offline or from the Console (both share the instance id of `MIRAVO_HOME`, packed into each resource's `miravo` marker). Add `--all-instances` to also remove what other Miravo instances (other machines or homes) applied for it. Resources without a `miravo` marker are never removed. The local template is untouched. Cleanup re-run converges to zero. `--scope models` without `assets` blocks (exit 1, listed under `Blockers`) while instances still use a model: remove instances first (add `assets` or omit `--scope`).
 
-Console path: Factory page, Integrations tab, Litmus Edge. Each saved target (added on the Integrations page) has a card with one row per running template or standalone asset; a row reads Applied when the target holds devices with this instance's marker, even after an import or a terminal `le apply`, with Apply (Retry after a failure) and a menu with Re-apply and Clean up. A "No longer running" list offers Clean up for subjects still on the target. The dialog opens on a dry-run preview (counts such as `20 to create · 3 to update`, groups by action, skipped callout) and nothing runs until the confirm button. Only running templates and assets can be applied (a template applies just its live assets), and cleanup removes only what this Miravo instance applied for that template or asset; the dialog's Advanced section switches it to all Miravo instances. Apply blocks (naming the owner) when a same-named device or DT instance belongs to another Miravo instance or template; clean it up from that instance, or across all instances, first. Cleanup blocks, rather than deletes, anything whose ownership markers could not be read: retry once LE answers.
+   Devices created by apply start immediately. A rerun should converge. Inspect unexpected changes before retrying. Use `--area`, `--line`, `--asset` or `--scope` for a subset. Check the destination below.
+4. **Cleanup only on request.** Preview `miravo le cleanup --target demo -t <template> --dry-run`. Check owner, template and counts. Confirm the same scope with `--yes` in place of `--dry-run` only when authorized. Never broaden to all instances or all managed resources to resolve a conflict. Cleanup leaves the local template intact.
+
+**Console alternative.** On the factory’s Integrations tab, choose the intended target and running template or asset. Review the dry run before confirming Apply, Re-apply or Clean up. The Applied label reflects device ownership. Check live values separately. For an ownership conflict, identify the owning instance and leave it intact until the user specifies which installation to manage.
+
+## Verify at the destination
+
+If the Litmus Agent Toolkit is available, follow its skill and policy. Use the intended profile explicitly and verify it points at the same Edge as the selected Miravo target. For example, check the installed help and use these read-only commands:
+
+```bash
+litmus profile list
+litmus profile test <profile>
+litmus edge devicehub device status --profile <profile>
+litmus edge devicehub tag list --profile <profile> --device <device> --all
+litmus edge datahub tag watch <device> --profile <profile> --tag <tag> --max-events 2 --timeout-ms 15000
+```
+
+1. Match the device and tag in the destination to the actual address from `miravo adapter inspect <protocol> --json`. Client counts on Miravo can include your own probe or another application.
+2. API sign-in, Edge broker access and device connection are independent checks. A DeviceHub live watch needs a direct Edge profile and live-data access. Edge's NATS proxy is distinct from the plant's MQTT broker. Do not change access to complete a read.
+3. Watch before a natural transition or an authorized simulated fault. Match the value, unit, quality when available and time window. A quiet change-only tag can be healthy. An empty watch is inconclusive. Check stored history if available, identifying the period separately.
+4. For an analytics or dashboard request, also trace a computed value or event to its final panel or store. Verify a closed incident after recovery. Without toolkit access, use an authorized destination UI or report exactly which hop remains unverified. Never work around a denied read.
 
 ## AcmePrecision Detroit demo (Docker Compose)
 
 A complete plant with Litmus Edge, Grafana and PostgreSQL, set up in one command: Miravo runs a six-station machining line with its utilities, and Litmus Edge reads it over OPC UA, Modbus TCP, MQTT and S7 and computes OEE, downtime and asset health. Run it when the user asks for the demo, or picks Litmus Edge without having one. It needs Docker Compose v2 and about 6 GB of free RAM.
 
-1. Fetch the full source tree. Compose builds Miravo from the repository root to match the bundled Edge addresses:
+1. This stack starts its own Edge, accepts its license terms on first boot and configures demo accounts. Confirm those terms are authorized before launch. Check for existing demo containers and volumes. Fetch the full source tree. Compose builds Miravo from the repository root to match the bundled Edge addresses:
    ```bash
    git clone --depth 1 https://github.com/litmusautomation/miravo.git && cd miravo/examples/miravo-litmus-edge-dfd
    ```
 2. If host port 8080, 8443, 4222 or 3000 is taken, set `MIRAVO_PORT`, `LE_UI_PORT`, `LE_BROKER_PORT` or `GRAFANA_PORT` for that one in a `.env` file beside `docker-compose.yml`.
-3. If the user supplies a Miravo image built from the same revision, set `MIRAVO_IMAGE` in `.env` to skip the Miravo build. Run `docker compose up -d`. Allow time for downloads and the build, then run `docker wait le-setup`. It prints `0` once Litmus Edge is configured (another 2 to 3 minutes on first start). Anything else: show the last lines of `docker compose logs le-setup` and stop.
-4. Give the three links, all signed in as `admin` / `Miravo@Demo1`, and open Grafana in your browser if you have one:
+3. If the user supplies a Miravo image built from the same revision, set `MIRAVO_IMAGE` in `.env` to skip the Miravo build. Check `docker compose config --quiet`, then run `docker compose up -d`. Allow time for downloads and the build, then run `docker wait le-setup`. Check the printed container exit code is `0` and verify actual device values and dashboard updates. Bound the wait. If setup fails, inspect service health and redacted setup diagnostics before retrying.
+4. Give the verified links and point to the checkout README for demo sign-in. Open Grafana if requested:
    - Grafana: `http://localhost:<GRAFANA_PORT>`, opens on Plant Overview; KPIs fill in over the first minutes.
    - Litmus Edge: `https://localhost:<LE_UI_PORT>` (self-signed certificate).
    - Miravo: `http://localhost:<MIRAVO_PORT>`.
 
-   Offer the demo's fault in **Try next**: shop air leaking (`docker exec miravo miravo inject compressor-001 valve_leak`), which drops the air header from about 8 to 3 bar: the robots misgrip, the press loses clamping and Line-1 stops, with each cause in Grafana's downtime log.
+   For a requested demonstration, record the baseline and run `docker exec miravo miravo inject compressor-001 valve_leak`. Compare actual header pressure, robot grip, press clamping and the downtime log. Check recovery before reporting the full incident.
 
-Litmus Edge runs on its two-hour trial; to use a license key, set `LITMUS_EDGE_LICENSE_KEY` in `.env` before step 3. Stop with `docker compose down`; add `-v` only when the user wants the demo's data deleted.
+The demo defaults to a two-hour Edge trial. For a licensed run have the user supply `LITMUS_EDGE_LICENSE_KEY` privately before launch. Stop with `docker compose down`; add `-v` only when the user wants the demo's data deleted.
 
 ## Tips
 
 - MQTT tags on Litmus Edge are strings holding the whole Miravo JSON message, or the bare value text with `protocols.mqtt.payload: plain` (still `string` tags; the template's MQTT config) (the MQTT Client driver has no string-to-number or JSON field extraction). For numeric tag values, apply OPC UA, Modbus or S7.
 - S7 tags are typed `DB` tags at the DB number and byte offset of the factory's durable ledger: apply S7 from the running factory, since offline `le export` assumes a fresh ledger. Verified on Litmus Edge 4.4.0.
 
-- If Miravo runs at `--speed N`, set Litmus Edge analytics time windows to match.
+- Use 1× for live comparisons. Check whether analytics uses source timestamps or receipt time before interpreting accelerated data.
 - Fewer or more devices than expected after apply: the template changed between applies; `--dry-run` shows the plan.
 - "Source hostname unreachable": Litmus Edge cannot dial back to Miravo. Fix `miravo le target update <label> --source-hostname <reachable-ip>` and check exposed ports and firewall.
 - Auth error: re-check that the token is an API key; `target test` validates without applying.
