@@ -158,7 +158,6 @@ function FleetStatus({ statusFilter, onStatusFilter }: FleetStatusProps) {
         type="button"
         onClick={() => onStatusFilter(nextHealthStatusFilter(statusFilter, healthFilterTarget))}
         aria-pressed={statusFilter === "healthy" || statusFilter === "faulted"}
-        aria-label={hasFaults ? "Filter to faulted assets" : "Filter to healthy assets"}
         className={cn(
           "flex min-w-0 flex-1 flex-col overflow-hidden px-4 py-3 text-left outline-none transition-colors duration-150",
           "hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
@@ -179,13 +178,13 @@ function FleetStatus({ statusFilter, onStatusFilter }: FleetStatusProps) {
                 .filter(Boolean)
                 .join(" · ")}
         </CellCaption>
+        <span className="sr-only">Filter to {healthFilterTarget} assets</span>
       </button>
 
       <button
         type="button"
         onClick={() => onStatusFilter(statusFilter === "faulted" ? "" : "faulted")}
         aria-pressed={statusFilter === "faulted"}
-        aria-label="Filter to faulted assets"
         className={cn(
           "flex min-w-0 flex-1 flex-col overflow-hidden px-4 py-3 text-left outline-none transition-colors duration-150",
           "hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
@@ -201,6 +200,7 @@ function FleetStatus({ statusFilter, onStatusFilter }: FleetStatusProps) {
             ? `${stats.affectedCount} asset${stats.affectedCount === 1 ? "" : "s"} affected`
             : "all clear"}
         </CellCaption>
+        <span className="sr-only">Filter to faulted assets</span>
       </button>
 
       <Tooltip>
@@ -208,7 +208,6 @@ function FleetStatus({ statusFilter, onStatusFilter }: FleetStatusProps) {
           render={
             <Link
               to="/tags"
-              aria-label="Open tag stream"
               className="flex min-w-0 flex-1 flex-col overflow-hidden px-4 py-3 outline-none transition-colors duration-150 hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
             />
           }
@@ -218,6 +217,7 @@ function FleetStatus({ statusFilter, onStatusFilter }: FleetStatusProps) {
           <CellCaption>
             <span className="font-mono tabular-nums">{tps.toFixed(1)}</span> tps · live
           </CellCaption>
+          <span className="sr-only">Open tag stream</span>
         </TooltipTrigger>
         <TooltipContent side="bottom">
           <div className="flex flex-col gap-0.5 text-[11px]">
@@ -275,7 +275,6 @@ function ProtocolCell({
         render={
           <Link
             to="/control"
-            aria-label="Open control — protocol adapters"
             className="flex min-w-0 flex-1 flex-col overflow-hidden px-4 py-3 outline-none transition-colors duration-150 hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
           />
         }
@@ -288,6 +287,7 @@ function ProtocolCell({
           {labels.join(" · ")}
           {totalErrors > 0 && ` · ${totalErrors} error${totalErrors === 1 ? "" : "s"}`}
         </CellCaption>
+        <span className="sr-only">Open control — protocol adapters</span>
       </TooltipTrigger>
       <TooltipContent side="bottom">
         <div className="flex flex-col gap-1 text-[11px]">
