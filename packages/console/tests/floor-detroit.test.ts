@@ -10,6 +10,7 @@ import { detroitKpis } from "../src/floor/layouts/acme-detroit/status";
 import { floorHref, hasFloor, loadFloor } from "../src/floor/layouts/registry";
 import { FloorKitProvider } from "../src/floor/machines/markup";
 import { buildToteSlots, slotTip } from "../src/floor/runtime/packing";
+import { summarizeTemplateLive } from "../src/lib/template-live";
 import { FakeFeed } from "./floor-fakes";
 
 const file = Bun.file(
@@ -167,6 +168,73 @@ test("a user namesake cannot redirect unrelated assets, swap CNCs or misbind the
   const wrong = assets.map((a) => (a.id === ids.pump ? { ...a, model: "industrial-robot" } : a));
   expect(hasFloor("acme-detroit", template.assetIds, { assets: wrong, lines: [line] })).toBe(false);
   expect(resolveDetroit({ ...input, assets: wrong }).status).toBe("mismatch");
+});
+
+test("Detroit Live keeps standby, quality warnings and missing readings distinct from stops", () => {
+  const live = summarizeTemplateLive({
+    templateId: "acme-detroit",
+    assetIds: template.assetIds,
+    assets: assets.map((asset) => ({
+      ...asset,
+      browsePath: [asset.id],
+      activeFaults: asset.id === ids.rough ? ["wear"] : asset.id === ids.drive ? ["trip"] : [],
+    })),
+    schemas: new Map(),
+    assetDetails: [
+      {
+        id: ids.rough,
+        controls: {
+          members: [],
+          methods: [],
+          faults: [{ name: "wear", productionEffect: { scrap: 0.05 }, effects: {} }],
+        },
+      },
+    ],
+    lines: [
+      {
+        ...line,
+        stations: stations.map((station) => ({
+          ...station,
+          state:
+            station.id === ids.finish
+              ? "down_unplanned"
+              : station.id === ids.pack
+                ? "blocked"
+                : "running",
+          good: 3,
+        })),
+      },
+    ],
+    memberValues: new Map([
+      [
+        ids.generator,
+        new Map([
+          ["running", { value: false }],
+          ["run_command", { value: false }],
+          ["available", { value: true }],
+        ]),
+      ],
+    ]),
+  });
+  expect(live.floor).toBe(true);
+  const rows = new Map(
+    live.areas.flatMap((area) => area.rows.map((r) => [r.id, [r.state, r.tone]] as const)),
+  );
+  expect(rows.get(ids.rough)).toEqual(["running · wear", "live"]);
+  expect(rows.get(ids.finish)).toEqual(["down unplanned", "idle"]);
+  expect(rows.get(ids.pack)).toEqual(["blocked", "idle"]);
+  expect(rows.get(ids.pump)).toEqual(["unknown", "off"]);
+  expect(rows.get(ids.generator)).toEqual(["standby", "off"]);
+  expect(rows.get(ids.drive)).toEqual(["fault", "fault"]);
+  expect(live.kpis).toEqual([
+    { label: "Running", value: "4" },
+    { label: "Waiting", value: "1" },
+    { label: "Stopped", value: "1" },
+    { label: "Standby", value: "1" },
+    { label: "Faulted", value: "1" },
+    { label: "Unknown", value: "3" },
+    { label: "Shipped", value: "3" },
+  ]);
 });
 
 test("the inspector distinguishes standby, live power, quality warnings and trips", () => {

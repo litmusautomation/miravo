@@ -1,5 +1,6 @@
 import type { AssetDetailSnapshot, ModelSchema } from "@miravo/shared";
 import { detroitKpis, equipmentStatus } from "@/floor/layouts/acme-detroit/status";
+import { hasFloor } from "@/floor/layouts/registry";
 import { type AssetStatus, qualityFaultsOf } from "@/floor/runtime/status";
 import { isStoppedState, LAMP_TONE, stateLabel, stateTone } from "@/floor/ui/state-tone";
 import type { AssetSummary, LineSummary } from "@/stores/engine-store";
@@ -32,6 +33,7 @@ interface LiveKpi {
 }
 
 interface TemplateLive {
+  readonly floor: boolean;
   readonly kpis: readonly LiveKpi[];
   readonly areas: readonly LiveArea[];
 }
@@ -87,7 +89,8 @@ function summarizeTemplateLive(input: TemplateLiveInput): TemplateLive {
   );
   const mine = input.assets.filter((a) => ids.has(a.id));
 
-  const detroit: AssetStatus[] | null = input.templateId === "acme-detroit" ? [] : null;
+  const floor = input.templateId !== undefined && hasFloor(input.templateId, input.assetIds, input);
+  const detroit: AssetStatus[] | null = floor && input.templateId === "acme-detroit" ? [] : null;
   const areas = new Map<string | undefined, LiveRow[]>();
   for (const asset of mine) {
     const members = input.memberValues.get(asset.id);
@@ -165,6 +168,7 @@ function summarizeTemplateLive(input: TemplateLiveInput): TemplateLive {
     ];
   }
   return {
+    floor,
     kpis,
     areas: [...areas].map(([id, r]) => ({
       id: id ?? "",

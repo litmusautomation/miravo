@@ -62,59 +62,21 @@ describe("summarizeTemplateLive", () => {
     ]);
   });
 
-  test("Detroit Live keeps standby, waiting, quality warnings and unknown readings distinct from stops", () => {
-    const assets = [
-      asset("rough", ["wear"]),
-      asset("finish"),
-      asset("pack"),
-      asset("pump"),
-      { ...asset("generator"), model: "standby-generator" },
-      asset("drive", ["trip"]),
-    ];
+  test("a custom acme-detroit namesake keeps generic pump states, counts and asset links", () => {
     const live = summarizeTemplateLive({
       templateId: "acme-detroit",
-      assetIds: assets.map((a) => a.id),
-      assets,
+      assetIds: ["other-pump"],
+      assets: [asset("other-pump")],
       schemas,
-      assetDetails: [
-        {
-          id: "rough",
-          controls: {
-            members: [],
-            methods: [],
-            faults: [{ name: "wear", productionEffect: { scrap: 0.05 }, effects: {} }],
-          },
-        },
-      ],
-      lines: [
-        {
-          line: "detroit",
-          stations: [
-            { id: "rough", state: "running", good: 6, scrap: 1 },
-            { id: "finish", state: "down_unplanned", good: 5, scrap: 0 },
-            { id: "pack", state: "blocked", good: 3, scrap: 0 },
-          ],
-          buffers: [],
-        },
-      ],
-      memberValues: values({ generator: { running: 0, run_command: 0, available: 1 } }),
+      lines: [],
+      memberValues: values({ "other-pump": { run_command: 0 } }),
     });
-    expect(live.areas[0]?.rows.map((r) => [r.state, r.tone])).toEqual([
-      ["running · wear", "live"],
-      ["down unplanned", "idle"],
-      ["blocked", "idle"],
-      ["unknown", "off"],
-      ["standby", "off"],
-      ["fault", "fault"],
-    ]);
+    expect(live.floor).toBe(false);
+    expect(live.areas[0]?.rows[0]?.state).toBe("stopped");
     expect(live.kpis).toEqual([
-      { label: "Running", value: "1" },
-      { label: "Waiting", value: "1" },
+      { label: "Online", value: "0" },
       { label: "Stopped", value: "1" },
-      { label: "Standby", value: "1" },
-      { label: "Faulted", value: "1" },
-      { label: "Unknown", value: "1" },
-      { label: "Shipped", value: "3" },
+      { label: "Faulted", value: "0" },
     ]);
   });
 

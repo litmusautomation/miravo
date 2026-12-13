@@ -2,7 +2,7 @@ import type { ModelSchema } from "@miravo/shared";
 import { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
-import { floorHref, hasFloor } from "@/floor/layouts/registry";
+import { floorHref } from "@/floor/layouts/registry";
 import { Section } from "@/floor/ui/asset-panel";
 import { Kpi, StatusRow } from "@/floor/ui/status-kit";
 import { formatCount } from "@/lib/format";
@@ -27,7 +27,6 @@ function TemplateLiveTab({
       assetDetails: s.assetDetails,
     })),
   );
-  const floor = hasFloor(templateId, assetIds, { assets, lines });
   const names = useMemo(
     () => new Map(assetDetails.filter((d) => d.name !== d.id).map((d) => [d.id, d.name])),
     [assetDetails],
@@ -65,7 +64,7 @@ function TemplateLiveTab({
                 note={r.reading ? `${r.state} · ${r.reading}` : r.state}
                 onSelect={() =>
                   void navigate(
-                    floor
+                    live.floor
                       ? `${floorHref(templateId)}?asset=${encodeURIComponent(r.id)}`
                       : `/asset/${encodeURIComponent(r.id)}`,
                   )
