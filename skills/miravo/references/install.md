@@ -1,10 +1,10 @@
 # Install Miravo
 
-Miravo is one program, `miravo`, with the Console and OPC UA nodesets beside it. It needs no other software. The user's request to use Miravo is the approval to install it into its own folder and add that folder to their PATH. Run every command without prompts.
+Miravo is one program, `miravo`, with the Console and OPC UA nodesets beside it. It needs no other software. Install only for a task that requires the CLI and authorizes setup. The installer adds its folder to PATH. For explanation or review, skip installation.
 
 ## 1. Install Miravo
 
-Look for an existing install first: `miravo --version`, then `~/.miravo/bin/miravo --version` (Windows: `& "$env:LOCALAPPDATA\Programs\miravo\miravo.exe" --version`). If either prints a version, keep that install and go to the next step. Never install over a Miravo that may be serving a factory; upgrading is the Upgrade section of the skill's `references/install.md`.
+Look for an existing install first: `miravo --version`, then `~/.miravo/bin/miravo --version` (Windows: `& "$env:LOCALAPPDATA\Programs\miravo\miravo.exe" --version`). If either prints a version, keep that install and go to the next step. Never install over a Miravo that may be serving a factory. Handle upgrades separately.
 
 Otherwise run the installer.
 

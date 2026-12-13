@@ -181,6 +181,6 @@ To diagnose npm authentication without rebuilding, dispatch `release.yml` with `
 
 ## Agent verification
 
-The [Miravo skill](../../skills/miravo/SKILL.md) routes inspection, authoring, runtime changes and integration work separately. A status check stays read-only. An isolated experiment keeps one temporary home across start, observation and stop, with any remote admin URL override unset. The [verification diagram](diagrams/04-cli.md#agent-verification) distinguishes a local sample from a downstream observation.
+The [Miravo skill](../../skills/miravo/SKILL.md) routes inspection, authoring, runtime changes and integration work separately. The default prompt offers choices before starting a plant. For a read-only overview use `miravo status`. For one machine use `miravo status --asset <id> --json` to avoid loading the entire plant into the conversation. An isolated experiment keeps one temporary home across start, observation and stop, with any remote admin URL override unset. The [verification diagram](diagrams/04-cli.md#agent-verification) distinguishes a local sample from a downstream observation.
 
 For Litmus Edge, match the Miravo target to the intended Edge. An optional Litmus Agent Toolkit profile provides independent destination reads. The two tools manage their own connections. A successful export, apply or client count alone cannot confirm receipt of a particular tag.
