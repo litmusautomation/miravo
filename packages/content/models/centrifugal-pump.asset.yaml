@@ -102,6 +102,10 @@ inputs:
     flow: in
     medium: water
     description: "level_percent of the tank this pump draws. The pump slows as it falls to source_cutout_pct + 10 and stops at source_cutout_pct. Unbound it holds 100 (no low-level cutout)."
+  source_available_lps:
+    default: 100
+    unit: L/s
+    description: "Bind to available_lps on a finite source tank. Limits actual delivery even during shaft rundown. Unbound assumes unrestricted supply."
   flow_demand_lps:
     default: 0
     unit: L/s
@@ -381,7 +385,7 @@ members:
       input:
         generator:
           type: expression
-          expression: "$param.rated_flow * speed_feedback / $param.rated_rpm"
+          expression: "min($param.rated_flow * speed_feedback / $param.rated_rpm, 3.6 * max(0, $port.source_available_lps))"
     observation_effects:
       - type: white_noise
         strength: 0.002

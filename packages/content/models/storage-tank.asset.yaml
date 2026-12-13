@@ -58,6 +58,12 @@ parameters:
     default: 0
     min: 0
     max: 1
+  # Number of simultaneous gravity and pump consumers sharing available_lps.
+  outlet_count:
+    type: int
+    default: 1
+    min: 1
+    max: 100
   reserve_pct:
     type: float
     default: 5
@@ -266,6 +272,37 @@ members:
       min: 0
       max: 1.0
 
+  # This clock uses the same integrator as inventory, including partial and accelerated steps.
+  elapsed_s:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: s
+    default: 0
+    eu_range: [0, 1000000000000]
+    generator:
+      type: integrator
+      initial_value: 0
+      gain: 1
+      bias_rate: 0
+      min: 0
+      max: 1000000000000
+      wrap: false
+      wrap_at: null
+      input:
+        generator:
+          type: expression
+          expression: "1"
+
+  integration_step_s:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: s
+    generator:
+      type: expression
+      expression: "max(0.000001, elapsed_s - $prev.elapsed_s)"
+
   transfer_lps:
     kind: variable
     data_type: Double
@@ -276,12 +313,22 @@ members:
     generator:
       type: expression
       expression: >-
-        min((100 - $prev.inventory_percent) * $param.nameplate_volume_l / 100, min($port.source_available_lps, $param.max_inflow_lps * (
+        min((100 - $prev.inventory_percent) * $param.nameplate_volume_l / (100 * integration_step_s), min($port.source_available_lps, $param.max_inflow_lps * (
         min($param.inlet_control, 2 - $param.inlet_control) * clamp((min($param.level_high_pct, $param.inlet_close_pct) - $prev.inventory_percent)
         / max(1, min($param.level_high_pct, $param.inlet_close_pct) - $param.level_low_pct), 0, 1)
         + max(0, $param.inlet_control - 1) * $prev.inlet_pump_demand_tag)))
       min: 0
       max: 100
+
+  valve_flow_lps:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: L/s
+    eu_range: [0, 200]
+    generator:
+      type: expression
+      expression: "transfer_lps + (1 - $param.metered) * fill_command * inflow_fraction * $param.max_inflow_lps"
 
   inflow_rate:
     kind: variable
@@ -291,9 +338,7 @@ members:
     eu_range: [0, 500]
     generator:
       type: expression
-      expression: >-
-        transfer_lps + (1 - $param.metered) * fill_command * inflow_fraction * $param.max_inflow_lps
-        + $port.supply_lps + ($port.supply_a_m3h + $port.supply_b_m3h) / 3.6
+      expression: "valve_flow_lps + $port.supply_lps + ($port.supply_a_m3h + $port.supply_b_m3h) / 3.6"
       min: 0
       max: 500
 
@@ -309,7 +354,6 @@ members:
       factor: 0.01
       offset: 0
 
-  # Inventory and headroom in litres bound one second of flow at the scheduler's default substep.
   draw_rate_lps:
     kind: variable
     data_type: Double
@@ -319,7 +363,7 @@ members:
     generator:
       type: expression
       expression: >-
-        min(inflow_rate + $prev.inventory_percent * $param.nameplate_volume_l / 100,
+        min(inflow_rate + $prev.inventory_percent * $param.nameplate_volume_l / (100 * integration_step_s),
         (1 - $param.metered) * $param.max_outflow_lps * outlet_valve_fraction +
         (($port.draw_a_m3h + $port.draw_b_m3h + $port.draw_c_m3h + $port.draw_d_m3h) / 3.6 + $port.draw_lps + $port.draw_lph / 3600)
         * max($param.metered, clamp(($prev.inventory_percent - $param.level_low_pct / 3) / max(0.5, $param.level_low_pct * 2 / 3), 0, 1)))
@@ -344,7 +388,9 @@ members:
     eu_range: [0, 100]
     generator:
       type: expression
-      expression: "min(leak_capacity_lps, inflow_rate + $prev.inventory_percent * $param.nameplate_volume_l / 100 - draw_rate_lps)"
+      expression: >-
+        min(leak_capacity_lps, inflow_rate + $prev.inventory_percent * $param.nameplate_volume_l / (100 * integration_step_s)
+        - draw_rate_lps - $param.metered * $prev.available_lps * $param.outlet_count)
       min: 0
 
   overflow_level_pct:
@@ -366,10 +412,13 @@ members:
     generator:
       type: expression
       expression: >-
-        max(inflow_rate - draw_rate_lps - leak_lps - (100 - $prev.inventory_percent) * $param.nameplate_volume_l / 100,
+        min(inflow_rate - draw_rate_lps - leak_lps + $prev.inventory_percent * $param.nameplate_volume_l / (100 * integration_step_s)
+        - $param.metered * $prev.available_lps * $param.outlet_count,
+        max(inflow_rate - draw_rate_lps - leak_lps - (100 - $prev.inventory_percent) * $param.nameplate_volume_l / (100 * integration_step_s),
         max(1.5 * clamp($prev.inventory_percent - overflow_level_pct, 0, 1),
         (1 - $param.metered) * min(1, $param.inlet_control) * $param.max_inflow_lps
-        * clamp(($prev.inventory_percent - min($param.level_high_pct, $param.inlet_close_pct)) / 10, 0, 1)))
+        * clamp(($prev.inventory_percent - min($param.level_high_pct, $param.inlet_close_pct)) / 10, 0, 1))))
+      min: 0
 
   outflow_rate:
     kind: variable
@@ -429,7 +478,8 @@ members:
       input:
         member: net_flow
 
-  # Taper the last five seconds of usable inventory to cover the port snapshot and return debit.
+  # The previous offer may still be in flight: consumers read it now and return their debit next step.
+  # Split the remaining budget between simultaneous outlets and taper over at least four steps.
   available_lps:
     kind: variable
     data_type: Double
@@ -439,7 +489,12 @@ members:
     default: 0
     generator:
       type: expression
-      expression: "clamp((inventory_percent - $param.reserve_pct) * $param.nameplate_volume_l / 500, 0, 100)"
+      expression: >-
+        min((inventory_percent - $param.reserve_pct) * $param.nameplate_volume_l / (100 * $param.outlet_count * max(5, 4 * integration_step_s)),
+        (inventory_percent - $param.reserve_pct) * $param.nameplate_volume_l / (100 * $param.outlet_count * integration_step_s) - $prev.available_lps)
+        * clamp(elapsed_s / integration_step_s, 0, 1)
+      min: 0
+      max: 100
 
   level_percent:
     kind: variable
@@ -649,7 +704,7 @@ faults:
   - name: inlet_valve_stuck
     trigger:
       lifecycle_stage: degraded
-      condition: "inflow_rate > 0.02"
+      condition: "valve_flow_lps > 0.02"
       rate_per_hour: 0.9
     effects:
       transfer_lps: { multiplier: 0.2, duration_s: 300 }
