@@ -80,6 +80,10 @@ const VariableMemberSchema = z
     kind: z.literal("variable"),
     data_type: MemberDataTypeSchema,
     access: MemberAccessSchema,
+    read_only_when: z
+      .object({ parameter: z.string().min(1), equals: z.number(), fix: z.string().min(1) })
+      .strict()
+      .optional(),
     unit: EngineeringUnitSchema.optional(),
     enum_values: EnumValuesSchema.optional(),
     eu_range: z
@@ -260,6 +264,17 @@ function createAssetModelSchema(limits: AssetModelValidationLimits = {}) {
         if (!member) continue;
 
         validateMemberMetadata(member, ctx, ["members", memberName]);
+
+        if (member.kind === "variable" && member.read_only_when) {
+          const { parameter } = member.read_only_when;
+          if (!numericParameterNames.has(parameter)) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ["members", memberName, "read_only_when", "parameter"],
+              message: `Invalid write guard parameter "${parameter}". Fix: name a declared int or float parameter.`,
+            });
+          }
+        }
 
         if (
           member.kind === "variable" &&

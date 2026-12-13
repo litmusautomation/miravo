@@ -29,6 +29,10 @@ interface CompiledMember {
   readonly kind: MemberKind;
   readonly dataType: MemberDataType;
   readonly access: MemberAccess;
+  readonly readOnlyWhen: Extract<
+    AssetModel["members"][string],
+    { kind: "variable" }
+  >["read_only_when"];
   readonly unit: string | undefined;
   readonly euRange: readonly [number, number] | undefined;
   readonly enumValues: readonly string[] | undefined;
@@ -332,6 +336,7 @@ function compileModel(model: AssetModel): CompiledModel {
       kind: member.kind,
       dataType: member.data_type,
       access: member.access,
+      readOnlyWhen: member.kind === "variable" ? member.read_only_when : undefined,
       unit: member.unit,
       enumValues: member.enum_values,
       euRange: member.kind === "variable" ? member.eu_range : undefined,

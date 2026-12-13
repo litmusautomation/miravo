@@ -186,6 +186,19 @@ export class AssetRuntimeWriters {
       };
     }
 
+    const guard = member.readOnlyWhen;
+    if (guard && asset.parameters[guard.parameter] === guard.equals) {
+      return {
+        success: false,
+        reason: "not-writable",
+        error: new MiravoError(
+          `setMemberValue("${assetId}", "${memberName}"): read-only while ${guard.parameter}=${guard.equals}.`,
+          guard.fix,
+        ),
+        context: `setMemberValue asset="${assetId}"`,
+      };
+    }
+
     if (member.binding) {
       return {
         success: false,

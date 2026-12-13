@@ -215,6 +215,10 @@ members:
     kind: variable
     data_type: Boolean
     access: readwrite
+    read_only_when:
+      parameter: metered
+      equals: 1
+      fix: "Metered tanks have no local fill pump. Control the supplying equipment or automatic inlet instead."
     default: false
 
   # outlet_valve_position is timetable-driven; starts closed (0%) for idle safety
@@ -222,6 +226,10 @@ members:
     kind: variable
     data_type: Double
     access: readwrite
+    read_only_when:
+      parameter: metered
+      equals: 1
+      fix: "Metered tanks have no local outlet valve. Control the downstream equipment instead."
     unit: "%"
     eu_range: [0, 100]
     generator:
