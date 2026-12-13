@@ -29,7 +29,7 @@ test.describe("factory assets section", () => {
 
   test("asset table renders all smart-factory assets", async ({ page }) => {
     const rows = page.getByRole("tabpanel", { name: /Assets/ }).locator("table tbody tr");
-    await expect(rows).toHaveCount(10);
+    await expect(rows).toHaveCount(11);
     const firstCell = rows.first().locator("td").first();
     await expect(firstCell.locator("span")).toHaveText(/\S+/);
   });
@@ -47,7 +47,8 @@ test.describe("factory assets section", () => {
     const rows = page.getByRole("tabpanel", { name: /Assets/ }).locator("table tbody tr");
 
     await page.getByPlaceholder("Search...").fill("belt-conveyor");
-    await expect(rows).toHaveCount(2);
+    await expect(rows).toHaveCount(1);
+    await expect(rows.getByTitle("smart-factory-wash-001")).toBeVisible();
   });
 
   test("filter with no matches shows empty state", async ({ page }) => {
