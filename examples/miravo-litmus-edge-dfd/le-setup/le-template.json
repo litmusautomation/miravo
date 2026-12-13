@@ -7273,6 +7273,111 @@
               "Qos": "0",
               "Retain": "Disable"
             }
+          },
+          {
+            "deviceId": "596e0763-fb94-494c-9ecd-bf6ccd25863c",
+            "id": "dbd14270-a7c0-57f6-9173-bf901d340819",
+            "name": "AcmePrecision/Detroit/Production/Line-1/conveyor-inspect/inspection_serial_seq",
+            "tag_name": "inspection_serial_seq",
+            "value_type": "string",
+            "meta": {
+              "access": "read",
+              "asset": "conveyor-inspect",
+              "model": "belt-conveyor",
+              "uns_path": "AcmePrecision/Detroit/Production/Line-1/conveyor-inspect/inspection_serial_seq"
+            },
+            "settings": {
+              "Qos": "0",
+              "Retain": "Disable"
+            }
+          },
+          {
+            "deviceId": "596e0763-fb94-494c-9ecd-bf6ccd25863c",
+            "id": "d5ecdac6-954b-5a69-82c4-3cfa65823053",
+            "name": "AcmePrecision/Detroit/Production/Line-1/conveyor-inspect/inspection_measured_mm",
+            "tag_name": "inspection_measured_mm",
+            "value_type": "string",
+            "meta": {
+              "access": "read",
+              "asset": "conveyor-inspect",
+              "model": "belt-conveyor",
+              "unit": "mm",
+              "uns_path": "AcmePrecision/Detroit/Production/Line-1/conveyor-inspect/inspection_measured_mm"
+            },
+            "settings": {
+              "Qos": "0",
+              "Retain": "Disable"
+            }
+          },
+          {
+            "deviceId": "596e0763-fb94-494c-9ecd-bf6ccd25863c",
+            "id": "529f538b-a164-5b60-b44c-57af839cec22",
+            "name": "AcmePrecision/Detroit/Production/Line-1/conveyor-inspect/inspection_lower_mm",
+            "tag_name": "inspection_lower_mm",
+            "value_type": "string",
+            "meta": {
+              "access": "read",
+              "asset": "conveyor-inspect",
+              "model": "belt-conveyor",
+              "unit": "mm",
+              "uns_path": "AcmePrecision/Detroit/Production/Line-1/conveyor-inspect/inspection_lower_mm"
+            },
+            "settings": {
+              "Qos": "0",
+              "Retain": "Disable"
+            }
+          },
+          {
+            "deviceId": "596e0763-fb94-494c-9ecd-bf6ccd25863c",
+            "id": "549ad4ed-8ca0-562c-b72c-b31be99b6fdb",
+            "name": "AcmePrecision/Detroit/Production/Line-1/conveyor-inspect/inspection_upper_mm",
+            "tag_name": "inspection_upper_mm",
+            "value_type": "string",
+            "meta": {
+              "access": "read",
+              "asset": "conveyor-inspect",
+              "model": "belt-conveyor",
+              "unit": "mm",
+              "uns_path": "AcmePrecision/Detroit/Production/Line-1/conveyor-inspect/inspection_upper_mm"
+            },
+            "settings": {
+              "Qos": "0",
+              "Retain": "Disable"
+            }
+          },
+          {
+            "deviceId": "596e0763-fb94-494c-9ecd-bf6ccd25863c",
+            "id": "56ca0162-8da8-5d43-b8d7-f6ca9007dc2c",
+            "name": "AcmePrecision/Detroit/Production/Line-1/conveyor-inspect/inspection_attempt",
+            "tag_name": "inspection_attempt",
+            "value_type": "string",
+            "meta": {
+              "access": "read",
+              "asset": "conveyor-inspect",
+              "model": "belt-conveyor",
+              "uns_path": "AcmePrecision/Detroit/Production/Line-1/conveyor-inspect/inspection_attempt"
+            },
+            "settings": {
+              "Qos": "0",
+              "Retain": "Disable"
+            }
+          },
+          {
+            "deviceId": "596e0763-fb94-494c-9ecd-bf6ccd25863c",
+            "id": "422f8810-0822-54a7-a7c9-468620d85b69",
+            "name": "AcmePrecision/Detroit/Production/Line-1/conveyor-inspect/inspection_rejected",
+            "tag_name": "inspection_rejected",
+            "value_type": "string",
+            "meta": {
+              "access": "read",
+              "asset": "conveyor-inspect",
+              "model": "belt-conveyor",
+              "uns_path": "AcmePrecision/Detroit/Production/Line-1/conveyor-inspect/inspection_rejected"
+            },
+            "settings": {
+              "Qos": "0",
+              "Retain": "Disable"
+            }
           }
         ]
       },
@@ -15307,6 +15412,96 @@
             "topicExpression": "devicehub.alias.{device}.short_cycles",
             "nestedInstanceId": null,
             "nestedModelId": null
+          },
+          {
+            "id": "eb3f34f2-783f-5349-9ee3-2690732e55e0",
+            "modelId": "00000000-0000-0000-0000-000000000000",
+            "parentId": "950f888d-4945-5527-82a9-ec192124d353",
+            "instanceId": "3093acef-cb94-41af-973c-d8e79974c8ca",
+            "topic": "",
+            "name": "inspection_serial_seq",
+            "unit": "",
+            "dataType": "json",
+            "schemaId": "55698d91-cc72-539f-a136-97958fdc3300",
+            "skipParentKey": true,
+            "topicExpression": "devicehub.alias.{device}.inspection_serial_seq",
+            "nestedInstanceId": null,
+            "nestedModelId": null
+          },
+          {
+            "id": "25c6c190-ceb8-5dc3-8f89-7e0c485b74ff",
+            "modelId": "00000000-0000-0000-0000-000000000000",
+            "parentId": "16c8efbb-c0ff-5ad7-baf3-3d7640806e3b",
+            "instanceId": "3093acef-cb94-41af-973c-d8e79974c8ca",
+            "topic": "",
+            "name": "inspection_measured_mm",
+            "unit": "mm",
+            "dataType": "json",
+            "schemaId": "87eea285-a4b9-5596-bdb0-781301386868",
+            "skipParentKey": true,
+            "topicExpression": "devicehub.alias.{device}.inspection_measured_mm",
+            "nestedInstanceId": null,
+            "nestedModelId": null
+          },
+          {
+            "id": "314762b2-997c-5242-8eea-dcbb0e0d4c8b",
+            "modelId": "00000000-0000-0000-0000-000000000000",
+            "parentId": "ecd70ab4-75ee-5d63-bd6b-db1c52dbe23d",
+            "instanceId": "3093acef-cb94-41af-973c-d8e79974c8ca",
+            "topic": "",
+            "name": "inspection_lower_mm",
+            "unit": "mm",
+            "dataType": "json",
+            "schemaId": "07c305c1-7e3e-5d8f-a871-085e5e0f9bc1",
+            "skipParentKey": true,
+            "topicExpression": "devicehub.alias.{device}.inspection_lower_mm",
+            "nestedInstanceId": null,
+            "nestedModelId": null
+          },
+          {
+            "id": "6fbe36ef-cb1d-5a06-9c63-eeb362ec60fd",
+            "modelId": "00000000-0000-0000-0000-000000000000",
+            "parentId": "83a8f29e-bf72-5049-883d-d315b27bd815",
+            "instanceId": "3093acef-cb94-41af-973c-d8e79974c8ca",
+            "topic": "",
+            "name": "inspection_upper_mm",
+            "unit": "mm",
+            "dataType": "json",
+            "schemaId": "b10e5a9d-c363-5dc9-b0b0-6f30f88c32cf",
+            "skipParentKey": true,
+            "topicExpression": "devicehub.alias.{device}.inspection_upper_mm",
+            "nestedInstanceId": null,
+            "nestedModelId": null
+          },
+          {
+            "id": "a38a3d1f-b006-5489-ba7c-89add7cf0343",
+            "modelId": "00000000-0000-0000-0000-000000000000",
+            "parentId": "8e79638a-fded-5df6-b77d-896e6cd26267",
+            "instanceId": "3093acef-cb94-41af-973c-d8e79974c8ca",
+            "topic": "",
+            "name": "inspection_attempt",
+            "unit": "",
+            "dataType": "json",
+            "schemaId": "2fd728e4-ccf7-535d-95eb-815a753561d6",
+            "skipParentKey": true,
+            "topicExpression": "devicehub.alias.{device}.inspection_attempt",
+            "nestedInstanceId": null,
+            "nestedModelId": null
+          },
+          {
+            "id": "2b8a6a24-481e-56a8-bcc9-dcfeb140dcd0",
+            "modelId": "00000000-0000-0000-0000-000000000000",
+            "parentId": "a2d8a073-33f5-5835-bddc-223e6970a520",
+            "instanceId": "3093acef-cb94-41af-973c-d8e79974c8ca",
+            "topic": "",
+            "name": "inspection_rejected",
+            "unit": "",
+            "dataType": "json",
+            "schemaId": "f4ee5308-20a2-5ed0-a920-2e277837e594",
+            "skipParentKey": true,
+            "topicExpression": "devicehub.alias.{device}.inspection_rejected",
+            "nestedInstanceId": null,
+            "nestedModelId": null
           }
         ],
         "parameters": [
@@ -15881,6 +16076,54 @@
             "InstanceID": "3093acef-cb94-41af-973c-d8e79974c8ca",
             "Name": "short_cycles",
             "Schema": "{\"short_cycles\":\"$.value\"}",
+            "SchemaType": "json"
+          },
+          {
+            "ID": "55698d91-cc72-539f-a136-97958fdc3300",
+            "ModelID": "00000000-0000-0000-0000-000000000000",
+            "InstanceID": "3093acef-cb94-41af-973c-d8e79974c8ca",
+            "Name": "inspection_serial_seq",
+            "Schema": "{\"inspection_serial_seq\":\"$.value\"}",
+            "SchemaType": "json"
+          },
+          {
+            "ID": "87eea285-a4b9-5596-bdb0-781301386868",
+            "ModelID": "00000000-0000-0000-0000-000000000000",
+            "InstanceID": "3093acef-cb94-41af-973c-d8e79974c8ca",
+            "Name": "inspection_measured_mm",
+            "Schema": "{\"inspection_measured_mm\":\"$.value\"}",
+            "SchemaType": "json"
+          },
+          {
+            "ID": "07c305c1-7e3e-5d8f-a871-085e5e0f9bc1",
+            "ModelID": "00000000-0000-0000-0000-000000000000",
+            "InstanceID": "3093acef-cb94-41af-973c-d8e79974c8ca",
+            "Name": "inspection_lower_mm",
+            "Schema": "{\"inspection_lower_mm\":\"$.value\"}",
+            "SchemaType": "json"
+          },
+          {
+            "ID": "b10e5a9d-c363-5dc9-b0b0-6f30f88c32cf",
+            "ModelID": "00000000-0000-0000-0000-000000000000",
+            "InstanceID": "3093acef-cb94-41af-973c-d8e79974c8ca",
+            "Name": "inspection_upper_mm",
+            "Schema": "{\"inspection_upper_mm\":\"$.value\"}",
+            "SchemaType": "json"
+          },
+          {
+            "ID": "2fd728e4-ccf7-535d-95eb-815a753561d6",
+            "ModelID": "00000000-0000-0000-0000-000000000000",
+            "InstanceID": "3093acef-cb94-41af-973c-d8e79974c8ca",
+            "Name": "inspection_attempt",
+            "Schema": "{\"inspection_attempt\":\"$.value\"}",
+            "SchemaType": "json"
+          },
+          {
+            "ID": "f4ee5308-20a2-5ed0-a920-2e277837e594",
+            "ModelID": "00000000-0000-0000-0000-000000000000",
+            "InstanceID": "3093acef-cb94-41af-973c-d8e79974c8ca",
+            "Name": "inspection_rejected",
+            "Schema": "{\"inspection_rejected\":\"$.value\"}",
             "SchemaType": "json"
           }
         ]
@@ -28695,6 +28938,96 @@
             "topicExpression": "devicehub.alias.{device}.short_cycles",
             "nestedInstanceId": null,
             "nestedModelId": null
+          },
+          {
+            "id": "950f888d-4945-5527-82a9-ec192124d353",
+            "modelId": "33f88f40-bbb3-4f63-b7d7-52bc364d8464",
+            "parentId": "00000000-0000-0000-0000-000000000000",
+            "instanceId": "00000000-0000-0000-0000-000000000000",
+            "topic": "",
+            "name": "inspection_serial_seq",
+            "unit": "",
+            "dataType": "json",
+            "schemaId": "8f036bd3-76e7-57a6-a011-8c543bc52e50",
+            "skipParentKey": true,
+            "topicExpression": "devicehub.alias.{device}.inspection_serial_seq",
+            "nestedInstanceId": null,
+            "nestedModelId": null
+          },
+          {
+            "id": "16c8efbb-c0ff-5ad7-baf3-3d7640806e3b",
+            "modelId": "33f88f40-bbb3-4f63-b7d7-52bc364d8464",
+            "parentId": "00000000-0000-0000-0000-000000000000",
+            "instanceId": "00000000-0000-0000-0000-000000000000",
+            "topic": "",
+            "name": "inspection_measured_mm",
+            "unit": "mm",
+            "dataType": "json",
+            "schemaId": "4f9b2dd8-1f48-5adc-80ad-a1d334b45ccf",
+            "skipParentKey": true,
+            "topicExpression": "devicehub.alias.{device}.inspection_measured_mm",
+            "nestedInstanceId": null,
+            "nestedModelId": null
+          },
+          {
+            "id": "ecd70ab4-75ee-5d63-bd6b-db1c52dbe23d",
+            "modelId": "33f88f40-bbb3-4f63-b7d7-52bc364d8464",
+            "parentId": "00000000-0000-0000-0000-000000000000",
+            "instanceId": "00000000-0000-0000-0000-000000000000",
+            "topic": "",
+            "name": "inspection_lower_mm",
+            "unit": "mm",
+            "dataType": "json",
+            "schemaId": "669b500d-2d7c-5a56-9b85-3d2db61cd4f8",
+            "skipParentKey": true,
+            "topicExpression": "devicehub.alias.{device}.inspection_lower_mm",
+            "nestedInstanceId": null,
+            "nestedModelId": null
+          },
+          {
+            "id": "83a8f29e-bf72-5049-883d-d315b27bd815",
+            "modelId": "33f88f40-bbb3-4f63-b7d7-52bc364d8464",
+            "parentId": "00000000-0000-0000-0000-000000000000",
+            "instanceId": "00000000-0000-0000-0000-000000000000",
+            "topic": "",
+            "name": "inspection_upper_mm",
+            "unit": "mm",
+            "dataType": "json",
+            "schemaId": "ae42b8f3-c461-5f4e-b726-93db10b50f0b",
+            "skipParentKey": true,
+            "topicExpression": "devicehub.alias.{device}.inspection_upper_mm",
+            "nestedInstanceId": null,
+            "nestedModelId": null
+          },
+          {
+            "id": "8e79638a-fded-5df6-b77d-896e6cd26267",
+            "modelId": "33f88f40-bbb3-4f63-b7d7-52bc364d8464",
+            "parentId": "00000000-0000-0000-0000-000000000000",
+            "instanceId": "00000000-0000-0000-0000-000000000000",
+            "topic": "",
+            "name": "inspection_attempt",
+            "unit": "",
+            "dataType": "json",
+            "schemaId": "68e77772-cc00-54f4-94f7-5a35b752ab6c",
+            "skipParentKey": true,
+            "topicExpression": "devicehub.alias.{device}.inspection_attempt",
+            "nestedInstanceId": null,
+            "nestedModelId": null
+          },
+          {
+            "id": "a2d8a073-33f5-5835-bddc-223e6970a520",
+            "modelId": "33f88f40-bbb3-4f63-b7d7-52bc364d8464",
+            "parentId": "00000000-0000-0000-0000-000000000000",
+            "instanceId": "00000000-0000-0000-0000-000000000000",
+            "topic": "",
+            "name": "inspection_rejected",
+            "unit": "",
+            "dataType": "json",
+            "schemaId": "4d71a2bc-9507-5bf0-b102-4b26dd1ec9f9",
+            "skipParentKey": true,
+            "topicExpression": "devicehub.alias.{device}.inspection_rejected",
+            "nestedInstanceId": null,
+            "nestedModelId": null
           }
         ],
         "hierarchyNodes": [
@@ -29416,7 +29749,7 @@
           {
             "id": "894c2304-2825-5409-b4bb-038ad4a91d04",
             "modelId": "33f88f40-bbb3-4f63-b7d7-52bc364d8464",
-            "position": 52,
+            "position": 58,
             "parentId": "59b08caa-a48e-4d47-a53f-2d9e1991470e",
             "name": "cycle_progress",
             "isFolder": false,
@@ -29427,7 +29760,7 @@
           {
             "id": "785e50c5-6bfe-5c69-b651-9eb06ae81587",
             "modelId": "33f88f40-bbb3-4f63-b7d7-52bc364d8464",
-            "position": 53,
+            "position": 59,
             "parentId": "59b08caa-a48e-4d47-a53f-2d9e1991470e",
             "name": "cycle_length_s",
             "isFolder": false,
@@ -29438,7 +29771,7 @@
           {
             "id": "f32289d5-6190-5be2-9487-36356e4b787e",
             "modelId": "33f88f40-bbb3-4f63-b7d7-52bc364d8464",
-            "position": 54,
+            "position": 60,
             "parentId": "59b08caa-a48e-4d47-a53f-2d9e1991470e",
             "name": "cycle_input_units",
             "isFolder": false,
@@ -29449,7 +29782,7 @@
           {
             "id": "727d37dc-ce35-53e6-bcbf-74ce6f055a96",
             "modelId": "33f88f40-bbb3-4f63-b7d7-52bc364d8464",
-            "position": 55,
+            "position": 61,
             "parentId": "59b08caa-a48e-4d47-a53f-2d9e1991470e",
             "name": "cycle_input_gap",
             "isFolder": false,
@@ -29460,11 +29793,77 @@
           {
             "id": "19c1619f-c23e-523f-b3a7-357280f9aa40",
             "modelId": "33f88f40-bbb3-4f63-b7d7-52bc364d8464",
-            "position": 56,
+            "position": 62,
             "parentId": "59b08caa-a48e-4d47-a53f-2d9e1991470e",
             "name": "short_cycles",
             "isFolder": false,
             "attributeId": "24abfb9a-80de-5dc6-acd7-0a8372c76e98",
+            "attributeType": "dynamic",
+            "nodeType": "attribute"
+          },
+          {
+            "id": "a613b311-248b-594c-a828-8fa0d47ac6f2",
+            "modelId": "33f88f40-bbb3-4f63-b7d7-52bc364d8464",
+            "position": 52,
+            "parentId": "59b08caa-a48e-4d47-a53f-2d9e1991470e",
+            "name": "inspection_serial_seq",
+            "isFolder": false,
+            "attributeId": "950f888d-4945-5527-82a9-ec192124d353",
+            "attributeType": "dynamic",
+            "nodeType": "attribute"
+          },
+          {
+            "id": "cb84030c-b35c-54ef-8421-ec3982ffbc0d",
+            "modelId": "33f88f40-bbb3-4f63-b7d7-52bc364d8464",
+            "position": 53,
+            "parentId": "59b08caa-a48e-4d47-a53f-2d9e1991470e",
+            "name": "inspection_measured_mm",
+            "isFolder": false,
+            "attributeId": "16c8efbb-c0ff-5ad7-baf3-3d7640806e3b",
+            "attributeType": "dynamic",
+            "nodeType": "attribute"
+          },
+          {
+            "id": "fba63db5-057e-5ab8-b024-48d8115192b7",
+            "modelId": "33f88f40-bbb3-4f63-b7d7-52bc364d8464",
+            "position": 54,
+            "parentId": "59b08caa-a48e-4d47-a53f-2d9e1991470e",
+            "name": "inspection_lower_mm",
+            "isFolder": false,
+            "attributeId": "ecd70ab4-75ee-5d63-bd6b-db1c52dbe23d",
+            "attributeType": "dynamic",
+            "nodeType": "attribute"
+          },
+          {
+            "id": "23272e87-1dcf-5ac2-b5fc-a67996433f46",
+            "modelId": "33f88f40-bbb3-4f63-b7d7-52bc364d8464",
+            "position": 55,
+            "parentId": "59b08caa-a48e-4d47-a53f-2d9e1991470e",
+            "name": "inspection_upper_mm",
+            "isFolder": false,
+            "attributeId": "83a8f29e-bf72-5049-883d-d315b27bd815",
+            "attributeType": "dynamic",
+            "nodeType": "attribute"
+          },
+          {
+            "id": "6bcc50e1-6e3f-5077-b7fb-584fed98384a",
+            "modelId": "33f88f40-bbb3-4f63-b7d7-52bc364d8464",
+            "position": 56,
+            "parentId": "59b08caa-a48e-4d47-a53f-2d9e1991470e",
+            "name": "inspection_attempt",
+            "isFolder": false,
+            "attributeId": "8e79638a-fded-5df6-b77d-896e6cd26267",
+            "attributeType": "dynamic",
+            "nodeType": "attribute"
+          },
+          {
+            "id": "3aa266d5-90ce-57db-bbe0-a09d53e5db53",
+            "modelId": "33f88f40-bbb3-4f63-b7d7-52bc364d8464",
+            "position": 57,
+            "parentId": "59b08caa-a48e-4d47-a53f-2d9e1991470e",
+            "name": "inspection_rejected",
+            "isFolder": false,
+            "attributeId": "a2d8a073-33f5-5835-bddc-223e6970a520",
             "attributeType": "dynamic",
             "nodeType": "attribute"
           }
@@ -30041,6 +30440,54 @@
             "InstanceID": "00000000-0000-0000-0000-000000000000",
             "Name": "short_cycles",
             "Schema": "{\"short_cycles\":\"$.value\"}",
+            "SchemaType": "json"
+          },
+          {
+            "ID": "8f036bd3-76e7-57a6-a011-8c543bc52e50",
+            "ModelID": "33f88f40-bbb3-4f63-b7d7-52bc364d8464",
+            "InstanceID": "00000000-0000-0000-0000-000000000000",
+            "Name": "inspection_serial_seq",
+            "Schema": "{\"inspection_serial_seq\":\"$.value\"}",
+            "SchemaType": "json"
+          },
+          {
+            "ID": "4f9b2dd8-1f48-5adc-80ad-a1d334b45ccf",
+            "ModelID": "33f88f40-bbb3-4f63-b7d7-52bc364d8464",
+            "InstanceID": "00000000-0000-0000-0000-000000000000",
+            "Name": "inspection_measured_mm",
+            "Schema": "{\"inspection_measured_mm\":\"$.value\"}",
+            "SchemaType": "json"
+          },
+          {
+            "ID": "669b500d-2d7c-5a56-9b85-3d2db61cd4f8",
+            "ModelID": "33f88f40-bbb3-4f63-b7d7-52bc364d8464",
+            "InstanceID": "00000000-0000-0000-0000-000000000000",
+            "Name": "inspection_lower_mm",
+            "Schema": "{\"inspection_lower_mm\":\"$.value\"}",
+            "SchemaType": "json"
+          },
+          {
+            "ID": "ae42b8f3-c461-5f4e-b726-93db10b50f0b",
+            "ModelID": "33f88f40-bbb3-4f63-b7d7-52bc364d8464",
+            "InstanceID": "00000000-0000-0000-0000-000000000000",
+            "Name": "inspection_upper_mm",
+            "Schema": "{\"inspection_upper_mm\":\"$.value\"}",
+            "SchemaType": "json"
+          },
+          {
+            "ID": "68e77772-cc00-54f4-94f7-5a35b752ab6c",
+            "ModelID": "33f88f40-bbb3-4f63-b7d7-52bc364d8464",
+            "InstanceID": "00000000-0000-0000-0000-000000000000",
+            "Name": "inspection_attempt",
+            "Schema": "{\"inspection_attempt\":\"$.value\"}",
+            "SchemaType": "json"
+          },
+          {
+            "ID": "4d71a2bc-9507-5bf0-b102-4b26dd1ec9f9",
+            "ModelID": "33f88f40-bbb3-4f63-b7d7-52bc364d8464",
+            "InstanceID": "00000000-0000-0000-0000-000000000000",
+            "Name": "inspection_rejected",
+            "Schema": "{\"inspection_rejected\":\"$.value\"}",
             "SchemaType": "json"
           }
         ]

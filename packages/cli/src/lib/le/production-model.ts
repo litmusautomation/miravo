@@ -1,5 +1,6 @@
 import { PRODUCTION_MEMBERS, plantStationMemberDefs } from "@miravo/core";
 import type { AssetModel, MemberDefinition, MiravoTemplate } from "@miravo/shared";
+import { EngineeringUnitSchema } from "@miravo/shared";
 
 type InjectedMembers = ReadonlyMap<string, MemberDefinition>;
 
@@ -18,7 +19,12 @@ function injectedMembers(template: MiravoTemplate, id: string): InjectedMembers 
 function withMembers(model: AssetModel, injected: InjectedMembers): AssetModel {
   const members = { ...model.members };
   for (const [name, def] of injected)
-    members[name] = { kind: "variable", data_type: def.dataType, access: "read" };
+    members[name] = {
+      kind: "variable",
+      data_type: def.dataType,
+      access: "read",
+      ...(def.unit ? { unit: EngineeringUnitSchema.parse(def.unit) } : {}),
+    };
   return { ...model, members };
 }
 
