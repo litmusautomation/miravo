@@ -40,6 +40,10 @@ parameters:
     unit: kW
 
 inputs:
+  demand_cfm:
+    default: 0
+    unit: cfm
+    description: "Machine draw on the internal header. Bind each consumer's air_demand_cfm here, or on the shared air system instead when using header_pressure_in."
   header_pressure_in:
     default: -1
     unit: bar
@@ -197,6 +201,9 @@ members:
         - weight: "2.0 * ($param.unload_pressure - $param.load_pressure)"
           input:
             member: compressor_load_tag
+        - weight: "-2.0 * ($param.unload_pressure - $param.load_pressure) / $param.rated_cfm"
+          input:
+            port: demand_cfm
         - weight: "$param.unload_pressure - $param.load_pressure"
           input:
             generator:

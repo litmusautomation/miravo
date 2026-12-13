@@ -84,7 +84,16 @@ areas:
       - name: Compressed-Air
         assets:
           # Shop air for the press and both robots, on a Modbus utility PLC. Mid-life.
-          - { model: air-compressor, id: compressor-001, protocol_scope: [modbus], starting_hours: 4500, parameters: { rated_cfm: 120, rated_pressure: 8.5 } }
+          - model: air-compressor
+            id: compressor-001
+            protocol_scope: [modbus]
+            starting_hours: 4500
+            parameters: { rated_cfm: 120, rated_pressure: 8.5 }
+            inputs:
+              demand_cfm:
+                - { asset: robot-transfer, member: air_demand_cfm }
+                - { asset: press-op40, member: air_demand_cfm }
+                - { asset: robot-pack, member: air_demand_cfm }
       - name: Process-Cooling
         assets:
           # Machine coolant for both CNCs. A packaged chiller skid run by its own Siemens S7 PLC.
