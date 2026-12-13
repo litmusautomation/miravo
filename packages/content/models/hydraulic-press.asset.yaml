@@ -102,7 +102,7 @@ members:
     access: readwrite
     default: true
 
-  stroke_clock:
+  standalone_phase_time_s:
     kind: variable
     data_type: Double
     access: read
@@ -124,7 +124,7 @@ members:
     eu_range: [0, 1]
     generator:
       type: expression
-      expression: "max($port.cycle_progress, 0) + clamp(-$port.cycle_progress, 0, 1) * run_command * stroke_clock / 10.7"
+      expression: "max($port.cycle_progress, 0) + clamp(-$port.cycle_progress, 0, 1) * run_command * standalone_phase_time_s / 10.7"
 
   stroke_engaged:
     kind: variable

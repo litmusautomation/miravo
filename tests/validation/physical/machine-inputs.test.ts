@@ -212,6 +212,27 @@ test("CNC recipes cut then finish; a failed pump trips on retained heat and reco
   expect(cnc.read("coolant_temp")).toBeLessThan(30);
 });
 
+test("a hot sump keeps requesting cooling while stopped and trips only on restart", async () => {
+  const cnc = await machine("cnc-spindle", { cycle_progress: 0.2, cooling_flow_m3h: 0 }, {}, 100);
+  for (let i = 0; i < 6000; i++) {
+    cnc.tick();
+    if (Number(cnc.read("sump_temp")) >= 36.99) break;
+  }
+  expect(cnc.read("sump_temp")).toBeLessThan(37);
+  cnc.command(false);
+  cnc.tick(10);
+  expect(cnc.read("spindle_speed_reference")).toBe(0);
+  expect(cnc.faults?.has("coolant_overtemp")).toBe(false);
+  expect(cnc.read("cooling_demand_kw")).toBeGreaterThan(9);
+  cnc.tick(60);
+  expect(cnc.read("running")).toBe(false);
+  expect(cnc.read("sump_temp")).toBeGreaterThan(37);
+  expect(cnc.faults?.has("coolant_overtemp")).toBe(false);
+  cnc.command(true);
+  cnc.tick(5);
+  expect(cnc.faults?.has("coolant_overtemp")).toBe(true);
+});
+
 test("a paused bound press retains the workpiece without moving or refilling the clamp", async () => {
   const press = await machine("hydraulic-press", { cycle_progress: 0.75, cycle_length_s: 35 });
   press.tick(5);

@@ -94,7 +94,7 @@ members:
     default: true
 
   # --- Speed control chain ---
-  standalone_speed:
+  standalone_speed_setpoint:
     kind: variable
     data_type: Double
     access: read
@@ -132,7 +132,7 @@ members:
     generator:
       type: expression
       expression: >-
-        clamp(-$port.cycle_progress, 0, 1) * standalone_speed + clamp(1 + $port.cycle_progress, 0, 1)
+        clamp(-$port.cycle_progress, 0, 1) * standalone_speed_setpoint + clamp(1 + $port.cycle_progress, 0, 1)
         * (8000 + 2500 * finishing - clamp($port.product_id - 1, 0, 1) * (500 + 500 * finishing))
 
   spindle_speed_reference:
@@ -177,7 +177,7 @@ members:
     default: false
 
   # --- Process variables ---
-  standalone_load:
+  standalone_load_demand:
     kind: variable
     data_type: Double
     access: read
@@ -217,7 +217,7 @@ members:
                 generator:
                   type: expression
                   expression: >-
-                    clamp(-$port.cycle_progress, 0, 1) * standalone_load + clamp(1 + $port.cycle_progress, 0, 1)
+                    clamp(-$port.cycle_progress, 0, 1) * standalone_load_demand + clamp(1 + $port.cycle_progress, 0, 1)
                     * (65 - 47 * finishing - clamp($port.product_id - 1, 0, 1) * (3 - finishing))
             - weight: 1.0
               input:
@@ -855,7 +855,7 @@ faults:
   - name: coolant_overtemp
     production_effect: stop
     trigger:
-      condition: "sump_temp > 37"
+      condition: "sump_temp > 37 AND spindle_speed_reference > 0"
       rate_per_hour: 360000
     effects:
       spindle_speed_feedback: { multiplier: 0, duration_s: 60 }
