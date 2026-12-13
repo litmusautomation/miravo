@@ -4,6 +4,7 @@ const site = "acme-detroit";
 interface Twin {
   id: string;
   name: string;
+  dynamicAttributes: { unit: string }[];
   staticAttributes: { key: string; value: string }[];
 }
 
@@ -71,6 +72,12 @@ export function bindDetroitIdentity<T>(source: T, miravoId: string): T {
       ids.add(twin.id);
       const isInstance = group === instances;
       if (isInstance) requireExport(names.delete(twin.name));
+      requireExport(Array.isArray(twin.dynamicAttributes));
+      // Edge validates twin units separately from the original DeviceHub engineering units.
+      for (const attr of twin.dynamicAttributes) {
+        requireExport(typeof attr.unit === "string");
+        attr.unit = attr.unit.replaceAll("%", "pct").replaceAll("/", "Per");
+      }
       const markers = twin.staticAttributes.filter((attr) => attr.key === "miravo");
       const expected = isInstance ? assetMarker(exportId, twin.name) : `${exportId}:${site}`;
       requireExport(markers.length === 1 && markers[0]?.value === expected);

@@ -19,6 +19,7 @@ interface Attribute {
   parentId: string;
   name: string;
   topicExpression: string;
+  unit: string;
 }
 
 interface Template {
@@ -92,7 +93,7 @@ test("external TSDB preview changes only the eleven routes and two masked connec
   }
 });
 
-test("external TSDB upload binds every owner and fills only the two event database passwords", async () => {
+test("external TSDB upload binds owners, encodes twin units and fills the two event passwords", async () => {
   const dir = await mkdtemp(join(tmpdir(), "detroit-upload-"));
   const output = join(dir, "import.json");
   const id = crypto.randomUUID();
@@ -135,6 +136,11 @@ test("external TSDB upload binds every owner and fills only the two event databa
       connector.config = JSON.stringify({ ...config, password });
     }
     const { devicehub, dtwin, analytics2, stats, cc } = bound;
+    for (const twin of [...dtwin.models, ...dtwin.instances]) {
+      for (const attr of twin.dynamicAttributes) {
+        attr.unit = attr.unit === "%" ? "pct" : attr.unit.split("/").join("Per");
+      }
+    }
     expect(upload).toEqual({ devicehub, dtwin, analytics2, stats, cc });
     expect((await render(id, password)).exitCode).not.toBe(0);
   } finally {
@@ -320,6 +326,7 @@ test("rejects a Modbus string subscription with no register source", () => {
     id: crypto.randomUUID(),
     parentId: "00000000-0000-0000-0000-000000000000",
     name: "health_state",
+    unit: "",
     topicExpression: "devicehub.alias.{device}.health_state",
   };
   const reject = () =>

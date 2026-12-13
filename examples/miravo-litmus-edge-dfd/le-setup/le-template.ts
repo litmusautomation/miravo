@@ -82,9 +82,13 @@ function checkComponents(data: unknown) {
   if (
     !Array.isArray(components) ||
     components.some((c) => !c?.name || c.status !== "completed" || c.error) ||
-    ["cc", "analytics2", "devicehub", "dtwin", "stats"].some(
-      (name) => components.filter((c) => c.name === name).length !== 1,
-    )
+    [
+      ["cc", "Cloud Connectors"],
+      ["analytics2", "Analytics"],
+      ["devicehub", "Device Hub"],
+      ["dtwin", "Digital Twins"],
+      ["stats", "Stats"],
+    ].some((names) => components.filter((c) => names.includes(c.name)).length !== 1)
   ) {
     throw new FatalError(`Incomplete template or Integration component report. ${recovery}`);
   }

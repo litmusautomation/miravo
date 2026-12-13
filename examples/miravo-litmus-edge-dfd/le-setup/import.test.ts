@@ -17,6 +17,21 @@ afterEach(() => {
   for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true });
 });
 
+test("Edge accepts the bound twin units without changing the engineering source", () => {
+  for (const group of ["models", "instances"] as const) {
+    const units = template.dtwin[group].flatMap((t) => t.dynamicAttributes.map((a) => a.unit));
+    expect(units).toContain("pct");
+    expect(units).toContain("mmPers");
+    expect(units.some((u) => /[%/]/.test(u))).toBe(false);
+    expect(
+      source.dtwin[group].some((t) => t.dynamicAttributes.some((a) => a.unit === "mm/s")),
+    ).toBe(true);
+  }
+  expect(template.devicehub.Devs.map(({ Registers }) => Registers)).toEqual(
+    source.devicehub.Devs.map(({ Registers }) => Registers),
+  );
+});
+
 function inventory(t: typeof template) {
   return t.devicehub.Devs.map(({ Dev }) => ({
     ID: Dev.id,
@@ -98,8 +113,8 @@ class Edge extends LEClient {
     const cc =
       this.outcome === "failed"
         ? { name: "cc", status: "failed", error: `already exists ${password}` }
-        : { name: "cc", status: "completed" };
-    const components = ["devicehub", "analytics2", "stats", "dtwin"].map((name) => ({
+        : { name: "Cloud Connectors", status: "completed" };
+    const components = ["Device Hub", "Analytics", "Stats", "Digital Twins"].map((name) => ({
       name,
       status: "completed",
     }));
