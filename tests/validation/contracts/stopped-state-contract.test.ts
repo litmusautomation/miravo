@@ -35,6 +35,7 @@ interface StoppedModelCase {
   readonly name: string;
   readonly path: string;
   readonly stopAnchors: readonly string[];
+  readonly zeroWhenStopped?: readonly string[];
   readonly settleTicks: number;
   readonly setStopped: (runtime: AssetRuntime, assetId: string) => void;
 }
@@ -187,6 +188,7 @@ const MODEL_CASES: readonly StoppedModelCase[] = [
     name: "storage-tank",
     path: modelPath("storage-tank"),
     stopAnchors: ["fill_command", "outlet_valve_position"],
+    zeroWhenStopped: ["valve_flow_lps", "inflow_rate", "outflow_rate"],
     settleTicks: 80,
     setStopped(runtime, assetId) {
       runtime.setMemberValue(assetId, "fill_command", false);
@@ -728,16 +730,21 @@ function getNumericParameters(
 
 describe("Validation Contracts: Stopped State", () => {
   for (const modelCase of MODEL_CASES) {
-    test(`${modelCase.name}: top-level stop-controlled gates resolve to exact disabled values`, async () => {
+    test(`${modelCase.name}: stop-controlled outputs and nested gates resolve to exact disabled values`, async () => {
       const { graph, model, runtime, scheduler } = await createModelStack(modelCase.path);
       const assetId = getAssetId(graph);
       const stopAnchors = new Set(modelCase.stopAnchors);
       const dependencies = buildDependencyMap(model);
       const gateContracts = getStopControlledGateContracts(model, dependencies, stopAnchors);
 
+      const nestedGateContracts = getNestedStopControlledGateContracts(
+        model,
+        dependencies,
+        stopAnchors,
+      );
+      const zeroWhenStopped = modelCase.zeroWhenStopped ?? [];
       expect(
-        gateContracts.length +
-          getNestedStopControlledGateContracts(model, dependencies, stopAnchors).length,
+        gateContracts.length + nestedGateContracts.length + zeroWhenStopped.length,
       ).toBeGreaterThan(0);
 
       modelCase.setStopped(runtime, assetId);
@@ -748,21 +755,10 @@ describe("Validation Contracts: Stopped State", () => {
         expect(getProcessValue(graph, assetId, gate.memberName)).toBe(gate.disabledValue);
         expect(getObservedValue(graph, assetId, gate.memberName)).toBe(gate.disabledValue);
       }
-    });
-
-    test(`${modelCase.name}: nested stop-controlled gate nodes resolve to exact disabled values`, async () => {
-      const { graph, model, runtime, scheduler } = await createModelStack(modelCase.path);
-      const assetId = getAssetId(graph);
-      const stopAnchors = new Set(modelCase.stopAnchors);
-      const dependencies = buildDependencyMap(model);
-      const nestedGateContracts = getNestedStopControlledGateContracts(
-        model,
-        dependencies,
-        stopAnchors,
-      );
-
-      modelCase.setStopped(runtime, assetId);
-      runTicks(scheduler, modelCase.settleTicks);
+      for (const member of zeroWhenStopped) {
+        expect(getProcessValue(graph, assetId, member)).toBe(0);
+        expect(getObservedValue(graph, assetId, member)).toBe(0);
+      }
 
       const node = graph.getNode(assetId);
       if (!node) throw new Error(`Missing node "${assetId}".`);
