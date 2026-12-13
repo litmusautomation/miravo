@@ -34,6 +34,7 @@ async function hydraulics(timeMultiplier = 1, maxSubsteps = 60) {
   }
   return {
     runtime,
+    scheduler,
     valveCanStick(id: string) {
       const node = graph.getNode(id);
       const condition = runtime
@@ -233,27 +234,33 @@ test("a pump slows on low stock without throttling its measured draw twice", asy
   expect(read("sump", "inventory_percent") * 10 + delivered).toBeCloseTo(500, 6);
 });
 
+async function smallSump(multiplier: number, maxSubsteps = 60) {
+  const rig = await hydraulics(multiplier, maxSubsteps);
+  const { runtime } = rig;
+  runtime.spawn("storage-tank", 1, {
+    assetName: "sump",
+    parameterOverrides: { metered: 1, nameplate_volume_l: 100 },
+    inputBindings: { draw_a_m3h: { asset: "pump", member: "flow_rate" } },
+  });
+  runtime.spawn("centrifugal-pump", 1, {
+    assetName: "pump",
+    parameterOverrides: { flow_follow: 1, rated_flow: 200, flow_setpoint_m3h: 200 },
+    inputBindings: {
+      source_level_pct: { asset: "sump", member: "inventory_percent" },
+      source_available_lps: { asset: "sump", member: "available_lps" },
+    },
+  });
+  runtime.spawn("storage-tank", 1, {
+    assetName: "sink",
+    parameterOverrides: { metered: 1, nameplate_volume_l: 1000 },
+    inputBindings: { supply_a_m3h: { asset: "pump", member: "flow_rate" } },
+  });
+  return rig;
+}
+
 for (const multiplier of [1, 120]) {
   test(`pump rundown cannot supply more than the small sump releases at ${multiplier}×`, async () => {
-    const { runtime, run, read } = await hydraulics(multiplier);
-    runtime.spawn("storage-tank", 1, {
-      assetName: "sump",
-      parameterOverrides: { metered: 1, nameplate_volume_l: 100 },
-      inputBindings: { draw_a_m3h: { asset: "pump", member: "flow_rate" } },
-    });
-    runtime.spawn("centrifugal-pump", 1, {
-      assetName: "pump",
-      parameterOverrides: { flow_follow: 1, rated_flow: 200, flow_setpoint_m3h: 200 },
-      inputBindings: {
-        source_level_pct: { asset: "sump", member: "inventory_percent" },
-        source_available_lps: { asset: "sump", member: "available_lps" },
-      },
-    });
-    runtime.spawn("storage-tank", 1, {
-      assetName: "sink",
-      parameterOverrides: { metered: 1, nameplate_volume_l: 1000 },
-      inputBindings: { supply_a_m3h: { asset: "pump", member: "flow_rate" } },
-    });
+    const { run, read } = await smallSump(multiplier);
     run(multiplier === 1 ? 120 : 2);
     const delivered = 10 * read("sink", "inventory_percent") - 500;
     expect(delivered).toBeGreaterThan(44);
@@ -262,6 +269,84 @@ for (const multiplier of [1, 120]) {
     expect(read("pump", "flow_rate")).toBe(0);
   });
 }
+
+test("pump deliveries and outstanding offers keep their litres when the step changes", async () => {
+  const { run, read, scheduler } = await smallSump(1, 1);
+  run(2);
+  expect(read("pump", "flow_rate") / 3.6).toBeCloseTo(9, 6);
+  for (const step of [10, 0.5, 3, 1]) {
+    const before = read("sump", "inventory_percent");
+    const volume = (read("pump", "flow_rate") / 3.6) * read("sump", "integration_step_s");
+    const offer = read("sump", "available_lps") * read("sump", "integration_step_s");
+    scheduler.setTimeMultiplier(step);
+    run(1);
+    expect(read("sump", "inventory_percent")).toBeCloseTo(before - volume, 6);
+    expect((read("pump", "flow_rate") / 3.6) * step).toBeLessThanOrEqual(offer + 1e-8);
+    expect(read("sump", "inventory_percent") + 10 * read("sink", "inventory_percent")).toBeCloseTo(
+      550,
+      6,
+    );
+  }
+  run(120);
+  expect(read("pump", "flow_rate")).toBe(0);
+  expect(read("sump", "inventory_percent")).toBeGreaterThanOrEqual(5);
+  expect(read("sump", "inventory_percent") + 10 * read("sink", "inventory_percent")).toBeCloseTo(
+    550,
+    6,
+  );
+});
+
+test("gravity credits and delayed debits match across longer and shorter substeps", async () => {
+  const { runtime, scheduler, run, read } = await hydraulics(1, 1);
+  runtime.spawn("storage-tank", 1, {
+    assetName: "source",
+    parameterOverrides: { metered: 1, nameplate_volume_l: 100 },
+    inputBindings: { draw_lps: { asset: "sink", member: "transfer_lps" } },
+  });
+  runtime.spawn("storage-tank", 1, {
+    assetName: "sink",
+    parameterOverrides: {
+      metered: 1,
+      nameplate_volume_l: 1000,
+      inlet_control: 1,
+      max_inflow_lps: 100,
+    },
+    inputBindings: { source_available_lps: { asset: "source", member: "available_lps" } },
+  });
+  run(2);
+  expect(read("sink", "transfer_lps")).toBeCloseTo(9, 6);
+  for (const step of [10, 0.5, 5, 1]) {
+    scheduler.setTimeMultiplier(step);
+    run(1);
+    const pending = read("sink", "transfer_lps") * step;
+    expect(
+      read("source", "inventory_percent") + 10 * read("sink", "inventory_percent") - pending,
+    ).toBeCloseTo(550, 6);
+  }
+  run(150);
+  expect(read("source", "inventory_percent")).toBeCloseTo(5, 6);
+  expect(read("sink", "inventory_percent")).toBeCloseTo(54.5, 6);
+});
+
+test("a shorter settlement interval cannot clip an accepted 500 L gravity transfer", async () => {
+  const { runtime, scheduler, run, read } = await hydraulics(10, 1);
+  runtime.spawn("storage-tank", 1, {
+    assetName: "source",
+    parameterOverrides: { metered: 1 },
+    inputBindings: { draw_lps: { asset: "sink", member: "transfer_lps" } },
+  });
+  runtime.spawn("storage-tank", 1, {
+    assetName: "sink",
+    parameterOverrides: { metered: 1, inlet_control: 1, max_inflow_lps: 100 },
+    inputBindings: { source_available_lps: { asset: "source", member: "available_lps" } },
+  });
+  run(2);
+  expect(read("sink", "inventory_percent")).toBeCloseTo(55, 6);
+  scheduler.setTimeMultiplier(0.5);
+  run(1);
+  expect(read("source", "outflow_rate")).toBeCloseTo(1000, 6);
+  expect(read("source", "inventory_percent")).toBeCloseTo(45, 6);
+});
 
 test("two-second substeps report the partial spill on reaching capacity", async () => {
   const { runtime, run, read } = await hydraulics(2, 1);

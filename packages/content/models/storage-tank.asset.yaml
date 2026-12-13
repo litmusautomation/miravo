@@ -87,9 +87,9 @@ parameters:
 
 inputs:
   source_available_lps:
-    default: 100
+    default: -1
     unit: L/s
-    description: "Upstream available_lps for the controlled inlet. Bind the source draw_lps to this vessel's transfer_lps. Unbound assumes a utility supply."
+    description: "Upstream available_lps for the controlled inlet. Bind the source draw_lps to this vessel's transfer_lps. Unbound (-1) assumes a utility supply."
   supply_lps:
     default: 0
     unit: L/s
@@ -139,7 +139,7 @@ inputs:
     unit: L/s
     flow: out
     medium: water
-    description: "Measured draw, typically the downstream vessel's transfer_lps. Adds to outflow_rate."
+    description: "Measured draw, typically the downstream vessel's transfer_lps. Metered tanks settle all bound draw and supply rates over the originating substep, not the receiving one."
 
 methods:
   StartFill:
@@ -295,6 +295,7 @@ members:
           expression: "1"
 
   integration_step_s:
+    default: 0
     kind: variable
     data_type: Double
     access: read
@@ -302,6 +303,17 @@ members:
     generator:
       type: expression
       expression: "max(0.000001, elapsed_s - $prev.elapsed_s)"
+
+  # Port snapshots carry rates for the previous interval. Metered endpoints settle those litres
+  # over the current interval, even when the simulation speed changes with a transfer in flight.
+  port_rate_factor:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    generator:
+      type: expression
+      expression: "(1 - $param.metered) + $param.metered * min($prev.elapsed_s, $prev.integration_step_s) / integration_step_s"
 
   transfer_lps:
     kind: variable
@@ -313,7 +325,8 @@ members:
     generator:
       type: expression
       expression: >-
-        min((100 - $prev.inventory_percent) * $param.nameplate_volume_l / (100 * integration_step_s), min($port.source_available_lps, $param.max_inflow_lps * (
+        min((100 - $prev.inventory_percent) * $param.nameplate_volume_l / (100 * integration_step_s),
+        min(max(-$param.max_inflow_lps * $port.source_available_lps, $port.source_available_lps * port_rate_factor), $param.max_inflow_lps * (
         min($param.inlet_control, 2 - $param.inlet_control) * clamp((min($param.level_high_pct, $param.inlet_close_pct) - $prev.inventory_percent)
         / max(1, min($param.level_high_pct, $param.inlet_close_pct) - $param.level_low_pct), 0, 1)
         + max(0, $param.inlet_control - 1) * $prev.inlet_pump_demand_tag)))
@@ -335,12 +348,10 @@ members:
     data_type: Double
     access: read
     unit: L/s
-    eu_range: [0, 500]
     generator:
       type: expression
-      expression: "valve_flow_lps + $port.supply_lps + ($port.supply_a_m3h + $port.supply_b_m3h) / 3.6"
+      expression: "valve_flow_lps + port_rate_factor * ($port.supply_lps + ($port.supply_a_m3h + $port.supply_b_m3h) / 3.6)"
       min: 0
-      max: 500
 
   outlet_valve_fraction:
     kind: variable
@@ -359,16 +370,14 @@ members:
     data_type: Double
     access: read
     unit: L/s
-    eu_range: [0, 500]
     generator:
       type: expression
       expression: >-
         min(inflow_rate + $prev.inventory_percent * $param.nameplate_volume_l / (100 * integration_step_s),
         (1 - $param.metered) * $param.max_outflow_lps * outlet_valve_fraction +
         (($port.draw_a_m3h + $port.draw_b_m3h + $port.draw_c_m3h + $port.draw_d_m3h) / 3.6 + $port.draw_lps + $port.draw_lph / 3600)
-        * max($param.metered, clamp(($prev.inventory_percent - $param.level_low_pct / 3) / max(0.5, $param.level_low_pct * 2 / 3), 0, 1)))
+        * port_rate_factor * max($param.metered, clamp(($prev.inventory_percent - $param.level_low_pct / 3) / max(0.5, $param.level_low_pct * 2 / 3), 0, 1)))
       min: 0
-      max: 500
 
   leak_capacity_lps:
     kind: variable
@@ -390,7 +399,7 @@ members:
       type: expression
       expression: >-
         min(leak_capacity_lps, inflow_rate + $prev.inventory_percent * $param.nameplate_volume_l / (100 * integration_step_s)
-        - draw_rate_lps - $param.metered * $prev.available_lps * $param.outlet_count)
+        - draw_rate_lps - $param.metered * $prev.available_lps * port_rate_factor * $param.outlet_count)
       min: 0
 
   overflow_level_pct:
@@ -408,12 +417,11 @@ members:
     data_type: Double
     access: read
     unit: L/s
-    eu_range: [0, 500]
     generator:
       type: expression
       expression: >-
         min(inflow_rate - draw_rate_lps - leak_lps + $prev.inventory_percent * $param.nameplate_volume_l / (100 * integration_step_s)
-        - $param.metered * $prev.available_lps * $param.outlet_count,
+        - $param.metered * $prev.available_lps * port_rate_factor * $param.outlet_count,
         max(inflow_rate - draw_rate_lps - leak_lps - (100 - $prev.inventory_percent) * $param.nameplate_volume_l / (100 * integration_step_s),
         max(1.5 * clamp($prev.inventory_percent - overflow_level_pct, 0, 1),
         (1 - $param.metered) * min(1, $param.inlet_control) * $param.max_inflow_lps
@@ -425,7 +433,6 @@ members:
     data_type: Double
     access: read
     unit: L/s
-    eu_range: [0, 500]
     generator:
       type: expression
       expression: "draw_rate_lps + leak_lps + spill_lps"
@@ -435,19 +442,9 @@ members:
     data_type: Double
     access: read
     unit: L/s
-    eu_range: [-500, 500]
     generator:
-      type: weighted-sum
-      bias: 0
-      terms:
-        - weight: 1.0
-          input:
-            member: inflow_rate
-        - weight: -1.0
-          input:
-            member: outflow_rate
-      min: -500
-      max: 500
+      type: expression
+      expression: "inflow_rate - outflow_rate"
     observation_effects:
       - type: white_noise
         strength: 0.0002
@@ -491,7 +488,7 @@ members:
       type: expression
       expression: >-
         min((inventory_percent - $param.reserve_pct) * $param.nameplate_volume_l / (100 * $param.outlet_count * max(5, 4 * integration_step_s)),
-        (inventory_percent - $param.reserve_pct) * $param.nameplate_volume_l / (100 * $param.outlet_count * integration_step_s) - $prev.available_lps)
+        (inventory_percent - $param.reserve_pct) * $param.nameplate_volume_l / (100 * $param.outlet_count * integration_step_s) - $prev.available_lps * port_rate_factor)
         * clamp(elapsed_s / integration_step_s, 0, 1)
       min: 0
       max: 100

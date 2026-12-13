@@ -103,9 +103,9 @@ inputs:
     medium: water
     description: "level_percent of the tank this pump draws. The pump slows as it falls to source_cutout_pct + 10 and stops at source_cutout_pct. Unbound it holds 100 (no low-level cutout)."
   source_available_lps:
-    default: 100
+    default: -1
     unit: L/s
-    description: "Bind to available_lps on a finite source tank. Limits actual delivery even during shaft rundown. Unbound assumes unrestricted supply."
+    description: "Bind to a metered tank's available_lps. Its previous-step offer limits delivered litres even during shaft rundown or speed changes. Unbound (-1) means unrestricted supply."
   flow_demand_lps:
     default: 0
     unit: L/s
@@ -372,6 +372,38 @@ members:
       - type: quantize
         bits: 12
 
+  # A port sample belongs to the previous substep. Convert its rate to litres before limiting this step.
+  elapsed_s:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: s
+    default: 0
+    eu_range: [0, 1000000000000]
+    generator:
+      type: integrator
+      initial_value: 0
+      gain: 1
+      bias_rate: 0
+      min: 0
+      max: 1000000000000
+      wrap: false
+      wrap_at: null
+      input:
+        generator:
+          type: expression
+          expression: "1"
+
+  integration_step_s:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: s
+    default: 0
+    generator:
+      type: expression
+      expression: "elapsed_s - $prev.elapsed_s"
+
   flow_rate:
     kind: variable
     data_type: Double
@@ -385,7 +417,10 @@ members:
       input:
         generator:
           type: expression
-          expression: "min($param.rated_flow * speed_feedback / $param.rated_rpm, 3.6 * max(0, $port.source_available_lps))"
+          expression: >-
+            min($param.rated_flow * speed_feedback / $param.rated_rpm,
+            max(-$param.rated_flow * $port.source_available_lps,
+            3.6 * $port.source_available_lps * $prev.integration_step_s / max(0.000001, integration_step_s)))
     observation_effects:
       - type: white_noise
         strength: 0.002
