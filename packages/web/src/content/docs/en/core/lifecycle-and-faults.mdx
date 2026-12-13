@@ -39,7 +39,11 @@ Stages are an ordered list. The model author picks the names and the count. `dur
 
 Maintenance preserves operating hours. It restores a lifecycle stage, restarts the stage clock, keeps the asset's randomized stage durations, and ramps effects back over 60 simulated seconds. By default it also clears active faults and cancels pending precursors. Every maintenance action emits an `asset:maintenance` event (`reason: manual` or `scheduled`), which appears in the event log.
 
-To schedule preventive maintenance in the model, set `lifecycle.maintenance`. The first service happens one interval after spawn, even for assets created with `starting_hours`.
+Set at least one trigger in `lifecycle.maintenance`. Use positive delays. Each map needs at least one entry and must name stages or faults declared by the model.
+
+- `interval_hours` counts operating hours since spawn or service. The first interval excludes `starting_hours`.
+- `after_stage_hours: { advanced_wear: 2 }` schedules service after two operating hours in `advanced_wear`. If you also set an interval, the first trigger wins.
+- `repair_after_s: { spindle_seizure: 7200 }` counts simulated seconds from fault activation, even while stopped. The precursor does not count. The repair clock persists across restarts. While that fault is active, preventive service waits. At the first substep boundary after the delay, service restores the stage and clears only that fault. If it clears earlier, the timer ends. To stop production during repair, set `production_effect: stop` on the fault.
 
 ```yaml
 lifecycle:
@@ -104,7 +108,7 @@ A fault condition reads previous-step process values, before observation effects
 
 `trigger.lifecycle_stage` matches exactly one stage. Miravo checks it at each substep. A `bearing_wear` fault with `lifecycle_stage: early_wear` can trigger during `early_wear`. Once the asset reaches `degraded` or a later stage, an active fault still runs for its configured duration, but the trigger no longer matches. To cover several stages, add one fault per stage or replace `lifecycle_stage` with a `condition`. For an end-of-life failure, use `lifecycle_stage: critical` and omit `duration_s` so the fault holds until cleared. Choose a rate that makes the fault likely within the minimum `duration_hours` of the stage. The built-in CNC spindle has a critical-stage failure.
 
-`duration_s`, `onset_s`, and `recovery_s` are simulated seconds. The longest effect duration sets when the fault clears on its own. Leave out the duration for manual clearing, and leave out `onset_s` or `recovery_s` for an instant change. Ramps follow simulated time, not tick count.
+`duration_s`, `onset_s`, and `recovery_s` are simulated seconds. The longest effect duration sets when the fault clears on its own. Without a duration, the fault stays active until cleared manually or by maintenance. Omit `onset_s` or `recovery_s` for an instant change. Ramps follow simulated time, not tick count.
 
 On an object-form effect, `quality: bad` or `quality: uncertain` degrades the member's reported quality while the fault is active (the worse of this and the observation quality). The quality reaches the MQTT `quality` field and the OPC UA StatusCode. Modbus has no quality channel. Sparkplug uses the standard Int32 `Quality` property: good=192, uncertain/bad=0 (Sparkplug has no UNCERTAIN code). For example, `liquid_temperature: { multiplier: 0, quality: bad, duration_s: 900 }` models an open-circuit RTD.
 
@@ -130,7 +134,7 @@ faults:
 
 During the precursor there is no event, the `fault-active` and `fault-count` bindings do not change, and the drift shows up only in member values. Persisted state resumes the precursor after a restart. The precursor phase draws no random numbers.
 
-List each precursor member in the fault's `effects` too. The precursor ends at activation, or fades out as that effect's `onset_s` ramps in. Keep precursor magnitudes below the fault's. By default, `miravo inject` and `triggerFault` skip the precursor and activate the fault at once. Use `miravo inject pump-001 bearing_wear --gradual` to run the declared precursor first. The admin command accepts `gradual: true` on `triggerFault` through both `POST /api/commands` and `POST /api/view/commands`. Without a declared `precursor`, gradual injection fails with a hint to add one to the model. Repeating a gradual trigger during the ramp leaves its timer unchanged. `inject --clear`, a `clear-faults` method such as `ResetFault`, and maintenance cancel it.
+List each precursor member in the fault's `effects` too. The precursor ends at activation, or fades out as that effect's `onset_s` ramps in. Keep precursor magnitudes below the fault's. By default, `miravo inject` and `triggerFault` skip the precursor and activate the fault at once. Use `miravo inject pump-001 bearing_wear --gradual` to run the declared precursor first. The admin command accepts `gradual: true` on `triggerFault` through both `POST /api/commands` and `POST /api/view/commands`. Without a declared `precursor`, gradual injection fails with a hint to add one to the model. Repeating a gradual trigger during the ramp leaves its timer unchanged. `inject --clear`, a `clear-faults` method such as `ResetFault`, and maintenance that clears faults cancel it.
 
 For a visible gradual failure, raise the speed with `miravo speed 15`: the example's 1800 simulated seconds take two minutes before activation. The fault's own `duration_s` starts at activation, not at the beginning of the precursor.
 
@@ -196,7 +200,7 @@ curl -s -u admin:admin http://127.0.0.1:8080/api/commands \
 | Fault effect fields | `spike`, `multiplier`, `offset`, `quality`, `duration_s`, `onset_s`, `recovery_s` |
 | Fault precursor fields | `duration_s`, `effects` (per member `multiplier` and `offset`) |
 | Fault production effect | `production_effect`: `stop`, `{ derate }`, or `{ scrap }` |
-| Lifecycle maintenance | `interval_hours`, `restores_to` |
+| Lifecycle maintenance | `interval_hours`, `after_stage_hours`, `repair_after_s`, `restores_to` |
 | Maintenance method | `runtime.type: reset-lifecycle`, optional `stage` and `clear_faults` |
 | Fault state bindings | `fault-active`, `fault-count`, `active-fault-code`, `health-state` |
 | Lifecycle binding | `lifecycle-stage` |

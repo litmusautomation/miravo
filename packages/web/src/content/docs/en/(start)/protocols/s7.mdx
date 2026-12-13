@@ -76,7 +76,7 @@ Copy the DB number, byte offset and type from the live map. Miravo assigns one D
 | `Float`, `Double` | Big-endian float32 or float64 |
 | `String` | `STRING[254]` in Latin-1, with capacity and length bytes |
 
-Use MQTT or OPC UA for strings outside the S7 limit of 254 Latin-1 characters.
+Use MQTT or OPC UA for strings outside the S7 limit of 254 Latin-1 characters. S7 reserves the 256-byte slot for the flow-generated `last_serial_history` but omits the tag, including in Litmus Edge exports. Reads spanning that slot fail. Use `last_serial_seq` to identify the piece. A model-defined string of the same name still maps normally.
 
 ## Address and connection fixes
 

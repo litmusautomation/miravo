@@ -183,6 +183,10 @@ Every stage sets `unit` (the output unit, such as `roll`, `patch` or `pouch`), `
 
 By default, each source cycle starts a new lot of the product the `schedule` names. A schedule entry runs `lots` lots, then the next entry, and the rotation repeats. The lot id is `<lot_prefix>-<lot_seq>` with `lot_seq` as six digits, counted per flow from 1 (`PN-000001`). The lot keeps its product and id through every stage.
 
+To stop an entire flow on power loss, set `power_available: { asset: genset-001, member: grid_closed }` on the flow. Use an explicit asset ID with `count: 1`. The member must have good quality and read Boolean true or a finite number above 0.5. Otherwise all stations receive `power_loss`.
+
+A `batch` stage can set `minor_stops: { rate_per_hour: 3, mean_s: 40 }`. Both values must be positive. Stops occur at random per processing hour. Durations follow an exponential distribution in simulated seconds. The station resumes the interrupted cycle.
+
 A buffer holds FIFO runs of lots. Consecutive arrivals from the same lot join one run unless `serials` keeps each piece separate. When a stage hands off output, it picks a downstream stage whose `products` filter admits the product and whose buffer can accept the output. If several qualify, the most free buffer space wins, with ties going to the first declared. A rate stage routes each unit separately, so one lot can span sibling stages. If no stage has room, the station is `blocked` and holds its output. A consumer waiting for more of its lot accepts a chunk past capacity, so a buffer close to `take` does not deadlock the stage before it. The last stage hands its output out of the flow. When lots interleave in a rate stage's buffer, a station that has used up its run takes the lot at the head of the buffer instead of waiting for its own lot's next chunk, and its output for the first lot is still exactly the rounded share of its input. A stopped machine holds only the lots in its own buffer: a sibling stage carries on with the other lots.
 
 `buffer.expiry_s` scraps material that waited longer than that, for example a gel with a pot life. The wait counts from when the producing cycle finished, not from when the material reached the buffer, so output blocked behind a full buffer spoils on the same clock, and it is scrapped on time even while the producing station is off shift. A batch that finishes at shift close is ready from that moment. A stopped station still books earned output and retires completed work with nothing left to hand off, so it does not delay QA. Starting new work and handing off output still require the station to be allowed to run. Runs a station is drawing from are exempt. Expired units count once, in the consuming stage's first station `scrap_count`, in output units; the producer counts them as made.
@@ -216,9 +220,23 @@ Use one distinct station per stage, `mode: batch`, `take: 1`, `emit: 1` and whol
 | `last_serial_lot_id`, `last_serial_lot_seq`, `last_serial_product_code`, `last_serial_product_id` | Lot and product of that same piece, even after the next one starts |
 | `last_serial_history` | JSON array in process order, initially `[]`. Each step records `station`, `disposition` and the simulated seconds `started`, `finished` and `handedOff` |
 
-Scrap never advances or replaces a successful handoff. The `serial_id` format is `<run_id>:<serial_seq>`. The sequence starts at 1 and continues across lots within a run. Calculate OEE from station counts and durations, not sequence numbers. Snapshots can skip completions. Only the in-process `flow:serial` event reports every outcome, including scrap.
+Scrap never advances or replaces a successful handoff. The `serial_id` format is `<run_id>:<serial_seq>`. The sequence starts at 1 and continues across lots within a run. Calculate OEE from station counts and durations, not sequence numbers. Snapshots can skip completions. To capture every `flow:serial` event, including scrap, set `MIRAVO_SERIAL_JOURNAL` before [starting Miravo](/docs/cli/reference#miravo-start).
 
-Read full histories over MQTT or OPC UA. Modbus carries numeric sequences and product IDs but omits strings. S7 strings stop at 254 Latin-1 characters.
+Read full histories over MQTT or OPC UA. Modbus carries numeric sequences and product IDs but omits strings. S7 omits the generated `last_serial_history` because the JSON can exceed 254 Latin-1 characters.
+
+#### Stock and changeovers
+
+On the serial source only, `stock: { transfer_s: 60 }` supplies one lot of blanks. Reserving the last blank starts the transfer timer (positive, at most 86,400 simulated seconds). The next lot arrives when it expires. Check that `stock_remaining` equals `stock_received` minus `stock_consumed`.
+
+`shifts.changeovers` can target a serial station. Count good handoffs and scrap. Use `resets: [tool_wear_pct]` to restart a generated wear member at the tool change. When source cleaning and the tool change start together, the longer delay determines when production can resume.
+
+#### Dimensional inspection
+
+Configure exactly one `machining` stage and one later `inspection` stage on a serial flow. At machining completion, Miravo reads the numeric `wear_pct_member`. It adds wear × `drift_mm_per_pct` and Gaussian noise (`process_sigma_mm`) to the nominal dimension. Give `recipes` one entry per `product`, with positive `nominal_mm` and `tolerance_mm`.
+
+The gauge adds independent noise (`gauge_sigma_mm`). Both standard deviations and `recheck_mm` must be nonnegative. A positive recheck band on either side of either limit triggers one more full cycle. Only a final reading outside the limits causes dimensional rejection. Other scrap rules still apply.
+
+Read `inspection_serial_seq`, `inspection_measured_mm`, `inspection_lower_mm`, `inspection_upper_mm`, `inspection_attempt` and `inspection_rejected` together. They describe the last completed check, including rejects. History records the wear sample and all gauge attempts. The [Detroit example](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd) uses 40 and 42 mm hubs with a ±0.020 mm tolerance.
 
 ### Schedule and sanitation
 

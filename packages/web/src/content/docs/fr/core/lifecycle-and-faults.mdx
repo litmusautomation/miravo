@@ -39,7 +39,11 @@ Les étapes forment une liste ordonnée. L'auteur du modèle choisit les noms et
 
 La maintenance conserve les heures de fonctionnement. Elle rétablit une étape de cycle de vie, relance l'horloge de l'étape, conserve les durées d'étape aléatoires de l'asset et ramène les effets en 60 secondes simulées. Par défaut, elle efface aussi les défauts actifs et annule les précurseurs en attente. Chaque maintenance émet un événement `asset:maintenance` (`reason: manual` ou `scheduled`), visible dans le journal d'événements.
 
-Pour planifier une maintenance préventive dans le modèle, renseignez `lifecycle.maintenance`. La première intervention a lieu un intervalle après la création, même pour les assets créés avec `starting_hours`.
+Définissez au moins un déclencheur dans `lifecycle.maintenance`. Utilisez des délais strictement positifs. Chaque table doit contenir au moins une entrée et citer des étapes ou des défauts déclarés dans le modèle.
+
+- `interval_hours` compte les heures de fonctionnement depuis la création ou la dernière intervention. Le premier intervalle exclut `starting_hours`.
+- `after_stage_hours: { advanced_wear: 2 }` prévoit une intervention après deux heures de fonctionnement dans `advanced_wear`. Si vous définissez aussi un intervalle, la première échéance déclenche l'intervention.
+- `repair_after_s: { spindle_seizure: 7200 }` compte les secondes simulées depuis l'activation du défaut, même à l'arrêt. Le précurseur ne compte pas. Le compteur persiste au redémarrage. La maintenance préventive attend tant que ce défaut reste actif. À la première limite de sous-pas après le délai, l'intervention rétablit l'étape et efface uniquement ce défaut. S'il disparaît plus tôt, le compteur s'arrête. Pour arrêter la production pendant la réparation, définissez `production_effect: stop` sur le défaut.
 
 ```yaml
 lifecycle:
@@ -104,7 +108,7 @@ Une condition de défaut lit les valeurs de process du pas précédent, avant le
 
 `trigger.lifecycle_stage` correspond à une seule étape. Miravo vérifie cette condition à chaque sous-pas. Un défaut `bearing_wear` avec `lifecycle_stage: early_wear` peut se déclencher pendant `early_wear`. Quand l'asset atteint `degraded` ou une étape ultérieure, un défaut actif suit encore sa durée prévue, mais le déclencheur ne correspond plus. Pour couvrir plusieurs étapes, ajoutez un défaut par étape ou remplacez `lifecycle_stage` par une `condition`. Pour une panne de fin de vie, utilisez `lifecycle_stage: critical` et omettez `duration_s` pour que le défaut reste actif jusqu'à son effacement. Choisissez un taux qui rend la panne probable pendant la durée minimale `duration_hours` de l'étape. Le modèle intégré de broche CNC comporte une panne au stade critique.
 
-`duration_s`, `onset_s` et `recovery_s` sont des secondes simulées. L'effet le plus long fixe le moment où le défaut s'efface seul. Omettez la durée pour un effacement manuel, et omettez `onset_s` ou `recovery_s` pour un changement instantané. Les rampes suivent le temps simulé, pas le nombre de ticks.
+`duration_s`, `onset_s` et `recovery_s` sont des secondes simulées. L'effet le plus long fixe le moment où le défaut s'efface seul. Sans durée, le défaut reste actif jusqu'à son effacement manuel ou par la maintenance. Omettez `onset_s` ou `recovery_s` pour un changement instantané. Les rampes suivent le temps simulé, pas le nombre de ticks.
 
 Sur un effet en forme d'objet, `quality: bad` ou `quality: uncertain` dégrade la qualité rapportée du membre tant que le défaut est actif (la pire des deux entre ce réglage et la qualité d'observation). La qualité atteint le champ MQTT `quality` et le StatusCode OPC UA. Modbus n'a pas de canal de qualité. Sparkplug utilise la propriété Int32 standard `Quality` : good=192, uncertain/bad=0 (Sparkplug ne définit pas de code UNCERTAIN). Par exemple, `liquid_temperature: { multiplier: 0, quality: bad, duration_s: 900 }` modélise une sonde RTD en circuit ouvert.
 
@@ -130,7 +134,7 @@ faults:
 
 Pendant le précurseur, il n'y a aucun événement, les bindings `fault-active` et `fault-count` ne changent pas, et la dérive n'apparaît que dans les valeurs des membres. L'état persisté reprend le précurseur après un redémarrage. La phase de précurseur ne tire aucun nombre aléatoire.
 
-Listez aussi chaque membre du précurseur dans les `effects` du défaut. Le précurseur prend fin à l'activation, ou s'estompe pendant que le `onset_s` de cet effet monte. Gardez des amplitudes de précurseur inférieures à celles du défaut. Par défaut, `miravo inject` et `triggerFault` sautent le précurseur et activent le défaut immédiatement. Utilisez `miravo inject pump-001 bearing_wear --gradual` pour exécuter d'abord le précurseur déclaré. La commande admin accepte `gradual: true` sur `triggerFault` via `POST /api/commands` et `POST /api/view/commands`. Sans `precursor` déclaré, l'injection progressive échoue avec une indication pour en ajouter un au modèle. Répéter un déclenchement progressif pendant la rampe laisse son compteur inchangé. `inject --clear`, une méthode `clear-faults` comme `ResetFault` et la maintenance l'annulent.
+Listez aussi chaque membre du précurseur dans les `effects` du défaut. Le précurseur prend fin à l'activation, ou s'estompe pendant que le `onset_s` de cet effet monte. Gardez des amplitudes de précurseur inférieures à celles du défaut. Par défaut, `miravo inject` et `triggerFault` sautent le précurseur et activent le défaut immédiatement. Utilisez `miravo inject pump-001 bearing_wear --gradual` pour exécuter d'abord le précurseur déclaré. La commande admin accepte `gradual: true` sur `triggerFault` via `POST /api/commands` et `POST /api/view/commands`. Sans `precursor` déclaré, l'injection progressive échoue avec une indication pour en ajouter un au modèle. Répéter un déclenchement progressif pendant la rampe laisse son compteur inchangé. `inject --clear`, une méthode `clear-faults` comme `ResetFault` et les interventions qui effacent les défauts l'annulent.
 
 Pour rendre la panne progressive visible, augmentez la vitesse avec `miravo speed 15` : les 1800 secondes simulées de l'exemple prennent deux minutes avant l'activation. Le `duration_s` du défaut lui-même commence à l'activation, pas au début du précurseur.
 
@@ -196,7 +200,7 @@ curl -s -u admin:admin http://127.0.0.1:8080/api/commands \
 | Champs d'effet de défaut | `spike`, `multiplier`, `offset`, `quality`, `duration_s`, `onset_s`, `recovery_s` |
 | Champs de précurseur de défaut | `duration_s`, `effects` (par membre `multiplier` et `offset`) |
 | Effet de production d'un défaut | `production_effect` : `stop`, `{ derate }` ou `{ scrap }` |
-| Maintenance du cycle de vie | `interval_hours`, `restores_to` |
+| Maintenance du cycle de vie | `interval_hours`, `after_stage_hours`, `repair_after_s`, `restores_to` |
 | Méthode de maintenance | `runtime.type: reset-lifecycle`, `stage` et `clear_faults` en option |
 | Bindings d'état de défaut | `fault-active`, `fault-count`, `active-fault-code`, `health-state` |
 | Binding de cycle de vie | `lifecycle-stage` |

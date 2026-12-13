@@ -145,6 +145,26 @@ When the Console applies against a running Miravo, it uses the live manifest add
 
 S7 assets map to the `Siemens S7` driver: one DB per asset, `DB` tags at byte offsets and `DB(bit)` tags at byte × 10 + bit. Apply against a running factory reads DB numbers and offsets from the live manifest, which reflects the durable ledger. Offline export uses `planS7Layout` (`packages/protocols/s7/src/layout.ts`), the layout an empty ledger assigns: assets sorted by id get DB 1..n, and each asset's members, sorted by name, start on even bytes. A factory whose ledger kept removed members can differ, so apply S7 from the running factory. A single-model apply refuses S7 for an asset that is not running, since its DB number is assigned when it starts. The tag CSV adds a `DB` column, and its `pollingInterval` is in seconds.
 
+S7 reserves the generated `last_serial_history` slot but omits the tag. Rebuild the press and generator maps from the matching checkout. On a fresh Detroit map, `press-op40.state` moved from DB2 byte 1928 to byte 4040. Use the running manifest for a reused ledger.
+
+## Detroit observation paths
+
+```mermaid
+flowchart LR
+    P[Miravo: one coupled plant] -->|OPC UA, S7, Modbus TCP| D[Edge DeviceHub]
+    P -->|plain MQTT| M[Mosquitto] --> D
+    P -->|flow:serial| J[(SQLite completions)]
+    D --> T[Digital Twins] --> A[Six Analytics workspaces]
+    A -->|two event connectors| Q[(PostgreSQL)]
+    D --> H[(Edge history)]
+    H --> G[Grafana: four dashboards]
+    Q --> G
+```
+
+The [example setup and appliance instructions](../../../examples/miravo-litmus-edge-dfd/README.md) distinguish bundled first boot from offline address remapping. The bundled project owns fresh volumes and separates plant and operations networks. The appliance overlay skips bundled Edge and setup. It binds OPC UA, Modbus, S7, MQTT and PostgreSQL on `DETROIT_HOST` ports 14840, 1502, 1102, 11883 and 15432 by default. Its Grafana provisioning uses PostgreSQL history unless `LE_TSDB_URL` selects external time series.
+
+The v1 catalog joins by asset ID (`cnc-op10`), not display tag (`DET-L01-OP10`). Keep the UNS path, protocol, unit, run and clock with each observation. Use `observedAt` for plain MQTT and register samples. They have no source clock (`sourceAt: null`). `fixtures/edge-v1.json` captures startup samples across four protocols. Replay tests check recorded evidence, not current delivery. Compare fresh values and quality with independent wire reads. Missing MQTT samples alone do not prove downtime.
+
 ## Credential Resolution
 
 ```mermaid

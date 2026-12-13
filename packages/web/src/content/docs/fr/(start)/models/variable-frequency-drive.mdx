@@ -63,6 +63,8 @@ Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `
 
 ## Raccordements et réglages
 
+`schedule_min_hz` fixe la limite basse de la consigne de fréquence générée (0 à 40 Hz, par défaut 0). Elle ne neutralise ni un déclenchement ni une coupure. `power_available` vaut 1 par défaut. À 0, la puissance de sortie et la référence de fréquence tombent à zéro. La fréquence de sortie diminue de 12 Hz/s.
+
 Suivez l'[exemple de raccordement du variateur](/fr/docs/models/settings#raccordement-du-moteur-et-du-variateur) pour le relier à un [moteur à induction AC](/fr/docs/models/ac-induction-motor) ou à une [pompe centrifuge](/fr/docs/models/centrifugal-pump). Quand le variateur déclenche, l'équipement ralentit en roue libre. Utilisez `ResetFault` pour lever le déclenchement ou `Maintain` pour lever le déclenchement et remettre l'usure à zéro.
 
 ## Pages liées
