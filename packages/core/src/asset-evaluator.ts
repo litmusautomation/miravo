@@ -75,6 +75,22 @@ export function evaluateAsset(
     if (options.evaluateFaults) {
       faultEngine.evaluateFaults(node, model, assetRng, bus, options.elapsedSeconds);
       if (!runtime.hasAsset(assetId)) return "skipped";
+      const delays = node.activeFaults.size > 0 ? lifecycle.repairDelays(assetId) : undefined;
+      if (delays) {
+        for (const fault of node.activeFaults) {
+          const delay = delays[fault];
+          if (
+            typeof delay !== "number" ||
+            !faultEngine.advanceRepair(assetId, fault, delay, options.elapsedSeconds)
+          )
+            continue;
+          if (runtime.maintainAsset(assetId, { reason: "scheduled", clearFaults: false })) {
+            if (!runtime.hasAsset(assetId)) return "skipped";
+            faultEngine.clearFault(node, fault, bus);
+            if (!runtime.hasAsset(assetId)) return "skipped";
+          }
+        }
+      }
     }
 
     const observationChains = runtime.getObservationChains(assetId);

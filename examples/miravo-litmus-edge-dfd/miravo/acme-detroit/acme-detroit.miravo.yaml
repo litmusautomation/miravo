@@ -17,7 +17,11 @@ areas:
             id: cnc-op10
             protocol_scope: [opcua]
             starting_hours: 66
-            maintenance: { interval_hours: 15, restores_to: degraded }
+            maintenance:
+              interval_hours: 15
+              after_stage_hours: { advanced_wear: 2 }
+              restores_to: degraded
+              repair_after_s: { spindle_seizure: 7200 }
             inputs:
               cycle_progress: { asset: cnc-op10, member: cycle_progress }
               product_id: { asset: cnc-op10, member: product_id }
@@ -29,7 +33,7 @@ areas:
             protocol_scope: [opcua]
             starting_hours: 12
             variation: 0.05
-            maintenance: { interval_hours: 55 }
+            maintenance: { interval_hours: 55, repair_after_s: { spindle_seizure: 7200 } }
             inputs:
               cycle_progress: { asset: cnc-op20, member: cycle_progress }
               product_id: { asset: cnc-op20, member: product_id }
@@ -40,7 +44,7 @@ areas:
           - model: industrial-robot
             id: robot-transfer
             protocol_scope: [opcua]
-            maintenance: { interval_hours: 80 }
+            maintenance: &robot_service { interval_hours: 80, repair_after_s: { collision_stop: 900 } }
             parameters: { nominal_cycle_s: 18 }
             inputs:
               supply_air_pressure: { asset: compressor-001, member: header_pressure }
@@ -52,7 +56,7 @@ areas:
             id: press-op40
             protocol_scope: [s7]
             starting_hours: 30
-            maintenance: { interval_hours: 40 }
+            maintenance: { interval_hours: 40, repair_after_s: { pump_failure: 5400 } }
             inputs:
               supply_air_pressure: { asset: compressor-001, member: header_pressure }
               cycle_progress: { asset: press-op40, member: cycle_progress }
@@ -62,6 +66,7 @@ areas:
             id: conveyor-inspect
             protocol_scope: [mqtt]
             starting_hours: 2400
+            maintenance: { repair_after_s: { drive_failure: 3600 } }
             parameters: { station_mode: 1, design_speed_mps: 0.5, belt_length_m: 10, travel_time_s: 20 }
             inputs:
               cycle_progress: { asset: conveyor-inspect, member: cycle_progress }
@@ -71,7 +76,7 @@ areas:
           - model: industrial-robot
             id: robot-pack
             protocol_scope: [opcua]
-            maintenance: { interval_hours: 80 }
+            maintenance: *robot_service
             parameters: { payload_kg: 8, reach_m: 1.1, rated_power_kw: 2, nominal_cycle_s: 12 }
             inputs:
               supply_air_pressure: { asset: compressor-001, member: header_pressure }
@@ -88,6 +93,7 @@ areas:
             id: compressor-001
             protocol_scope: [modbus]
             starting_hours: 4500
+            maintenance: { repair_after_s: { bearing_seizure: 10800 } }
             parameters: { rated_cfm: 120, rated_pressure: 8.5 }
             inputs:
               power_available: &utility { asset: genset-001, member: utility_permit }
@@ -102,7 +108,10 @@ areas:
             id: chiller-001
             protocol_scope: [s7]
             starting_hours: 40
-            maintenance: { interval_hours: 35 }
+            maintenance:
+              interval_hours: 35
+              after_stage_hours: { advanced_wear: 2 }
+              repair_after_s: { compressor_seizure: 14400 }
             parameters: { supply_temp_setpoint_c: 15, stage1_on_load_pu: 0.04, stage1_off_load_pu: 0.01 }
             inputs:
               power_available: *utility
@@ -111,10 +120,22 @@ areas:
                 - { asset: cnc-op10, member: cooling_demand_kw }
                 - { asset: cnc-op20, member: cooling_demand_kw }
           # Loop circulation pump, speed-controlled by vfd-001. Retrofit MQTT condition sensor.
-          - { model: centrifugal-pump, id: pump-coolant, protocol_scope: [mqtt], starting_hours: 3200, parameters: { rated_flow: 10, rated_head: 30, motor_power_kw: 2.2, drive_follow: 1 }, inputs: { drive_speed_rpm: { asset: vfd-001, member: output_speed_rpm } } }
+          - model: centrifugal-pump
+            id: pump-coolant
+            protocol_scope: [mqtt]
+            starting_hours: 3200
+            maintenance: { repair_after_s: { bearing_seizure: 5400 } }
+            parameters: { rated_flow: 10, rated_head: 30, motor_power_kw: 2.2, drive_follow: 1 }
+            inputs: { drive_speed_rpm: { asset: vfd-001, member: output_speed_rpm } }
           - model: variable-frequency-drive
             id: vfd-001
             protocol_scope: [modbus]
+            maintenance:
+              repair_after_s:
+                overcurrent: 1200
+                dc_overvoltage: 600
+                heatsink_overtemp: 900
+                input_phase_loss: 1200
             parameters: { rated_power_kw: 3, schedule_min_hz: 35 }
             inputs:
               power_available: *utility

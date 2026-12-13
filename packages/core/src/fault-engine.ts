@@ -31,6 +31,8 @@ interface FaultState {
   pendingSample: boolean;
   /** Seconds elapsed since fault triggered. Used for onset ramp fraction. */
   elapsed: number;
+  /** Simulated intervals held out of service, only for faults with a repair plan. */
+  repairElapsed?: number;
   /** True when fault has been cleared but still ramping down via recovery_s. */
   recovering: boolean;
   /** Seconds elapsed since recovery started. Used for recovery ramp fraction. */
@@ -324,6 +326,7 @@ class FaultEngine {
         remaining: s.remaining,
         pendingSample: s.pendingSample,
         elapsed: s.elapsed,
+        ...(s.repairElapsed !== undefined && { repairElapsed: s.repairElapsed }),
         recovering: s.recovering,
         recoveryElapsed: s.recoveryElapsed,
         recoverySeconds: s.recoverySeconds,
@@ -367,6 +370,9 @@ class FaultEngine {
         remaining: typeof saved["remaining"] === "number" ? saved["remaining"] : 0,
         pendingSample: saved["pendingSample"] === true,
         elapsed: typeof saved["elapsed"] === "number" ? saved["elapsed"] : 0,
+        ...(typeof saved["repairElapsed"] === "number" && {
+          repairElapsed: saved["repairElapsed"],
+        }),
         recovering,
         recoveryElapsed:
           typeof saved["recoveryElapsed"] === "number" ? saved["recoveryElapsed"] : 0,
@@ -407,6 +413,17 @@ class FaultEngine {
 
     bus.emit("fault:cleared", { assetId: asset.id, fault: faultName });
     return true;
+  }
+
+  /** Release only at a substep boundary; otherwise reserve this entire interval for service. */
+  advanceRepair(assetId: string, fault: string, delay: number, stepSeconds: number): boolean {
+    const state = this.#faultStates.get(assetId)?.get(fault);
+    if (!state) return false;
+    const completed = state.repairElapsed ?? 0;
+    const toleranceSeconds = Math.min(1e-6, Math.max(1e-9, delay * 1e-10));
+    if (completed > 0 && completed >= delay - toleranceSeconds) return true;
+    state.repairElapsed = completed + stepSeconds;
+    return false;
   }
 
   /** Remove all fault tracking state for an asset. Called during asset removal. */

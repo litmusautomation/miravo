@@ -57,7 +57,10 @@ export interface SchedulerRuntime {
   getMemberOverride(assetId: string, memberName: string): MemberScalar | undefined;
   getMemberOverridesSnapshot(assetId: string): ReadonlyMap<string, MemberScalar>;
   getObservationChains(assetId: string): ReadonlyMap<string, ObservationChain> | undefined;
-  maintainAsset(assetId: string, options: { readonly reason: "scheduled" }): boolean;
+  maintainAsset(
+    assetId: string,
+    options: { readonly reason: "scheduled"; readonly clearFaults?: boolean },
+  ): boolean;
   resetMembers(assetId: string, memberNames: readonly string[]): void;
 }
 
@@ -70,6 +73,7 @@ export interface SchedulerLifecycle {
     bus: EventBus,
   ): void;
   isMaintenanceDue(asset: AssetNode): boolean;
+  repairDelays(assetId: string): Readonly<Record<string, number>> | undefined;
   applyLifecycleEffects(
     value: MemberScalar,
     memberName: string,
@@ -80,6 +84,8 @@ export interface SchedulerLifecycle {
 
 /** Contract for fault operations needed by the scheduler. */
 export interface SchedulerFaultEngine {
+  advanceRepair(assetId: string, fault: string, delay: number, stepSeconds: number): boolean;
+  clearFault(asset: AssetNode, faultName: string, bus: EventBus): boolean;
   evaluateFaults(
     asset: AssetNode,
     model: CompiledModel,

@@ -134,12 +134,25 @@ class LifecycleEngine {
     };
   }
 
-  /** True when `maintenance.interval_hours` operating hours have elapsed since the last maintenance. */
+  repairDelays(assetId: string): Readonly<Record<string, number>> | undefined {
+    return this.#states.get(assetId)?.maintenance?.repair_after_s;
+  }
+
   isMaintenanceDue(asset: AssetNode): boolean {
     const state = this.#states.get(asset.id);
-    const interval = state?.maintenance?.interval_hours;
-    if (interval === undefined || !state) return false;
-    return asset.operatingHours - state.lastMaintenanceHours >= interval;
+    const plan = state?.maintenance;
+    if (!state || !plan) return false;
+    const stageInterval = plan.after_stage_hours?.[asset.lifecycleStage];
+    const due =
+      (plan.interval_hours !== undefined &&
+        asset.operatingHours - state.lastMaintenanceHours >= plan.interval_hours) ||
+      (stageInterval !== undefined &&
+        asset.operatingHours - state.stageStartHours >= stageInterval);
+    if (!due) return false;
+    for (const fault of asset.activeFaults) {
+      if (plan.repair_after_s?.[fault] !== undefined) return false;
+    }
+    return true;
   }
 
   /**

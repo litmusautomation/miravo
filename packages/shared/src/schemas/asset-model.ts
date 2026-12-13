@@ -621,14 +621,27 @@ const LifecycleStageSchema = z.object({
   effects: z.record(z.string(), LifecycleEffectSchema),
 });
 
-/** Preventive maintenance: every `interval_hours` operating hours the asset is restored to `restores_to`. */
+const ServiceDelays = z
+  .record(z.string().min(1), z.number().positive())
+  .refine(
+    (delays) => Object.keys(delays).length > 0,
+    "Specify at least one service delay or omit this field.",
+  );
+
+/** Preventive intervals use operating hours; fault repairs use simulated time even when stopped. */
 const LifecycleMaintenanceSchema = z
   .object({
-    interval_hours: z.number().positive(),
+    interval_hours: z.number().positive().optional(),
+    after_stage_hours: ServiceDelays.optional(),
+    repair_after_s: ServiceDelays.optional(),
     /** Stage restored to. Defaults to the first stage. */
     restores_to: z.string().optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (plan) => plan.interval_hours || plan.after_stage_hours || plan.repair_after_s,
+    "Specify interval_hours, after_stage_hours or repair_after_s.",
+  );
 
 /** Ordered list of lifecycle stages. Assets progress linearly through them. */
 const LifecycleSchema = z
@@ -652,6 +665,14 @@ const LifecycleSchema = z
         });
       }
       seenNames.add(stage.name);
+    }
+    for (const stage of Object.keys(lifecycle.maintenance?.after_stage_hours ?? {})) {
+      if (!seenNames.has(stage))
+        ctx.addIssue({
+          code: "custom",
+          path: ["maintenance", "after_stage_hours", stage],
+          message: `Unknown maintenance stage "${stage}". Use one of [${[...seenNames].join(", ")}].`,
+        });
     }
     const restoresTo = lifecycle.maintenance?.restores_to;
     if (restoresTo !== undefined && !seenNames.has(restoresTo)) {
