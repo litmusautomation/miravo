@@ -2,6 +2,14 @@
 
 Seven built-in templates (`smart-factory`, `water-treatment`, `district-heating`, `pharma-cleanroom`, `backup-power`, `commercial-building`, `proveit-kestrel-pharma`) have a hand-built live isometric floor at `/floor/:templateId` in the Console. No other template has a console floor: `/floor/:templateId` shows an empty state linking to the template's assets, and every console link to a floor is gated on `hasFloor(templateId)` (`packages/console/src/floor/layouts/registry.ts`). Any other plant gets an agent-made live view from the skill's plant kit (`skills/miravo/kit/plant-kit.js` and `plant-kit.css`, hand-written, copied beside a small `view.html` config; see `references/factory-view.md`). The kit lays the plant out from the snapshot (areas as bands, columns in flow order, pipes on shared headers) and draws only engine-reported connections. Console visual rules live in `packages/console/DESIGN.md`.
 
+The asset panel and floor lamps use the same equipment status. The inspector prioritizes model headlines, shows readings for the meter's configured medium and adds net flow, leaks and spills for tanks. On metered tanks it hides `StartFill`, `StopFill` and `SetOutletValvePosition`. Control the connected equipment instead.
+
+- **Smart factory.** Packing follows good pieces, with ten per tote. The outbound lane waits for AMR motion. Read `robot-002.last_serial_history` for the actual station sequence; the animation is not a trace log.
+- **Water treatment and district heating.** The dosing skid and thermal accumulator replace the generic pump and tank at the same positions. Pump motion reflects measured delivery.
+- **Commercial building.** The floor includes weather, building controls and the six meters. Hydronic branches show each floor's share of delivered coil load.
+- **Backup power.** Switchgear status distinguishes grid and island operation. The air receiver connects the compressor to the starting loads.
+- **Pharma cleanroom.** Chilled-water routes use pump delivery and `flow_proven` to show which chiller has circulation.
+
 Kestrel's hand-built floor uses flow counters and buffer levels for material movement. It uses `units_held` for curing racks and the dock buffer level for staged cases, including lots awaiting release. The dock counter model's `staging_cases` is a separate estimate, not the queue shown on the floor.
 
 ## External kit behavior
@@ -26,6 +34,9 @@ flowchart LR
   E["Engine ticks"] --> ST["Engine store<br/>assetDetails, lines, timeMultiplier"]
   S --> ST
   ST --> H["Hand-built floor<br/>(seven templates)"]
+  H --> R["Layout readings: equipment state and measured flows"]
+  R --> L["Scene lamps and routes"]
+  R --> I["Asset panel: shared status and model readings"]
   ST --> V["Plant-kit view<br/>responsive area packing; centered Fit<br/>all templates or optional single-template filter"]
 ```
 
