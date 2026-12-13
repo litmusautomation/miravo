@@ -38,28 +38,77 @@ const result = resolveDetroit(input);
 if (result.status !== "ready") throw new Error("Detroit floor does not match the example.");
 const { ids } = result;
 
-test("Detroit opens from Factory and every live asset link has a selectable machine and alarm", async () => {
-  expect(hasFloor("acme-detroit", template.assetIds, { assets, lines: [line] })).toBe(true);
-  expect(floorHref("acme-detroit")).toBe("/floor/acme-detroit");
-  const entry = await loadFloor("acme-detroit");
-  const resolution = entry.resolve(input);
-  if (resolution.status !== "ready") throw new Error("Expected a matching floor.");
-  const things = entry.things(resolution.ids);
-  expect(things.filter((t) => t.kind === "station").map((t) => t.key)).toEqual(
-    stations.map((s) => s.id),
+const scoped = (id: string) => `acme-detroit-${id}`;
+const production = {
+  template: { assetIds: template.assetIds.map(scoped) },
+  assets: assets.map((a) => ({ ...a, id: scoped(a.id) })),
+  line: {
+    ...line,
+    stations: stations.map((s) => ({ ...s, id: scoped(s.id) })),
+    buffers: line.buffers.map((b) => ({ ...b, after: scoped(b.after) })),
+  },
+};
+
+test.each([input, production])(
+  "Detroit opens from Factory with selectable machines and alarms (%#)",
+  async (input) => {
+    const { template, assets, line } = input;
+    expect(hasFloor("acme-detroit", template.assetIds, { assets, lines: [line] })).toBe(true);
+    expect(floorHref("acme-detroit")).toBe("/floor/acme-detroit");
+    const entry = await loadFloor("acme-detroit");
+    const resolution = entry.resolve(input);
+    if (resolution.status !== "ready") throw new Error("Expected a matching floor.");
+    const things = entry.things(resolution.ids);
+    expect(things.filter((t) => t.kind === "station").map((t) => t.key)).toEqual(
+      line.stations.map((s) => s.id),
+    );
+    expect(things.filter((t) => t.kind === "utility")).toHaveLength(5);
+    const svg = renderToStaticMarkup(
+      createElement(
+        FloorKitProvider,
+        { value: entry.layout.kit },
+        createElement(entry.layout.Scene, { ids: resolution.ids }),
+      ),
+    );
+    for (const id of template.assetIds) {
+      expect(things.find((t) => t.key === id)?.assetId).toBe(id);
+      expect(svg.includes(`data-asset="${id}"`)).toBe(true);
+      expect(svg.includes(`data-alarm="${id}"`)).toBe(true);
+    }
+  },
+);
+
+test("Detroit routes the scoped robot cycle and shop air to the packing arm only", () => {
+  const result = resolveDetroit(production);
+  if (result.status !== "ready") throw new Error("Expected a matching production floor.");
+  const feed = new FakeFeed();
+  feed.stations.set("acme-detroit-robot-pack", { state: "running", good: 1, scrap: 0 });
+  feed.members.set("acme-detroit-robot-pack/cycle_progress", 0.5);
+  feed.members.set("acme-detroit-robot-pack/air_demand_cfm", 12);
+  feed.members.set("acme-detroit-compressor-001/header_pressure", 8);
+  expect(cycle(feed, result.ids.pack)(1, true)).toBe(0.5);
+  expect(serviceSpeed(feed, result.ids, "air-pack")).toBeGreaterThan(0);
+  expect(serviceSpeed(feed, result.ids, "air-transfer")).toBe(0);
+});
+
+test("Detroit rejects mixed namespaces, swapped scoped CNCs and unscoped buffer links", () => {
+  const mixed = production.assets.map((a) =>
+    a.id === scoped(ids.pump) ? { ...a, id: ids.pump } : a,
   );
-  expect(things.filter((t) => t.kind === "utility")).toHaveLength(5);
-  const svg = renderToStaticMarkup(
-    createElement(
-      FloorKitProvider,
-      { value: entry.layout.kit },
-      createElement(entry.layout.Scene, { ids: resolution.ids }),
+  expect(
+    hasFloor(
+      "acme-detroit",
+      mixed.map((a) => a.id),
+      { assets: mixed, lines: [production.line] },
     ),
-  );
-  for (const id of template.assetIds) {
-    expect(things.find((t) => t.key === id)?.assetId).toBe(id);
-    expect(svg.includes(`data-asset="${id}"`)).toBe(true);
-    expect(svg.includes(`data-alarm="${id}"`)).toBe(true);
+  ).toBe(false);
+  const { stations } = production.line;
+  const swapped = [...stations.slice(0, 2).reverse(), ...stations.slice(2)];
+  const buffers = production.line.buffers.map((b, i) => ({ ...b, after: swapped[i]?.id ?? "" }));
+  for (const change of [{ stations: swapped, buffers }, { buffers: line.buffers }]) {
+    expect(resolveDetroit({ ...production, line: { ...production.line, ...change } }).status).toBe(
+      "mismatch",
+    );
   }
 });
 
