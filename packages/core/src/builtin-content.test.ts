@@ -227,7 +227,7 @@ const MODELS: readonly ModelExpectation[] = [
   {
     file: "industrial-robot.asset.yaml",
     name: "industrial-robot",
-    memberCount: 29,
+    memberCount: 31,
     methodCount: 4,
     faultCount: 5,
     lifecycleStageCount: 5,

@@ -3657,6 +3657,34 @@
               "unit": "count",
               "uns_path": "AcmePrecision/Detroit/Production/Line-1/robot-pack/motion_cycles"
             }
+          },
+          {
+            "deviceId": "0d25af22-6bb2-425c-ae9f-80fdde3870bf",
+            "id": "0fb4f481-8cb2-5e61-89ec-2ec969d9ae2c",
+            "name": "ns=1;s=AcmePrecision/Detroit/Production/Line-1/robot-pack/dispatched_totes",
+            "tag_name": "dispatched_totes",
+            "value_type": "uint32",
+            "meta": {
+              "access": "read",
+              "asset": "robot-pack",
+              "model": "industrial-robot",
+              "unit": "count",
+              "uns_path": "AcmePrecision/Detroit/Production/Line-1/robot-pack/dispatched_totes"
+            }
+          },
+          {
+            "deviceId": "0d25af22-6bb2-425c-ae9f-80fdde3870bf",
+            "id": "7c0cf3a8-fe79-56d8-9d80-e8c90db78a4d",
+            "name": "ns=1;s=AcmePrecision/Detroit/Production/Line-1/robot-pack/committed_parts",
+            "tag_name": "committed_parts",
+            "value_type": "uint32",
+            "meta": {
+              "access": "read",
+              "asset": "robot-pack",
+              "model": "industrial-robot",
+              "unit": "count",
+              "uns_path": "AcmePrecision/Detroit/Production/Line-1/robot-pack/committed_parts"
+            }
           }
         ]
       },
@@ -5234,6 +5262,34 @@
               "model": "industrial-robot",
               "unit": "count",
               "uns_path": "AcmePrecision/Detroit/Production/Line-1/robot-transfer/motion_cycles"
+            }
+          },
+          {
+            "deviceId": "53ce942e-a349-41e4-83b7-3d30d5acd9b5",
+            "id": "87a8579f-8c60-50ab-89c8-0a5bf081d355",
+            "name": "ns=1;s=AcmePrecision/Detroit/Production/Line-1/robot-transfer/dispatched_totes",
+            "tag_name": "dispatched_totes",
+            "value_type": "uint32",
+            "meta": {
+              "access": "read",
+              "asset": "robot-transfer",
+              "model": "industrial-robot",
+              "unit": "count",
+              "uns_path": "AcmePrecision/Detroit/Production/Line-1/robot-transfer/dispatched_totes"
+            }
+          },
+          {
+            "deviceId": "53ce942e-a349-41e4-83b7-3d30d5acd9b5",
+            "id": "90c3f0db-2597-522e-97df-c2ad5bbcd243",
+            "name": "ns=1;s=AcmePrecision/Detroit/Production/Line-1/robot-transfer/committed_parts",
+            "tag_name": "committed_parts",
+            "value_type": "uint32",
+            "meta": {
+              "access": "read",
+              "asset": "robot-transfer",
+              "model": "industrial-robot",
+              "unit": "count",
+              "uns_path": "AcmePrecision/Detroit/Production/Line-1/robot-transfer/committed_parts"
             }
           }
         ]
@@ -13709,6 +13765,36 @@
             "topicExpression": "devicehub.alias.{device}.motion_cycles",
             "nestedInstanceId": null,
             "nestedModelId": null
+          },
+          {
+            "id": "7ae0e2cc-0fc1-5fc1-b453-cf17c27c9da9",
+            "modelId": "00000000-0000-0000-0000-000000000000",
+            "parentId": "1900108b-2a33-5552-a9ed-7316c85beca1",
+            "instanceId": "4a78451d-b257-41d6-a867-df8603f3d3ba",
+            "topic": "",
+            "name": "dispatched_totes",
+            "unit": "count",
+            "dataType": "json",
+            "schemaId": "67ed15b3-14dc-55b1-9904-0e5624fbbefa",
+            "skipParentKey": true,
+            "topicExpression": "devicehub.alias.{device}.dispatched_totes",
+            "nestedInstanceId": null,
+            "nestedModelId": null
+          },
+          {
+            "id": "ad26b52e-b569-57f4-87ea-31b1824c7130",
+            "modelId": "00000000-0000-0000-0000-000000000000",
+            "parentId": "3db90d2e-eb18-5c0d-9b9f-66c055b234a2",
+            "instanceId": "4a78451d-b257-41d6-a867-df8603f3d3ba",
+            "topic": "",
+            "name": "committed_parts",
+            "unit": "count",
+            "dataType": "json",
+            "schemaId": "d7fd3781-8920-5c45-9d51-beb48c66a5ab",
+            "skipParentKey": true,
+            "topicExpression": "devicehub.alias.{device}.committed_parts",
+            "nestedInstanceId": null,
+            "nestedModelId": null
           }
         ],
         "parameters": [
@@ -14147,6 +14233,22 @@
             "InstanceID": "4a78451d-b257-41d6-a867-df8603f3d3ba",
             "Name": "motion_cycles",
             "Schema": "{\"motion_cycles\":\"$.value\"}",
+            "SchemaType": "json"
+          },
+          {
+            "ID": "67ed15b3-14dc-55b1-9904-0e5624fbbefa",
+            "ModelID": "00000000-0000-0000-0000-000000000000",
+            "InstanceID": "4a78451d-b257-41d6-a867-df8603f3d3ba",
+            "Name": "dispatched_totes",
+            "Schema": "{\"dispatched_totes\":\"$.value\"}",
+            "SchemaType": "json"
+          },
+          {
+            "ID": "d7fd3781-8920-5c45-9d51-beb48c66a5ab",
+            "ModelID": "00000000-0000-0000-0000-000000000000",
+            "InstanceID": "4a78451d-b257-41d6-a867-df8603f3d3ba",
+            "Name": "committed_parts",
+            "Schema": "{\"committed_parts\":\"$.value\"}",
             "SchemaType": "json"
           }
         ]
@@ -19103,6 +19205,36 @@
             "topicExpression": "devicehub.alias.{device}.motion_cycles",
             "nestedInstanceId": null,
             "nestedModelId": null
+          },
+          {
+            "id": "940cf9f0-84e9-5700-ab89-f63ba8968172",
+            "modelId": "00000000-0000-0000-0000-000000000000",
+            "parentId": "1900108b-2a33-5552-a9ed-7316c85beca1",
+            "instanceId": "be2a9530-708f-42f9-ac6c-a3a9ec2038c4",
+            "topic": "",
+            "name": "dispatched_totes",
+            "unit": "count",
+            "dataType": "json",
+            "schemaId": "2bca1b09-0b08-5ade-a276-e0388d665956",
+            "skipParentKey": true,
+            "topicExpression": "devicehub.alias.{device}.dispatched_totes",
+            "nestedInstanceId": null,
+            "nestedModelId": null
+          },
+          {
+            "id": "0e6cf87f-9474-5f77-ac3c-cb9ece721846",
+            "modelId": "00000000-0000-0000-0000-000000000000",
+            "parentId": "3db90d2e-eb18-5c0d-9b9f-66c055b234a2",
+            "instanceId": "be2a9530-708f-42f9-ac6c-a3a9ec2038c4",
+            "topic": "",
+            "name": "committed_parts",
+            "unit": "count",
+            "dataType": "json",
+            "schemaId": "0b78b03e-ae6e-532b-a983-baa82ee3601d",
+            "skipParentKey": true,
+            "topicExpression": "devicehub.alias.{device}.committed_parts",
+            "nestedInstanceId": null,
+            "nestedModelId": null
           }
         ],
         "parameters": [
@@ -19541,6 +19673,22 @@
             "InstanceID": "be2a9530-708f-42f9-ac6c-a3a9ec2038c4",
             "Name": "motion_cycles",
             "Schema": "{\"motion_cycles\":\"$.value\"}",
+            "SchemaType": "json"
+          },
+          {
+            "ID": "2bca1b09-0b08-5ade-a276-e0388d665956",
+            "ModelID": "00000000-0000-0000-0000-000000000000",
+            "InstanceID": "be2a9530-708f-42f9-ac6c-a3a9ec2038c4",
+            "Name": "dispatched_totes",
+            "Schema": "{\"dispatched_totes\":\"$.value\"}",
+            "SchemaType": "json"
+          },
+          {
+            "ID": "0b78b03e-ae6e-532b-a983-baa82ee3601d",
+            "ModelID": "00000000-0000-0000-0000-000000000000",
+            "InstanceID": "be2a9530-708f-42f9-ac6c-a3a9ec2038c4",
+            "Name": "committed_parts",
+            "Schema": "{\"committed_parts\":\"$.value\"}",
             "SchemaType": "json"
           }
         ]
@@ -30769,6 +30917,36 @@
             "topicExpression": "devicehub.alias.{device}.motion_cycles",
             "nestedInstanceId": null,
             "nestedModelId": null
+          },
+          {
+            "id": "1900108b-2a33-5552-a9ed-7316c85beca1",
+            "modelId": "fe30a725-fdbc-45fc-b4ac-83c5c5236f76",
+            "parentId": "00000000-0000-0000-0000-000000000000",
+            "instanceId": "00000000-0000-0000-0000-000000000000",
+            "topic": "",
+            "name": "dispatched_totes",
+            "unit": "count",
+            "dataType": "json",
+            "schemaId": "b49fb233-6ee7-52f3-9963-f0671d1342cb",
+            "skipParentKey": true,
+            "topicExpression": "devicehub.alias.{device}.dispatched_totes",
+            "nestedInstanceId": null,
+            "nestedModelId": null
+          },
+          {
+            "id": "3db90d2e-eb18-5c0d-9b9f-66c055b234a2",
+            "modelId": "fe30a725-fdbc-45fc-b4ac-83c5c5236f76",
+            "parentId": "00000000-0000-0000-0000-000000000000",
+            "instanceId": "00000000-0000-0000-0000-000000000000",
+            "topic": "",
+            "name": "committed_parts",
+            "unit": "count",
+            "dataType": "json",
+            "schemaId": "348b6fd7-dbfd-5bf1-9f8f-a61d503e5ac9",
+            "skipParentKey": true,
+            "topicExpression": "devicehub.alias.{device}.committed_parts",
+            "nestedInstanceId": null,
+            "nestedModelId": null
           }
         ],
         "hierarchyNodes": [
@@ -30803,7 +30981,7 @@
             "name": "time_starved_s",
             "nodeType": "attribute",
             "parentId": "f316aa20-bf03-4aa2-93b7-a5ee7376d746",
-            "position": 34
+            "position": 36
           },
           {
             "attributeId": "5703be9c-c5a8-41e2-835c-040e375a0b86",
@@ -30814,7 +30992,7 @@
             "name": "good_count",
             "nodeType": "attribute",
             "parentId": "f316aa20-bf03-4aa2-93b7-a5ee7376d746",
-            "position": 28
+            "position": 30
           },
           {
             "attributeId": "d6812304-abeb-4f8d-848b-d3efd2e487a6",
@@ -30825,7 +31003,7 @@
             "name": "run_id",
             "nodeType": "attribute",
             "parentId": "f316aa20-bf03-4aa2-93b7-a5ee7376d746",
-            "position": 40
+            "position": 42
           },
           {
             "attributeId": "3dfd9153-82b3-4ad6-bb98-a571074aa5f8",
@@ -30836,7 +31014,7 @@
             "name": "time_idle_s",
             "nodeType": "attribute",
             "parentId": "f316aa20-bf03-4aa2-93b7-a5ee7376d746",
-            "position": 33
+            "position": 35
           },
           {
             "attributeId": "5f32e866-7189-47a3-b5a4-f6bd64cf1a75",
@@ -30858,7 +31036,7 @@
             "name": "state_label",
             "nodeType": "attribute",
             "parentId": "f316aa20-bf03-4aa2-93b7-a5ee7376d746",
-            "position": 26
+            "position": 28
           },
           {
             "attributeId": "00000000-0000-0000-0000-000000000000",
@@ -30902,7 +31080,7 @@
             "name": "scheduled_time_s",
             "nodeType": "attribute",
             "parentId": "f316aa20-bf03-4aa2-93b7-a5ee7376d746",
-            "position": 39
+            "position": 41
           },
           {
             "attributeId": "0cc880b8-09d4-43f7-be41-8df7450654de",
@@ -30935,7 +31113,7 @@
             "name": "actual_cycle_time",
             "nodeType": "attribute",
             "parentId": "f316aa20-bf03-4aa2-93b7-a5ee7376d746",
-            "position": 31
+            "position": 33
           },
           {
             "attributeId": "97cc95ea-80a7-4fbc-992f-1c670a081e42",
@@ -30990,7 +31168,7 @@
             "name": "time_down_unplanned_s",
             "nodeType": "attribute",
             "parentId": "f316aa20-bf03-4aa2-93b7-a5ee7376d746",
-            "position": 37
+            "position": 39
           },
           {
             "attributeId": "bc0d4d54-fb2d-43d3-a961-95e3211f4e97",
@@ -31045,7 +31223,7 @@
             "name": "time_down_planned_s",
             "nodeType": "attribute",
             "parentId": "f316aa20-bf03-4aa2-93b7-a5ee7376d746",
-            "position": 36
+            "position": 38
           },
           {
             "attributeId": "55930d1d-0fed-411c-a5e7-424c6e1d113e",
@@ -31089,7 +31267,7 @@
             "name": "time_off_shift_s",
             "nodeType": "attribute",
             "parentId": "f316aa20-bf03-4aa2-93b7-a5ee7376d746",
-            "position": 38
+            "position": 40
           },
           {
             "attributeId": "ba5a7ff6-f020-4b92-bee6-8dab26ffa8df",
@@ -31100,7 +31278,7 @@
             "name": "time_running_s",
             "nodeType": "attribute",
             "parentId": "f316aa20-bf03-4aa2-93b7-a5ee7376d746",
-            "position": 32
+            "position": 34
           },
           {
             "attributeId": "a455d1e1-7228-42d9-b816-7cc467e563e7",
@@ -31111,7 +31289,7 @@
             "name": "state",
             "nodeType": "attribute",
             "parentId": "f316aa20-bf03-4aa2-93b7-a5ee7376d746",
-            "position": 25
+            "position": 27
           },
           {
             "attributeId": "c1b80be2-6772-4f26-b25e-71c98d14e9cf",
@@ -31122,7 +31300,7 @@
             "name": "stop_reason",
             "nodeType": "attribute",
             "parentId": "f316aa20-bf03-4aa2-93b7-a5ee7376d746",
-            "position": 27
+            "position": 29
           },
           {
             "attributeId": "a3f63152-e719-4f79-96d2-062795462e7b",
@@ -31166,7 +31344,7 @@
             "name": "scrap_count",
             "nodeType": "attribute",
             "parentId": "f316aa20-bf03-4aa2-93b7-a5ee7376d746",
-            "position": 29
+            "position": 31
           },
           {
             "attributeId": "34aa9a99-1053-43c2-a890-c8044fa59592",
@@ -31199,7 +31377,7 @@
             "name": "ideal_cycle_time",
             "nodeType": "attribute",
             "parentId": "f316aa20-bf03-4aa2-93b7-a5ee7376d746",
-            "position": 30
+            "position": 32
           },
           {
             "attributeId": "bf784770-e8e6-4f80-845b-6f7f482204c6",
@@ -31210,7 +31388,7 @@
             "name": "time_blocked_s",
             "nodeType": "attribute",
             "parentId": "f316aa20-bf03-4aa2-93b7-a5ee7376d746",
-            "position": 35
+            "position": 37
           },
           {
             "attributeId": "00000000-0000-0000-0000-000000000000",
@@ -31352,6 +31530,28 @@
             "name": "motion_cycles",
             "isFolder": false,
             "attributeId": "ac7b5cf0-dc43-5249-a1c9-b9845c135388",
+            "attributeType": "dynamic",
+            "nodeType": "attribute"
+          },
+          {
+            "id": "c3c95d4b-3b80-5a96-bce5-736ab0d2006b",
+            "modelId": "fe30a725-fdbc-45fc-b4ac-83c5c5236f76",
+            "position": 25,
+            "parentId": "f316aa20-bf03-4aa2-93b7-a5ee7376d746",
+            "name": "dispatched_totes",
+            "isFolder": false,
+            "attributeId": "1900108b-2a33-5552-a9ed-7316c85beca1",
+            "attributeType": "dynamic",
+            "nodeType": "attribute"
+          },
+          {
+            "id": "5c33baba-314a-5014-9654-eda13d84a8c2",
+            "modelId": "fe30a725-fdbc-45fc-b4ac-83c5c5236f76",
+            "position": 26,
+            "parentId": "f316aa20-bf03-4aa2-93b7-a5ee7376d746",
+            "name": "committed_parts",
+            "isFolder": false,
+            "attributeId": "3db90d2e-eb18-5c0d-9b9f-66c055b234a2",
             "attributeType": "dynamic",
             "nodeType": "attribute"
           }
@@ -31792,6 +31992,22 @@
             "InstanceID": "00000000-0000-0000-0000-000000000000",
             "Name": "motion_cycles",
             "Schema": "{\"motion_cycles\":\"$.value\"}",
+            "SchemaType": "json"
+          },
+          {
+            "ID": "b49fb233-6ee7-52f3-9963-f0671d1342cb",
+            "ModelID": "fe30a725-fdbc-45fc-b4ac-83c5c5236f76",
+            "InstanceID": "00000000-0000-0000-0000-000000000000",
+            "Name": "dispatched_totes",
+            "Schema": "{\"dispatched_totes\":\"$.value\"}",
+            "SchemaType": "json"
+          },
+          {
+            "ID": "348b6fd7-dbfd-5bf1-9f8f-a61d503e5ac9",
+            "ModelID": "fe30a725-fdbc-45fc-b4ac-83c5c5236f76",
+            "InstanceID": "00000000-0000-0000-0000-000000000000",
+            "Name": "committed_parts",
+            "Schema": "{\"committed_parts\":\"$.value\"}",
             "SchemaType": "json"
           }
         ]
