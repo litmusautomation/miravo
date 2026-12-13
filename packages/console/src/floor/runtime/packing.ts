@@ -59,6 +59,7 @@ export const AMR_LEGS: readonly (readonly [AmrLegKind, readonly [number, number]
 const AWAY_S = 8;
 
 export interface PackingState {
+  capacity: number;
   count: number;
   swap: { t: number; pending: boolean };
   lane: { has: boolean; t: number };
@@ -74,8 +75,9 @@ export interface PackingState {
   pusher: { ext: number; until: number };
 }
 
-export function createPackingState(): PackingState {
+export function createPackingState(capacity: number): PackingState {
   return {
+    capacity,
     count: -1,
     swap: { t: -1, pending: false },
     lane: { has: false, t: -1 },
@@ -86,19 +88,21 @@ export function createPackingState(): PackingState {
 }
 
 export function resetPacking(s: PackingState): void {
-  s.lastScrap = -1;
+  const fresh = createPackingState(s.capacity);
+  s.count = fresh.count;
+  s.lastScrap = fresh.lastScrap;
+  Object.assign(s.swap, fresh.swap);
+  Object.assign(s.lane, fresh.lane);
+  Object.assign(s.amr, fresh.amr);
+  Object.assign(s.pusher, fresh.pusher);
 }
 
-const startSwap = (s: PackingState): void => {
-  s.swap.pending = true;
-};
+export const canPlace = (s: PackingState): boolean =>
+  s.swap.t < 0 && s.count >= 0 && s.count < s.capacity;
 
-export const canPlace = (s: PackingState, slotCount: number): boolean =>
-  s.swap.t < 0 && s.count >= 0 && s.count < slotCount;
-
-export function placed(s: PackingState, slotCount: number): void {
+export function placed(s: PackingState): void {
   s.count++;
-  if (s.count >= slotCount) startSwap(s);
+  if (s.count >= s.capacity) s.swap.pending = true;
 }
 
 export function toteFloorZ(s: PackingState, x: number, y: number): number | null {
@@ -118,10 +122,9 @@ export function stepPacking(
   dt: number,
   t: number,
   { test, packer, amrMoving }: PackingReadings,
-  slotCount: number,
   still: boolean,
 ): void {
-  if (packer && s.count < 0) s.count = packer.good % slotCount;
+  if (packer && s.count < 0) s.count = packer.good % s.capacity;
   if (test) {
     if (s.lastScrap >= 0 && test.scrap > s.lastScrap) s.pusher.until = t + 0.6;
     s.lastScrap = test.scrap;
@@ -139,7 +142,7 @@ export function stepPacking(
     }
   }
   if (s.lane.has && s.amr.leg < 0 && !s.amr.carrying && s.lane.t < 0 && amrMoving) s.lane.t = 0;
-  if (s.lane.t >= 0) {
+  if (s.lane.t >= 0 && amrMoving) {
     s.lane.t += dt / (still ? 0.01 : 1.4);
     if (s.lane.t >= 1) {
       s.lane.t = -1;
