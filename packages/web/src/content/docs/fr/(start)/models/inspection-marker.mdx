@@ -1,0 +1,47 @@
+---
+title: "Cellule d'inspection et de marquage"
+description: "Vérifiez quels numéros de série passent le contrôle et arrivent à l'emballage."
+icon: ScanLine
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+La caméra inspecte chaque moyeu après pressage. Un transfert réussi déclenche `mark_pulse` et actualise `marked_serial_seq`. Un rebut incrémente `reject_total` sans modifier le dernier marquage. `last_result` vaut 0 avant le contrôle, 1 après un marquage et 2 après un rejet.
+
+## Test du modèle
+
+Lancez [Usine intelligente](/fr/docs/templates/smart-factory) quand le simulateur est à l’arrêt.
+
+```bash
+miravo start -t smart-factory -d
+miravo inject smart-factory-test-001 camera_failure
+```
+
+Une panne de caméra coupe son alimentation et arrête la production pendant 180 secondes simulées, sauf effacement anticipé. Après la reprise, comparez `mark_count` à `good_count` de la station. Sur `robot-002`, lisez `last_serial_history` de la pièce emballée, y compris les étapes avant marquage.
+
+Pour rétablir le fonctionnement normal :
+
+```bash
+miravo inject smart-factory-test-001 camera_failure --clear
+```
+
+## Raccordements et réglages
+
+Reliez `cycle_progress`, `accepted_serial` et `rejected_parts` respectivement à `cycle_progress`, `last_serial_seq` et `scrap_count` de la station elle-même. Le marquage suit le transfert d'un sous-pas. Utilisez `run_command` pour arrêter ou redémarrer la cellule.
+
+## Pages liées
+
+<Cards>
+  <Card title="Modèles" href="/fr/docs/models">
+    Choisissez un autre équipement pour votre usine.
+  </Card>
+  <Card title="Tags" href="/fr/docs/console/tags">
+    Trouvez l'adresse que votre client doit lire.
+  </Card>
+  <Card title="Inspecter le modèle" href="/fr/docs/cli/reference#miravo-models-inspect">
+    Vérifiez les noms des tags, les valeurs par défaut et les défauts avec `miravo models inspect inspection-marker`.
+  </Card>
+  <Card title="Modèles personnalisés" href="/fr/docs/core/custom-content">
+    Copiez ce modèle dans un template et adaptez son comportement.
+  </Card>
+</Cards>

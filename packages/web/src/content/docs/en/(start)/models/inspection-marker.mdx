@@ -1,0 +1,47 @@
+---
+title: "Inspection and marking cell"
+description: "Check which serials pass inspection and reach packing."
+icon: ScanLine
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+The camera inspects each pressed hub. A successful handoff triggers `mark_pulse` and updates `marked_serial_seq`. A reject increments `reject_total` without changing the last mark. `last_result` reads 0 before inspection, 1 for a mark and 2 for a reject.
+
+## Model test
+
+Start [Smart Factory](/docs/templates/smart-factory) with the simulator stopped.
+
+```bash
+miravo start -t smart-factory -d
+miravo inject smart-factory-test-001 camera_failure
+```
+
+Camera failure cuts camera power and stops production for 180 simulated seconds unless cleared earlier. After recovery compare `mark_count` with the station’s `good_count`. At `robot-002`, read `last_serial_history` for the packed piece, including its steps before marking.
+
+To restore normal operation:
+
+```bash
+miravo inject smart-factory-test-001 camera_failure --clear
+```
+
+## Connections and settings
+
+Bind `cycle_progress`, `accepted_serial` and `rejected_parts` to the station’s own `cycle_progress`, `last_serial_seq` and `scrap_count`, respectively. The mark follows the handoff by one substep. Use `run_command` to stop or restart the cell.
+
+## Related pages
+
+<Cards>
+  <Card title="Models" href="/docs/models">
+    Find another piece of equipment for your plant.
+  </Card>
+  <Card title="Tags" href="/docs/console/tags">
+    Find the address your client needs to read.
+  </Card>
+  <Card title="Inspect the model" href="/docs/cli/reference#miravo-models-inspect">
+    Look up exact tag names, defaults and faults with `miravo models inspect inspection-marker`.
+  </Card>
+  <Card title="Custom models" href="/docs/core/custom-content">
+    Copy this model into a template and adapt its behavior.
+  </Card>
+</Cards>

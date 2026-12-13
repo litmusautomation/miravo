@@ -1,0 +1,47 @@
+---
+title: "Water treatment skid"
+description: "Compare coagulant dose with raw water flow."
+icon: Droplets
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+The dosing pump `pump-003` follows the raw water transfer into clarification. `feed_lps` reads `tank-002.transfer_lps`. The skid reports chemical flow in m³/h and dose in mg/L. The default target is 20 mg/L.
+
+## Model test
+
+Start [Water Treatment Plant](/docs/templates/water-treatment) with the simulator stopped.
+
+```bash
+miravo start -t water-treatment -d
+miravo inject water-treatment-pump-003 loss_of_prime
+```
+
+Loss of prime cuts chemical flow for 300 simulated seconds unless cleared earlier. Compare `speed_feedback` with `flow_rate` and `dose_mg_l`. Shaft speed alone does not prove delivery.
+
+To restore normal operation:
+
+```bash
+miravo inject water-treatment-pump-003 loss_of_prime --clear
+```
+
+## Connections and settings
+
+The skid requests mixer speed and waste flow. `treatment_service_pu` reflects the weakest of dosing, mixing and aeration. `Stop` isolates chemical injection without stopping the other drives or cancelling municipal demand.
+
+## Related pages
+
+<Cards>
+  <Card title="Models" href="/docs/models">
+    Find another piece of equipment for your plant.
+  </Card>
+  <Card title="Tags" href="/docs/console/tags">
+    Find the address your client needs to read.
+  </Card>
+  <Card title="Inspect the model" href="/docs/cli/reference#miravo-models-inspect">
+    Look up exact tag names, defaults and faults with `miravo models inspect water-treatment-skid`.
+  </Card>
+  <Card title="Custom models" href="/docs/core/custom-content">
+    Copy this model into a template and adapt its behavior.
+  </Card>
+</Cards>

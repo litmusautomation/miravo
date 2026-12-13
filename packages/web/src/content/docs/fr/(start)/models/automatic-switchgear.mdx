@@ -1,0 +1,47 @@
+---
+title: "Inverseur automatique de sources"
+description: "Testez une coupure et le retour du réseau électrique."
+icon: Zap
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Après deux secondes de coupure, l'inverseur demande le démarrage des deux groupes de service. Après 12 secondes de coupure, il sollicite le secours si l'un des deux groupes n'est pas prêt. Les départs critiques perdent leur alimentation pendant la transition ouverte. Les auxiliaires de démarrage ont une alimentation distincte.
+
+## Test du modèle
+
+Lancez [Installation d'alimentation de secours](/fr/docs/templates/backup-power) quand le simulateur est à l’arrêt.
+
+```bash
+miravo start -t backup-power -d
+miravo write backup-power-switchgear-001 grid_available false
+```
+
+Comparez `grid_closed` et `island_closed` à `unserved_kw`. Les deux disjoncteurs ne se ferment jamais ensemble. Après 30 secondes de stabilité du réseau, l'inverseur retire la demande d'îlotage. Prévoyez le temps de la transition ouverte, puis 60 secondes de refroidissement des groupes après le retour sur le réseau.
+
+Pour rétablir le fonctionnement normal :
+
+```bash
+miravo write backup-power-switchgear-001 grid_available true
+```
+
+## Raccordements et réglages
+
+Modifiez `critical_load_kw` pour tester la reprise de charge. `generation_kw` provient de la puissance réelle des groupes. `demand_kw` inclut les charges des installations et des auxiliaires raccordés au jeu de barres. Vérifiez `critical_served_kw` séparément du total `served_kw`. L'inverseur n'a pas de défaut injectable. Pour tester le secours, déclenchez `governor_fault` sur un groupe de service.
+
+## Pages liées
+
+<Cards>
+  <Card title="Modèles" href="/fr/docs/models">
+    Choisissez un autre équipement pour votre usine.
+  </Card>
+  <Card title="Tags" href="/fr/docs/console/tags">
+    Trouvez l'adresse que votre client doit lire.
+  </Card>
+  <Card title="Inspecter le modèle" href="/fr/docs/cli/reference#miravo-models-inspect">
+    Vérifiez les noms des tags, les valeurs par défaut et les défauts avec `miravo models inspect automatic-switchgear`.
+  </Card>
+  <Card title="Modèles personnalisés" href="/fr/docs/core/custom-content">
+    Copiez ce modèle dans un template et adaptez son comportement.
+  </Card>
+</Cards>

@@ -1,0 +1,47 @@
+---
+title: "Building controls"
+description: "Trace occupancy through ventilation and the floor meters."
+icon: Building2
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+The controller sends `occupancy_pu` to three rooftop units. Each returns its effective occupancy and airflow. Total airflow sets `ventilation_rpm` for the two shared fan motors. Their speed feedback affects ventilation on every floor.
+
+## Model test
+
+Start [Commercial Building](/docs/templates/commercial-building) with the simulator stopped.
+
+```bash
+miravo start -t commercial-building -d
+miravo write commercial-building-bms-001 occupancy_override 1
+```
+
+Compare `floor_1_load_kw` and the rooftop unit’s `power_draw` with `floor-1-meter.power_kw`. Each floor uses 2 kW for lighting and outlets plus 8 kW times its occupied fraction. The plant meter counts the common motors separately.
+
+To restore normal operation:
+
+```bash
+miravo write commercial-building-bms-001 occupancy_override -- -1
+```
+
+## Connections and settings
+
+Write a fraction from 0 to 1 to `occupancy_override` or restore the schedule with `-1`. A floor set vacant with `SetOccupiedMode(false)` stays vacant during a building override. Use `SetOccupiedMode(true)` to follow the schedule again. The controller has no injectable faults.
+
+## Related pages
+
+<Cards>
+  <Card title="Models" href="/docs/models">
+    Find another piece of equipment for your plant.
+  </Card>
+  <Card title="Tags" href="/docs/console/tags">
+    Find the address your client needs to read.
+  </Card>
+  <Card title="Inspect the model" href="/docs/cli/reference#miravo-models-inspect">
+    Look up exact tag names, defaults and faults with `miravo models inspect building-controls`.
+  </Card>
+  <Card title="Custom models" href="/docs/core/custom-content">
+    Copy this model into a template and adapt its behavior.
+  </Card>
+</Cards>

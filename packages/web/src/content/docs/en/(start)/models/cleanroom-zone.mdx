@@ -41,6 +41,9 @@ In the Console, open [**Assets**](/docs/console/assets) and select `zone-b-001`.
 
 | Value | Unit |
 | --- | --- |
+| Pressure difference across the shared boundary (`boundary_dp_pa`) | Pa |
+| Make-up air flow (`makeup_flow_m3h`) | m³/h |
+| Cooling delivered to the room (`cooling_delivered_kw`) | kW |
 | Run command, running, staffing and door state | Boolean |
 | Shift activity, door signal, airflow fraction and ratio, corridor ingress | pu |
 | Fan and humidifier demand and output | % |
@@ -68,7 +71,9 @@ In the Console, open [**Assets**](/docs/console/assets) and select `zone-b-001`.
 
 ## Connections and settings
 
-Connect make-up air temperature from the air handler. The [cleanroom settings reference](/docs/models/settings#cleanroom-alarms-and-particle-limits) lists the particle limits by grade and explains when the alarms come on and clear.
+In Pharma Cleanroom two rooftop units supply make-up air. Each zone splits supply into make-up and recirculated air. `boundary_dp_pa` compares the room with its neighbor along the B → C → D → gowning cascade. When pressure reverses, particles from the adjacent space can enter. Restoring pressure limits ingress, but clearance still depends on air changes.
+
+The chillers share the four cooling requests. Boiler service limits humidification. The [cleanroom settings reference](/docs/models/settings#cleanroom-alarms-and-particle-limits) lists the particle limits by grade and explains when the alarms come on and clear.
 
 ## Related pages
 

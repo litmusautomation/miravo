@@ -1,0 +1,47 @@
+---
+title: "Accumulateur thermique"
+description: "Comparez la puissance des chaudières à la chaleur livrée, aux pertes et au stockage."
+icon: Thermometer
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+L'accumulateur fermé `accumulator-001` reste plein. Sa température `liquid_temperature` varie avec la chaleur stockée. `inflow_rate` et `outflow_rate` mesurent les débits de circulation primaire et réseau en L/s, pas les variations de stock.
+
+## Test du modèle
+
+Lancez [Chauffage urbain](/fr/docs/templates/district-heating) quand le simulateur est à l’arrêt.
+
+```bash
+miravo start -t district-heating -d
+miravo inject district-heating-boiler-001 circulation_pump_failure
+```
+
+L'accumulateur n'a pas de défaut injectable. Provoquez une panne de la pompe de circulation de la chaudière de tête et comparez `heat_request_kw`, `net_heat_kw` et `liquid_temperature` quand les chaudières d'appoint réagissent.
+
+Pour rétablir le fonctionnement normal :
+
+```bash
+miravo inject district-heating-boiler-001 circulation_pump_failure --clear
+```
+
+## Raccordements et réglages
+
+En kW, `network_draw_kw` additionne la chaleur livrée aux clients, les pertes de distribution et la puissance stockée dans les conduites. `net_heat_kw` soustrait cette somme et les pertes statiques à la puissance utile des chaudières. L'accumulateur mélange les retours selon leurs débits. `flow_service_pu` indique la fraction du débit demandé par les clients que le réseau peut fournir.
+
+## Pages liées
+
+<Cards>
+  <Card title="Modèles" href="/fr/docs/models">
+    Choisissez un autre équipement pour votre usine.
+  </Card>
+  <Card title="Tags" href="/fr/docs/console/tags">
+    Trouvez l'adresse que votre client doit lire.
+  </Card>
+  <Card title="Inspecter le modèle" href="/fr/docs/cli/reference#miravo-models-inspect">
+    Vérifiez les noms des tags, les valeurs par défaut et les défauts avec `miravo models inspect thermal-buffer`.
+  </Card>
+  <Card title="Modèles personnalisés" href="/fr/docs/core/custom-content">
+    Copiez ce modèle dans un template et adaptez son comportement.
+  </Card>
+</Cards>

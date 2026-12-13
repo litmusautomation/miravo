@@ -61,6 +61,8 @@ In the Console, open [**Assets**](/docs/console/assets) and select `commercial-b
 
 ## Connections and settings
 
+With `impeller_load: 1`, the load factor follows the cube of the speed ratio. The commercial building uses this mode for both common ventilation motors. The [building controls](/docs/models/building-controls) request their speed from total supply airflow.
+
 The default motor is rated at 7.5 kW, 400 V and 1750 rpm. A drive trip makes the motor coast down when it follows a [variable frequency drive](/docs/models/variable-frequency-drive). See the [motor and drive wiring example](/docs/models/settings#motor-and-drive-connections) for the required setting and both connections.
 
 ## Related pages

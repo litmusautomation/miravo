@@ -14,7 +14,7 @@ import { Card, Cards } from "fumadocs-ui/components/card";
   />
 </div>
 
-The pump models flow and head at different speeds, with separate axial and radial vibration readings. In the [Water Treatment Plant](/docs/templates/water-treatment), duty and standby pumps serve the intake and distribution stages. The other five built-in templates also use this model.
+The pump models flow and head at different speeds, with separate axial and radial vibration readings. In the [Water Treatment Plant](/docs/templates/water-treatment), duty and standby pumps serve the intake and distribution stages.
 
 ## Model test
 
@@ -60,6 +60,8 @@ In the Console, open [**Assets**](/docs/console/assets) and select `water-treatm
 - Bearing seizure. Radial vibration and bearing temperature rise first. Speed then falls to zero over 20 seconds and production stops until the fault is cleared.
 
 ## Connections and settings
+
+Head varies with the square of the speed ratio. Discharge pressure in bar is `suction_pressure_nominal` plus `differential_head` in metres divided by 10.2. Replace the old `pressure_coeff` and `head_offset` parameters with the suction pressure and `rated_head` at rated speed.
 
 A standby pump starts to take over when the duty pump has an active fault and drops below 100 rpm. With tank levels connected, a filling pump slows as the destination rises from 15% to 85% by default. A drawing pump stops at a source level of 5% or lower by default.
 

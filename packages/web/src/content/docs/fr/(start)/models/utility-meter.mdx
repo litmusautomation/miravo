@@ -54,6 +54,8 @@ Ce modèle n'a pas de mode de panne. C'est un instrument passif.
 
 ## Raccordements et réglages
 
+Dans le bâtiment commercial, `electric-main` additionne les trois compteurs d’étage et `plant-meter`. Chaque étage compte l’unité de toiture, l’éclairage et les prises. Le compteur technique compte le groupe froid, deux moteurs de ventilation et les courants des deux pompes. `gas-main` suit `fuel_flow` de la chaudière. Les six compteurs ont un résiduel nul. Comparez chaque compteur général aux entrées du sous-pas précédent.
+
 Reliez un ou plusieurs consommateurs à l'entrée `load_kw` pour un compteur électrique, ou à `load_m3h` pour un compteur de gaz. Le compteur additionne les liaisons. Sans liaison, chaque entrée reste à zéro. Un consommateur qui mesure des ampères au lieu de kW, comme le courant moteur d'un compresseur, se relie à `load_current_a` ; le compteur électrique le convertit en puissance à sa tension nominale et à son facteur de puissance de base.
 
 Réglez sur le modèle la charge résiduelle, la tension et la fréquence nominales, le facteur de puissance de base, ainsi que la pression et la température nominales du gaz. La puissance appelée est la puissance lissée par un filtre du premier ordre de constante de temps 15 minutes. Elle atteint 63 % d'un échelon soutenu après 15 minutes, ce qui n'est pas une moyenne sur une fenêtre de 15 minutes. `voltage_wander_v` et `frequency_wander_hz` donnent les écarts par rapport aux valeurs nominales réglées. Une usine en 480 V et 60 Hz lit des valeurs proches de 480 V et de 60 Hz. Les valeurs par défaut sont 15 kW de résiduel, 400 V, 50 Hz, un facteur de puissance de 0,9, 21 mbar et 15 °C. Pour un compteur de gaz, le résiduel vaut 2 m³/h.

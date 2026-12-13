@@ -14,7 +14,7 @@ import { Card, Cards } from "fumadocs-ui/components/card";
   />
 </div>
 
-The belt ramps to speed and carries product between entry and exit sensors. The [Smart Factory](/docs/templates/smart-factory) uses it at the wash and inspection stations.
+The belt ramps to speed and carries product between entry and exit sensors. The [Smart Factory](/docs/templates/smart-factory) uses it at the wash station. A separate [inspection cell](/docs/models/inspection-marker) marks accepted parts after pressing.
 
 ## Model test
 
@@ -41,6 +41,7 @@ In the Console, open [**Assets**](/docs/console/assets) and select `wash-001`. T
 
 | Value | Unit |
 | --- | --- |
+| Transferred pieces (`transferred_parts`) | count |
 | Speed setpoint, reference and feedback | m/s |
 | Run command, running state and product presence at both ends | Boolean |
 | Product detection and transfer signals | pu |
@@ -60,7 +61,9 @@ In the Console, open [**Assets**](/docs/console/assets) and select `wash-001`. T
 
 ## Connections and settings
 
-The default belt is 20 m long and runs at a design speed of 1.5 m/s. Use `SetSpeed` to change the request and `Maintain` to reset wear and clear faults.
+In Smart Factory, `station_mode: 1` ties presence to the station cycle and `transferred_parts` to its good count. The recipe fixes belt speed. Miravo rejects writes to `speed_setpoint`, including calls to `SetSpeed`, `Start` and `Stop`. Use `run_command` to stop or restart the belt.
+
+The standalone belt is 20 m long and runs at 1.5 m/s by default. Use `SetSpeed` to change speed and `Maintain` to clear faults and reset wear.
 
 ## Related pages
 

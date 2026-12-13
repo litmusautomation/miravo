@@ -23,7 +23,7 @@ Ask your agent to run the test.
 <div className="miravo-prompt-blocks">
 
 ```text
-Start the backup power facility, then bring backup-power-generator-001 online. Trigger a governor fault on that generator and show me the voltage and frequency before and after the fault.
+Start the backup power facility and disconnect the grid. Once the generators carry the load, trigger a governor fault on backup-power-generator-001. Show me the lost output and reserve pickup, then restore the grid.
 ```
 
 </div>
@@ -32,16 +32,23 @@ To run the test yourself, [install Miravo](/docs#install-miravo-yourself) and ru
 
 ```bash
 miravo start -t backup-power -d
-miravo call backup-power-generator-001 Start
+miravo write backup-power-switchgear-001 grid_available false
+```
+
+Wait until `load_actual` is positive on the first generator.
+
+```bash
 miravo inject backup-power-generator-001 governor_fault
 ```
 
-In the Console, open [**Assets**](/docs/console/assets) and select `backup-power-generator-001`. To clear the fault, add `--clear` to the `miravo inject` command.
+In the Console, open [**Assets**](/docs/console/assets) and select `backup-power-generator-001`. To clear the fault, add `--clear` to the `miravo inject` command. Restore utility power with `miravo write backup-power-switchgear-001 grid_available true`.
 
 ## Readings and states
 
 | Value | Unit |
 | --- | --- |
+| Ready to accept dispatch (`ready`) | pu |
+| Start air demand (`air_demand_cfm`) | cfm |
 | Run command and running state | Boolean |
 | Load setpoint, reference and actual load | kW |
 | Live and reported frequency | Hz |
@@ -55,12 +62,14 @@ In the Console, open [**Assets**](/docs/console/assets) and select `backup-power
 - Clogged fuel filter. Delivered load falls and the exhaust gets hotter.
 - Coolant leak. Coolant temperature rises and delivered load falls.
 - Governor fault. Frequency spikes and voltage rises.
-- Weak starter battery. Battery voltage drops.
+- Weak starter battery. Battery voltage drops and the engine cannot start. An engine already at speed keeps running.
 - Exhaust thermocouple failure. Exhaust temperature reads zero with bad quality.
 
 ## Connections and settings
 
-The default rating is 500 kVA at 400 V and 50 Hz, with 1000 L of fuel. Use `SetLoadSetpoint` to request a load in kW. Fuel consumption rises with load and the fuel level falls over the run.
+With `automatic: 1`, [switchgear](/docs/models/automatic-switchgear) controls start and dispatch. `Stop` isolates the set. `Start` releases isolation without forcing a start. Local `load_setpoint` does not determine dispatch. The set needs day-tank fuel and starting air. It reaches speed after four seconds and needs three seconds of qualified voltage and frequency before it is ready. A clogged filter, coolant leak or governor fault trips an automatic set.
+
+Standalone sets use `Start` and `SetLoadSetpoint` with a local tank. Defaults are 500 kVA (400 kW at 0.8 power factor), 400 V, 50 Hz and 1000 L of fuel.
 
 ## Related pages
 

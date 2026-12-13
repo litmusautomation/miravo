@@ -61,6 +61,8 @@ Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `
 
 ## Raccordements et réglages
 
+Avec `impeller_load: 1`, le facteur de charge suit le cube du rapport des vitesses. Le bâtiment commercial utilise ce mode pour les deux moteurs de ventilation communs. La [gestion technique du bâtiment](/fr/docs/models/building-controls) commande leur vitesse selon le débit total de soufflage.
+
 Le moteur est donné par défaut pour 7,5 kW, 400 V et 1750 tr/min. S'il suit un [variateur de fréquence](/fr/docs/models/variable-frequency-drive), le moteur ralentit en roue libre quand le variateur déclenche. Consultez l'[exemple de raccordement du moteur et du variateur](/fr/docs/models/settings#raccordement-du-moteur-et-du-variateur) pour le réglage requis et les deux connexions.
 
 ## Pages liées

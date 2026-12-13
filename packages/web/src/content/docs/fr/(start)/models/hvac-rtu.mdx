@@ -41,6 +41,10 @@ Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `
 
 | Valeur | Unité |
 | --- | --- |
+| Taux d’occupation effectif (`occupied_fraction`) | pu |
+| Débit d’air neuf (`makeup_air_m3h`) | m³/h |
+| Puissance frigorifique fournie (`cooling_delivered_kw`) | kW |
+| Puissance de chauffage fournie (`heating_delivered_kw`) | kW |
 | Commandes de marche et d'occupation, états d'occupation et de marche | Booléen |
 | Températures de l'air extérieur, de la zone, de reprise, mélangé et soufflé | °C |
 | Apport thermique interne et puissance absorbée | kW |
@@ -53,10 +57,12 @@ Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `
 ## Modes de panne
 
 - Fuite de réfrigérant. L'air soufflé se réchauffe et la puissance augmente.
-- Filtre encrassé. Le ventilateur de soufflage accélère et la puissance absorbée augmente.
+- Filtre encrassé. Le ventilateur accélère et consomme davantage, mais le débit baisse de 25 %.
 - Panne du compresseur. Les deux étages de refroidissement s'arrêtent.
 
 ## Raccordements et réglages
+
+Dans le bâtiment commercial, `hydronic_mode: 1` utilise des batteries reliées au chauffage et au refroidissement centraux. L’occupation et la température extérieure déterminent les demandes en kW. Les températures d’eau, le service disponible et les vitesses mesurées des ventilateurs limitent la puissance fournie. `SetOccupiedMode(false)` impose l’inoccupation. `SetOccupiedMode(true)` rétablit le programme du bâtiment sans imposer la pleine occupation.
 
 La puissance frigorifique est de 35 kW par défaut, avec un débit d'air nominal de 5000 cfm. Utilisez `SetOccupiedMode` et `SetCoolingSetpoint` pour tester différents modes d'occupation et consignes de refroidissement.
 
