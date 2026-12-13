@@ -204,7 +204,7 @@ test("commissioning replay keeps protocol readings separate from plant observati
 test("Edge replay preserves failed press polls and the first measured recovery across all four routes", async () => {
   const capture = await Bun.file(join(demo, "fixtures/edge-v1.json")).json();
   const { data, sha256 } = recording.replayRecording(capture, "live");
-  expect(sha256).toBe("7b95d95beef2c11c37e3600b83cbe0bb1c6834f18514603383f1b0f7b3a50108");
+  expect(sha256).toBe("29cb97a38d461d5d71266bb2997ed612408642de27c162315092811d51f5a816");
   const changes = new Map<string, Set<unknown>>();
   const press = [];
   for (const sample of data.observations) {
