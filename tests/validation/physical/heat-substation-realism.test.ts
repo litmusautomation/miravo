@@ -158,25 +158,38 @@ describe("Heat substation: degree-day demand and energy-balance flow", () => {
     expect(await demand(18, colder)).toBe(0);
   });
 
-  test("primary flow is Q / (1.163 * dT): design load at ~30 K is ~14 m3/h, and a stopped substation reads 0", async () => {
-    const flow = (q: number, supply: number, ret: number): Promise<number> =>
+  test("a 500 kW branch requests 14.33 m³/h at 30 K; a cold supply cannot deliver heat", async () => {
+    const request = (load: number, target: number) =>
       evaluateMember(
-        "primary_flow",
+        "flow_request_m3h",
         {},
         {
-          heat_delivered_kw: q,
-          primary_supply_temp: supply,
-          primary_return_temp: ret,
+          heat_demand_kw: load,
+          primary_supply_temp: 90,
+          return_target_temp: target,
+          control_valve_position: 70,
+          run_command: 1,
         },
       );
-
-    expect(await flow(500, 90, 60)).toBeCloseTo(500 / (1.163 * 30), 9);
-    expect(await flow(500, 90, 60)).toBeGreaterThan(14.2);
-    expect(await flow(500, 90, 60)).toBeLessThan(14.5);
-    expect(await flow(250, 90, 60)).toBeCloseTo(500 / (1.163 * 30) / 2, 9); // half the heat, half the flow
-    expect(await flow(500, 90, 40)).toBeCloseTo(500 / (1.163 * 50), 9); // wider dT, less flow
-    expect(await flow(0, 91, 22)).toBe(0); // stopped: Q is 0
-    expect(await flow(100, 50, 60)).toBeCloseTo(100 / 1.163, 9); // dT floored at 1 K, no division by 0
+    expect(await request(500, 60)).toBeCloseTo(500 / (1.163 * 30), 9);
+    expect(await request(250, 60)).toBeCloseTo(250 / (1.163 * 30), 9);
+    expect(await request(500, 40)).toBeCloseTo(500 / (1.163 * 50), 9);
+    const delivery = (supply: number) =>
+      evaluateMember(
+        "heat_delivered_kw",
+        {},
+        {
+          heat_demand_kw: 500,
+          primary_supply_temp: supply,
+          return_target_temp: 40,
+          primary_flow: 5,
+          secondary_supply_setpoint: 50,
+          hx_approach_temp: 5,
+        },
+      );
+    expect(await delivery(90)).toBeCloseTo(290.75, 9);
+    expect(await delivery(54)).toBe(0);
+    expect(await delivery(30)).toBe(0);
   });
 });
 
@@ -190,8 +203,7 @@ describe("Heat substation: stopped", () => {
     run(s, 720);
 
     expect(val(s, "control_valve_position")).toBe(0);
-    // Zero-mean sensor noise on a zero reading, clamped at 0: sigma is 0.045 m3/h
-    expect(val(s, "primary_flow")).toBeLessThan(0.2);
+    expect(val(s, "primary_flow")).toBe(0);
     expect(val(s, "delta_t")).toBe(0);
     expect(val(s, "circulation_pump_speed")).toBe(0);
     expect(val(s, "heat_delivered_kw")).toBe(0);
