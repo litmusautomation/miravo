@@ -30,16 +30,16 @@ Pour un client sur une autre machine, lisez d'abord la page [Sécurité](/fr/doc
 | Équipement et tag | Adresse | Registres | Accès |
 | --- | --- | --- | --- |
 | `cnc-001` · `run_command` | `0` | 1 booléen | Lecture et écriture |
-| `cnc-001` · `spindle_speed_setpoint` | `1` | 2 float32 | Lecture seule |
-| `cnc-001` · `spindle_speed_feedback` | `5` | 2 float32 | Lecture seule |
-| `cnc-001` · `running` | `7` | 1 booléen | Lecture seule |
-| `wash-001` · `run_command` | `112` | 1 booléen | Lecture et écriture |
+| `cnc-001` · `spindle_speed_setpoint` | `5` | 2 float32 | Lecture seule |
+| `cnc-001` · `spindle_speed_feedback` | `9` | 2 float32 | Lecture seule |
+| `cnc-001` · `running` | `11` | 1 booléen | Lecture seule |
+| `wash-001` · `run_command` | `192` | 1 booléen | Lecture et écriture |
 
 Consultez le plan d'adressage avec `miravo adapter inspect modbus --json`, dans **Tags** dans la Console ou sur `GET /api/manifest`. Les adresses restent stables tant que l'adaptateur tourne. Un redémarrage reconstruit le plan d'adressage. Des changements au template ou aux modèles peuvent donc décaler les adresses. Si vous atteignez la limite de 65 536 registres, réduisez le nombre d'équipements ou lisez toute l'usine via MQTT ou OPC UA. Ces protocoles donnent aussi accès aux textes comme les motifs d'arrêt de production.
 
 <h2 id="how-to-know-it-worked">Lecture de la vitesse de broche</h2>
 
-Lisez deux registres holding à l'adresse `1` avec FC03. Décodez `0x45FA 0x0000` comme un seul float32 pour obtenir `8000.0` tr/min. Exécutez cet exemple avec Python 3 :
+Lisez deux registres holding à l'adresse `5` avec FC03. Décodez `0x45FA 0x0000` comme un seul float32 pour obtenir `8000.0` tr/min. Exécutez cet exemple avec Python 3 :
 
 ```bash
 python3 - <<'EOF'
@@ -55,7 +55,7 @@ def read(n):
     return data
 
 s = socket.create_connection(("127.0.0.1", 1502), timeout=5)
-s.sendall(struct.pack(">HHHBBHH", 1, 0, 6, 1, 3, 1, 2))  # unit 1, FC03, address 1, 2 registers
+s.sendall(struct.pack(">HHHBBHH", 1, 0, 6, 1, 3, 5, 2))  # unit 1, FC03, address 5, 2 registers
 _, _, length = struct.unpack(">HHH", read(6))  # MBAP header: transaction, protocol, length
 pdu = read(length)  # unit, function code, byte count, data
 if pdu[1] & 0x80:
@@ -64,7 +64,7 @@ print(struct.unpack(">f", pdu[3:7])[0])
 EOF
 ```
 
-Le script affiche la consigne actuelle, par exemple `8000.0`. La consigne varie de 7500 à 11000 tr/min sur un cycle de 600 secondes simulées. Comparez le résultat à la consigne dans la Console. Si le serveur ne répond pas, le délai expire après cinq secondes. Exécutez `miravo status` pour voir les connexions ouvertes ou les lectures réussies. Dans un script, utilisez `GET /api/metrics`. Certains clients ouvrent une nouvelle connexion à chaque lecture.
+Le script affiche la consigne actuelle, par exemple `8000.0`. Les consignes d'ébauche et de finition sont de 8000 et 10500 tr/min pour `hub-a`, ou de 7500 et 9500 tr/min pour `hub-b`. Comparez le résultat à la consigne dans la Console. Si le serveur ne répond pas, le délai expire après cinq secondes. Exécutez `miravo status` pour voir les connexions ouvertes ou les lectures réussies. Dans un script, utilisez `GET /api/metrics`. Certains clients ouvrent une nouvelle connexion à chaque lecture.
 
 FC04 lit les mêmes valeurs que FC03. Utilisez FC06 pour écrire dans un registre ou FC16 pour écrire dans plusieurs registres. Une écriture doit couvrir la valeur entière d'un tag modifiable. Si une lecture renvoie l'exception `02`, vérifiez l'adresse et attendez le premier tick. Consultez le [dépannage Modbus](/fr/docs/troubleshooting#modbus-renvoie-une-exception) pour les autres exceptions et les limites des requêtes.
 

@@ -19,7 +19,7 @@ import { Card, Cards } from "fumadocs-ui/components/card";
 <div className="miravo-prompt-blocks">
 
 ```text
-Lance le template backup-power et ouvre son atelier en direct. Démarre le groupe électrogène A dans la simulation et montre-moi sa fréquence et la température du liquide de refroidissement.
+Lance le template backup-power et ouvre son atelier en direct. Passe grid_available à false sur switchgear-001, montre-moi la puissance non desservie pendant le transfert, puis rétablis le réseau.
 ```
 
 </div>
@@ -44,7 +44,11 @@ Sur **Factory**, sélectionnez **Open floor** sur la carte du template. Les troi
   />
 </Figure>
 
-Sélectionnez le groupe A (`backup-power-generator-001`) et utilisez sa commande **Start**. Suivez `frequency` à la mise en service. Sélectionnez **Open asset page** pour voir `coolant_temperature`. Comparez le groupe A, qui démarre avec 14 000 heures de service, avec le groupe C, neuf.
+Passez `grid_available` à `false` sur `switchgear-001`. Si la coupure persiste, les groupes A et B démarrent à condition que la pression du réservoir d'air soit suffisante. Suivez `unserved_kw` pendant la montée en tension et en fréquence. Si un groupe de service tombe en panne, l'inverseur sollicite C. La part de la demande qui dépasse la puissance disponible reste non desservie.
+
+Repassez `grid_available` à `true`. Une fois le réseau stable, `island_closed` passe à faux avant que `grid_closed` passe à vrai. Les moteurs refroidissent avant l'arrêt. L'inverseur répartit la charge automatiquement. Modifier `load_setpoint` ne fixe pas la charge des groupes.
+
+La nourrice puise dans la cuve principale pour compenser la consommation mesurée. La demande de froid suit la charge critique réellement alimentée. Une pompe et un groupe froid de secours prennent le relais en cas de panne.
 
 ## Connexion aux données
 
@@ -52,8 +56,8 @@ Demandez les adresses des tags à votre agent ou retrouvez-les dans [**Tags**](/
 
 | Protocole | Équipements |
 | --- | --- |
-| OPC UA | Groupes froids, pompes, compresseur d'air de démarrage et ventilateur |
-| Modbus TCP | Groupes électrogènes diesel |
+| OPC UA | Groupes froids, pompes, compresseur et réservoir d'air de démarrage, ventilateur |
+| Modbus TCP | Groupes électrogènes diesel et inverseur automatique |
 | MQTT | Cuve principale et nourrice de carburant |
 
 Par exemple, abonnez-vous au niveau de la nourrice en MQTT.

@@ -45,12 +45,12 @@ To start a template yourself, run `miravo start -t <name>` with a name from the 
 
 ## Template comparison
 
-| Template | Machines | What to try |
+| Template | Assets | What to try |
 | --- | --- | --- |
-| `smart-factory` | 10 | Leak in the shop air supply |
+| `smart-factory` | 11 | Trace a packed part back to the CNC |
 | `water-treatment` | 11 | Intake pump failover at 30x |
-| `commercial-building` | 10 | New and worn rooftop units |
-| `backup-power` | 11 | Start a standby generator |
+| `commercial-building` | 18 | Compare floor meters as occupancy changes |
+| `backup-power` | 13 | Transfer to standby power and back |
 | `district-heating` | 12 | Boiler fault at two substations |
 | `pharma-cleanroom` | 12 | Grade B pressure alarm |
 | `proveit-kestrel-pharma` | 28 | Coater stop past the 4 h pot life |
@@ -59,6 +59,12 @@ To start a template yourself, run `miravo start -t <name>` with a name from the 
   `smart-factory` is the default. To switch without restarting, use **Unload** on
   **Factory**, then **Launch** in the [Console Catalog](/docs/console/catalog).
 </Callout>
+
+## Updating existing clients
+
+Check asset counts with `miravo templates list --source builtin --json`. When any of the first six templates changes, Miravo loads it fresh instead of restoring its saved state. Review tag names and types in **Tags**. Even unchanged IDs can refer to new models: `test-001`, the water plant's `pump-003` and `accumulator-001` now represent a marker, treatment skid and thermal store.
+
+New numeric members can shift Modbus registers. Rebuild client maps and Litmus Edge exports from the running plant. For S7, use `GET /api/manifest` because saved offsets can differ from a fresh installation.
 
 ## Related pages
 

@@ -39,6 +39,10 @@ Choose **Open floor** on any of the seven built-in templates with a floor. The P
 
 Select a machine to follow its values and test faults in **Inspector**. **Open asset page** takes you to the full controls. **Activity** shows recent events for the template. Copy the page URL to share a link to the selected machine.
 
+In Smart Factory, each tote holds ten good pieces. The outbound lane waits for the mobile robot to move. For an individual part's history, read `last_serial_history` on `robot-002` rather than counting animated parts.
+
+**Inspector** shows readings for the meter's configured medium and tank flow, leaks and spills. For tanks with `metered: 1`, control the connected equipment. The floor hides `StartFill`, `StopFill` and `SetOutletValvePosition`. Miravo rejects writes to `fill_command` and `outlet_valve_position`, including through methods. For a conveyor with `station_mode: 1`, use `run_command` instead of writing `speed_setpoint`.
+
 Drag to pan. Pinch or use Ctrl or Command with scroll to zoom. With the canvas focused, use the arrow keys to pan and `+` or `-` to zoom. Press Tab to reach the machines, use the arrow keys to move between them and press Enter to select one. Esc clears the selection.
 
 **Pause**, **Resume** and speed changes on the floor affect the whole factory.

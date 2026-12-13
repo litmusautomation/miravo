@@ -34,7 +34,7 @@ Si Miravo tourne déjà, cherchez `commercial-building` dans **Template Catalog*
 
 ## L'atelier en direct
 
-Sur **Factory**, sélectionnez **Open floor** sur la carte du template. Le bâtiment a une unité de toiture par étage, un groupe froid central et une boucle de chauffage à eau chaude. Deux ventilateurs de soufflage et un groupe diesel de secours complètent l'installation.
+Sur **Factory**, sélectionnez **Open floor** sur la carte du template. Le bâtiment a une unité de toiture par étage, un groupe froid central et une boucle de chauffage à eau chaude. Les trois étages partagent les mesures météo et deux ventilateurs. Le groupe électrogène de secours fonctionne indépendamment.
 
 <Figure caption="La tour de bureaux de trois étages et sa centrale technique dans la Console.">
   <img
@@ -46,13 +46,17 @@ Sur **Factory**, sélectionnez **Open floor** sur la carte du template. Le bâti
 
 L'unité qui dessert le premier étage est neuve. Celle du troisième démarre avec 12 000 heures de service. Dans **Inspector**, comparez `supply_air_temp` et `power_draw` quand l'occupation et la charge varient.
 
+Sur `bms-001`, réglez `occupancy_override` sur `0` pour un bâtiment vide, puis sur `1` à pleine occupation. Comparez l'éclairage, les appareils branchés, la ventilation et la demande des batteries. Repassez à `-1` pour rétablir le planning. Le groupe froid et la chaudière suivent la demande. L'arrêt d'une pompe de circulation annule la puissance fournie par la batterie correspondante.
+
+Comparez `power_kw` sur `electric-main` à la somme de `floor-1-meter`, `floor-2-meter`, `floor-3-meter` et `plant-meter`. Les compteurs d'étage incluent les ventilateurs locaux, l'éclairage et les appareils branchés. Le compteur de la centrale couvre le groupe froid, les ventilateurs communs et les pompes. La charge résiduelle est nulle. Comparez `flow_m3h` sur `gas-main` à `fuel_flow` sur la chaudière.
+
 ## Connexion aux données
 
 Demandez les adresses des tags à votre agent ou retrouvez-les dans [**Tags**](/fr/docs/console/tags). Les machines publient sur différents protocoles.
 
 | Protocole | Équipements |
 | --- | --- |
-| OPC UA | Unités de toiture, groupe froid, pompe d'eau glacée et chaudière |
+| OPC UA | Unités de toiture, station météo, régulation du bâtiment, groupe froid, pompe d'eau glacée, chaudière et six compteurs |
 | Modbus TCP | Moteurs des ventilateurs de soufflage |
 | MQTT | Pompe de chauffage et groupe de secours |
 

@@ -175,7 +175,7 @@ Un `flow` facultatif sur une ligne définit des stations en série. Chaque stati
 
 Une liste facultative `flows` au niveau racine définit des flux d'usine : des stages joints par `from`, avec des pools parallèles, des séparations, des fusions, des attentes temporisées et des lots qui gardent un même identifiant d'un stage à l'autre. Chaque stage nomme des `id` d'affectation explicites avec `count: 1`, présents dans les zones du template, dans n'importe quelle zone ou ligne. Une station appartient à un seul stage d'un seul flux et à aucun `flow` de ligne. Voir [Flux d'usine](/fr/docs/core/production-lines#flux-dusine).
 
-Le template intégré Smart Factory illustre les deux. Il compte dix assets : CNC, robot de déchargement, convoyeur de transfert et de lavage, presse, convoyeur d'inspection et robot d'emballage sur la ligne, plus un groupe froid, un compresseur, une pompe et un AMR de transport de bacs. Il utilise la graine `20261004` et deux équipes en semaine, avec des pauses. Chaque asset est exposé sur les endpoints MQTT, OPC UA et Modbus TCP du template.
+Smart Factory utilise le flux `machining` à la racine avec [suivi des pièces](/fr/docs/core/production-lines#piece-tracking). Ses onze assets sont le CNC, le robot de déchargement, le convoyeur de lavage, la presse, la tête de contrôle et de marquage, le robot d'emballage, le groupe froid, le compresseur, le réservoir d'air, la pompe et l'AMR de transport de bacs. Il utilise la graine `20261004` et deux équipes en semaine, avec des pauses. Chaque asset est exposé sur les endpoints MQTT, OPC UA et Modbus TCP du template.
 
 ### Pas de temps simulé
 
@@ -209,7 +209,7 @@ Dans l'usine en marche, chaque ID d'asset commence par l'ID du template. Un `id:
 | `namespace` | `{ enterprise, site }` ou `{ prefix }` |
 | `areas[].lines[].assets[]` | `model`, `id`, `count`, `variation`, `starting_hours`, `maintenance`, `parameters`, `inputs` (`asset`, `member`, `medium`, `pipe: false`, ou une liste de 2 à 64 liaisons de ce type), `display`, `protocol_scope` |
 | `areas[].lines[].flow` | Stations en série. Voir [Lignes de production](/fr/docs/core/production-lines). |
-| `flows[]` | Flux d'usine : `name`, `products`, `schedule`, `stages`. Voir [Flux d'usine](/fr/docs/core/production-lines#flux-dusine). |
+| `flows[]` | Flux d'usine : `name`, `products`, `schedule`, `stages` et `serials` en option. Voir [Flux d'usine](/fr/docs/core/production-lines#flux-dusine). |
 | `pipes` | Liste facultative de raccordements physiques `{ from, to, medium }` que la simulation ne lie pas. Voir [Tuyaux et libellés](#declare-pipes). |
 | `protocols` | `mqtt`, `sparkplug`, `opcua`, `modbus`, `s7` |
 | `shifts` | Horaire hebdomadaire. Voir [Lignes de production](/fr/docs/core/production-lines). |

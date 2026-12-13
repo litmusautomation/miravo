@@ -8,7 +8,7 @@ import { Card, Cards } from "fumadocs-ui/components/card";
 
 Miravo (prononcé `mih-RAH-voh`) est un simulateur d'usine open source. Dites à votre agent l'usine qu'il vous faut : il la construit, la lance et vous donne les endpoints. Cassez ensuite une machine et regardez votre logiciel réagir.
 
-Chaque machine a sa place dans l'usine, s'use avec le temps et tombe en panne d'une façon qui se propage : un compresseur qui fuit prive d'air la presse en aval. Une seule usine en marche diffuse les mêmes valeurs en direct en OPC UA, Modbus TCP, Siemens S7, MQTT et Sparkplug B.
+Chaque machine a sa place dans l'usine, s'use avec le temps et tombe en panne d'une façon qui se propage : une fuite sur le collecteur peut priver d'air la presse en aval. Une seule usine en marche diffuse les mêmes valeurs en direct en OPC UA, Modbus TCP, Siemens S7, MQTT et Sparkplug B.
 
 {/* TODO: add the demo video URL */}
 {/* <HeroVideoDialog
@@ -35,7 +35,7 @@ Miravo s'adresse aux :
 ## Ce que vous obtenez
 
 - **Une usine construite par votre agent.** [Décrivez-la](/fr/docs/agents) : l'agent écrit le YAML, lance l'usine et la modifie quand vous le demandez. Ou démarrez l'un des sept templates intégrés : [Usine intelligente](/fr/docs/templates/smart-factory), [Station de traitement de l'eau](/fr/docs/templates/water-treatment), [Bâtiment commercial](/fr/docs/templates/commercial-building), [Installation d'alimentation de secours](/fr/docs/templates/backup-power), [Chauffage urbain](/fr/docs/templates/district-heating), [Salle blanche pharmaceutique](/fr/docs/templates/pharma-cleanroom) et [ProveIt Kestrel Pharma](/fr/docs/templates/proveit-kestrel-pharma).
-- **Des pannes qui se propagent.** Les machines tournent par cycles, s'usent et font avancer les pièces sur la ligne. Dans l'Usine intelligente, la presse fonctionne avec l'air du compresseur : une fuite du compresseur arrête la presse.
+- **Des pannes qui se propagent.** Les machines tournent par cycles, s'usent et font avancer les pièces sur la ligne. Dans Smart Factory, la presse et les deux bras robotisés partagent un réservoir d'air. Une fuite sur le collecteur peut affaiblir le serrage de la presse et la prise des robots.
 - **Tous les protocoles à la fois.** Une seule usine en marche diffuse en OPC UA, Modbus TCP, Siemens S7, MQTT et Sparkplug B.
 - **Des exécutions reproductibles.** Une nouvelle exécution avec le même build de Miravo, les mêmes modèles, le même template, la même graine, la même vitesse et le même tick donne les mêmes valeurs, ce qui convient à la CI.
 - **Prête pour Litmus Edge.** Votre agent exporte l'usine en marche vers [Litmus Edge](/fr/docs/integrations/litmus-edge) : chaque machine y arrive connectée et en contexte.

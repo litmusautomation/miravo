@@ -34,7 +34,7 @@ If Miravo is already running, find `commercial-building` in the Console **Templa
 
 ## The live floor
 
-On **Factory**, select **Open floor** on the template's card. The building has one rooftop unit per floor, a central chiller and a hot-water heating loop. Two supply fans and a standby diesel generator round out the equipment.
+On **Factory**, select **Open floor** on the template's card. The building has one rooftop unit per floor, a central chiller and a hot-water heating loop. The three floors share weather readings and two ventilation fans. The standby generator operates independently.
 
 <Figure caption="The three-floor office tower and its central plant in the Console.">
   <img
@@ -46,13 +46,17 @@ On **Factory**, select **Open floor** on the template's card. The building has o
 
 The first-floor rooftop unit is new. The third-floor unit starts with 12,000 operating hours. In **Inspector**, compare `supply_air_temp` and `power_draw` as the units respond to occupancy and load.
 
+On `bms-001`, set `occupancy_override` to `0` for an empty building, then `1` for full occupancy. Compare lighting, plug loads, ventilation and coil demand. Set it back to `-1` to resume the schedule. The chiller and boiler follow demand. Stopping either circulation pump removes the corresponding coil output.
+
+Compare `power_kw` on `electric-main` with the sum of `floor-1-meter`, `floor-2-meter`, `floor-3-meter` and `plant-meter`. The floor meters include local fans, lighting and plugs. The plant meter covers the chiller, shared fans and pumps. There is no residual load. Compare `flow_m3h` on `gas-main` with boiler `fuel_flow`.
+
 ## Data connections
 
 Ask your agent for tag addresses or look them up in [**Tags**](/docs/console/tags). The machines publish on different protocols:
 
 | Protocol | Equipment |
 | --- | --- |
-| OPC UA | Rooftop units, chiller, chilled-water pump and boiler |
+| OPC UA | Rooftop units, weather station, building controls, chiller, chilled-water pump, boiler and six meters |
 | Modbus TCP | Supply fan motors |
 | MQTT | Heating-loop pump and standby generator |
 

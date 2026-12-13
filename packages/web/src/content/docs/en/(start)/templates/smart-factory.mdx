@@ -36,7 +36,7 @@ Check the running line from another terminal with [`miravo status --json`](/docs
 
 On **Factory**, select **Open floor** on the template's card. Follow parts from the CNC through unloading, washing, pressing, inspection and packing. A mobile robot shuttles totes alongside the line.
 
-Conveyors represent the wash and inspection stations. The wash conveyor models part transfer only. Inspection uses a scrap rate to assign pass or fail without simulating a measuring instrument.
+The `machining` flow assigns a serial at the CNC. The wash belt follows the part through its cycle. At `test-001`, an inspection and marking head replaces the second conveyor. Only an accepted part updates `marked_serial_seq`. The mobile robot collects ten packed parts per tote.
 
 <Figure caption="The six-station machining line and its utilities in the Console.">
   <img
@@ -46,19 +46,23 @@ Conveyors represent the wash and inspection stations. The wash conveyor models p
   />
 </Figure>
 
-The line starts at 06:00 on Monday and runs two weekday shifts. After every 500 CNC parts, a changeover stops production for 20 simulated minutes. Use the fixed seed (`20261004`) and the same settings for repeatable tests on the same Miravo build and models.
+The line starts at 06:00 on Monday and runs two weekday shifts. The CNC alternates `hub-a` and `hub-b` every 500 starts, including rejects. Only the CNC stops for the 20-minute changeover. Downstream stations keep working through their buffers. Use the fixed seed (`20261004`) and the same settings for repeatable tests on the same Miravo build and models.
+
+For the last packed part, read `last_serial_id`, `last_serial_product_code`, `last_serial_lot_id` and `last_serial_history` together on `robot-002`. The JSON history includes all six stations, even those before marking. Scrap never reaches packing from an earlier station. Use `good_count` for output, not the serial sequence. See [piece tracking](/docs/core/production-lines#piece-tracking).
 
 ## Stoppages and output
 
 <div className="miravo-prompt-blocks">
 
 ```text
-Inject valve_leak on compressor-001 in the simulation. Show me what happens to the press and both robot arms when the air pressure drops.
+Inject header_leak on air-001 in the simulation. Show me what happens to the press and both robot arms when the air pressure drops.
 ```
 
 </div>
 
-To trigger the same leak from the shell, run `miravo inject compressor-001 valve_leak`. Watch `header_pressure` drop and the press stop. Both robot arms can lose their grip on parts until the air supply recovers. Clear the leak with `miravo inject compressor-001 valve_leak --clear`.
+Run `miravo inject air-001 header_leak`. Watch `header_pressure` fall on the shared receiver. The press can lose clamping pressure and both arms can lose their grip. Clear the leak with `miravo inject air-001 header_leak --clear`.
+
+The chiller follows CNC demand. Stop `pump-001` to cut circulation and watch the coolant warm before the CNC trips.
 
 To test a blocked buffer, run `miravo inject robot-001 collision_stop`. The wash conveyor runs out of parts and the CNC stops when its buffer fills. Use `ResetFault` on the robot to resume. For OEE, keep counts from each run separate. [The OEE reference](/docs/core/production-lines#oee-reference) shows how to calculate it from the published values.
 

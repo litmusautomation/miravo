@@ -105,23 +105,11 @@ git clone https://github.com/litmusautomation/miravo.git && \
   docker compose up
 ```
 
-The demo uses the public `latest` image by default and was verified on Litmus Edge 4.4.2. See the [demo README](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd) to select the image with `LE_IMAGE`.
+Compose builds Miravo from the full checkout so its models match the bundled tag addresses. The original demo ran on Litmus Edge 4.4.2. Compose uses the public `latest` image for Edge by default. See the [demo README](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd) to select the image with `LE_IMAGE`.
 
-Allow 2 to 3 minutes for the first startup. Grafana opens on **Plant Overview** and fills in the metrics over the first few minutes.
+The first start includes the build. Grafana opens on **Plant Overview** and fills in the metrics over the first few minutes.
 
-<Accordions>
-  <Accordion title="Clone only the example folder">
-
-```bash
-git clone --depth=1 --filter=blob:none --sparse https://github.com/litmusautomation/miravo.git && \
-  cd miravo && \
-  git sparse-checkout set examples/miravo-litmus-edge-dfd && \
-  cd examples/miravo-litmus-edge-dfd && \
-  docker compose up
-```
-
-  </Accordion>
-</Accordions>
+The bundled export assumes fresh Modbus and S7 maps. The demo uses new `detroit-v2-*` volumes for Miravo, Edge and setup. It keeps the old volumes and reuses the PostgreSQL event store. For an existing plant, use its live addresses instead of importing the fresh map. For the standalone `v0.17.0` demo, use that release's entire example directory, including its matching images and export.
 
 <Callout type="warn" title="Two-hour trial">
   Follow the renewal instructions in Litmus Edge when the trial expires. To use a license key, set `LITMUS_EDGE_LICENSE_KEY` before starting the demo.
