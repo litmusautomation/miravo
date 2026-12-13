@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { cp, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -72,13 +73,42 @@ test("check emits Grafana queries with panel bindings resolved and refuses stale
   expect(byRef.get("22B")).toContain("anomaly = 1");
   expect(byRef.get("23A")).toContain("$__timeGroupAlias(time,'30s',NULL)");
   expect(byRef.get("23A")).toContain("'vibration_x', 'vibration_y', 'vibration_z'");
-  expect(byRef.get("34A")).toContain("max(kwh_plant) - min(kwh_plant)");
   expect(byRef.get("38A")).toContain('AS "Header pressure"');
   expect(byRef.get("38B")).toContain('AS "Compressor kW"');
   await Bun.write(join(files.output, "02-line-oee.json"), "{}");
   const stale = files.run("--check");
   expect(stale.exitCode).not.toBe(0);
   expect(stale.stderr.toString()).toContain("02-line-oee.json");
+});
+
+test("energy spreads suppress ranges with counter resets, even across missing readings", async () => {
+  await using files = await fixture();
+  expect(files.run().exitCode).toBe(0);
+  const { panels } = await Bun.file(join(files.output, "04-energy-utilities.json")).json();
+  using db = new Database(":memory:");
+  db.run("ATTACH DATABASE ':memory:' AS public");
+  db.run(
+    "CREATE TABLE public.kpi_energy(time INTEGER, kwh_plant REAL, kwh_production REAL, kwh_utilities REAL)",
+  );
+  for (const [id, field] of [
+    [34, "kwh_plant"],
+    [35, "kwh_production"],
+    [36, "kwh_utilities"],
+  ] as const) {
+    const panel = panels.find((p: { id: number }) => p.id === id);
+    const sql = panel.targets[0].rawSql.replace("$__timeFilter(time)", "time BETWEEN ? AND ?");
+    const range = db.query(sql);
+    db.run("DELETE FROM public.kpi_energy");
+    db.run(
+      `INSERT INTO public.kpi_energy(time, ${field}) VALUES (2, 1000), (1, 990), (3, NULL), (4, 0), (5, 5), (6, 5), (7, 4), (8, 0), (8, 42)`,
+    );
+    expect(range.get(1, 2)).toEqual({ time: 2, [field]: 10 });
+    expect(range.get(1, 5)).toBeNull();
+    expect(range.get(4, 6)).toEqual({ time: 6, [field]: 5 });
+    expect(range.get(4, 7)).toBeNull();
+    expect(range.get(3, 3)).toBeNull();
+    expect(range.get(8, 8)).toBeNull();
+  }
 });
 
 test("an unreviewed source query stops generation before publishing any dashboard", async () => {

@@ -75,7 +75,12 @@ function sql(id: number, { alias, query }: InfluxTarget): string {
   const spread = /^spread\("(\w+)"\)$/.exec(fields);
   if (spread?.[1]) {
     const field = spread[1];
-    return `SELECT max(time) AS time, max(${field}) - min(${field}) AS ${field} ${from} HAVING count(${field}) > 0`;
+    return `SELECT max(time) AS time, max(reading) - min(reading) AS ${field}
+FROM (
+  SELECT time, ${field} AS reading, max(${field}) OVER (ORDER BY time) AS peak
+  ${from} AND ${field} IS NOT NULL
+) samples
+HAVING count(*) > 0 AND count(*) FILTER (WHERE reading < peak) = 0`;
   }
   if (id === 6) return `SELECT ${fields} ${from} ORDER BY time DESC LIMIT 1`;
   if (id === 22) return `SELECT time, ${fields} ${from}${signal} AND anomaly = 1 ORDER BY time`;
