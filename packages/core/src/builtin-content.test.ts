@@ -272,7 +272,7 @@ const MODELS: readonly ModelExpectation[] = [
   {
     file: "heat-substation.asset.yaml",
     name: "heat-substation",
-    memberCount: 51,
+    memberCount: 52,
     methodCount: 3,
     faultCount: 3,
     lifecycleStageCount: 5,
@@ -280,6 +280,7 @@ const MODELS: readonly ModelExpectation[] = [
       "running",
       "primary_supply_temp",
       "network_return_temp",
+      "pipe_elapsed_s",
       "line_loss_kw",
       "delta_t",
       "availability_state",

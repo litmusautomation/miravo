@@ -191,7 +191,9 @@ Lifecycle and fault timing run on simulated time. `lifecycle.running_member` can
 
 ### Station production effects
 
-A fault can set `production_effect` to `stop`, `{ derate: 0.5 }` (a factor in (0, 1]), or `{ scrap: 0.3 }` (an addition in [0, 1]). A lifecycle stage can set `scrap_rate_add >= 0`. These affect production only for assets configured as [line or plant-flow stations](/docs/core/production-lines).
+A fault can set `production_effect` to `stop`, `{ derate: 0.5 }` (a factor in (0, 1]), or `{ scrap: 0.3 }` (an addition in [0, 1]). Only `derate` accepts a `when` condition. For example, `production_effect: { derate: 0.85, when: { parameter: station_mode, equals: 1 } }` reduces throughput only while the model’s numeric parameter `station_mode` equals 1. The fault’s sensor effects still apply in other modes.
+
+A lifecycle stage can set `scrap_rate_add >= 0`. These affect production only for assets configured as [line or plant-flow stations](/docs/core/production-lines).
 
 Miravo appends the station members to each station instance, not to the shared model. Do not declare those member names in your model.
 

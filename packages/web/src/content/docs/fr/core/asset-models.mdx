@@ -191,7 +191,9 @@ Le cycle de vie et les défauts suivent le temps simulé. `lifecycle.running_mem
 
 ### Effets de production sur les stations
 
-Un défaut peut définir `production_effect` à `stop`, `{ derate: 0.5 }` (un facteur dans ]0, 1]) ou `{ scrap: 0.3 }` (un ajout dans [0, 1]). Une étape de cycle de vie peut définir `scrap_rate_add >= 0`. Ces réglages n'agissent sur la production que pour les assets configurés comme [stations de ligne ou de flux d'usine](/fr/docs/core/production-lines).
+Un défaut peut définir `production_effect` à `stop`, `{ derate: 0.5 }` (un facteur dans ]0, 1]) ou `{ scrap: 0.3 }` (un ajout dans [0, 1]). Seul `derate` accepte une condition `when`. Par exemple, `production_effect: { derate: 0.85, when: { parameter: station_mode, equals: 1 } }` réduit la cadence uniquement lorsque le paramètre numérique `station_mode` du modèle vaut 1. Le défaut agit toujours sur les capteurs dans les autres modes.
+
+Une étape de cycle de vie peut définir `scrap_rate_add >= 0`. Ces réglages n'agissent sur la production que pour les assets configurés comme [stations de ligne ou de flux d'usine](/fr/docs/core/production-lines).
 
 Miravo ajoute les membres de station à chaque instance de station, pas au modèle partagé. Ne déclarez pas ces noms de membres dans votre modèle.
 

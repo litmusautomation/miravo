@@ -55,7 +55,7 @@ In the Console, open [**Assets**](/docs/console/assets) and select `wash-001`. T
 ## Failure modes
 
 - Belt misalignment. Current and tension rise for 15 simulated minutes before the fault. Tension then spikes and the motor draws more current.
-- Belt slip. The belt slows and motor current spikes.
+- Belt slip. The belt slows and motor current spikes. Only in `station_mode: 1` does slip also reduce station throughput to 85%.
 - Bearing failure. The head pulley heats up, tension rises and production stops.
 - Drive failure. Current and pulley temperature rise first. The belt then loses speed over 10 seconds and production stops until the fault is cleared.
 

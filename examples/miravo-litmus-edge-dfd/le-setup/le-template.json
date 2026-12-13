@@ -3601,20 +3601,6 @@
           },
           {
             "deviceId": "0d25af22-6bb2-425c-ae9f-80fdde3870bf",
-            "id": "7d0b6f76-3599-5f08-a80a-65015e77e34b",
-            "name": "ns=1;s=AcmePrecision/Detroit/Production/Line-1/robot-pack/dispatch_origin_s",
-            "tag_name": "dispatch_origin_s",
-            "value_type": "float64",
-            "meta": {
-              "access": "read",
-              "asset": "robot-pack",
-              "model": "industrial-robot",
-              "unit": "s",
-              "uns_path": "AcmePrecision/Detroit/Production/Line-1/robot-pack/dispatch_origin_s"
-            }
-          },
-          {
-            "deviceId": "0d25af22-6bb2-425c-ae9f-80fdde3870bf",
             "id": "8203546d-e2b1-51fd-a00d-6a0caf950247",
             "name": "ns=1;s=AcmePrecision/Detroit/Production/Line-1/robot-pack/grip_request",
             "tag_name": "grip_request",
@@ -3656,6 +3642,20 @@
               "model": "industrial-robot",
               "unit": "pu",
               "uns_path": "AcmePrecision/Detroit/Production/Line-1/robot-pack/grip_demand"
+            }
+          },
+          {
+            "deviceId": "0d25af22-6bb2-425c-ae9f-80fdde3870bf",
+            "id": "5b5de4f3-a52c-5b14-a5cd-eebd79ffd4a2",
+            "name": "ns=1;s=AcmePrecision/Detroit/Production/Line-1/robot-pack/motion_cycles",
+            "tag_name": "motion_cycles",
+            "value_type": "float64",
+            "meta": {
+              "access": "read",
+              "asset": "robot-pack",
+              "model": "industrial-robot",
+              "unit": "count",
+              "uns_path": "AcmePrecision/Detroit/Production/Line-1/robot-pack/motion_cycles"
             }
           }
         ]
@@ -4205,7 +4205,7 @@
             "meta": {
               "access": "read",
               "asset": "chiller-001",
-              "eu_range_max": "1000",
+              "eu_range_max": "10000",
               "eu_range_min": "0",
               "model": "industrial-chiller",
               "unit": "L/min",
@@ -5179,20 +5179,6 @@
           },
           {
             "deviceId": "53ce942e-a349-41e4-83b7-3d30d5acd9b5",
-            "id": "8ec7c4be-95fc-5fb3-8f88-baf9d0f9d4f7",
-            "name": "ns=1;s=AcmePrecision/Detroit/Production/Line-1/robot-transfer/dispatch_origin_s",
-            "tag_name": "dispatch_origin_s",
-            "value_type": "float64",
-            "meta": {
-              "access": "read",
-              "asset": "robot-transfer",
-              "model": "industrial-robot",
-              "unit": "s",
-              "uns_path": "AcmePrecision/Detroit/Production/Line-1/robot-transfer/dispatch_origin_s"
-            }
-          },
-          {
-            "deviceId": "53ce942e-a349-41e4-83b7-3d30d5acd9b5",
             "id": "0799d3d0-03f6-56dd-bad4-7fe5f32c7945",
             "name": "ns=1;s=AcmePrecision/Detroit/Production/Line-1/robot-transfer/grip_request",
             "tag_name": "grip_request",
@@ -5234,6 +5220,20 @@
               "model": "industrial-robot",
               "unit": "pu",
               "uns_path": "AcmePrecision/Detroit/Production/Line-1/robot-transfer/grip_demand"
+            }
+          },
+          {
+            "deviceId": "53ce942e-a349-41e4-83b7-3d30d5acd9b5",
+            "id": "155b08e9-9d47-5c70-acc7-febf7988bfa7",
+            "name": "ns=1;s=AcmePrecision/Detroit/Production/Line-1/robot-transfer/motion_cycles",
+            "tag_name": "motion_cycles",
+            "value_type": "float64",
+            "meta": {
+              "access": "read",
+              "asset": "robot-transfer",
+              "model": "industrial-robot",
+              "unit": "count",
+              "uns_path": "AcmePrecision/Detroit/Production/Line-1/robot-transfer/motion_cycles"
             }
           }
         ]
@@ -13651,21 +13651,6 @@
             "nestedModelId": null
           },
           {
-            "id": "ce5a239d-4689-5228-a972-ba123b56bf3c",
-            "modelId": "00000000-0000-0000-0000-000000000000",
-            "parentId": "335e0309-323c-5a2e-b093-fe88db070a0b",
-            "instanceId": "4a78451d-b257-41d6-a867-df8603f3d3ba",
-            "topic": "",
-            "name": "dispatch_origin_s",
-            "unit": "s",
-            "dataType": "json",
-            "schemaId": "98d086a6-3f24-5183-9b25-d3ea7fd26574",
-            "skipParentKey": true,
-            "topicExpression": "devicehub.alias.{device}.dispatch_origin_s",
-            "nestedInstanceId": null,
-            "nestedModelId": null
-          },
-          {
             "id": "7b41755a-8480-560e-bf7f-4237adf25685",
             "modelId": "00000000-0000-0000-0000-000000000000",
             "parentId": "86de8c96-8f8e-58ce-b810-cb50371a6610",
@@ -13707,6 +13692,21 @@
             "schemaId": "d5f9fb1d-82ac-5aad-9247-44da655e712d",
             "skipParentKey": true,
             "topicExpression": "devicehub.alias.{device}.grip_demand",
+            "nestedInstanceId": null,
+            "nestedModelId": null
+          },
+          {
+            "id": "798959f0-1523-502b-93d8-0ee840c258f6",
+            "modelId": "00000000-0000-0000-0000-000000000000",
+            "parentId": "ac7b5cf0-dc43-5249-a1c9-b9845c135388",
+            "instanceId": "4a78451d-b257-41d6-a867-df8603f3d3ba",
+            "topic": "",
+            "name": "motion_cycles",
+            "unit": "count",
+            "dataType": "json",
+            "schemaId": "6d4e0168-6e39-5092-959f-27c4708a8559",
+            "skipParentKey": true,
+            "topicExpression": "devicehub.alias.{device}.motion_cycles",
             "nestedInstanceId": null,
             "nestedModelId": null
           }
@@ -14118,14 +14118,6 @@
             "SchemaType": "json"
           },
           {
-            "ID": "98d086a6-3f24-5183-9b25-d3ea7fd26574",
-            "ModelID": "00000000-0000-0000-0000-000000000000",
-            "InstanceID": "4a78451d-b257-41d6-a867-df8603f3d3ba",
-            "Name": "dispatch_origin_s",
-            "Schema": "{\"dispatch_origin_s\":\"$.value\"}",
-            "SchemaType": "json"
-          },
-          {
             "ID": "b0dc8683-d789-50fc-886e-5658cfbc5886",
             "ModelID": "00000000-0000-0000-0000-000000000000",
             "InstanceID": "4a78451d-b257-41d6-a867-df8603f3d3ba",
@@ -14147,6 +14139,14 @@
             "InstanceID": "4a78451d-b257-41d6-a867-df8603f3d3ba",
             "Name": "grip_demand",
             "Schema": "{\"grip_demand\":\"$.value\"}",
+            "SchemaType": "json"
+          },
+          {
+            "ID": "6d4e0168-6e39-5092-959f-27c4708a8559",
+            "ModelID": "00000000-0000-0000-0000-000000000000",
+            "InstanceID": "4a78451d-b257-41d6-a867-df8603f3d3ba",
+            "Name": "motion_cycles",
+            "Schema": "{\"motion_cycles\":\"$.value\"}",
             "SchemaType": "json"
           }
         ]
@@ -19045,21 +19045,6 @@
             "nestedModelId": null
           },
           {
-            "id": "22bbcc0c-e52a-50a9-b2df-8e4c59568f41",
-            "modelId": "00000000-0000-0000-0000-000000000000",
-            "parentId": "335e0309-323c-5a2e-b093-fe88db070a0b",
-            "instanceId": "be2a9530-708f-42f9-ac6c-a3a9ec2038c4",
-            "topic": "",
-            "name": "dispatch_origin_s",
-            "unit": "s",
-            "dataType": "json",
-            "schemaId": "659517f5-4219-5f71-bf89-a9007adf1d8b",
-            "skipParentKey": true,
-            "topicExpression": "devicehub.alias.{device}.dispatch_origin_s",
-            "nestedInstanceId": null,
-            "nestedModelId": null
-          },
-          {
             "id": "cee62bba-34e5-5f04-a03a-d370859cbe1e",
             "modelId": "00000000-0000-0000-0000-000000000000",
             "parentId": "86de8c96-8f8e-58ce-b810-cb50371a6610",
@@ -19101,6 +19086,21 @@
             "schemaId": "1a425cb1-3c3d-53ae-b352-8e721e886f1b",
             "skipParentKey": true,
             "topicExpression": "devicehub.alias.{device}.grip_demand",
+            "nestedInstanceId": null,
+            "nestedModelId": null
+          },
+          {
+            "id": "41454206-2bee-5f1a-be6b-7280b1bd1e8a",
+            "modelId": "00000000-0000-0000-0000-000000000000",
+            "parentId": "ac7b5cf0-dc43-5249-a1c9-b9845c135388",
+            "instanceId": "be2a9530-708f-42f9-ac6c-a3a9ec2038c4",
+            "topic": "",
+            "name": "motion_cycles",
+            "unit": "count",
+            "dataType": "json",
+            "schemaId": "341b68af-2581-5148-a08a-d3bddc80c8ee",
+            "skipParentKey": true,
+            "topicExpression": "devicehub.alias.{device}.motion_cycles",
             "nestedInstanceId": null,
             "nestedModelId": null
           }
@@ -19512,14 +19512,6 @@
             "SchemaType": "json"
           },
           {
-            "ID": "659517f5-4219-5f71-bf89-a9007adf1d8b",
-            "ModelID": "00000000-0000-0000-0000-000000000000",
-            "InstanceID": "be2a9530-708f-42f9-ac6c-a3a9ec2038c4",
-            "Name": "dispatch_origin_s",
-            "Schema": "{\"dispatch_origin_s\":\"$.value\"}",
-            "SchemaType": "json"
-          },
-          {
             "ID": "58f947f9-064a-55d1-b49d-993a8f2668aa",
             "ModelID": "00000000-0000-0000-0000-000000000000",
             "InstanceID": "be2a9530-708f-42f9-ac6c-a3a9ec2038c4",
@@ -19541,6 +19533,14 @@
             "InstanceID": "be2a9530-708f-42f9-ac6c-a3a9ec2038c4",
             "Name": "grip_demand",
             "Schema": "{\"grip_demand\":\"$.value\"}",
+            "SchemaType": "json"
+          },
+          {
+            "ID": "341b68af-2581-5148-a08a-d3bddc80c8ee",
+            "ModelID": "00000000-0000-0000-0000-000000000000",
+            "InstanceID": "be2a9530-708f-42f9-ac6c-a3a9ec2038c4",
+            "Name": "motion_cycles",
+            "Schema": "{\"motion_cycles\":\"$.value\"}",
             "SchemaType": "json"
           }
         ]
@@ -30711,21 +30711,6 @@
             "nestedModelId": null
           },
           {
-            "id": "335e0309-323c-5a2e-b093-fe88db070a0b",
-            "modelId": "fe30a725-fdbc-45fc-b4ac-83c5c5236f76",
-            "parentId": "00000000-0000-0000-0000-000000000000",
-            "instanceId": "00000000-0000-0000-0000-000000000000",
-            "topic": "",
-            "name": "dispatch_origin_s",
-            "unit": "s",
-            "dataType": "json",
-            "schemaId": "269cb883-37ff-5249-a611-6638de399918",
-            "skipParentKey": true,
-            "topicExpression": "devicehub.alias.{device}.dispatch_origin_s",
-            "nestedInstanceId": null,
-            "nestedModelId": null
-          },
-          {
             "id": "86de8c96-8f8e-58ce-b810-cb50371a6610",
             "modelId": "fe30a725-fdbc-45fc-b4ac-83c5c5236f76",
             "parentId": "00000000-0000-0000-0000-000000000000",
@@ -30767,6 +30752,21 @@
             "schemaId": "cd8625ae-f1ed-5b88-b043-0cf2ed50f7c3",
             "skipParentKey": true,
             "topicExpression": "devicehub.alias.{device}.grip_demand",
+            "nestedInstanceId": null,
+            "nestedModelId": null
+          },
+          {
+            "id": "ac7b5cf0-dc43-5249-a1c9-b9845c135388",
+            "modelId": "fe30a725-fdbc-45fc-b4ac-83c5c5236f76",
+            "parentId": "00000000-0000-0000-0000-000000000000",
+            "instanceId": "00000000-0000-0000-0000-000000000000",
+            "topic": "",
+            "name": "motion_cycles",
+            "unit": "count",
+            "dataType": "json",
+            "schemaId": "bed78043-f9b2-56f8-8303-c7d567418108",
+            "skipParentKey": true,
+            "topicExpression": "devicehub.alias.{device}.motion_cycles",
             "nestedInstanceId": null,
             "nestedModelId": null
           }
@@ -31312,17 +31312,6 @@
             "nodeType": "attribute"
           },
           {
-            "id": "5d1bba67-5b3b-52e4-b4bd-f7d1fe55758a",
-            "modelId": "fe30a725-fdbc-45fc-b4ac-83c5c5236f76",
-            "position": 16,
-            "parentId": "f316aa20-bf03-4aa2-93b7-a5ee7376d746",
-            "name": "dispatch_origin_s",
-            "isFolder": false,
-            "attributeId": "335e0309-323c-5a2e-b093-fe88db070a0b",
-            "attributeType": "dynamic",
-            "nodeType": "attribute"
-          },
-          {
             "id": "9de6256f-7a49-51e9-a78c-d9a5b4502e7e",
             "modelId": "fe30a725-fdbc-45fc-b4ac-83c5c5236f76",
             "position": 6,
@@ -31352,6 +31341,17 @@
             "name": "grip_demand",
             "isFolder": false,
             "attributeId": "447884c7-b8af-5f28-b90a-d0abb50881d9",
+            "attributeType": "dynamic",
+            "nodeType": "attribute"
+          },
+          {
+            "id": "7d36beef-c064-50ff-8df3-ef8371e566e7",
+            "modelId": "fe30a725-fdbc-45fc-b4ac-83c5c5236f76",
+            "position": 16,
+            "parentId": "f316aa20-bf03-4aa2-93b7-a5ee7376d746",
+            "name": "motion_cycles",
+            "isFolder": false,
+            "attributeId": "ac7b5cf0-dc43-5249-a1c9-b9845c135388",
             "attributeType": "dynamic",
             "nodeType": "attribute"
           }
@@ -31763,14 +31763,6 @@
             "SchemaType": "json"
           },
           {
-            "ID": "269cb883-37ff-5249-a611-6638de399918",
-            "ModelID": "fe30a725-fdbc-45fc-b4ac-83c5c5236f76",
-            "InstanceID": "00000000-0000-0000-0000-000000000000",
-            "Name": "dispatch_origin_s",
-            "Schema": "{\"dispatch_origin_s\":\"$.value\"}",
-            "SchemaType": "json"
-          },
-          {
             "ID": "000a610e-4625-5f83-a369-4c4161b4e7bc",
             "ModelID": "fe30a725-fdbc-45fc-b4ac-83c5c5236f76",
             "InstanceID": "00000000-0000-0000-0000-000000000000",
@@ -31792,6 +31784,14 @@
             "InstanceID": "00000000-0000-0000-0000-000000000000",
             "Name": "grip_demand",
             "Schema": "{\"grip_demand\":\"$.value\"}",
+            "SchemaType": "json"
+          },
+          {
+            "ID": "bed78043-f9b2-56f8-8303-c7d567418108",
+            "ModelID": "fe30a725-fdbc-45fc-b4ac-83c5c5236f76",
+            "InstanceID": "00000000-0000-0000-0000-000000000000",
+            "Name": "motion_cycles",
+            "Schema": "{\"motion_cycles\":\"$.value\"}",
             "SchemaType": "json"
           }
         ]
