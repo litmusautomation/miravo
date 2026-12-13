@@ -92,6 +92,7 @@ export interface SchedulerFaultEngine {
     rng: SeededRNG,
     bus: EventBus,
     elapsedSeconds?: number,
+    repairDelays?: Readonly<Record<string, number>>,
   ): void;
   applyFaultEffects(
     value: MemberScalar,

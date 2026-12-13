@@ -5,7 +5,7 @@ import { createStatePersistence } from "./state-persistence.ts";
 import { TemplateRegistry } from "./template-registry.ts";
 import { createBareSchedulerStack, createPumpModel } from "./test-fixtures.ts";
 
-function stack() {
+function stack(automatic = false) {
   const s = createBareSchedulerStack();
   s.runtime.registerModel(
     createPumpModel({
@@ -27,7 +27,10 @@ function stack() {
       },
       faults: ["seized", "blocked"].map((name) => ({
         name,
-        trigger: { rate_per_hour: 0 },
+        trigger: {
+          lifecycle_stage: "worn",
+          rate_per_hour: automatic && name === "seized" ? 360000 : 0,
+        },
         effects: { flow: { multiplier: 0 } },
       })),
     }),
@@ -54,7 +57,28 @@ test("spawn rejects service plans that could never match a stage or trip", () =>
   ).toThrow('after_stage_hours "broken" is not a lifecycle stage');
 });
 
-test("a stopped asset resumes its repair clock across restart without clearing unrelated trips", async () => {
+for (const automatic of [false, true]) {
+  test(`${automatic ? "automatic" : "manual"} trips stop flow for a full second before service`, () => {
+    const { runtime, scheduler } = stack(automatic);
+    const [pump] = runtime.spawn("pump", 1, {
+      startingHours: 12,
+      maintenance: { repair_after_s: { seized: 1 } },
+    });
+    if (!pump) throw new Error("Spawn the worn pump.");
+    const sample = () => {
+      scheduler.tick();
+      return pump.members.get("flow")?.value;
+    };
+    expect(sample()).toBe(10);
+    if (!automatic) runtime.triggerFault(pump.id, "seized");
+    expect(sample()).toBe(0);
+    expect(pump.activeFaults.has("seized")).toBe(true);
+    expect(sample()).toBe(10);
+    expect(pump.activeFaults.size).toBe(0);
+  });
+}
+
+test("a stopped asset resumes its full repair clock across restart", async () => {
   const first = stack();
   const id = "cell-pump";
   first.runtime.spawn("pump", 1, {
@@ -63,19 +87,23 @@ test("a stopped asset resumes its repair clock across restart without clearing u
     maintenance: { repair_after_s: { seized: 4 } },
   });
   first.runtime.triggerFault(id, "seized");
-  first.runtime.triggerFault(id, "blocked");
-  first.scheduler.tick();
-  first.scheduler.tick();
+  for (let second = 1; second <= 2; second++) {
+    first.scheduler.tick();
+    expect(first.runtime.getAsset(id)?.members.get("flow")?.value).toBe(0);
+  }
   const saved = PersistedStateSchema.parse(await first.persistence.serializeState());
   const resumed = stack();
   await resumed.persistence.restore(saved);
   const log = new EventLog(resumed.bus);
   const asset = resumed.runtime.getAsset(id);
+  for (let second = 3; second <= 4; second++) {
+    resumed.scheduler.tick();
+    expect(asset?.members.get("flow")?.value).toBe(0);
+    expect(asset?.activeFaults.has("seized")).toBe(true);
+  }
   resumed.scheduler.tick();
-  expect(asset?.activeFaults.has("seized")).toBe(true);
-  resumed.scheduler.tick();
-  expect([...(asset?.activeFaults ?? [])]).toEqual(["blocked"]);
-  expect(asset?.members.get("flow")?.value).toBe(0);
+  expect(asset?.activeFaults.size).toBe(0);
+  expect(asset?.members.get("flow")?.value).toBe(10);
   expect(asset?.operatingHours).toBe(12);
   expect(asset?.lifecycleStage).toBe("new");
   resumed.scheduler.tick();
@@ -108,7 +136,10 @@ test("stage service counts running hours, but a due inspection cannot shorten a 
   scheduler.tick();
   scheduler.tick();
   scheduler.tick();
-  expect(pump.activeFaults.has("seized")).toBe(true);
   scheduler.tick();
-  expect(pump.activeFaults.size).toBe(0);
+  expect(pump.activeFaults.has("seized")).toBe(true);
+  runtime.triggerFault(pump.id, "blocked");
+  scheduler.tick();
+  expect([...pump.activeFaults]).toEqual(["blocked"]);
+  expect(pump.members.get("flow")?.value).toBe(0);
 });

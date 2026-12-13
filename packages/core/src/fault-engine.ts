@@ -112,6 +112,7 @@ class FaultEngine {
     rng: SeededRNG,
     bus: EventBus,
     elapsedSeconds = 1,
+    repairDelays?: Readonly<Record<string, number>>,
   ): void {
     if (!model.faults) return;
 
@@ -138,9 +139,11 @@ class FaultEngine {
         continue;
       }
 
-      state.elapsed += elapsedSeconds;
       const pendingSample = state.pendingSample;
       state.pendingSample = false;
+      if (!pendingSample || typeof repairDelays?.[faultName] !== "number") {
+        state.elapsed += elapsedSeconds;
+      }
 
       if (state.remaining > 0 && !pendingSample) {
         state.remaining -= elapsedSeconds;
