@@ -19,8 +19,13 @@ async function boot() {
   const command = (id: string, method: string, args = {}) => {
     expect(invokeMethod(id, method, args, stack.runtime).success).toBe(true);
   };
+  const checkLoad = (plant: string, load: string, branch: string) => {
+    const total = [B, C, D, G].reduce((sum, id) => sum + stack.read(id, branch), 0);
+    run(1);
+    expect(stack.read(plant, load)).toBeCloseTo(total, 2);
+  };
   run(60);
-  return { ...stack, run, command };
+  return { ...stack, run, command, checkLoad };
 }
 
 describe("Pharma cleanroom: B → C → D → gowning → corridor", () => {
@@ -38,6 +43,9 @@ describe("Pharma cleanroom: B → C → D → gowning → corridor", () => {
       ["air_changes_per_hour", "ACH"],
       ["particle_count_5um", "count/m3"],
       ["cooling_request_kw", "kW"],
+      ["cooling_delivered_kw", "kW"],
+      ["coil_service_pu", "pu"],
+      ["humidification_request_kw", "kW"],
       ["relative_humidity", "%"],
     ] as const) {
       expect(graph.getNode(B)?.memberDefs.get(tag)?.unit).toBe(unit);
@@ -166,6 +174,53 @@ describe("Pharma cleanroom: B → C → D → gowning → corridor", () => {
     expect(read(B, "hepa_filter_dp")).toBeLessThan(280);
     expect(read(B, "dp_alarm_tag")).toBe(0);
   });
+
+  test("a local coil loss unloads the chiller as the room warms, then restores cooling", async () => {
+    const { read, run, runtime, command, checkLoad } = await boot();
+    const checkCooling = () => checkLoad("chiller-001", "cooling_load_kw", "cooling_delivered_kw");
+    run(240);
+    const initial = read(B, "cooling_delivered_kw");
+    expect(initial).toBeGreaterThan(15);
+    runtime.triggerFault(B, "cooling_loss");
+    run(450);
+    expect(read(B, "coil_service_pu")).toBeWithin(0.49, 0.51);
+    expect(read(B, "cooling_delivered_kw") / initial).toBeWithin(0.45, 0.55);
+    checkCooling();
+    run(1050);
+    expect(read(B, "cooling_delivered_kw")).toBe(0);
+    expect(read(B, "room_temperature")).toBeGreaterThan(23);
+    expect(read(C, "cooling_delivered_kw")).toBeGreaterThan(15);
+    checkCooling();
+    command(B, "ResetFault");
+    run(1500);
+    expect(read(B, "cooling_delivered_kw")).toBeGreaterThan(15);
+    expect(read(B, "room_temperature")).toBeWithin(19, 21);
+    checkCooling();
+  });
+
+  for (const fault of ["humidifier_trip", "humidifier_failure"]) {
+    test(`${fault} removes only the failed branch from the boiler until recovery`, async () => {
+      const { read, run, runtime, command, checkLoad } = await boot();
+      const heat = () => read(C, "humidification_request_kw");
+      const checkSteam = () =>
+        checkLoad("clean-steam-001", "heat_delivered_kw", "humidification_request_kw");
+      run(240);
+      expect(heat()).toBeGreaterThan(7);
+      runtime.triggerFault(C, fault);
+      run(600);
+      expect(read(C, "humidifier_demand")).toBeGreaterThan(30);
+      expect(read(C, "humidifier_output")).toBe(0);
+      expect(heat()).toBe(0);
+      expect(read(C, "relative_humidity")).toBeLessThan(37);
+      expect(read(B, "humidification_request_kw")).toBeGreaterThan(5);
+      checkSteam();
+      command(C, "ResetFault");
+      run(1500);
+      expect(heat()).toBeGreaterThan(7);
+      expect(read(C, "relative_humidity")).toBeWithin(42, 48);
+      checkSteam();
+    });
+  }
 
   test("boiler tracks humidifier loads, loses humidity on shutdown and restores it on restart", async () => {
     const { read, run, command } = await boot();
