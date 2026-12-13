@@ -44,7 +44,9 @@ Connect your running factory to [Litmus Edge](https://litmus.io/litmus-edge). Fo
 
 This demo runs a machining plant, AcmePrecision Detroit: a six-station Line-1 with its shop air, process cooling and standby power, 11 assets in all. Litmus Edge connects to it over OPC UA (CNCs, robots), Siemens S7 (press, chiller skid), Modbus TCP (compressor, VFD, genset) and MQTT (retrofit sensors on the inspection conveyor and coolant pump). Six Analytics workspaces compute OEE, downtime, energy, asset health and predictive maintenance at the edge.
 
-Watch the empty line fill, then trace the first packed hub in `robot-pack.last_serial_history`. The line alternates DET-A and DET-B in lots of 400 starts. A compressor leak can stop the robots and press. Losing the separate Mosquitto broker interrupts two sensor feeds without stopping production.
+Watch the empty line fill. `robot-pack.last_serial_history` shows the latest successfully packed hub. To [trace the first pack](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#trace-the-first-pack), filter the persisted SQLite journal by `runId` and select the earliest good packing completion by `sequence`.
+
+The line alternates DET-A and DET-B in lots of 400 starts. A compressor leak can stop the robots and press. Losing the separate Mosquitto broker interrupts two sensor feeds without stopping production.
 
 <Figure caption="Grafana shows line OEE, downtime, asset condition, predictive maintenance and energy views, computed by Litmus Edge from the running Miravo plant.">
   <img

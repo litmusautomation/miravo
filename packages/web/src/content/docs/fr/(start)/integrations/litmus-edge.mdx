@@ -44,7 +44,9 @@ Connectez votre usine en marche à [Litmus Edge](https://litmus.io/litmus-edge).
 
 La démo AcmePrecision Detroit simule une ligne d'usinage de six postes avec de l'air comprimé, du refroidissement et une alimentation de secours. L'usine compte 11 équipements. Litmus Edge lit les CNC et les robots en OPC UA, la presse et le refroidisseur en Siemens S7, le compresseur, le variateur et le groupe électrogène en Modbus TCP. Les capteurs du convoyeur d'inspection et de la pompe de refroidissement publient en MQTT. Six espaces **Analytics** suivent l'OEE, les arrêts, l'énergie et l'état des équipements pour la maintenance prédictive.
 
-Observez le remplissage de la ligne vide, puis retracez le premier moyeu emballé dans `robot-pack.last_serial_history`. La ligne alterne DET-A et DET-B par lots de 400 pièces lancées. Une fuite du compresseur peut arrêter les robots et la presse. La perte du broker Mosquitto indépendant interrompt deux flux de mesures sans arrêter la production.
+Observez le remplissage de la ligne vide. `robot-pack.last_serial_history` indique le dernier moyeu emballé avec succès. Pour [retracer le premier moyeu emballé](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#trace-the-first-pack), filtrez le journal SQLite persistant par `runId` et sélectionnez le premier emballage réussi dans l'ordre de `sequence`.
+
+La ligne alterne DET-A et DET-B par lots de 400 pièces lancées. Une fuite du compresseur peut arrêter les robots et la presse. La perte du broker Mosquitto indépendant interrompt deux flux de mesures sans arrêter la production.
 
 <Figure caption="Grafana montre les vues OEE de ligne, arrêts, état des assets, maintenance prédictive et énergie, calculées par Litmus Edge à partir de l'usine Miravo en cours.">
   <img

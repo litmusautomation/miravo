@@ -21,7 +21,7 @@ Follow the user's goal directly. Read only the linked section needed for the nex
 | Change speed, controls or faults | Follow **Change and preserve**. |
 | Connect a client | Find the [protocol map](references/run-and-observe.md#protocols) and [verify receipt](references/verify.md#probe-the-requested-protocols) at the requested destination. |
 | Use Litmus Edge | Choose [export, direct apply or the Detroit demo](references/integrations.md#choose-the-route). Stop at export if that is the deliverable. |
-| Show a plant | Open the available [built-in floor or custom view](references/factory-view.md). Verify live readings. Say if browser access is unavailable. |
+| Show a plant | Open the available [Console floor or custom view](references/factory-view.md). Verify live readings. Say if browser access is unavailable. |
 
 ## Inspect
 

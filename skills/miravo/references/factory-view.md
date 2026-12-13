@@ -3,7 +3,7 @@
 Choose one of two ways to show a running factory:
 
 - **Built-in templates** (`smart-factory`, `water-treatment`, `district-heating`, `pharma-cleanroom`, `backup-power`, `commercial-building`, `proveit-kestrel-pharma`) have a hand-drawn live floor in the console: `http://127.0.0.1:<admin-port>/floor/<templateId>`. Give that link.
-- **Detroit Compose example**: when **Open floor** is available, open `/floor/acme-detroit`. The floor checks the equipment and line layout. Trace packed pieces with `robot-pack.last_serial_history`.
+- **Detroit Compose example**: when **Open floor** is available, open `/floor/acme-detroit`. The floor checks the equipment and line layout. Read `robot-pack.last_serial_history` for the latest good pack only. For the first pack, use the [run-scoped journal query](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#trace-the-first-pack).
 - **Every other template** gets a plant-kit view only when the user asks to see or watch it.
 
 Keep the factory running while anyone watches ([Change and preserve](../SKILL.md#change-and-preserve)). For a template without a floor, “can I see it / show me” means build and open the kit in this turn; Console alone or a follow-up offer does not fulfill the request.
