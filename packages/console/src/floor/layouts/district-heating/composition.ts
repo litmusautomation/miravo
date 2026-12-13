@@ -6,12 +6,18 @@ import { createLamps } from "@/floor/runtime/drivers/lamps";
 import { createPumpDriver } from "@/floor/runtime/drivers/pump";
 import { createSubstationDriver } from "@/floor/runtime/drivers/substation";
 import { createTankDriver } from "@/floor/runtime/drivers/tank";
+import type { FloorFeed } from "@/floor/runtime/feed";
 import { createShaker } from "@/floor/runtime/fx-kit";
 import { clamp01 } from "@/floor/runtime/math";
 import { assetStatus, lampOf, qualityWarning } from "@/floor/runtime/status";
 import type { HeatingIds } from "./assets";
 
 const glintSpeed = (pu: number): number => (pu > 0.002 ? 6 + 26 * clamp01(pu * 2) : 0);
+
+export function boilerFlowPu(feed: FloorFeed, boiler: string, primary: string): number {
+  const rated = feed.param(primary, "rated_flow");
+  return rated > 0 ? (feed.num(boiler, "primary_flow_lpm") * 0.06) / rated : 0;
+}
 
 const composeHeating: Compose<HeatingIds> = (scene) => {
   const { svg, feed, ids } = scene;
@@ -29,16 +35,13 @@ const composeHeating: Compose<HeatingIds> = (scene) => {
   const gauges = createGauges(scene, {
     needle: (name) => boilers.needle(name),
     bar: (id) => drivers.reduce<number | undefined>((v, d) => v ?? d.bar(id), undefined),
-    alertsHigh: () => true,
+    alertsHigh: (id) => id !== ids.accumulator,
     ready: () => true,
   });
-  const plant = (): number => pumps.flowPu(ids.primaryA) + pumps.flowPu(ids.primaryB);
-  const network = (): number => pumps.flowPu(ids.networkA) + pumps.flowPu(ids.networkB);
-  const boilerIds = [ids.boilerA, ids.boilerB, ids.boilerC];
-  const through = (boiler: string): number => {
-    const open = boilerIds.filter((b) => boilers.circulating(b)).length;
-    return boilers.circulating(boiler) ? plant() / open : 0;
-  };
+  const pumpFlow = (id: string) => (feed.num(id, "running") ? pumps.flowPu(id) : 0);
+  const plant = (): number => pumpFlow(ids.primaryA) + pumpFlow(ids.primaryB);
+  const network = (): number => pumpFlow(ids.networkA) + pumpFlow(ids.networkB);
+  const through = (boiler: string) => boilerFlowPu(feed, boiler, ids.primaryA);
   const sites = new Map([
     ["hospital", ids.hospital],
     ["university", ids.university],
@@ -61,7 +64,7 @@ const composeHeating: Compose<HeatingIds> = (scene) => {
         return glintSpeed(plant());
       case "ret-a":
       case "suction-pa":
-        return glintSpeed(pumps.flowPu(ids.primaryA));
+        return glintSpeed(pumpFlow(ids.primaryA));
       case "ret-collect":
         return glintSpeed(plant());
       case "ret-12":
@@ -70,13 +73,13 @@ const composeHeating: Compose<HeatingIds> = (scene) => {
         return glintSpeed(through(ids.boilerA));
       case "ret-b":
       case "suction-b":
-        return glintSpeed(pumps.flowPu(ids.primaryB));
+        return glintSpeed(pumpFlow(ids.primaryB));
       case "suction-a":
       case "sup-a":
-        return glintSpeed(pumps.flowPu(ids.networkA));
+        return glintSpeed(pumpFlow(ids.networkA));
       case "sup-b":
       case "suction-nb":
-        return glintSpeed(pumps.flowPu(ids.networkB));
+        return glintSpeed(pumpFlow(ids.networkB));
       case "acc-out":
       case "trunk-sup":
       case "trunk-ret":

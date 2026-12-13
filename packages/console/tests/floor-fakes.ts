@@ -17,6 +17,7 @@ export const IDS: SmartFactoryIds = {
   packer: "arm-5",
   chiller: "chill-1",
   comp: "air-1",
+  receiver: "header-1",
   pump: "pump-3",
   amr: "cart-6",
 };

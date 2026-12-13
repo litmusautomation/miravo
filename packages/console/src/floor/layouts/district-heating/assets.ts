@@ -24,7 +24,7 @@ const ROLES: readonly PathRole<Role>[] = [
   ["boilerC", "hot-water-boiler", "heat-plant", "boilers", 2],
   ["primaryA", "centrifugal-pump", "heat-plant", "primary-loop", 0],
   ["primaryB", "centrifugal-pump", "heat-plant", "primary-loop", 1],
-  ["accumulator", "storage-tank", "heat-plant", "primary-loop", 0],
+  ["accumulator", "thermal-buffer", "heat-plant", "primary-loop", 0],
   ["networkA", "centrifugal-pump", "network", "trunk-main", 0],
   ["networkB", "centrifugal-pump", "network", "trunk-main", 1],
   ["hospital", "heat-substation", "customers", "hospital", 0],

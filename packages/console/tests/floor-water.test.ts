@@ -18,7 +18,7 @@ const PLANT = [
   asset("wt-pump-002", "centrifugal-pump", "intake", "raw-inlet"),
   asset("wt-tank-001", "storage-tank", "intake", "raw-inlet"),
   asset("wt-comp-001", "air-compressor", "treatment", "aeration"),
-  asset("wt-pump-003", "centrifugal-pump", "treatment", "chemical-dosing"),
+  asset("wt-pump-003", "water-treatment-skid", "treatment", "chemical-dosing"),
   asset("wt-motor-001", "ac-induction-motor", "treatment", "mixing"),
   asset("wt-pump-004", "centrifugal-pump", "treatment", "clarifier"),
   asset("wt-tank-002", "storage-tank", "treatment", "clarifier"),

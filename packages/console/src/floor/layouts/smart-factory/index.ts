@@ -14,7 +14,7 @@ const smartFactoryLayout: FloorLayout<SmartFactoryIds> = {
   width: WIDTH,
   height: HEIGHT,
   label:
-    "Isometric model of the Smart Factory: a machining line of CNC, wash conveyor, hydraulic press and inspection conveyor with buffers between them, and a utilities plinth behind with a chiller, an air compressor and a centrifugal pump, joined to the line by a coolant loop and an air line. Every moving part follows live values from the running engine.",
+    "Isometric model of the Smart Factory: a machining line of CNC, wash conveyor, hydraulic press and inspection and marking cell with buffers between them, and a utilities plinth behind with a chiller, an air compressor, a receiver and a centrifugal pump, joined to the line by a coolant loop and an air line. Every moving part follows live values from the running engine.",
   kit,
   flows: [...pipes.flows, ...washFlows(kit)],
   joints: pipes.joints,
