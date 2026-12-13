@@ -1,5 +1,6 @@
 import type { AssetControls, AssetParameters, MethodDefinition } from "@miravo/shared";
 import type { AssetNode } from "./asset-graph.ts";
+import { activeReadOnlyGuard } from "./asset-runtime-writers.ts";
 import type { CompiledModel } from "./model-compiler.ts";
 
 /** Read authoritative runtime values and model contracts together for every discovery response. */
@@ -24,16 +25,21 @@ export function buildAssetControls(
       ...(numeric && definition.max !== undefined ? { max: definition.max } : {}),
     };
   }
+  function isWritable(name: string) {
+    const member = node.memberDefs.get(name);
+    return (
+      member?.kind === "variable" &&
+      !member.binding &&
+      (member.access === "readwrite" || member.access === "write") &&
+      !activeReadOnlyGuard(node, model?.membersByName.get(name))
+    );
+  }
+
   return {
     parameters,
     controls: {
       members: [...node.memberDefs]
-        .filter(
-          ([, member]) =>
-            member.kind === "variable" &&
-            !member.binding &&
-            (member.access === "readwrite" || member.access === "write"),
-        )
+        .filter(([name]) => isWritable(name))
         .map<AssetControls["members"][number]>(([name, member]) => ({
           name,
           dataType: member.dataType,
@@ -44,7 +50,9 @@ export function buildAssetControls(
           ...(member.enumValues !== undefined ? { enum: [...member.enumValues] } : {}),
         })),
       methods: [...node.methodDefs].flatMap(([name, method]) =>
-        method.runtime
+        method.runtime &&
+        (method.runtime.type !== "set-members" ||
+          method.runtime.writes.every(({ member }) => isWritable(member)))
           ? [
               {
                 name,

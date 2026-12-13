@@ -1,7 +1,7 @@
 import type { MemberScalar, MemberWriteFailureReason, ParameterDefinition } from "@miravo/shared";
 import { isScalarCompatibleWithDataType, MiravoError } from "@miravo/shared";
 import type { AssetNode } from "./asset-graph.ts";
-import type { CompiledModel } from "./model-compiler.ts";
+import type { CompiledMember, CompiledModel } from "./model-compiler.ts";
 import { isBoundRangePhrase, numericOverrideError } from "./parameter-validation.ts";
 
 interface ParameterWriteValidationResult {
@@ -23,6 +23,11 @@ interface MemberWriteValidationResult {
 }
 
 const isCompatibleMemberValue = isScalarCompatibleWithDataType;
+
+export function activeReadOnlyGuard(asset: AssetNode, member: CompiledMember | undefined) {
+  const guard = member?.readOnlyWhen;
+  return guard && asset.parameters[guard.parameter] === guard.equals ? guard : undefined;
+}
 
 function isNumericParameterDefinition(
   parameter: ParameterDefinition | undefined,
@@ -186,8 +191,8 @@ export class AssetRuntimeWriters {
       };
     }
 
-    const guard = member.readOnlyWhen;
-    if (guard && asset.parameters[guard.parameter] === guard.equals) {
+    const guard = activeReadOnlyGuard(asset, member);
+    if (guard) {
       return {
         success: false,
         reason: "not-writable",
