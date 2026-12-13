@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { cp, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { ContentCatalog } from "@miravo/core";
@@ -129,9 +129,8 @@ afterAll(() => rm(scratchRoot, { recursive: true, force: true }));
 
 async function planSite(site: string, sourceHostname: string, protocol?: AddressedProtocol) {
   const bundleDir = join(scratchRoot, site);
-  await mkdir(bundleDir, { recursive: true });
+  await cp(join(DEMO_DIR, "miravo", site), bundleDir, { recursive: true });
   const templatePath = join(bundleDir, `${site}.miravo.yaml`);
-  await copyFile(join(DEMO_DIR, "miravo", site, `${site}.miravo.yaml`), templatePath);
 
   const { desired } = await buildDesiredStateFromTemplate({
     templatePath,

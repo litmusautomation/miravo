@@ -10022,7 +10022,7 @@
               "asset": "genset-001",
               "eu_range_max": "100",
               "eu_range_min": "0",
-              "model": "diesel-generator",
+              "model": "standby-generator",
               "unit": "%",
               "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/fuel_level_percent"
             },
@@ -10042,7 +10042,7 @@
             "meta": {
               "access": "read",
               "asset": "genset-001",
-              "model": "diesel-generator",
+              "model": "standby-generator",
               "unit": "Hz",
               "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/frequency_live"
             },
@@ -10062,7 +10062,7 @@
             "meta": {
               "access": "read",
               "asset": "genset-001",
-              "model": "diesel-generator",
+              "model": "standby-generator",
               "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/running"
             },
             "settings": {
@@ -10081,7 +10081,7 @@
             "meta": {
               "access": "read",
               "asset": "genset-001",
-              "model": "diesel-generator",
+              "model": "standby-generator",
               "unit": "L",
               "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/fuel_consumed_total"
             },
@@ -10103,7 +10103,7 @@
               "asset": "genset-001",
               "eu_range_max": "2500",
               "eu_range_min": "0",
-              "model": "diesel-generator",
+              "model": "standby-generator",
               "unit": "L/h",
               "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/fuel_rate"
             },
@@ -10125,7 +10125,7 @@
               "asset": "genset-001",
               "eu_range_max": "700",
               "eu_range_min": "0",
-              "model": "diesel-generator",
+              "model": "standby-generator",
               "unit": "degC",
               "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/exhaust_temperature"
             },
@@ -10145,7 +10145,7 @@
             "meta": {
               "access": "read",
               "asset": "genset-001",
-              "model": "diesel-generator",
+              "model": "standby-generator",
               "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/fault_active"
             },
             "settings": {
@@ -10162,11 +10162,11 @@
             "tag_name": "load_setpoint",
             "value_type": "float32",
             "meta": {
-              "access": "readwrite",
+              "access": "read",
               "asset": "genset-001",
               "eu_range_max": "4000",
               "eu_range_min": "0",
-              "model": "diesel-generator",
+              "model": "standby-generator",
               "unit": "kW",
               "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/load_setpoint"
             },
@@ -10188,7 +10188,7 @@
               "asset": "genset-001",
               "eu_range_max": "65",
               "eu_range_min": "0",
-              "model": "diesel-generator",
+              "model": "standby-generator",
               "unit": "Hz",
               "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/frequency"
             },
@@ -10208,7 +10208,7 @@
             "meta": {
               "access": "read",
               "asset": "genset-001",
-              "model": "diesel-generator",
+              "model": "standby-generator",
               "unit": "kW",
               "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/load_reference"
             },
@@ -10230,7 +10230,7 @@
               "asset": "genset-001",
               "eu_range_max": "150",
               "eu_range_min": "0",
-              "model": "diesel-generator",
+              "model": "standby-generator",
               "unit": "degC",
               "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/coolant_temperature"
             },
@@ -10250,7 +10250,7 @@
             "meta": {
               "access": "read",
               "asset": "genset-001",
-              "model": "diesel-generator",
+              "model": "standby-generator",
               "unit": "count",
               "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/fault_count"
             },
@@ -10270,7 +10270,7 @@
             "meta": {
               "access": "read",
               "asset": "genset-001",
-              "model": "diesel-generator",
+              "model": "standby-generator",
               "unit": "V",
               "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/voltage_live"
             },
@@ -10292,7 +10292,7 @@
               "asset": "genset-001",
               "eu_range_max": "4000",
               "eu_range_min": "0",
-              "model": "diesel-generator",
+              "model": "standby-generator",
               "unit": "kW",
               "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/load_actual"
             },
@@ -10314,7 +10314,7 @@
               "asset": "genset-001",
               "eu_range_max": "30",
               "eu_range_min": "18",
-              "model": "diesel-generator",
+              "model": "standby-generator",
               "unit": "V",
               "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/battery_voltage"
             },
@@ -10336,7 +10336,7 @@
               "asset": "genset-001",
               "eu_range_max": "750",
               "eu_range_min": "0",
-              "model": "diesel-generator",
+              "model": "standby-generator",
               "unit": "V",
               "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/voltage"
             },
@@ -10356,7 +10356,7 @@
             "meta": {
               "access": "readwrite",
               "asset": "genset-001",
-              "model": "diesel-generator",
+              "model": "standby-generator",
               "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/run_command"
             },
             "settings": {
@@ -10375,7 +10375,7 @@
             "meta": {
               "access": "readwrite",
               "asset": "genset-001",
-              "model": "diesel-generator",
+              "model": "standby-generator",
               "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/available"
             },
             "settings": {
@@ -10394,7 +10394,7 @@
             "meta": {
               "access": "read",
               "asset": "genset-001",
-              "model": "diesel-generator",
+              "model": "standby-generator",
               "unit": "s",
               "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/elapsed_s"
             },
@@ -10414,7 +10414,7 @@
             "meta": {
               "access": "read",
               "asset": "genset-001",
-              "model": "diesel-generator",
+              "model": "standby-generator",
               "unit": "pu",
               "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/fuel_permit"
             },
@@ -10434,7 +10434,7 @@
             "meta": {
               "access": "read",
               "asset": "genset-001",
-              "model": "diesel-generator",
+              "model": "standby-generator",
               "unit": "pu",
               "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/starter_permit"
             },
@@ -10454,7 +10454,7 @@
             "meta": {
               "access": "read",
               "asset": "genset-001",
-              "model": "diesel-generator",
+              "model": "standby-generator",
               "unit": "pu",
               "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/protection_ok"
             },
@@ -10474,7 +10474,7 @@
             "meta": {
               "access": "read",
               "asset": "genset-001",
-              "model": "diesel-generator",
+              "model": "standby-generator",
               "unit": "pu",
               "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/start_request"
             },
@@ -10494,7 +10494,7 @@
             "meta": {
               "access": "read",
               "asset": "genset-001",
-              "model": "diesel-generator",
+              "model": "standby-generator",
               "unit": "s",
               "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/run_seconds"
             },
@@ -10514,7 +10514,7 @@
             "meta": {
               "access": "read",
               "asset": "genset-001",
-              "model": "diesel-generator",
+              "model": "standby-generator",
               "unit": "pu",
               "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/at_speed"
             },
@@ -10534,7 +10534,7 @@
             "meta": {
               "access": "read",
               "asset": "genset-001",
-              "model": "diesel-generator",
+              "model": "standby-generator",
               "unit": "cfm",
               "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/air_demand_cfm"
             },
@@ -10554,7 +10554,7 @@
             "meta": {
               "access": "read",
               "asset": "genset-001",
-              "model": "diesel-generator",
+              "model": "standby-generator",
               "unit": "s",
               "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/qualified_s"
             },
@@ -10574,12 +10574,231 @@
             "meta": {
               "access": "read",
               "asset": "genset-001",
-              "model": "diesel-generator",
+              "model": "standby-generator",
               "unit": "pu",
               "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/ready"
             },
             "settings": {
               "address": "97",
+              "count": "1",
+              "endianness": "AB CD",
+              "pollingInterval": "1000"
+            }
+          },
+          {
+            "deviceId": "997e5b09-68f5-4766-910a-c002af6ab4be",
+            "id": "03866b65-f9f5-5f39-a4ee-cf11b9be6ec2",
+            "name": "H",
+            "tag_name": "grid_available",
+            "value_type": "word",
+            "meta": {
+              "access": "readwrite",
+              "asset": "genset-001",
+              "model": "standby-generator",
+              "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/grid_available"
+            },
+            "settings": {
+              "address": "115",
+              "count": "1",
+              "endianness": "AB CD",
+              "pollingInterval": "1000"
+            }
+          },
+          {
+            "deviceId": "997e5b09-68f5-4766-910a-c002af6ab4be",
+            "id": "27127721-a1fb-5e72-95d0-4e8d7d60b21f",
+            "name": "H",
+            "tag_name": "stable_s",
+            "value_type": "float32",
+            "meta": {
+              "access": "read",
+              "asset": "genset-001",
+              "model": "standby-generator",
+              "unit": "s",
+              "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/stable_s"
+            },
+            "settings": {
+              "address": "116",
+              "count": "1",
+              "endianness": "AB CD",
+              "pollingInterval": "1000"
+            }
+          },
+          {
+            "deviceId": "997e5b09-68f5-4766-910a-c002af6ab4be",
+            "id": "6559b252-4892-50e0-88d6-648d63c179f2",
+            "name": "H",
+            "tag_name": "loss_s",
+            "value_type": "float32",
+            "meta": {
+              "access": "read",
+              "asset": "genset-001",
+              "model": "standby-generator",
+              "unit": "s",
+              "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/loss_s"
+            },
+            "settings": {
+              "address": "118",
+              "count": "1",
+              "endianness": "AB CD",
+              "pollingInterval": "1000"
+            }
+          },
+          {
+            "deviceId": "997e5b09-68f5-4766-910a-c002af6ab4be",
+            "id": "79746f18-a212-57f7-9836-4c0cf879f9a8",
+            "name": "H",
+            "tag_name": "grid_closed",
+            "value_type": "float32",
+            "meta": {
+              "access": "read",
+              "asset": "genset-001",
+              "model": "standby-generator",
+              "unit": "pu",
+              "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/grid_closed"
+            },
+            "settings": {
+              "address": "120",
+              "count": "1",
+              "endianness": "AB CD",
+              "pollingInterval": "1000"
+            }
+          },
+          {
+            "deviceId": "997e5b09-68f5-4766-910a-c002af6ab4be",
+            "id": "4bf3cb86-01c9-54c9-ba88-b23581b5551a",
+            "name": "H",
+            "tag_name": "standby_request",
+            "value_type": "float32",
+            "meta": {
+              "access": "read",
+              "asset": "genset-001",
+              "model": "standby-generator",
+              "unit": "pu",
+              "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/standby_request"
+            },
+            "settings": {
+              "address": "122",
+              "count": "1",
+              "endianness": "AB CD",
+              "pollingInterval": "1000"
+            }
+          },
+          {
+            "deviceId": "997e5b09-68f5-4766-910a-c002af6ab4be",
+            "id": "b4f80ed7-95b6-5c79-ab69-af069ce9e252",
+            "name": "H",
+            "tag_name": "utility_permit",
+            "value_type": "float32",
+            "meta": {
+              "access": "read",
+              "asset": "genset-001",
+              "model": "standby-generator",
+              "unit": "pu",
+              "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/utility_permit"
+            },
+            "settings": {
+              "address": "124",
+              "count": "1",
+              "endianness": "AB CD",
+              "pollingInterval": "1000"
+            }
+          },
+          {
+            "deviceId": "997e5b09-68f5-4766-910a-c002af6ab4be",
+            "id": "8737f923-3050-5741-8ce2-52971b9a6827",
+            "name": "H",
+            "tag_name": "production_kw",
+            "value_type": "float32",
+            "meta": {
+              "access": "read",
+              "asset": "genset-001",
+              "model": "standby-generator",
+              "unit": "kW",
+              "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/production_kw"
+            },
+            "settings": {
+              "address": "126",
+              "count": "1",
+              "endianness": "AB CD",
+              "pollingInterval": "1000"
+            }
+          },
+          {
+            "deviceId": "997e5b09-68f5-4766-910a-c002af6ab4be",
+            "id": "06da67ad-c115-5747-a469-ad8ac1e41dc3",
+            "name": "H",
+            "tag_name": "utility_kw",
+            "value_type": "float32",
+            "meta": {
+              "access": "read",
+              "asset": "genset-001",
+              "model": "standby-generator",
+              "unit": "kW",
+              "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/utility_kw"
+            },
+            "settings": {
+              "address": "128",
+              "count": "1",
+              "endianness": "AB CD",
+              "pollingInterval": "1000"
+            }
+          },
+          {
+            "deviceId": "997e5b09-68f5-4766-910a-c002af6ab4be",
+            "id": "c50d0798-014b-55d4-8c85-0083acc33312",
+            "name": "H",
+            "tag_name": "demand_kw",
+            "value_type": "float32",
+            "meta": {
+              "access": "read",
+              "asset": "genset-001",
+              "model": "standby-generator",
+              "unit": "kW",
+              "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/demand_kw"
+            },
+            "settings": {
+              "address": "130",
+              "count": "1",
+              "endianness": "AB CD",
+              "pollingInterval": "1000"
+            }
+          },
+          {
+            "deviceId": "997e5b09-68f5-4766-910a-c002af6ab4be",
+            "id": "8f5519d5-7839-58af-8b18-fb6bb3d56eb6",
+            "name": "H",
+            "tag_name": "grid_kw",
+            "value_type": "float32",
+            "meta": {
+              "access": "read",
+              "asset": "genset-001",
+              "model": "standby-generator",
+              "unit": "kW",
+              "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/grid_kw"
+            },
+            "settings": {
+              "address": "132",
+              "count": "1",
+              "endianness": "AB CD",
+              "pollingInterval": "1000"
+            }
+          },
+          {
+            "deviceId": "997e5b09-68f5-4766-910a-c002af6ab4be",
+            "id": "ac20e364-8b50-59e9-abb6-40040efdd892",
+            "name": "H",
+            "tag_name": "unserved_kw",
+            "value_type": "float32",
+            "meta": {
+              "access": "read",
+              "asset": "genset-001",
+              "model": "standby-generator",
+              "unit": "kW",
+              "uns_path": "AcmePrecision/Detroit/Utilities/Standby-Power/genset-001/unserved_kw"
+            },
+            "settings": {
+              "address": "134",
               "count": "1",
               "endianness": "AB CD",
               "pollingInterval": "1000"
@@ -19339,7 +19558,7 @@
         "name": "acme_detroit_genset_001",
         "publishAttributes": false,
         "source": "local",
-        "topic": "digitaltwins.DIESEL-GENERATOR.acme_detroit_genset_001",
+        "topic": "digitaltwins.STANDBY-GENERATOR.acme_detroit_genset_001",
         "dynamicAttributes": [
           {
             "dataType": "json",
@@ -19760,6 +19979,171 @@
             "topicExpression": "devicehub.alias.{device}.ready",
             "nestedInstanceId": null,
             "nestedModelId": null
+          },
+          {
+            "id": "ae11306a-85ba-58be-a48f-2574864e487c",
+            "modelId": "00000000-0000-0000-0000-000000000000",
+            "parentId": "aa75fcde-3271-59d7-8cd0-d916882b8279",
+            "instanceId": "723dae7a-4d9f-4d1f-95dc-102e3cfa7438",
+            "topic": "",
+            "name": "grid_available",
+            "unit": "",
+            "dataType": "json",
+            "schemaId": "d62a9803-415e-53be-8e4b-13c2566ca80e",
+            "skipParentKey": true,
+            "topicExpression": "devicehub.alias.{device}.grid_available",
+            "nestedInstanceId": null,
+            "nestedModelId": null
+          },
+          {
+            "id": "47622fa5-748a-5eca-9d91-5aa2ed4e06ae",
+            "modelId": "00000000-0000-0000-0000-000000000000",
+            "parentId": "c92b984c-81f7-5a92-9d84-634ef86d7286",
+            "instanceId": "723dae7a-4d9f-4d1f-95dc-102e3cfa7438",
+            "topic": "",
+            "name": "stable_s",
+            "unit": "s",
+            "dataType": "json",
+            "schemaId": "ed02e3fc-f34c-5a19-b811-a2e3accf5648",
+            "skipParentKey": true,
+            "topicExpression": "devicehub.alias.{device}.stable_s",
+            "nestedInstanceId": null,
+            "nestedModelId": null
+          },
+          {
+            "id": "a9e20aef-0a15-523f-bec8-f6636c2e17ea",
+            "modelId": "00000000-0000-0000-0000-000000000000",
+            "parentId": "016a8c9d-c093-5747-b43f-f63ca0ad4809",
+            "instanceId": "723dae7a-4d9f-4d1f-95dc-102e3cfa7438",
+            "topic": "",
+            "name": "loss_s",
+            "unit": "s",
+            "dataType": "json",
+            "schemaId": "76b53caa-1119-5552-8ce9-c8425759352b",
+            "skipParentKey": true,
+            "topicExpression": "devicehub.alias.{device}.loss_s",
+            "nestedInstanceId": null,
+            "nestedModelId": null
+          },
+          {
+            "id": "dea2ab22-837d-56ba-9a40-ffe8b84089cd",
+            "modelId": "00000000-0000-0000-0000-000000000000",
+            "parentId": "723f5a8a-d10b-52a7-a873-42da859d28d4",
+            "instanceId": "723dae7a-4d9f-4d1f-95dc-102e3cfa7438",
+            "topic": "",
+            "name": "grid_closed",
+            "unit": "pu",
+            "dataType": "json",
+            "schemaId": "7eb486e6-4c98-5523-82a0-ef2375bb5486",
+            "skipParentKey": true,
+            "topicExpression": "devicehub.alias.{device}.grid_closed",
+            "nestedInstanceId": null,
+            "nestedModelId": null
+          },
+          {
+            "id": "8d45d211-d513-5173-938b-9efd99024e23",
+            "modelId": "00000000-0000-0000-0000-000000000000",
+            "parentId": "073269e7-43fd-5b90-b2cf-89552e70a9ee",
+            "instanceId": "723dae7a-4d9f-4d1f-95dc-102e3cfa7438",
+            "topic": "",
+            "name": "standby_request",
+            "unit": "pu",
+            "dataType": "json",
+            "schemaId": "44114a5f-e9e3-5e09-afa3-4b2f8d3bef9c",
+            "skipParentKey": true,
+            "topicExpression": "devicehub.alias.{device}.standby_request",
+            "nestedInstanceId": null,
+            "nestedModelId": null
+          },
+          {
+            "id": "dac16c5a-f3ca-5499-90ef-971964466ae6",
+            "modelId": "00000000-0000-0000-0000-000000000000",
+            "parentId": "0ae3e20c-e83a-51bb-a281-b1fa228ac25b",
+            "instanceId": "723dae7a-4d9f-4d1f-95dc-102e3cfa7438",
+            "topic": "",
+            "name": "utility_permit",
+            "unit": "pu",
+            "dataType": "json",
+            "schemaId": "de2ed268-5459-5b44-a2ac-cb4b4efa9b39",
+            "skipParentKey": true,
+            "topicExpression": "devicehub.alias.{device}.utility_permit",
+            "nestedInstanceId": null,
+            "nestedModelId": null
+          },
+          {
+            "id": "82e579d6-5c57-59f3-9148-d1d168db3fb6",
+            "modelId": "00000000-0000-0000-0000-000000000000",
+            "parentId": "2bb40cc2-2fd7-5eeb-8d35-0a3807ee0ada",
+            "instanceId": "723dae7a-4d9f-4d1f-95dc-102e3cfa7438",
+            "topic": "",
+            "name": "production_kw",
+            "unit": "kW",
+            "dataType": "json",
+            "schemaId": "8a4b96e7-f1db-5368-a676-a23fc9edceab",
+            "skipParentKey": true,
+            "topicExpression": "devicehub.alias.{device}.production_kw",
+            "nestedInstanceId": null,
+            "nestedModelId": null
+          },
+          {
+            "id": "fdeb4194-0834-5a8b-8463-7ffaed48141e",
+            "modelId": "00000000-0000-0000-0000-000000000000",
+            "parentId": "410903ed-7478-5aa0-9349-1daef6f05b05",
+            "instanceId": "723dae7a-4d9f-4d1f-95dc-102e3cfa7438",
+            "topic": "",
+            "name": "utility_kw",
+            "unit": "kW",
+            "dataType": "json",
+            "schemaId": "0e178c83-2dfe-5d94-90cb-749ea911e84b",
+            "skipParentKey": true,
+            "topicExpression": "devicehub.alias.{device}.utility_kw",
+            "nestedInstanceId": null,
+            "nestedModelId": null
+          },
+          {
+            "id": "1f6c1f47-0e4a-5c4f-b7f5-aba98da258bd",
+            "modelId": "00000000-0000-0000-0000-000000000000",
+            "parentId": "5d5a41a0-6aa4-5893-abe5-5c3e85bab720",
+            "instanceId": "723dae7a-4d9f-4d1f-95dc-102e3cfa7438",
+            "topic": "",
+            "name": "demand_kw",
+            "unit": "kW",
+            "dataType": "json",
+            "schemaId": "8fa3a100-d080-53b3-ab33-2f923ba28f5c",
+            "skipParentKey": true,
+            "topicExpression": "devicehub.alias.{device}.demand_kw",
+            "nestedInstanceId": null,
+            "nestedModelId": null
+          },
+          {
+            "id": "3452d44f-54cd-5d92-9807-e2fc0f747bcb",
+            "modelId": "00000000-0000-0000-0000-000000000000",
+            "parentId": "0644bae0-eca5-5da9-8c75-515be730947a",
+            "instanceId": "723dae7a-4d9f-4d1f-95dc-102e3cfa7438",
+            "topic": "",
+            "name": "grid_kw",
+            "unit": "kW",
+            "dataType": "json",
+            "schemaId": "c97d5781-bc43-5cb1-a1e8-574b5b5f18a8",
+            "skipParentKey": true,
+            "topicExpression": "devicehub.alias.{device}.grid_kw",
+            "nestedInstanceId": null,
+            "nestedModelId": null
+          },
+          {
+            "id": "d27fb440-8ea7-5e4a-95b5-6bf7a66d5f68",
+            "modelId": "00000000-0000-0000-0000-000000000000",
+            "parentId": "36a4d8bd-d8a6-5d80-9aa5-7764e3c145a5",
+            "instanceId": "723dae7a-4d9f-4d1f-95dc-102e3cfa7438",
+            "topic": "",
+            "name": "unserved_kw",
+            "unit": "kW",
+            "dataType": "json",
+            "schemaId": "4c591640-2b5f-5f69-a05a-5b7877a5b5b5",
+            "skipParentKey": true,
+            "topicExpression": "devicehub.alias.{device}.unserved_kw",
+            "nestedInstanceId": null,
+            "nestedModelId": null
           }
         ],
         "parameters": [
@@ -20086,6 +20470,94 @@
             "InstanceID": "723dae7a-4d9f-4d1f-95dc-102e3cfa7438",
             "Name": "ready",
             "Schema": "{\"ready\":\"$.value\"}",
+            "SchemaType": "json"
+          },
+          {
+            "ID": "d62a9803-415e-53be-8e4b-13c2566ca80e",
+            "ModelID": "00000000-0000-0000-0000-000000000000",
+            "InstanceID": "723dae7a-4d9f-4d1f-95dc-102e3cfa7438",
+            "Name": "grid_available",
+            "Schema": "{\"grid_available\":\"$.value\"}",
+            "SchemaType": "json"
+          },
+          {
+            "ID": "ed02e3fc-f34c-5a19-b811-a2e3accf5648",
+            "ModelID": "00000000-0000-0000-0000-000000000000",
+            "InstanceID": "723dae7a-4d9f-4d1f-95dc-102e3cfa7438",
+            "Name": "stable_s",
+            "Schema": "{\"stable_s\":\"$.value\"}",
+            "SchemaType": "json"
+          },
+          {
+            "ID": "76b53caa-1119-5552-8ce9-c8425759352b",
+            "ModelID": "00000000-0000-0000-0000-000000000000",
+            "InstanceID": "723dae7a-4d9f-4d1f-95dc-102e3cfa7438",
+            "Name": "loss_s",
+            "Schema": "{\"loss_s\":\"$.value\"}",
+            "SchemaType": "json"
+          },
+          {
+            "ID": "7eb486e6-4c98-5523-82a0-ef2375bb5486",
+            "ModelID": "00000000-0000-0000-0000-000000000000",
+            "InstanceID": "723dae7a-4d9f-4d1f-95dc-102e3cfa7438",
+            "Name": "grid_closed",
+            "Schema": "{\"grid_closed\":\"$.value\"}",
+            "SchemaType": "json"
+          },
+          {
+            "ID": "44114a5f-e9e3-5e09-afa3-4b2f8d3bef9c",
+            "ModelID": "00000000-0000-0000-0000-000000000000",
+            "InstanceID": "723dae7a-4d9f-4d1f-95dc-102e3cfa7438",
+            "Name": "standby_request",
+            "Schema": "{\"standby_request\":\"$.value\"}",
+            "SchemaType": "json"
+          },
+          {
+            "ID": "de2ed268-5459-5b44-a2ac-cb4b4efa9b39",
+            "ModelID": "00000000-0000-0000-0000-000000000000",
+            "InstanceID": "723dae7a-4d9f-4d1f-95dc-102e3cfa7438",
+            "Name": "utility_permit",
+            "Schema": "{\"utility_permit\":\"$.value\"}",
+            "SchemaType": "json"
+          },
+          {
+            "ID": "8a4b96e7-f1db-5368-a676-a23fc9edceab",
+            "ModelID": "00000000-0000-0000-0000-000000000000",
+            "InstanceID": "723dae7a-4d9f-4d1f-95dc-102e3cfa7438",
+            "Name": "production_kw",
+            "Schema": "{\"production_kw\":\"$.value\"}",
+            "SchemaType": "json"
+          },
+          {
+            "ID": "0e178c83-2dfe-5d94-90cb-749ea911e84b",
+            "ModelID": "00000000-0000-0000-0000-000000000000",
+            "InstanceID": "723dae7a-4d9f-4d1f-95dc-102e3cfa7438",
+            "Name": "utility_kw",
+            "Schema": "{\"utility_kw\":\"$.value\"}",
+            "SchemaType": "json"
+          },
+          {
+            "ID": "8fa3a100-d080-53b3-ab33-2f923ba28f5c",
+            "ModelID": "00000000-0000-0000-0000-000000000000",
+            "InstanceID": "723dae7a-4d9f-4d1f-95dc-102e3cfa7438",
+            "Name": "demand_kw",
+            "Schema": "{\"demand_kw\":\"$.value\"}",
+            "SchemaType": "json"
+          },
+          {
+            "ID": "c97d5781-bc43-5cb1-a1e8-574b5b5f18a8",
+            "ModelID": "00000000-0000-0000-0000-000000000000",
+            "InstanceID": "723dae7a-4d9f-4d1f-95dc-102e3cfa7438",
+            "Name": "grid_kw",
+            "Schema": "{\"grid_kw\":\"$.value\"}",
+            "SchemaType": "json"
+          },
+          {
+            "ID": "4c591640-2b5f-5f69-a05a-5b7877a5b5b5",
+            "ModelID": "00000000-0000-0000-0000-000000000000",
+            "InstanceID": "723dae7a-4d9f-4d1f-95dc-102e3cfa7438",
+            "Name": "unserved_kw",
+            "Schema": "{\"unserved_kw\":\"$.value\"}",
             "SchemaType": "json"
           }
         ]
@@ -24477,7 +24949,7 @@
         "id": "17242c1e-e39d-46d2-8beb-90b559fb26f2",
         "image": "",
         "isUNS": false,
-        "name": "DIESEL-GENERATOR",
+        "name": "STANDBY-GENERATOR",
         "source": "local",
         "version": 0,
         "dynamicAttributes": [
@@ -24900,6 +25372,171 @@
             "topicExpression": "devicehub.alias.{device}.ready",
             "nestedInstanceId": null,
             "nestedModelId": null
+          },
+          {
+            "id": "aa75fcde-3271-59d7-8cd0-d916882b8279",
+            "modelId": "17242c1e-e39d-46d2-8beb-90b559fb26f2",
+            "parentId": "00000000-0000-0000-0000-000000000000",
+            "instanceId": "00000000-0000-0000-0000-000000000000",
+            "topic": "",
+            "name": "grid_available",
+            "unit": "",
+            "dataType": "json",
+            "schemaId": "e5895ed2-2c88-51b4-8afe-2fbb1ea632c9",
+            "skipParentKey": true,
+            "topicExpression": "devicehub.alias.{device}.grid_available",
+            "nestedInstanceId": null,
+            "nestedModelId": null
+          },
+          {
+            "id": "c92b984c-81f7-5a92-9d84-634ef86d7286",
+            "modelId": "17242c1e-e39d-46d2-8beb-90b559fb26f2",
+            "parentId": "00000000-0000-0000-0000-000000000000",
+            "instanceId": "00000000-0000-0000-0000-000000000000",
+            "topic": "",
+            "name": "stable_s",
+            "unit": "s",
+            "dataType": "json",
+            "schemaId": "c5639a77-14bf-52cf-9070-c72b65919959",
+            "skipParentKey": true,
+            "topicExpression": "devicehub.alias.{device}.stable_s",
+            "nestedInstanceId": null,
+            "nestedModelId": null
+          },
+          {
+            "id": "016a8c9d-c093-5747-b43f-f63ca0ad4809",
+            "modelId": "17242c1e-e39d-46d2-8beb-90b559fb26f2",
+            "parentId": "00000000-0000-0000-0000-000000000000",
+            "instanceId": "00000000-0000-0000-0000-000000000000",
+            "topic": "",
+            "name": "loss_s",
+            "unit": "s",
+            "dataType": "json",
+            "schemaId": "b1f9ea90-dae5-504c-a6aa-8028f3361f3a",
+            "skipParentKey": true,
+            "topicExpression": "devicehub.alias.{device}.loss_s",
+            "nestedInstanceId": null,
+            "nestedModelId": null
+          },
+          {
+            "id": "723f5a8a-d10b-52a7-a873-42da859d28d4",
+            "modelId": "17242c1e-e39d-46d2-8beb-90b559fb26f2",
+            "parentId": "00000000-0000-0000-0000-000000000000",
+            "instanceId": "00000000-0000-0000-0000-000000000000",
+            "topic": "",
+            "name": "grid_closed",
+            "unit": "pu",
+            "dataType": "json",
+            "schemaId": "f545f017-d5ca-5616-9c1b-f0355b264f04",
+            "skipParentKey": true,
+            "topicExpression": "devicehub.alias.{device}.grid_closed",
+            "nestedInstanceId": null,
+            "nestedModelId": null
+          },
+          {
+            "id": "073269e7-43fd-5b90-b2cf-89552e70a9ee",
+            "modelId": "17242c1e-e39d-46d2-8beb-90b559fb26f2",
+            "parentId": "00000000-0000-0000-0000-000000000000",
+            "instanceId": "00000000-0000-0000-0000-000000000000",
+            "topic": "",
+            "name": "standby_request",
+            "unit": "pu",
+            "dataType": "json",
+            "schemaId": "b4da7bc0-8e09-55e3-8cbf-d2ffa352052e",
+            "skipParentKey": true,
+            "topicExpression": "devicehub.alias.{device}.standby_request",
+            "nestedInstanceId": null,
+            "nestedModelId": null
+          },
+          {
+            "id": "0ae3e20c-e83a-51bb-a281-b1fa228ac25b",
+            "modelId": "17242c1e-e39d-46d2-8beb-90b559fb26f2",
+            "parentId": "00000000-0000-0000-0000-000000000000",
+            "instanceId": "00000000-0000-0000-0000-000000000000",
+            "topic": "",
+            "name": "utility_permit",
+            "unit": "pu",
+            "dataType": "json",
+            "schemaId": "68b0e707-7b03-5282-8beb-150f8549007a",
+            "skipParentKey": true,
+            "topicExpression": "devicehub.alias.{device}.utility_permit",
+            "nestedInstanceId": null,
+            "nestedModelId": null
+          },
+          {
+            "id": "2bb40cc2-2fd7-5eeb-8d35-0a3807ee0ada",
+            "modelId": "17242c1e-e39d-46d2-8beb-90b559fb26f2",
+            "parentId": "00000000-0000-0000-0000-000000000000",
+            "instanceId": "00000000-0000-0000-0000-000000000000",
+            "topic": "",
+            "name": "production_kw",
+            "unit": "kW",
+            "dataType": "json",
+            "schemaId": "fe48763a-8eb1-5860-90a9-ae2420b7ac6f",
+            "skipParentKey": true,
+            "topicExpression": "devicehub.alias.{device}.production_kw",
+            "nestedInstanceId": null,
+            "nestedModelId": null
+          },
+          {
+            "id": "410903ed-7478-5aa0-9349-1daef6f05b05",
+            "modelId": "17242c1e-e39d-46d2-8beb-90b559fb26f2",
+            "parentId": "00000000-0000-0000-0000-000000000000",
+            "instanceId": "00000000-0000-0000-0000-000000000000",
+            "topic": "",
+            "name": "utility_kw",
+            "unit": "kW",
+            "dataType": "json",
+            "schemaId": "a7967c7e-6121-5bf2-9930-526e4c1e28e2",
+            "skipParentKey": true,
+            "topicExpression": "devicehub.alias.{device}.utility_kw",
+            "nestedInstanceId": null,
+            "nestedModelId": null
+          },
+          {
+            "id": "5d5a41a0-6aa4-5893-abe5-5c3e85bab720",
+            "modelId": "17242c1e-e39d-46d2-8beb-90b559fb26f2",
+            "parentId": "00000000-0000-0000-0000-000000000000",
+            "instanceId": "00000000-0000-0000-0000-000000000000",
+            "topic": "",
+            "name": "demand_kw",
+            "unit": "kW",
+            "dataType": "json",
+            "schemaId": "ddac94d4-b36e-56c7-b7e5-f701d06210fb",
+            "skipParentKey": true,
+            "topicExpression": "devicehub.alias.{device}.demand_kw",
+            "nestedInstanceId": null,
+            "nestedModelId": null
+          },
+          {
+            "id": "0644bae0-eca5-5da9-8c75-515be730947a",
+            "modelId": "17242c1e-e39d-46d2-8beb-90b559fb26f2",
+            "parentId": "00000000-0000-0000-0000-000000000000",
+            "instanceId": "00000000-0000-0000-0000-000000000000",
+            "topic": "",
+            "name": "grid_kw",
+            "unit": "kW",
+            "dataType": "json",
+            "schemaId": "fb2ae8ce-77dd-519f-88eb-aed02070c5f7",
+            "skipParentKey": true,
+            "topicExpression": "devicehub.alias.{device}.grid_kw",
+            "nestedInstanceId": null,
+            "nestedModelId": null
+          },
+          {
+            "id": "36a4d8bd-d8a6-5d80-9aa5-7764e3c145a5",
+            "modelId": "17242c1e-e39d-46d2-8beb-90b559fb26f2",
+            "parentId": "00000000-0000-0000-0000-000000000000",
+            "instanceId": "00000000-0000-0000-0000-000000000000",
+            "topic": "",
+            "name": "unserved_kw",
+            "unit": "kW",
+            "dataType": "json",
+            "schemaId": "791ea3be-1796-52a8-aae4-85bfa673d378",
+            "skipParentKey": true,
+            "topicExpression": "devicehub.alias.{device}.unserved_kw",
+            "nestedInstanceId": null,
+            "nestedModelId": null
           }
         ],
         "hierarchyNodes": [
@@ -24923,7 +25560,7 @@
             "name": "battery_voltage",
             "nodeType": "attribute",
             "parentId": "3ef083ba-e52c-48ab-9d2c-496e0b36aa42",
-            "position": 22
+            "position": 23
           },
           {
             "attributeId": "00000000-0000-0000-0000-000000000000",
@@ -24944,8 +25581,8 @@
             "modelId": "17242c1e-e39d-46d2-8beb-90b559fb26f2",
             "name": "load_setpoint",
             "nodeType": "attribute",
-            "parentId": "6c7330de-1b58-4595-98c9-0dded3985453",
-            "position": 2
+            "parentId": "3ef083ba-e52c-48ab-9d2c-496e0b36aa42",
+            "position": 0
           },
           {
             "attributeId": "5abba595-3b1a-4bbd-a8c7-29f94b788ca6",
@@ -24956,7 +25593,7 @@
             "name": "coolant_temperature",
             "nodeType": "attribute",
             "parentId": "3ef083ba-e52c-48ab-9d2c-496e0b36aa42",
-            "position": 20
+            "position": 21
           },
           {
             "attributeId": "00000000-0000-0000-0000-000000000000",
@@ -24978,7 +25615,7 @@
             "name": "exhaust_temperature",
             "nodeType": "attribute",
             "parentId": "3ef083ba-e52c-48ab-9d2c-496e0b36aa42",
-            "position": 21
+            "position": 22
           },
           {
             "attributeId": "b18de225-7cbb-479f-bd54-323ffba71936",
@@ -24989,7 +25626,7 @@
             "name": "running",
             "nodeType": "attribute",
             "parentId": "3ef083ba-e52c-48ab-9d2c-496e0b36aa42",
-            "position": 8
+            "position": 9
           },
           {
             "attributeId": "d6131279-0601-4be0-8427-5282821b2976",
@@ -25000,7 +25637,7 @@
             "name": "fuel_rate",
             "nodeType": "attribute",
             "parentId": "3ef083ba-e52c-48ab-9d2c-496e0b36aa42",
-            "position": 18
+            "position": 19
           },
           {
             "attributeId": "4bfce2fd-1f26-4431-8744-36fe8c8dd1be",
@@ -25022,7 +25659,7 @@
             "name": "voltage_live",
             "nodeType": "attribute",
             "parentId": "3ef083ba-e52c-48ab-9d2c-496e0b36aa42",
-            "position": 12
+            "position": 13
           },
           {
             "attributeId": "fa779206-7f35-423e-9a86-bc14c4fca68f",
@@ -25044,7 +25681,7 @@
             "name": "fault_active",
             "nodeType": "attribute",
             "parentId": "3ef083ba-e52c-48ab-9d2c-496e0b36aa42",
-            "position": 23
+            "position": 24
           },
           {
             "attributeId": "c78b1a1b-4969-4452-a2c5-e6428ffca775",
@@ -25055,7 +25692,7 @@
             "name": "load_reference",
             "nodeType": "attribute",
             "parentId": "3ef083ba-e52c-48ab-9d2c-496e0b36aa42",
-            "position": 16
+            "position": 17
           },
           {
             "attributeId": "00000000-0000-0000-0000-000000000000",
@@ -25099,7 +25736,7 @@
             "name": "frequency",
             "nodeType": "attribute",
             "parentId": "3ef083ba-e52c-48ab-9d2c-496e0b36aa42",
-            "position": 11
+            "position": 12
           },
           {
             "attributeId": "e8e85354-8dcd-424b-a263-0e47fba36a22",
@@ -25110,7 +25747,7 @@
             "name": "voltage",
             "nodeType": "attribute",
             "parentId": "3ef083ba-e52c-48ab-9d2c-496e0b36aa42",
-            "position": 13
+            "position": 14
           },
           {
             "attributeId": "7314e0de-a0f5-42c3-8746-0f2b6861d0ab",
@@ -25121,7 +25758,7 @@
             "name": "fault_count",
             "nodeType": "attribute",
             "parentId": "3ef083ba-e52c-48ab-9d2c-496e0b36aa42",
-            "position": 24
+            "position": 25
           },
           {
             "attributeId": "f08f1474-6c2a-427c-baf0-b4f2ba57a217",
@@ -25143,7 +25780,7 @@
             "name": "fuel_level_percent",
             "nodeType": "attribute",
             "parentId": "3ef083ba-e52c-48ab-9d2c-496e0b36aa42",
-            "position": 1
+            "position": 2
           },
           {
             "attributeId": "c1262286-6964-43bf-ba19-9012316c5932",
@@ -25154,7 +25791,7 @@
             "name": "load_actual",
             "nodeType": "attribute",
             "parentId": "3ef083ba-e52c-48ab-9d2c-496e0b36aa42",
-            "position": 17
+            "position": 18
           },
           {
             "attributeId": "5a299ed0-6817-449a-9c3f-e30e77a4d3c9",
@@ -25165,7 +25802,7 @@
             "name": "fuel_consumed_total",
             "nodeType": "attribute",
             "parentId": "3ef083ba-e52c-48ab-9d2c-496e0b36aa42",
-            "position": 19
+            "position": 20
           },
           {
             "attributeId": "ca9c6cff-4077-4fd4-a854-f170bbccbd2a",
@@ -25187,7 +25824,7 @@
             "name": "frequency_live",
             "nodeType": "attribute",
             "parentId": "3ef083ba-e52c-48ab-9d2c-496e0b36aa42",
-            "position": 10
+            "position": 11
           },
           {
             "attributeId": "fb18e97f-b394-4bdf-9d57-133cec74edc6",
@@ -25214,7 +25851,7 @@
           {
             "id": "188539eb-0965-53ff-91aa-01de8011123d",
             "modelId": "17242c1e-e39d-46d2-8beb-90b559fb26f2",
-            "position": 0,
+            "position": 1,
             "parentId": "3ef083ba-e52c-48ab-9d2c-496e0b36aa42",
             "name": "elapsed_s",
             "isFolder": false,
@@ -25225,7 +25862,7 @@
           {
             "id": "92b1b1c2-0fc1-5c14-b360-4cef68dbe6da",
             "modelId": "17242c1e-e39d-46d2-8beb-90b559fb26f2",
-            "position": 2,
+            "position": 3,
             "parentId": "3ef083ba-e52c-48ab-9d2c-496e0b36aa42",
             "name": "fuel_permit",
             "isFolder": false,
@@ -25236,7 +25873,7 @@
           {
             "id": "e0ac3261-1021-5f44-be2c-a8bf5af99bed",
             "modelId": "17242c1e-e39d-46d2-8beb-90b559fb26f2",
-            "position": 3,
+            "position": 4,
             "parentId": "3ef083ba-e52c-48ab-9d2c-496e0b36aa42",
             "name": "starter_permit",
             "isFolder": false,
@@ -25247,7 +25884,7 @@
           {
             "id": "caa55d82-8cbd-557c-91f0-613b8905c09a",
             "modelId": "17242c1e-e39d-46d2-8beb-90b559fb26f2",
-            "position": 4,
+            "position": 5,
             "parentId": "3ef083ba-e52c-48ab-9d2c-496e0b36aa42",
             "name": "protection_ok",
             "isFolder": false,
@@ -25258,7 +25895,7 @@
           {
             "id": "7b003136-6c55-506f-8536-b68c65c1dc4f",
             "modelId": "17242c1e-e39d-46d2-8beb-90b559fb26f2",
-            "position": 5,
+            "position": 6,
             "parentId": "3ef083ba-e52c-48ab-9d2c-496e0b36aa42",
             "name": "start_request",
             "isFolder": false,
@@ -25269,7 +25906,7 @@
           {
             "id": "450c5fd4-7e16-5b79-a8c8-8bb766d03b8c",
             "modelId": "17242c1e-e39d-46d2-8beb-90b559fb26f2",
-            "position": 6,
+            "position": 7,
             "parentId": "3ef083ba-e52c-48ab-9d2c-496e0b36aa42",
             "name": "run_seconds",
             "isFolder": false,
@@ -25280,7 +25917,7 @@
           {
             "id": "446e51b8-d2cb-5e24-8f5b-4e71225c98db",
             "modelId": "17242c1e-e39d-46d2-8beb-90b559fb26f2",
-            "position": 7,
+            "position": 8,
             "parentId": "3ef083ba-e52c-48ab-9d2c-496e0b36aa42",
             "name": "at_speed",
             "isFolder": false,
@@ -25291,7 +25928,7 @@
           {
             "id": "50f13b78-dc5f-5e7d-aa23-48520f3e28ef",
             "modelId": "17242c1e-e39d-46d2-8beb-90b559fb26f2",
-            "position": 9,
+            "position": 10,
             "parentId": "3ef083ba-e52c-48ab-9d2c-496e0b36aa42",
             "name": "air_demand_cfm",
             "isFolder": false,
@@ -25302,7 +25939,7 @@
           {
             "id": "bbdf95b8-59de-5843-81cc-7f114a8a8276",
             "modelId": "17242c1e-e39d-46d2-8beb-90b559fb26f2",
-            "position": 14,
+            "position": 15,
             "parentId": "3ef083ba-e52c-48ab-9d2c-496e0b36aa42",
             "name": "qualified_s",
             "isFolder": false,
@@ -25313,7 +25950,7 @@
           {
             "id": "7bdc5232-90b1-5074-8559-c7c4d5414cf8",
             "modelId": "17242c1e-e39d-46d2-8beb-90b559fb26f2",
-            "position": 15,
+            "position": 16,
             "parentId": "3ef083ba-e52c-48ab-9d2c-496e0b36aa42",
             "name": "ready",
             "isFolder": false,
@@ -25329,6 +25966,127 @@
             "name": "available",
             "isFolder": false,
             "attributeId": "8a92b9ee-d75b-5223-8486-d1d3ad0bb59a",
+            "attributeType": "dynamic",
+            "nodeType": "attribute"
+          },
+          {
+            "id": "1e7053fb-7aac-57ec-96a9-051efc5564d7",
+            "modelId": "17242c1e-e39d-46d2-8beb-90b559fb26f2",
+            "position": 29,
+            "parentId": "3ef083ba-e52c-48ab-9d2c-496e0b36aa42",
+            "name": "stable_s",
+            "isFolder": false,
+            "attributeId": "c92b984c-81f7-5a92-9d84-634ef86d7286",
+            "attributeType": "dynamic",
+            "nodeType": "attribute"
+          },
+          {
+            "id": "fb940fa5-950a-58b9-82d9-2ebe0ab1fdc1",
+            "modelId": "17242c1e-e39d-46d2-8beb-90b559fb26f2",
+            "position": 30,
+            "parentId": "3ef083ba-e52c-48ab-9d2c-496e0b36aa42",
+            "name": "loss_s",
+            "isFolder": false,
+            "attributeId": "016a8c9d-c093-5747-b43f-f63ca0ad4809",
+            "attributeType": "dynamic",
+            "nodeType": "attribute"
+          },
+          {
+            "id": "06349200-617a-572b-8e67-a66f28bb3797",
+            "modelId": "17242c1e-e39d-46d2-8beb-90b559fb26f2",
+            "position": 31,
+            "parentId": "3ef083ba-e52c-48ab-9d2c-496e0b36aa42",
+            "name": "grid_closed",
+            "isFolder": false,
+            "attributeId": "723f5a8a-d10b-52a7-a873-42da859d28d4",
+            "attributeType": "dynamic",
+            "nodeType": "attribute"
+          },
+          {
+            "id": "93e68ddb-c42e-58cb-a1a9-0a5afeb41ccf",
+            "modelId": "17242c1e-e39d-46d2-8beb-90b559fb26f2",
+            "position": 32,
+            "parentId": "3ef083ba-e52c-48ab-9d2c-496e0b36aa42",
+            "name": "standby_request",
+            "isFolder": false,
+            "attributeId": "073269e7-43fd-5b90-b2cf-89552e70a9ee",
+            "attributeType": "dynamic",
+            "nodeType": "attribute"
+          },
+          {
+            "id": "4572001d-f32c-55b4-9b3b-f333d30c47ec",
+            "modelId": "17242c1e-e39d-46d2-8beb-90b559fb26f2",
+            "position": 33,
+            "parentId": "3ef083ba-e52c-48ab-9d2c-496e0b36aa42",
+            "name": "utility_permit",
+            "isFolder": false,
+            "attributeId": "0ae3e20c-e83a-51bb-a281-b1fa228ac25b",
+            "attributeType": "dynamic",
+            "nodeType": "attribute"
+          },
+          {
+            "id": "f13ce732-62f7-520f-849f-6fbd04e566a6",
+            "modelId": "17242c1e-e39d-46d2-8beb-90b559fb26f2",
+            "position": 34,
+            "parentId": "3ef083ba-e52c-48ab-9d2c-496e0b36aa42",
+            "name": "production_kw",
+            "isFolder": false,
+            "attributeId": "2bb40cc2-2fd7-5eeb-8d35-0a3807ee0ada",
+            "attributeType": "dynamic",
+            "nodeType": "attribute"
+          },
+          {
+            "id": "c8632424-424a-5b90-ae51-b1d3ed06c9bf",
+            "modelId": "17242c1e-e39d-46d2-8beb-90b559fb26f2",
+            "position": 35,
+            "parentId": "3ef083ba-e52c-48ab-9d2c-496e0b36aa42",
+            "name": "utility_kw",
+            "isFolder": false,
+            "attributeId": "410903ed-7478-5aa0-9349-1daef6f05b05",
+            "attributeType": "dynamic",
+            "nodeType": "attribute"
+          },
+          {
+            "id": "55283f4a-d21e-59de-91ca-e05eb9fc9b64",
+            "modelId": "17242c1e-e39d-46d2-8beb-90b559fb26f2",
+            "position": 36,
+            "parentId": "3ef083ba-e52c-48ab-9d2c-496e0b36aa42",
+            "name": "demand_kw",
+            "isFolder": false,
+            "attributeId": "5d5a41a0-6aa4-5893-abe5-5c3e85bab720",
+            "attributeType": "dynamic",
+            "nodeType": "attribute"
+          },
+          {
+            "id": "9b84e33f-7767-5931-b47b-53d3cfdec8b2",
+            "modelId": "17242c1e-e39d-46d2-8beb-90b559fb26f2",
+            "position": 37,
+            "parentId": "3ef083ba-e52c-48ab-9d2c-496e0b36aa42",
+            "name": "grid_kw",
+            "isFolder": false,
+            "attributeId": "0644bae0-eca5-5da9-8c75-515be730947a",
+            "attributeType": "dynamic",
+            "nodeType": "attribute"
+          },
+          {
+            "id": "cd989255-c1b6-552b-b8f7-a550d2adbcd9",
+            "modelId": "17242c1e-e39d-46d2-8beb-90b559fb26f2",
+            "position": 38,
+            "parentId": "3ef083ba-e52c-48ab-9d2c-496e0b36aa42",
+            "name": "unserved_kw",
+            "isFolder": false,
+            "attributeId": "36a4d8bd-d8a6-5d80-9aa5-7764e3c145a5",
+            "attributeType": "dynamic",
+            "nodeType": "attribute"
+          },
+          {
+            "id": "8200d4a6-67a6-517e-b0d8-c0a1570626c0",
+            "modelId": "17242c1e-e39d-46d2-8beb-90b559fb26f2",
+            "position": 2,
+            "parentId": "6c7330de-1b58-4595-98c9-0dded3985453",
+            "name": "grid_available",
+            "isFolder": false,
+            "attributeId": "aa75fcde-3271-59d7-8cd0-d916882b8279",
             "attributeType": "dynamic",
             "nodeType": "attribute"
           }
@@ -25657,6 +26415,94 @@
             "InstanceID": "00000000-0000-0000-0000-000000000000",
             "Name": "ready",
             "Schema": "{\"ready\":\"$.value\"}",
+            "SchemaType": "json"
+          },
+          {
+            "ID": "e5895ed2-2c88-51b4-8afe-2fbb1ea632c9",
+            "ModelID": "17242c1e-e39d-46d2-8beb-90b559fb26f2",
+            "InstanceID": "00000000-0000-0000-0000-000000000000",
+            "Name": "grid_available",
+            "Schema": "{\"grid_available\":\"$.value\"}",
+            "SchemaType": "json"
+          },
+          {
+            "ID": "c5639a77-14bf-52cf-9070-c72b65919959",
+            "ModelID": "17242c1e-e39d-46d2-8beb-90b559fb26f2",
+            "InstanceID": "00000000-0000-0000-0000-000000000000",
+            "Name": "stable_s",
+            "Schema": "{\"stable_s\":\"$.value\"}",
+            "SchemaType": "json"
+          },
+          {
+            "ID": "b1f9ea90-dae5-504c-a6aa-8028f3361f3a",
+            "ModelID": "17242c1e-e39d-46d2-8beb-90b559fb26f2",
+            "InstanceID": "00000000-0000-0000-0000-000000000000",
+            "Name": "loss_s",
+            "Schema": "{\"loss_s\":\"$.value\"}",
+            "SchemaType": "json"
+          },
+          {
+            "ID": "f545f017-d5ca-5616-9c1b-f0355b264f04",
+            "ModelID": "17242c1e-e39d-46d2-8beb-90b559fb26f2",
+            "InstanceID": "00000000-0000-0000-0000-000000000000",
+            "Name": "grid_closed",
+            "Schema": "{\"grid_closed\":\"$.value\"}",
+            "SchemaType": "json"
+          },
+          {
+            "ID": "b4da7bc0-8e09-55e3-8cbf-d2ffa352052e",
+            "ModelID": "17242c1e-e39d-46d2-8beb-90b559fb26f2",
+            "InstanceID": "00000000-0000-0000-0000-000000000000",
+            "Name": "standby_request",
+            "Schema": "{\"standby_request\":\"$.value\"}",
+            "SchemaType": "json"
+          },
+          {
+            "ID": "68b0e707-7b03-5282-8beb-150f8549007a",
+            "ModelID": "17242c1e-e39d-46d2-8beb-90b559fb26f2",
+            "InstanceID": "00000000-0000-0000-0000-000000000000",
+            "Name": "utility_permit",
+            "Schema": "{\"utility_permit\":\"$.value\"}",
+            "SchemaType": "json"
+          },
+          {
+            "ID": "fe48763a-8eb1-5860-90a9-ae2420b7ac6f",
+            "ModelID": "17242c1e-e39d-46d2-8beb-90b559fb26f2",
+            "InstanceID": "00000000-0000-0000-0000-000000000000",
+            "Name": "production_kw",
+            "Schema": "{\"production_kw\":\"$.value\"}",
+            "SchemaType": "json"
+          },
+          {
+            "ID": "a7967c7e-6121-5bf2-9930-526e4c1e28e2",
+            "ModelID": "17242c1e-e39d-46d2-8beb-90b559fb26f2",
+            "InstanceID": "00000000-0000-0000-0000-000000000000",
+            "Name": "utility_kw",
+            "Schema": "{\"utility_kw\":\"$.value\"}",
+            "SchemaType": "json"
+          },
+          {
+            "ID": "ddac94d4-b36e-56c7-b7e5-f701d06210fb",
+            "ModelID": "17242c1e-e39d-46d2-8beb-90b559fb26f2",
+            "InstanceID": "00000000-0000-0000-0000-000000000000",
+            "Name": "demand_kw",
+            "Schema": "{\"demand_kw\":\"$.value\"}",
+            "SchemaType": "json"
+          },
+          {
+            "ID": "fb2ae8ce-77dd-519f-88eb-aed02070c5f7",
+            "ModelID": "17242c1e-e39d-46d2-8beb-90b559fb26f2",
+            "InstanceID": "00000000-0000-0000-0000-000000000000",
+            "Name": "grid_kw",
+            "Schema": "{\"grid_kw\":\"$.value\"}",
+            "SchemaType": "json"
+          },
+          {
+            "ID": "791ea3be-1796-52a8-aae4-85bfa673d378",
+            "ModelID": "17242c1e-e39d-46d2-8beb-90b559fb26f2",
+            "InstanceID": "00000000-0000-0000-0000-000000000000",
+            "Name": "unserved_kw",
+            "Schema": "{\"unserved_kw\":\"$.value\"}",
             "SchemaType": "json"
           }
         ]
