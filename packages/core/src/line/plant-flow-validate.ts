@@ -102,7 +102,7 @@ export function validateTemplateFlows(
         if (!model) continue;
         if (stage.mode === "hold" && id === stage.stations[0])
           check(() => checkCureControl(stage, model));
-        check(() => plantStationMemberDefs(model.defs, stage));
+        check(() => plantStationMemberDefs(model.defs, stage, !!flow.serials));
       }
   }
   for (const area of template.areas)

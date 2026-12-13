@@ -24,6 +24,7 @@ import {
   startClean,
   upstreamOpen,
 } from "./plant-flow-material.ts";
+import { completeSerial } from "./plant-flow-serial.ts";
 import {
   EPS,
   type Flow,
@@ -139,7 +140,9 @@ function gateOf(flow: Flow, s: FlowStation, time: number, calendar: Calendar) {
     : flow.env.manualStop(s.id)
       ? "manual_stop"
       : time < s.cleanUntil - EPS
-        ? "sanitation"
+        ? s.stage.tracked
+          ? "changeover"
+          : "sanitation"
         : "";
   return resolveState({
     scheduled: calendar.scheduled,
@@ -165,14 +168,24 @@ function startWork(flow: Flow, s: FlowStation, time: number): Work | undefined {
   const stage = s.stage;
   const config = stage.config as BatchStage | RateStage;
   if (isSource(stage)) {
-    if (startClean(s, peekScheduled(flow), time)) return undefined;
-    const placement = nextScheduled(flow);
-    flow.sourceLots++;
     const size = Math.max(1, Math.round(config.emit));
-    const lot = newLot(flow, placement, time, size);
-    ledgerOf(lot, stage).firstIn = time;
-    count(s, lot, 0);
-    return newWork(lot, size);
+    const quota = flow.config.serials?.pieces_per_lot;
+    let lot = s.openLot;
+    if (!lot) {
+      if (startClean(s, peekScheduled(flow), time)) return undefined;
+      flow.sourceLots++;
+      lot = newLot(flow, nextScheduled(flow), time, 0);
+      ledgerOf(lot, stage).firstIn = time;
+      count(s, lot, 0);
+    }
+    lot.created += size;
+    const work = newWork(lot, size);
+    if (quota) {
+      s.openLot = lot.created < quota ? lot : undefined;
+      const serialSeq = (lot.seq - 1) * quota + lot.created;
+      work.serial = { serialId: `${flow.runId}:${serialSeq}`, serialSeq, history: [] };
+    }
+    return work;
   }
   const head = stage.buffer[0];
   if (!head || !releasable(stage, head)) return undefined;
@@ -184,10 +197,10 @@ function startWork(flow: Flow, s: FlowStation, time: number): Work | undefined {
     return newWork(head.lot, 0, head);
   }
   const take = stage.config.take;
-  const runs = stage.buffer.filter((r) => r.lot === head.lot);
+  const runs = head.serial ? [head] : stage.buffer.filter((r) => r.lot === head.lot);
   const available = unitsOf(runs);
   const n = available >= take - EPS ? take : upstreamOpen(stage, head.lot) ? 0 : available;
-  if (n <= EPS || startClean(s, head.lot, time)) return undefined;
+  if (n <= EPS || (!stage.tracked && startClean(s, head.lot, time))) return undefined;
   let left = n;
   let gap = 0;
   for (const run of runs) {
@@ -204,6 +217,7 @@ function startWork(flow: Flow, s: FlowStation, time: number): Work | undefined {
   ledger.taken += n;
   ledger.firstIn ??= time;
   const work = newWork(head.lot, Math.max(1, Math.ceil((stage.config.emit * n) / take - EPS)));
+  if (head.serial) work.serial = head.serial;
   work.taken = n;
   work.inputGap = gap;
   count(s, head.lot, 0);
@@ -230,6 +244,7 @@ function bankEarned(flow: Flow, s: FlowStation, time: number): boolean {
       if (!isSource(s.stage) && w.taken < s.stage.config.take - EPS) s.shortCycles++;
       s.actual = time - s.started;
       s.phase = "out";
+      if (scrap && w.serial) completeSerial(flow, s, w, null);
       changed = true;
     }
   } else {
@@ -276,6 +291,7 @@ function settleBatch(flow: Flow, s: FlowStation, time: number): boolean {
       s.good += w.pending;
       count(s, w.lot, w.pending);
       w.pending = 0;
+      if (w.serial) completeSerial(flow, s, w, time);
       changed = true;
     }
   }

@@ -18,6 +18,19 @@ export const LOT_MEMBERS: ReadonlyMap<string, MemberDefinition> = new Map([
   ["last_lot_count", definition("UInt32")],
 ]);
 
+/** Last successful handoff, independent of both current work and the last closed lot. */
+export const SERIAL_MEMBERS: ReadonlyMap<string, MemberDefinition> = new Map([
+  ["serial_id", definition("String")],
+  ["serial_seq", definition("UInt32")],
+  ["last_serial_id", definition("String")],
+  ["last_serial_seq", definition("UInt32")],
+  ["last_serial_lot_id", definition("String")],
+  ["last_serial_lot_seq", definition("UInt32")],
+  ["last_serial_product_code", definition("String")],
+  ["last_serial_product_id", definition("UInt16")],
+  ["last_serial_history", definition("String")],
+]);
+
 /** Extra members of a hold stage's room (curing room, fermentation room, proofer). */
 export const HOLD_MEMBERS: ReadonlyMap<string, MemberDefinition> = new Map([
   ["lots_held", definition("UInt32")],

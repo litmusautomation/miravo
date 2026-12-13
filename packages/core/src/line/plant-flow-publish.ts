@@ -53,6 +53,19 @@ export function stationValues(flow: Flow, s: FlowStation, time: number): Map<str
   for (const [name, value] of lotValues(lot, count)) values.set(name, value);
   values.set("last_lot_id", s.previous.lot?.id ?? "");
   values.set("last_lot_count", s.previous.n);
+  if (stage.tracked) {
+    const current = s.work?.serial;
+    const last = s.lastSerial;
+    values.set("serial_id", current?.serialId ?? "");
+    values.set("serial_seq", current?.serialSeq ?? 0);
+    values.set("last_serial_id", last?.serialId ?? "");
+    values.set("last_serial_seq", last?.serialSeq ?? 0);
+    values.set("last_serial_lot_id", last?.lotId ?? "");
+    values.set("last_serial_lot_seq", last?.lotSeq ?? 0);
+    values.set("last_serial_product_code", last?.productCode ?? "");
+    values.set("last_serial_product_id", last?.productId ?? 0);
+    values.set("last_serial_history", s.lastHistory ?? "[]");
+  }
   if (config.mode !== "hold") {
     const [progress, length, units, gap] = cycleValues(s);
     values.set("cycle_progress", progress);

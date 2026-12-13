@@ -121,15 +121,17 @@ export function pushRun(
   time: number,
   waitingSince = time,
   gap = 0,
+  serial?: Run["serial"],
 ): Run {
   const tail = runs[runs.length - 1];
-  if (tail && tail.lot === lot) {
+  if (!serial && tail && tail.lot === lot) {
     tail.units += units;
     tail.gap += gap;
     tail.waitingSince = Math.min(tail.waitingSince, waitingSince);
     return tail;
   }
   const run: Run = {
+    serial,
     lot,
     product: lot.product,
     units,
@@ -149,7 +151,7 @@ function hasWork(stage: Stage, lot: Lot): boolean {
   return (
     stage.buffer.some((r) => r.lot === lot) ||
     stage.room.some((r) => r.lot === lot) ||
-    stage.stations.some((s) => s.work?.lot === lot)
+    stage.stations.some((s) => s.work?.lot === lot || s.openLot === lot)
   );
 }
 
@@ -221,7 +223,7 @@ export function deliver(
   ledger.made += units;
   ledger.firstOut ??= time;
   if (target) {
-    pushRun(target.buffer, lot, units, time, readyAt, gap);
+    pushRun(target.buffer, lot, units, time, readyAt, gap, from.work?.serial);
     ledgerOf(lot, target).received += units;
   }
   return true;
@@ -324,6 +326,7 @@ export function closeCounted(s: FlowStation): boolean {
     const stage = s.stage;
     if (
       s.work?.lot === lot ||
+      s.openLot === lot ||
       stage.buffer.some((r) => r.lot === lot) ||
       stage.room.some((r) => r.lot === lot) ||
       upstreamOpen(stage, lot)

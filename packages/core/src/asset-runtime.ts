@@ -230,7 +230,7 @@ function buildMemberDefaults(
  * counter (e.g., "centrifugal-pump" → "pump-001", "pump-002").
  */
 class AssetRuntime {
-  readonly lines: LineRuntime = new LineRuntime(this);
+  readonly lines: LineRuntime;
   readonly #models = new Map<string, CompiledModel>();
   readonly #modelSources = new Map<string, string>();
   readonly #assets = new Map<string, AssetNode>();
@@ -251,6 +251,7 @@ class AssetRuntime {
     private readonly faultEngine: AssetRuntimeFaultEngine,
     options: AssetRuntimeOptions = {},
   ) {
+    this.lines = new LineRuntime(this, bus);
     this.#maxAssetCount = resolveMaxAssetCount(options.maxAssetCount);
     this.#writers = new AssetRuntimeWriters(
       () => this.#assets,

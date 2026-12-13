@@ -196,6 +196,7 @@ export function buildFlow(config: PlantFlow, shifts: Shifts, env: FlowEnv, time:
   validateFlow(config);
   const stages: Stage[] = config.stages.map((stage) => ({
     config: stage,
+    tracked: !!config.serials,
     id: stage.id,
     stations: [],
     upstream: [],
