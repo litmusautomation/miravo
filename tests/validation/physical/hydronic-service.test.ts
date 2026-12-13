@@ -255,27 +255,72 @@ for (const [stage, fullOutput] of [
   });
 }
 
-test("metered boiler trims below minimum, follows residual load and interlocks heat and gas together", async () => {
+test("buffered boiler lights at 200 kW residual and holds low fire down to 20 kW inclusive", async () => {
+  const m = await boot(
+    "hot-water-boiler",
+    { load_a_kw: 600, upstream_heat_kw: 401, flow_m3h: 10, loop_return_temp: 60 },
+    { metered_heat: 1, demand_follow: 1, min_firing_pct: 40 },
+  );
+  m.run(30);
+  expect(m.read("heat_delivered_kw")).toBe(0);
+  expect(m.read("fuel_flow")).toBe(0);
+  m.set("upstream_heat_kw", 400);
+  m.run(30);
+  expect(m.read("heat_delivered_kw")).toBeCloseTo(200);
+  m.set("upstream_heat_kw", 580);
+  m.run(600);
+  expect(m.read("firing_rate")).toBe(40);
+  expect(m.read("heat_delivered_kw")).toBeCloseTo(200);
+  expect(m.read("fuel_flow")).toBeCloseTo(21.739);
+  expect(m.read("supply_temperature")).toBeCloseTo(77.2, 1);
+  m.set("upstream_heat_kw", 581);
+  m.run(2);
+  expect(m.read("heat_delivered_kw")).toBe(0);
+  expect(m.read("fuel_flow")).toBe(0);
+  m.set("upstream_heat_kw", 590);
+  m.run(600);
+  expect(m.read("heat_delivered_kw")).toBe(0);
+  expect(m.read("fuel_flow")).toBe(0);
+  expect(m.read("supply_temperature")).toBeCloseTo(60, 1);
+});
+
+test("metered boiler without a firing floor trims residual load to 10 kW", async () => {
   const m = await boot(
     "hot-water-boiler",
     { load_a_kw: 600, upstream_heat_kw: 0, flow_m3h: 10, loop_return_temp: 60 },
+    { metered_heat: 1, demand_follow: 1 },
+  );
+  m.run(600);
+  expect(m.read("heat_delivered_kw")).toBeCloseTo(232.6);
+  m.set("upstream_heat_kw", 590);
+  m.run(600);
+  expect(m.read("heat_delivered_kw")).toBeCloseTo(10);
+  expect(m.read("fuel_flow")).toBeCloseTo(1.087);
+  expect(m.read("supply_temperature")).toBeCloseTo(60.86, 1);
+});
+
+test("buffered boiler interlocks heat and gas when flow cannot support minimum firing", async () => {
+  const m = await boot(
+    "hot-water-boiler",
+    { load_a_kw: 600, flow_m3h: 10, loop_return_temp: 60 },
     { metered_heat: 1, demand_follow: 1, min_firing_pct: 40 },
   );
   m.run(600);
   expect(m.read("heat_delivered_kw")).toBeCloseTo(232.6);
   expect(m.read("supply_temperature")).toBeCloseTo(80, 1);
   expect(m.read("fuel_flow")).toBeCloseTo(25.28, 1);
-  m.set("upstream_heat_kw", 590);
-  m.run(600);
-  expect(m.read("heat_delivered_kw")).toBeCloseTo(10);
-  expect(m.read("fuel_flow")).toBeCloseTo(1.087);
-  expect(m.read("supply_temperature")).toBeCloseTo(60.86, 1);
+  m.set("flow_m3h", 8);
+  m.run(2);
+  expect(m.read("fuel_flow")).toBe(0);
+  expect(m.read("heat_delivered_kw")).toBe(0);
+  m.set("flow_m3h", 10);
+  m.run(30);
+  expect(m.read("heat_delivered_kw")).toBeCloseTo(232.6);
   m.set("flow_m3h", 0);
   m.run(2);
   expect(m.read("fuel_flow")).toBe(0);
   expect(m.read("heat_delivered_kw")).toBe(0);
   m.set("flow_m3h", 30);
-  m.set("upstream_heat_kw", 0);
   m.run(30);
   expect(m.read("heat_delivered_kw")).toBeCloseTo(500);
   m.fault("circulation_pump_failure");
