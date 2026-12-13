@@ -133,6 +133,14 @@ flows:
         mode: batch
         stations: [cnc-op10]
         stock: { transfer_s: 60 }
+        # Synthetic hub pilot OD: insert wear leaves more material on the turned surface.
+        machining:
+          wear_pct_member: tool_wear_pct
+          drift_mm_per_pct: 0.001
+          process_sigma_mm: 0.005
+          recipes:
+            - { product: DET-A, nominal_mm: 40, tolerance_mm: 0.020 }
+            - { product: DET-B, nominal_mm: 42, tolerance_mm: 0.020 }
         cycle_s: 45
         cycle_cv: 0.05
         minor_stops: { rate_per_hour: 4, mean_s: 40 }
@@ -172,7 +180,7 @@ flows:
         cycle_s: 25
         minor_stops: { rate_per_hour: 3, mean_s: 30 }
         unit: piece
-        scrap_rate: 0.01
+        inspection: { gauge_sigma_mm: 0.0015, recheck_mm: 0.003 }
       - id: pack
         mode: batch
         stations: [robot-pack]

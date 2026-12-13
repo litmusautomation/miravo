@@ -18,7 +18,7 @@ import {
   stationsOf,
   unitsOf,
 } from "./plant-flow-types.ts";
-import { checkCureControl } from "./plant-flow-validate.ts";
+import { checkStageInputs } from "./plant-flow-validate.ts";
 import { publishMembers } from "./publish.ts";
 import type { LineSummary } from "./runtime.ts";
 
@@ -80,7 +80,7 @@ export class PlantFlowRuntime {
       .find((a) => a.id === id);
     const model = bound && this.runtime.getModel(bound.model);
     if (!bound || !model) return;
-    checkCureControl(stage, {
+    checkStageInputs(stage, {
       name: bound.model,
       faults: new Set((model.faults ?? []).map((f) => f.name)),
       defs: model.memberDefs,
@@ -110,6 +110,15 @@ export class PlantFlowRuntime {
     const runtime = this.runtime;
     return {
       completed: (event) => this.bus.emit("flow:serial", event),
+      readNumber(id, member) {
+        const value = runtime.getAssets().get(id)?.members.get(member)?.value;
+        if (typeof value !== "number" || !Number.isFinite(value))
+          throw new MiravoError(
+            `Unreadable ${id}.${member}.`,
+            "Provide a finite numeric tool wear percentage.",
+          );
+        return value;
+      },
       resetMembers: (id, names) => runtime.resetMembers(id, names),
       effectsOf(id, baseScrap) {
         const node = runtime.getAssets().get(id);

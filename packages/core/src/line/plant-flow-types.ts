@@ -58,7 +58,23 @@ export interface Lot {
   flagged: boolean;
 }
 
+export interface Reading {
+  readonly attempt: 1 | 2;
+  readonly time: number;
+  readonly measured: number;
+  readonly decision: "accept" | "reject" | "recheck";
+}
+
+export interface Inspection {
+  readonly unit: "mm";
+  readonly lower: number;
+  readonly upper: number;
+  readonly readings: readonly Reading[];
+}
+
 interface SerialStep {
+  readonly machining?: { readonly wearMember: string; readonly wearPct: number };
+  readonly inspection?: Inspection;
   readonly station: string;
   readonly started: number;
   readonly finished: number;
@@ -74,6 +90,8 @@ export interface Serial {
 
 /** One station outcome, with simulation times in seconds from the start of the simulation. */
 export interface SerialCompletion extends Readonly<Serial> {
+  /** Evaluation only. Non-enumerable so serialized observations omit physical truth. */
+  readonly trueDimensionMm?: number;
   readonly flow: string;
   readonly runId: string;
   readonly station: string;
@@ -112,6 +130,8 @@ export interface Effects {
 /** Work a station holds: one batch cycle, one lot being run, or one lot being created. */
 export interface Work {
   serial?: Serial;
+  machining?: NonNullable<SerialStep["machining"]>;
+  inspection?: Inspection;
   readonly lot: Lot;
   /** Input units this work took (batch) or has consumed so far (rate). */
   taken: number;
@@ -148,6 +168,8 @@ export interface FlowStation {
   openLot?: Lot | undefined;
   lastSerial?: SerialCompletion;
   lastHistory?: string;
+  lastInspection?: { serialSeq: number; result: Inspection };
+  dimensionRng?: SeededRNG | undefined;
   progress: number;
   started: number;
   factor: number;
@@ -208,6 +230,7 @@ export interface Stage {
 
 export interface FlowEnv {
   completed(event: SerialCompletion): void;
+  readNumber(id: string, member: string): number;
   resetMembers(id: string, names: readonly string[]): void;
   effectsOf(stationId: string, baseScrap: number): Effects;
   manualStop(stationId: string): boolean;

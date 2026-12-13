@@ -17,8 +17,16 @@ interface StationModelView {
   readonly defs: ReadonlyMap<string, MemberDefinition>;
 }
 
-/** Cure control must name faults and an alarm the bound room model really has. */
-export function checkCureControl(stage: PlantStage, model: StationModelView): void {
+export function checkStageInputs(stage: PlantStage, model: StationModelView): void {
+  if (stage.mode === "batch" && stage.machining) {
+    const member = stage.machining.wear_pct_member;
+    const type = model.defs.get(member)?.dataType;
+    if (!type || !NUMERIC_DATA_TYPES.has(type))
+      throw new MiravoError(
+        `Machining stage '${stage.id}' requires a numeric member for wear; '${member}' is ${type ?? "missing"}.`,
+        `Set wear_pct_member to a numeric member of '${model.name}'.`,
+      );
+  }
   if (stage.mode !== "hold" || !stage.control) return;
   const where = `cure control of hold '${stage.id}' (model '${model.name}')`;
   for (const name of stage.control.faults)
@@ -100,8 +108,7 @@ export function validateTemplateFlows(
       for (const id of stage.stations) {
         const model = stationModel(id);
         if (!model) continue;
-        if (stage.mode === "hold" && id === stage.stations[0])
-          check(() => checkCureControl(stage, model));
+        if (id === stage.stations[0]) check(() => checkStageInputs(stage, model));
         check(() => plantStationMemberDefs(model.defs, stage, !!flow.serials));
       }
   }

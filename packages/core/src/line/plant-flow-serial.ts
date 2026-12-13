@@ -1,3 +1,4 @@
+import { dimensions } from "./plant-flow-inspection.ts";
 import { peekScheduled, startClean } from "./plant-flow-material.ts";
 import {
   type Flow,
@@ -22,9 +23,11 @@ export function completeSerial(
     finished: work.readyAt,
     disposition,
     handedOff,
+    ...(work.machining && { machining: work.machining }),
+    ...(work.inspection && { inspection: work.inspection }),
   });
   serial.history = Object.freeze([...serial.history, step]);
-  const completion: SerialCompletion = Object.freeze({
+  const completion: SerialCompletion = {
     ...serial,
     flow: flow.name,
     runId: flow.runId,
@@ -34,7 +37,10 @@ export function completeSerial(
     lotSeq: lot.seq,
     productCode: lot.product.code,
     productId: lot.product.id,
-  });
+  };
+  const dimension = dimensions.get(serial);
+  if (dimension) Object.defineProperty(completion, "trueDimensionMm", { value: dimension.actual });
+  Object.freeze(completion);
   if (disposition === "good") {
     s.lastSerial = completion;
     s.lastHistory = JSON.stringify(completion.history);
