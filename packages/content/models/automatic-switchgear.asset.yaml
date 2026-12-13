@@ -94,7 +94,11 @@ members:
     access: read
     unit: pu
     default: 0
-    generator: { type: expression, expression: "min(1, 1000 * generation_kw)" }
+    generator:
+      type: expression
+      expression: >-
+        min(1, $port.ready_a + $port.ready_b + $port.ready_c)
+        * max(min(1, $prev.online_count), $prev.island_closed * (1 - floor(min(1, stable_s / 32))))
   grid_closed:
     kind: variable
     data_type: Double
@@ -224,6 +228,7 @@ members:
     unit: pu
     generator: { type: expression, expression: "$port.ready_c * (1 - $port.ready_a * $port.ready_b)" }
   online_count:
+    default: 0
     kind: variable
     data_type: Double
     access: read

@@ -196,7 +196,7 @@ areas:
           - model: ac-induction-motor
             id: motor-001
             count: 1
-            parameters: { rated_power_kw: 7.5, rated_rpm: 1450, drive_follow: 1 }
+            parameters: { rated_power_kw: 7.5, rated_rpm: 1450, drive_follow: 1, impeller_load: 1 }
             inputs:
               drive_speed_rpm: { asset: switchgear-001, member: ventilation_rpm }
 

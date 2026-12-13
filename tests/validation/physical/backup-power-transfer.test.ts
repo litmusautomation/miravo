@@ -49,6 +49,8 @@ test("ATS rides through a short dip without starting, then qualifies two sets be
     ["industrial-chiller", "cooling_load_kw", "kW"],
     ["centrifugal-pump", "flow_rate", "m3/h"],
     ["compressed-air-system", "header_pressure", "bar"],
+    ["ac-induction-motor", "speed_feedback", "rpm"],
+    ["ac-induction-motor", "power_draw", "kW"],
   ] as const)
     expect(runtime.getModel(model)?.members.find((m) => m.name === member)?.unit).toBe(unit);
   expect(bus("grid_kw")).toBeGreaterThan(1000);
@@ -77,6 +79,69 @@ test("ATS rides through a short dip without starting, then qualifies two sets be
   expect(read("generator-001", "load_actual")).toBe(read("generator-002", "load_actual"));
   expect(read("air-receiver-001", "machine_demand_cfm")).toBe(0);
   expect(read("motor-001", "speed_feedback")).toBeGreaterThan(1300);
+});
+
+test("hall fan starts unloaded, follows shaft speed across shift changes and coasts down", async () => {
+  const { bus, graph, scheduler, set, run, read } = await boot();
+  const speed = () => read("motor-001", "speed_feedback");
+  const power = () => Number(graph.getNode("motor-001")?.previousProcessValues.get("power_draw"));
+  expect(speed()).toBe(0);
+  expect(power()).toBe(0);
+  expect(read("motor-001", "energy_total")).toBe(0);
+  scheduler.setTimeMultiplier(1000);
+  for (let i = 0; i < 21; i++) scheduler.tick();
+  scheduler.setTimeMultiplier(1);
+  const shiftStart = 6 * 3600;
+  run(shiftStart - bus("elapsed_s") - 40);
+  set("grid_available", false);
+  run(8);
+  expect(speed()).toBe(200);
+  expect(power()).toBeGreaterThan(0);
+  expect(power()).toBeLessThan(0.2);
+  run(22);
+  expect(speed()).toBe(1450);
+  const fullPower = power();
+  expect(fullPower).toBeGreaterThan(7.5);
+  expect(fullPower).toBeLessThan(8);
+  run(20);
+  expect(power()).toBeCloseTo(fullPower, 3);
+  set("grid_available", true);
+  run(95);
+  expect(speed()).toBeGreaterThan(0);
+  expect(speed()).toBeLessThan(1450);
+  expect(power()).toBeLessThan(fullPower);
+  run(5);
+  expect(power()).toBe(0);
+});
+
+test("qualified sets take station service even with no critical demand", async () => {
+  const { bus, set, run, runtime } = await boot();
+  set("critical_load_kw", 0);
+  run(100);
+  set("grid_available", false);
+  run(8);
+  expect(bus("power_available")).toBe(0);
+  run(22);
+  expect(bus("online_count")).toBe(2);
+  expect(bus("island_closed")).toBe(1);
+  expect(bus("power_available")).toBe(1);
+  expect(bus("station_backup_kw")).toBe(0);
+  expect(bus("generation_kw")).toBeGreaterThan(0);
+  set("critical_load_kw", 900);
+  run(30);
+  expect(bus("critical_served_kw")).toBe(900);
+  set("critical_load_kw", 0);
+  run(100);
+  expect(bus("island_closed")).toBe(1);
+  expect(bus("station_backup_kw")).toBe(0);
+  for (const id of engines) runtime.triggerFault(id, "governor_fault");
+  run(5);
+  expect(bus("power_available")).toBe(0);
+  runtime.clearFault("generator-001", "governor_fault");
+  run(25);
+  expect(bus("online_count")).toBe(1);
+  expect(bus("island_closed")).toBe(1);
+  expect(bus("generation_kw")).toBeGreaterThan(0);
 });
 
 test("low receiver pressure prevents black start until station service recharges the header", async () => {
@@ -140,6 +205,7 @@ test("unstable grid resets return delay, retransfer breaks before make and hot s
   run(29);
   expect(bus("island_closed")).toBe(1);
   run(3);
+  expect(bus("power_available")).toBe(0);
   expect(bus("served_kw")).toBe(0);
   run(1);
   expect(bus("grid_closed")).toBe(1);
