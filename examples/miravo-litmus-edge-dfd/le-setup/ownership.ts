@@ -32,6 +32,64 @@ interface ExportedConnector {
   id: string;
   config: string;
   providerId: string;
+  topics: { id: string; localName: string; remoteName: string }[];
+}
+
+interface SubscriptionPage {
+  Subscriptions: {
+    TopicID: string;
+    IsLocalToRemote: boolean;
+    Enabled: boolean;
+    LocalName: string;
+    RemoteName: string;
+  }[];
+  TotalCount: number;
+  Last: boolean;
+}
+
+async function checkSubscription(client: LEClient, auth: string, connector: ExportedConnector) {
+  const result = await client
+    .gql<{ ListSubscriptionsWithPagingAndFilter: SubscriptionPage }>(
+      "/cc/v2",
+      `query ListSubscriptionsWithPagingAndFilter($input: ListSubscriptionsWithPagingAndFilterRequest!) {
+      ListSubscriptionsWithPagingAndFilter(input: $input) {
+        Subscriptions { TopicID IsLocalToRemote Enabled LocalName RemoteName }
+        TotalCount Last
+      }
+    }`,
+      { input: { InstanceID: connector.id, Limit: 2, SkipCount: 0 } },
+      auth,
+    )
+    .catch(() => {
+      throw new Error(
+        "Cannot read connector subscriptions. Check Integration readiness and cc:View.",
+      );
+    });
+  const page = result.data?.ListSubscriptionsWithPagingAndFilter;
+  if (
+    result.status !== 200 ||
+    result.errors?.length ||
+    page?.TotalCount !== 1 ||
+    page.Last !== true ||
+    !Array.isArray(page.Subscriptions) ||
+    page.Subscriptions.length !== 1
+  ) {
+    throw new FatalError(
+      "Cannot confirm exactly one connector subscription. Check cc:View and the Integration routes. Do not replay the upload.",
+    );
+  }
+  const [live] = page.Subscriptions;
+  const [expected] = connector.topics;
+  if (
+    connector.topics.length !== 1 ||
+    !expected?.id ||
+    live?.TopicID !== expected.id ||
+    live.Enabled !== true ||
+    live.IsLocalToRemote !== true ||
+    live.LocalName !== expected.localName ||
+    live.RemoteName !== expected.remoteName
+  )
+    mismatch("connector subscription");
 }
 
 async function checkConnectors(
@@ -97,6 +155,7 @@ async function checkConnectors(
       throw new Error(
         "PostgreSQL connector not online. Check Integration and PostgreSQL health; do not reimport.",
       );
+    await checkSubscription(client, auth, connector);
   }
 }
 

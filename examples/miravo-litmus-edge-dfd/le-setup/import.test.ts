@@ -38,12 +38,33 @@ function connectorInventory(t: typeof template) {
   }));
 }
 
+function subscriptionInventory(t: typeof template) {
+  return new Map(
+    t.cc.instances.map((c) => [
+      c.id,
+      {
+        Subscriptions: c.topics.map((topic) => ({
+          TopicID: topic.id,
+          Enabled: topic.enabled,
+          IsLocalToRemote: topic.isLocalToRemote,
+          LocalName: topic.localName,
+          RemoteName: topic.remoteName,
+        })),
+        TotalCount: c.topics.length,
+        Last: true,
+      },
+    ]),
+  );
+}
+
 class Edge extends LEClient {
   constructor() {
     super({ baseUrl: "https://unused.invalid" });
   }
   devices: ReturnType<typeof inventory> = [];
   connectors: ReturnType<typeof connectorInventory> = [];
+  subscriptions: ReturnType<typeof subscriptionInventory> = new Map();
+  omitSubscription = false;
   imported = false;
   pendingSamples = 0;
   checkouts = 0;
@@ -66,6 +87,8 @@ class Edge extends LEClient {
     const uploaded = JSON.parse(new TextDecoder().decode(bytes)) as typeof template;
     this.devices = inventory(uploaded);
     this.imported = true;
+    this.subscriptions = subscriptionInventory(uploaded);
+    if (this.omitSubscription) this.subscriptions.delete(uploaded.cc.instances[1].id);
     this.groups = uploaded.analytics2.Workspaces.map((w) => w.Name);
     this.connectors.push(
       ...connectorInventory(uploaded).filter((c) => JSON.parse(c.Config).password === password),
@@ -92,6 +115,10 @@ class Edge extends LEClient {
       if (this.rejectInventory)
         return { status: 200, data: null as T, errors: [{ message: "denied" }] };
       data = { ListInstances: this.connectors };
+    } else if (_path === "/cc/v2" && query.includes("ListSubscriptionsWithPagingAndFilter")) {
+      if (!vars?.input) throw new Error("Missing connector subscription input");
+      const { InstanceID } = vars.input as { InstanceID: string };
+      data = { ListSubscriptionsWithPagingAndFilter: this.subscriptions.get(InstanceID) };
     } else if (query.includes("ListDevices")) data = { ListDevices: this.devices };
     else if (query.includes("ListModels"))
       data = {
@@ -277,6 +304,44 @@ test("connector drift cannot hide behind owned twins or trigger another upload",
     await expect(run()).rejects.toThrow("connector");
   }
   expect(edge.sessions).toBe(1);
+});
+
+test("missing subscription after upload blocks checkout without replay", async () => {
+  const { edge, run } = project();
+  edge.omitSubscription = true;
+  await expect(run()).rejects.toThrow("subscription");
+  expect(edge.checkouts).toBe(0);
+  expect(edge.sessions).toBe(1);
+});
+
+test("reruns reject changed or incomplete subscriptions even with both writers online", async () => {
+  const { edge, run } = project();
+  await run();
+  for (const [id, page] of edge.subscriptions) {
+    const [topic] = page.Subscriptions;
+    for (const update of [
+      { Enabled: false },
+      { IsLocalToRemote: false },
+      { LocalName: "other" },
+      { RemoteName: "other" },
+      { TopicID: "other" },
+    ]) {
+      edge.subscriptions.set(id, { ...page, Subscriptions: [{ ...topic, ...update }] });
+      await expect(run()).rejects.toThrow("subscription");
+    }
+    for (const update of [
+      { TotalCount: 2 },
+      { Last: false },
+      { Subscriptions: [] },
+      { Subscriptions: [topic, topic] },
+    ]) {
+      edge.subscriptions.set(id, { ...page, ...update });
+      await expect(run()).rejects.toThrow("subscription");
+    }
+    edge.subscriptions.set(id, page);
+  }
+  expect(edge.sessions).toBe(1);
+  expect(edge.checkouts).toBe(6);
 });
 
 test("offline writers cannot pass rerun verification", async () => {
