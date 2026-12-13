@@ -1,5 +1,14 @@
 import type { StatusPillTone } from "@/components/console-panel";
 
+import type { Lamp } from "../runtime";
+
+export const LAMP_TONE: Readonly<Record<Lamp, StatusPillTone>> = {
+  g: "live",
+  a: "idle",
+  r: "fault",
+  "": "off",
+};
+
 const PLANNED = new Set(["off_shift", "down_planned", "stopped", "idle", "steady"]);
 const FAILED = new Set(["down", "fault", "failed"]);
 

@@ -11,7 +11,7 @@ import { type RuntimeConnectionState, useEngineStore } from "@/stores/engine-sto
 import { FloorCanvas } from "./floor-canvas";
 import type { AnyFloorEntry } from "./layouts/layout";
 import { hasFloor, loadFloor } from "./layouts/registry";
-import type { FloorRuntime } from "./runtime";
+import type { AssetStatus, FloorRuntime } from "./runtime";
 import { ActivityPanel } from "./ui/activity-panel";
 import { AssetPanel } from "./ui/asset-panel";
 import { FloorSplit, InspectorToggle, useInspectorPanel } from "./ui/floor-split";
@@ -103,6 +103,7 @@ function TemplateFloor({
   const [selected, setSelected] = useQueryState("asset");
   const [tab, setTab] = useState<"inspect" | "activity">("inspect");
   const [runtime, setRuntime] = useState<FloorRuntime | null>(null);
+  const statusOf = (key: string): AssetStatus => runtime?.status(key) ?? ["--", ""];
   const thing = things.find((t) => t.key === selected) ?? null;
 
   const [, setPulse] = useState(0);
@@ -212,7 +213,7 @@ function TemplateFloor({
                     entry.Overview ? (
                       <entry.Overview
                         things={things}
-                        status={(key) => runtime?.status(key) ?? ["--", ""]}
+                        status={statusOf}
                         onSelect={(key) => select(key)}
                       />
                     ) : (
@@ -224,7 +225,7 @@ function TemplateFloor({
                       thing={thing}
                       assetId={thing.assetId}
                       line={line}
-                      basis={entry.statusBasis}
+                      status={statusOf}
                       back={entry.tab ?? "Line"}
                       onBack={() => select(null)}
                     />

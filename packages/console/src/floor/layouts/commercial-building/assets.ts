@@ -74,7 +74,7 @@ function buildingThings(ids: BuildingIds): readonly FloorThing[] {
     thing(ids.floor2, "Floor 2 power meter", "Electrical"),
     thing(ids.floor3, "Floor 3 power meter", "Electrical"),
     thing(ids.plant, "Plant power meter", "Electrical"),
-    thing(ids.gas, "Natural gas meter", "Electrical"),
+    thing(ids.gas, "Natural gas meter", "Heating"),
   ];
 }
 

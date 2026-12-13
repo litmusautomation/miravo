@@ -10,7 +10,6 @@ const backupFloor = defineFloor<BackupIds>({
   caption: "generation · fuel · cooling",
   mismatch:
     "This floor expects the Backup Power facility: automatic switchgear, three diesel gensets, the bulk and day fuel tanks, two chillers with two chilled-water pumps, the start-air compressor and receiver, and the hall ventilation motor, by area and line.",
-  statusBasis: "availability",
   Overview: AreasPanel,
   tab: "Plant",
 });

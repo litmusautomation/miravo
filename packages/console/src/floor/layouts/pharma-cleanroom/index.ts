@@ -10,7 +10,6 @@ const pharmaFloor = defineFloor<PharmaIds>({
   caption: "cleanrooms · air handling · utilities",
   mismatch:
     "This floor expects the Pharma Cleanroom suite: the gowning, Grade D, C and B rooms, two make-up air units, two chillers and two chilled-water pumps, the buffer tank and the humidification boiler, by area and line.",
-  statusBasis: "availability",
   Overview: AreasPanel,
   tab: "Suite",
 });
