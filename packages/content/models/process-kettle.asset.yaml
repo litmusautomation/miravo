@@ -1,0 +1,382 @@
+schema_version: "2"
+model:
+  name: process-kettle
+  namespace: com.miravo.pharma.kettle
+  description: "Jacketed kettle for heating water and dissolving ingredients."
+
+display:
+  headline: [product_temperature, agitator_speed, fill_volume]
+
+parameters:
+  capacity_l: { type: float, default: 500, min: 100, max: 5000, unit: L }
+  batch_volume_l: { type: float, default: 400, min: 50, max: 500, unit: L }
+  target_temperature_c: { type: float, default: 80, min: 40, max: 95, unit: degC }
+  agitator_rpm: { type: float, default: 80, min: 20, max: 200, unit: rpm }
+  jacket_ua_kw_k: { type: float, default: 2.5, min: 0.5, max: 20 }
+  # Batch time when the kettle runs on its own clock, with no line cycle bound to cycle_progress.
+  cycle_s: { type: float, default: 4200, min: 600, max: 86400, unit: s }
+
+inputs:
+  heating_medium_supply_temp:
+    default: 95
+    unit: degC
+    description: "Temperature of hot water or steam supplied to the kettle jacket."
+  cycle_progress:
+    default: -1
+    unit: pu
+    description: "Share of the current batch elapsed, 0 to 1. In a plant flow bind it to this kettle's own cycle_progress, so fill, heat and discharge follow the lot's cycle. Unbound (-1) the kettle uses its own clock over cycle_s."
+  cycle_length_s:
+    default: -1
+    unit: s
+    description: "Seconds the current batch lasts. Bind it to this kettle's own cycle_length_s with cycle_progress; unbound (-1) the kettle uses cycle_s."
+  station_state:
+    default: 0
+    description: "Line state of this kettle (0 = running). Bind it to this kettle's own state: the water draw stops while a batch is paused."
+
+methods:
+  Start:
+    description: "Start the batch sequence."
+    runtime:
+      type: set-members
+      writes:
+        - { member: run_command, value: true }
+    output_arguments:
+      accepted: { data_type: Boolean, description: "True when accepted." }
+  Stop:
+    description: "Stop the kettle."
+    runtime:
+      type: set-members
+      writes:
+        - { member: run_command, value: false }
+    output_arguments:
+      accepted: { data_type: Boolean, description: "True when accepted." }
+  ResetFault:
+    description: "Clear active faults."
+    runtime: { type: clear-faults }
+    output_arguments:
+      accepted: { data_type: Boolean, description: "True when accepted." }
+  Maintain:
+    description: "Service the agitator and reset wear."
+    runtime: { type: reset-lifecycle }
+    output_arguments:
+      accepted: { data_type: Boolean, description: "True when accepted." }
+
+members:
+  run_command:
+    kind: variable
+    data_type: Boolean
+    access: readwrite
+    default: true
+  # Fallback clock: the share of cycle_s elapsed. Unused while cycle_progress is bound.
+  cycle_clock:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: integrator
+      initial_value: 0
+      gain: "1 / $param.cycle_s"
+      bias_rate: 0
+      min: 0
+      max: 1
+      wrap: true
+      wrap_at: 1
+      input:
+        generator:
+          type: gate
+          enabled_member: run_command
+          disabled_value: 0
+          input:
+            generator: { type: expression, expression: "1" }
+  # Share of the batch elapsed: the line's cycle when bound (-1 = unbound), else the kettle's own clock.
+  cycle_position:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: expression
+      expression: "clamp(1000 * $port.cycle_progress + 1, 0, 1) * max($port.cycle_progress, 0) + (1 - clamp(1000 * $port.cycle_progress + 1, 0, 1)) * cycle_clock"
+  cycle_span_s:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: s
+    eu_range: [0, 86400]
+    generator:
+      type: expression
+      expression: "clamp(1000 * $port.cycle_progress + 1, 0, 1) * max($port.cycle_length_s, 1) + (1 - clamp(1000 * $port.cycle_progress + 1, 0, 1)) * $param.cycle_s"
+  # The recipe in a 4200 s frame (fill 0-300, heat to 1800, hold to 2700, cool to 3300, discharge to 3600,
+  # rinse to 4200), stretched over the real batch.
+  cycle_seconds:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: s
+    eu_range: [0, 4200]
+    generator: { type: expression, expression: "cycle_position * 4200" }
+  batch_phase:
+    kind: variable
+    data_type: Double
+    access: read
+    eu_range: [0, 6]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: expression
+          expression: "1 + clamp(cycle_seconds - 299, 0, 1) + clamp(cycle_seconds - 1799, 0, 1) + clamp(cycle_seconds - 2699, 0, 1) + clamp(cycle_seconds - 3299, 0, 1) + clamp(cycle_seconds - 3599, 0, 1)"
+  fill_fraction:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: expression
+      expression: "clamp(cycle_seconds / 300, 0, 1) - clamp((cycle_seconds - 3300) / 300, 0, 1)"
+  fill_volume:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: L
+    eu_range: [0, 5000]
+    generator:
+      type: expression
+      expression: "min($param.capacity_l, $param.batch_volume_l) * fill_fraction"
+    observation_effects:
+      - { type: quantize, bits: 14 }
+      - { type: deadband, absolute: 0.5 }
+  vessel_weight:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kg
+    eu_range: [0, 5000]
+    generator: { type: correlated, source: fill_volume, factor: 1, offset: 0 }
+    observation_effects:
+      - { type: white_noise, strength: 0.001, scale: 500 }
+      - { type: quantize, bits: 14 }
+  level_percent:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 100]
+    generator:
+      type: expression
+      expression: "100 * fill_volume / $param.capacity_l"
+    observation_effects:
+      - { type: quantize, bits: 14 }
+  agitator_reference:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: rpm
+    eu_range: [0, 200]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator: { type: expression, expression: "$param.agitator_rpm" }
+  agitator_speed:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: rpm
+    eu_range: [0, 200]
+    default: 80
+    generator:
+      type: slew-rate-limiter
+      rate_up: 4
+      rate_down: 2
+      initial_value: 80
+      input: { member: agitator_reference }
+    observation_effects:
+      - { type: quantize, bits: 14 }
+  running:
+    kind: variable
+    data_type: Boolean
+    access: read
+    default: true
+    binding: { type: threshold, member: agitator_speed, operator: ">", threshold: 1 }
+  agitator_current:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: A
+    eu_range: [0, 30]
+    generator:
+      type: expression
+      expression: "(3 + 7 * fill_fraction) * agitator_speed / $param.agitator_rpm"
+    observation_effects:
+      - { type: white_noise, strength: 0.002 }
+      - { type: quantize, bits: 14 }
+  jacket_valve:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 100]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: expression
+          expression: "100 * clamp(($param.target_temperature_c - 22) / max($port.heating_medium_supply_temp - 22, 1) + ($param.target_temperature_c - $prev.product_temperature) / 8, 0, 1)"
+    observation_effects:
+      - { type: quantize, bits: 14 }
+  jacket_target:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [0, 150]
+    generator:
+      type: expression
+      expression: "22 + ($port.heating_medium_supply_temp - 22) * jacket_valve / 100"
+  jacket_temperature:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [0, 150]
+    generator:
+      type: first-order-lag
+      tau: 90
+      initial_value: 80
+      gain: 1
+      bias: 0
+      input: { member: jacket_target }
+    observation_effects:
+      - { type: quantize, bits: 14 }
+  product_temperature:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [0, 120]
+    generator:
+      type: first-order-lag
+      tau: 600
+      initial_value: 65
+      gain: 1
+      bias: 0
+      input: { member: jacket_temperature }
+    observation_effects:
+      - { type: white_noise, strength: 0.001, scale: 100 }
+      - { type: quantize, bits: 14 }
+      - { type: deadband, absolute: 0.05 }
+  # Electrical input: controls (0.3 kW), the agitator motor at 400 V and 0.85 power factor from its current
+  # (sqrt(3) x 0.4 kV x 0.85 = 0.589 kW per amp) and the jacket circulation pump (0.75 kW) while the
+  # heating valve is open.
+  power_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 30]
+    generator:
+      type: expression
+      expression: "0.3 + 0.589 * agitator_current + 0.75 * clamp(jacket_valve / 5, 0, 1)"
+      min: 0
+      max: 30
+    observation_effects:
+      - { type: white_noise, strength: 0.003, scale: 15 }
+      - { type: quantize, bits: 14 }
+
+  # Heat the jacket hands the batch: conductance times the jacket-to-product difference. The 2.5 kW/K default
+  # is 400 kg of gel at 3.8 kJ/kg/K over the 600 s product lag. A boiler reads it as its heat load.
+  jacket_heat_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 150]
+    generator:
+      type: expression
+      expression: "$param.jacket_ua_kw_k * max(jacket_temperature - product_temperature, 0)"
+      min: 0
+      max: 150
+    observation_effects:
+      - { type: white_noise, strength: 0.003, scale: 100 }
+      - { type: quantize, bits: 14 }
+
+  # Water drawn from the purified water loop while the kettle fills (the first 300 s of the 4200 s recipe,
+  # so the draw integrates to the batch volume over the real fill, whatever the batch length).
+  water_draw_lpm:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: L/min
+    eu_range: [0, 1000]
+    generator:
+      type: expression
+      expression: "60 * min($param.capacity_l, $param.batch_volume_l) * 14 / cycle_span_s * clamp(1 - max(batch_phase - 1, 1 - batch_phase), 0, 1) * (1 - clamp($port.station_state, 0, 1))"
+      min: 0
+      max: 1000
+    observation_effects:
+      - { type: white_noise, strength: 0.003, scale: 250 }
+      - { type: quantize, bits: 14 }
+
+  fault_active:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding: { type: fault-active }
+    default: false
+  health_state:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [healthy, early_wear, degraded, advanced_wear, critical, faulted]
+    binding: { type: health-state }
+    default: healthy
+
+faults:
+  - name: heating_valve_stuck
+    trigger: { condition: "agitator_speed > 1", rate_per_hour: 0.01 }
+    effects:
+      jacket_valve: { multiplier: 0, duration_s: 1800 }
+  - name: agitator_seal_wear
+    trigger: { lifecycle_stage: degraded, condition: "agitator_speed > 1", rate_per_hour: 0.2 }
+    precursor:
+      duration_s: 600
+      effects:
+        agitator_current: { multiplier: 1.1 }
+    effects:
+      agitator_current: { multiplier: 1.3, duration_s: 1800 }
+  - name: agitator_failure
+    production_effect: stop
+    trigger: { lifecycle_stage: critical, rate_per_hour: 0.1 }
+    precursor:
+      duration_s: 300
+      effects:
+        agitator_current: { multiplier: 1.2 }
+    effects:
+      agitator_speed: { multiplier: 0 }
+
+lifecycle:
+  running_member: running
+  stages:
+    - { name: healthy, duration_hours: [5000, 9000], effects: {} }
+    - name: early_wear
+      duration_hours: [1500, 2500]
+      effects: { agitator_current: { multiplier: 1.05 } }
+    - name: degraded
+      duration_hours: [700, 1500]
+      effects: { agitator_current: { multiplier: 1.1 } }
+    - name: advanced_wear
+      duration_hours: [300, 700]
+      effects: { agitator_current: { multiplier: 1.2 } }
+    - name: critical
+      duration_hours: [200, 500]
+      effects: { agitator_current: { multiplier: 1.3 } }

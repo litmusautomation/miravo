@@ -46,6 +46,7 @@ export class FakeFeed implements FloorFeed {
   state = "running";
   time = 0;
   faultList = new Map<string, readonly string[]>();
+  qualityList = new Map<string, readonly string[]>();
   bufferList: readonly BufferReading[] = [];
   readonly texts = new Map<string, string>();
   num(assetId: string, member: string, fallback = 0): number {
@@ -66,6 +67,9 @@ export class FakeFeed implements FloorFeed {
   }
   faults(id: string): readonly string[] {
     return this.faultList.get(id) ?? [];
+  }
+  qualityFaults(id: string): readonly string[] {
+    return this.qualityList.get(id) ?? [];
   }
   engineState(): string {
     return this.state;

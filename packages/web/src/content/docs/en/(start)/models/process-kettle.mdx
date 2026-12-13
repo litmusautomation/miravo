@@ -1,0 +1,97 @@
+---
+title: "Process kettle"
+description: "Test batch heating, agitator current and jacket valve faults in a jacketed kettle."
+icon: FlaskConical
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+The kettle heats a batch in a jacketed vessel and mixes it with an agitator. Hot water or steam heats the jacket. The jacket valve controls how much heat reaches the batch. A batch runs through phases, and stopping the kettle holds the charge and the current phase.
+
+## Model test
+
+Ask your agent to run the test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Start an empty factory, spawn a process kettle and trigger a stuck heating valve on it. Show me the jacket valve, the product temperature and how long the batch takes to reach its 80 degree target.
+```
+
+</div>
+
+To run the test yourself, [install Miravo](/docs#install-miravo-yourself) and run these commands in a terminal when the simulator is stopped.
+
+```bash
+miravo start -t none -d
+miravo spawn process-kettle --id kettle-001
+miravo inject kettle-001 heating_valve_stuck
+```
+
+In the Console, open [**Assets**](/docs/console/assets) and select `kettle-001`. To clear the fault, add `--clear` to the `miravo inject` command.
+
+## Readings and states
+
+| Value | Unit |
+| --- | --- |
+| Run command and running state | Boolean |
+| Agitator reference and agitator speed | rpm |
+| Agitator current | A |
+| Fill fraction and fill volume | pu, L |
+| Level | % |
+| Vessel weight | kg |
+| Jacket valve | % |
+| Jacket target and jacket temperature | °C |
+| Product temperature | °C |
+| Cycle clock and cycle position | pu |
+| Cycle span and cycle time | s |
+| Batch phase | Number from 0 to 6 |
+| Electrical power and jacket heat | kW |
+| Water draw | L/min |
+| Lifecycle stage, health and availability | States |
+| Fault flag, count and code | Boolean, count, text |
+
+## Failure modes
+
+- Heating valve stuck. Can occur while the agitator runs. The jacket valve output falls to zero for 30 minutes, so the batch stops heating.
+- Agitator seal wear. Can occur in the degraded stage while the agitator runs. Agitator current rises by 30 % for 30 minutes.
+- Agitator failure. Can occur in the critical stage. The agitator speed drops to zero.
+
+## Wear and maintenance
+
+Wear advances only while the kettle runs. Agitator current rises as the kettle ages.
+
+| Stage | Duration (h) | Effect on agitator current |
+| --- | --- | --- |
+| Healthy | 5,000 to 9,000 | None |
+| Early wear | 1,500 to 2,500 | Multiplied by 1.05 |
+| Degraded | 700 to 1,500 | Multiplied by 1.1 |
+| Advanced wear | 300 to 700 | Multiplied by 1.2 |
+| Critical | 200 to 500 | Multiplied by 1.3 |
+
+`Maintain` services the agitator and resets wear.
+
+## Connections and settings
+
+Bind the heating medium supply temperature to the hot water or steam supply. Unbound, it holds 95 °C. In a plant flow, bind `cycle_progress` and `cycle_length_s` to the kettle's own members of the same names, and `station_state` to its own `state`. The batch phases then follow the cycle the flow runs. Unbound, the kettle runs its own clock over `cycle_s` (4,200 s). Set the capacity, the batch volume, the target temperature and the agitator speed on the model. The target temperature can be set from 40 to 95 °C, and the agitator from 20 to 200 rpm.
+
+The jacket heat is the jacket conductance (2.5 kW/K by default, set on the model) times the jacket-to-product difference. A boiler can read it as its heat load. The kettle fills during the first 300 s of the 4,200 s recipe frame (fill, heat to 1,800 s, hold, cool, discharge, rinse), stretched over the real batch. The water draw is the batch volume over that fill, 80 L/min on a 4,200 s cycle, and stops while the batch is paused, so `water_draw_lpm` requests the batch volume over one fill. The sampled readings may not integrate to exactly that volume. A purified water system can use the reading as its demand. The electrical power is the controls, the agitator motor and the jacket pump.
+
+Use `Start` and `Stop` to run the batch sequence. `ResetFault` clears active faults.
+
+## Related pages
+
+<Cards>
+  <Card title="Models" href="/docs/models">
+    Find another piece of equipment for your plant.
+  </Card>
+  <Card title="Tags" href="/docs/console/tags">
+    Find the address your client needs to read.
+  </Card>
+  <Card title="Inspect the model" href="/docs/cli/reference#miravo-models-inspect">
+    Look up exact tag names, defaults and faults with `miravo models inspect process-kettle`.
+  </Card>
+  <Card title="Custom models" href="/docs/core/custom-content">
+    Copy this model into a template and adapt its behavior.
+  </Card>
+</Cards>

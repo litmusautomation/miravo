@@ -256,6 +256,8 @@ export {
   PersistedStateSchema,
   PersistedTemplateSchema,
 } from "./schemas/persistence.ts";
+export type { PlantFlow, PlantProduct, PlantStage } from "./schemas/plant-flow.ts";
+export { PlantFlowSchema, PlantStageSchema, plantFlowStationIds } from "./schemas/plant-flow.ts";
 // Schemas — protocol
 export {
   AdapterHealthSnapshotSchema,
@@ -270,8 +272,10 @@ export { SparkplugProtocolConfigSchema } from "./schemas/sparkplug.ts";
 export {
   AreaSchema,
   AssetAssignmentSchema,
+  bindingList,
   FlatNamespaceSchema,
   InputBindingSchema,
+  InputBindingsSchema,
   ISA95NamespaceSchema,
   LineSchema,
   MiravoTemplateSchema,
@@ -357,6 +361,7 @@ export type {
   HysteresisRelayGenerator,
   ImpulseGenerator,
   InputBinding,
+  InputBindings,
   InputPortDefinition,
   IntegrationApplyRequest,
   IntegrationApplyResult,

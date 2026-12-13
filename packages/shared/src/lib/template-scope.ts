@@ -1,4 +1,4 @@
-import type { MiravoTemplate } from "../types.ts";
+import type { InputBinding, MiravoTemplate } from "../types.ts";
 import { normalizeAssetPrefix } from "./asset-naming.ts";
 
 /**
@@ -10,6 +10,10 @@ export function scopeTemplateAssetIds(
   templateId: string,
 ): MiravoTemplate {
   const scoped = (id: string) => normalizeAssetPrefix(templateId, id);
+  const scopeBinding = (binding: InputBinding): InputBinding => ({
+    ...binding,
+    asset: scoped(binding.asset),
+  });
   return {
     ...template,
     areas: template.areas.map((area) => ({
@@ -22,9 +26,9 @@ export function scopeTemplateAssetIds(
           ...(assignment.inputs !== undefined
             ? {
                 inputs: Object.fromEntries(
-                  Object.entries(assignment.inputs).map(([port, binding]) => [
+                  Object.entries(assignment.inputs).map(([port, bindings]) => [
                     port,
-                    { ...binding, asset: scoped(binding.asset) },
+                    Array.isArray(bindings) ? bindings.map(scopeBinding) : scopeBinding(bindings),
                   ]),
                 ),
               }
@@ -54,6 +58,17 @@ export function scopeTemplateAssetIds(
     ...(template.pipes !== undefined
       ? {
           pipes: template.pipes.map((p) => ({ ...p, from: scoped(p.from), to: scoped(p.to) })),
+        }
+      : {}),
+    ...(template.flows !== undefined
+      ? {
+          flows: template.flows.map((flow) => ({
+            ...flow,
+            stages: flow.stages.map((stage) => ({
+              ...stage,
+              stations: stage.stations.map(scoped),
+            })),
+          })),
         }
       : {}),
   };

@@ -1,0 +1,506 @@
+schema_version: "2"
+model:
+  name: utility-meter
+  namespace: com.miravo.industrial.metering
+  description: "Revenue or sub-meter for electricity or natural gas, selected by the medium_gas parameter. Electric: active power, energy, demand smoothed with a 15-minute time constant, per-phase current and voltage, power factor and frequency. Gas: flow, totalized volume, supply pressure and temperature. The metered load is the sum of the consumers bound to its load inputs (kW, or amps for consumers that report current) plus a residual load (the meter's own standby, lighting and unmetered loads) with noise. A passive instrument: it does not wear and has no fault modes."
+
+display:
+  headline: [power_kw, flow_m3h, demand_kw]
+
+parameters:
+  # 0 = electric meter (kW, kWh, phases); 1 = gas meter (m3/h, m3, pressure, temperature).
+  medium_gas:
+    type: int
+    default: 0
+    min: 0
+    max: 1
+  residual_kw:
+    type: float
+    default: 15
+    min: 0
+    max: 5000
+    unit: kW
+  residual_m3h:
+    type: float
+    default: 2
+    min: 0
+    max: 2000
+    unit: m3/h
+  nominal_voltage_v:
+    type: float
+    default: 400
+    min: 100
+    max: 1000
+    unit: V
+  nominal_frequency_hz:
+    type: float
+    default: 50
+    min: 50
+    max: 60
+    unit: Hz
+  # Base power factor of the metered load (0.9 lagging is typical for a plant with motors).
+  base_power_factor:
+    type: float
+    default: 0.9
+    min: 0.5
+    max: 1
+    unit: pu
+  nominal_gas_pressure_mbar:
+    type: float
+    default: 21
+    min: 1
+    max: 500
+    unit: mbar
+  nominal_gas_temperature_degc:
+    type: float
+    default: 15
+    min: -20
+    max: 50
+    unit: degC
+
+inputs:
+  load_kw:
+    default: 0
+    unit: kW
+    description: "Active power of the consumers this electric meter reads. Bind one or more sources per template; the meter sums the bindings."
+  load_current_a:
+    default: 0
+    unit: A
+    description: "Line current of consumers that report amps instead of kW (a compressor's motor current). The electric meter converts the sum to power at its nominal voltage and base power factor: sqrt(3) x V x pf x I. Bind one or more sources per template."
+  load_m3h:
+    default: 0
+    unit: m3/h
+    description: "Gas flow of the consumers this gas meter reads. Bind one or more sources per template; the meter sums the bindings."
+
+members:
+  serial_number: { kind: property, data_type: String, access: read, default: "SN-0000" }
+
+  model_number: { kind: property, data_type: String, access: read, default: "UM-200" }
+
+  manufacturer: { kind: property, data_type: String, access: read, default: "Miravo Industrial" }
+
+  # 1 for an electric meter, 0 for a gas meter. It gates every electrical member, so a gas meter reads zero there.
+  electric_pu:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator: { type: expression, expression: "1 - $param.medium_gas" }
+
+  electric_enable:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding: { type: threshold, member: electric_pu, operator: ">", threshold: 0.5 }
+    default: true
+
+  # The residual's own jitter scales with the residual: a meter with no unmetered load adds no noise
+  # (about 2.7 % of the residual at one sigma, held within 13 %).
+  residual_load_noise_pu:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [-0.5, 0.5]
+    generator:
+      type: gate
+      enabled_member: electric_enable
+      disabled_value: 0
+      input:
+        generator:
+          type: mean-reverting-noise
+          mean: 0
+          tau: 120
+          sigma: 0.027
+          initial_value: 0
+          min: -0.133
+          max: 0.133
+
+  residual_flow_noise_pu:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [-0.5, 0.5]
+    generator:
+      type: mean-reverting-noise
+      mean: 0
+      tau: 300
+      sigma: 0.025
+      initial_value: 0
+      min: -0.15
+      max: 0.15
+
+  # --- Electric ---
+  power_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 20000]
+    generator:
+      type: expression
+      expression: "(1 - $param.medium_gas) * ($port.load_kw + sqrt(3) * $param.nominal_voltage_v * $param.base_power_factor * $port.load_current_a / 1000 + $param.residual_kw * (1 + residual_load_noise_pu))"
+      min: 0
+      max: 20000
+    observation_effects:
+      - type: quantize
+        resolution: 0.1
+
+  energy_kwh:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kWh
+    eu_range: [0, 1000000000]
+    generator:
+      type: integrator
+      initial_value: 0
+      gain: 0.00027778
+      bias_rate: 0
+      min: 0
+      max: 1000000000
+      wrap: false
+      wrap_at: null
+      input:
+        member: power_kw
+
+  # Smoothed demand: power through a first-order lag with a 900 s time constant (it reaches 63 % of a
+  # sustained step in 15 minutes), not a 15-minute window average.
+  demand_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 20000]
+    generator:
+      type: gate
+      enabled_member: electric_enable
+      disabled_value: 0
+      input:
+        generator:
+          type: first-order-lag
+          tau: 900
+          initial_value: "$param.residual_kw"
+          gain: 1
+          bias: 0
+          min: 0
+          max: 20000
+          input:
+            member: power_kw
+    observation_effects:
+      - type: quantize
+        resolution: 0.1
+
+  # Power factor wanders about ±0.02 around the base value.
+  power_factor_drift:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [-0.1, 0.1]
+    generator:
+      type: gate
+      enabled_member: electric_enable
+      disabled_value: 0
+      input:
+        generator:
+          type: mean-reverting-noise
+          mean: 0
+          tau: 300
+          sigma: 0.005
+          initial_value: 0
+          min: -0.02
+          max: 0.02
+
+  power_factor:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: expression
+      expression: "(1 - $param.medium_gas) * clamp($param.base_power_factor + power_factor_drift, 0, 1)"
+      min: 0
+      max: 1
+
+  # Grid wander about the nominal, as an offset so any nominal voltage or frequency keeps its wander:
+  # about 0.2 % of 400 V (held within 5 %) and 0.02 Hz (held within 0.5 Hz).
+  voltage_wander_v:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: V
+    eu_range: [-20, 20]
+    generator:
+      type: mean-reverting-noise
+      mean: 0
+      tau: 600
+      sigma: 0.8
+      initial_value: 0
+      min: -20
+      max: 20
+
+  frequency_wander_hz:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: Hz
+    eu_range: [-0.5, 0.5]
+    generator:
+      type: mean-reverting-noise
+      mean: 0
+      tau: 60
+      sigma: 0.01
+      initial_value: 0
+      min: -0.5
+      max: 0.5
+
+  # Line voltage slowly follows the grid around the nominal.
+  mean_voltage_v:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: V
+    eu_range: [0, 1100]
+    generator:
+      type: expression
+      expression: "(1 - $param.medium_gas) * ($param.nominal_voltage_v + voltage_wander_v)"
+      min: 0
+      max: 1100
+
+  mean_frequency_hz:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: Hz
+    eu_range: [0, 65]
+    generator:
+      type: expression
+      expression: "(1 - $param.medium_gas) * ($param.nominal_frequency_hz + frequency_wander_hz)"
+      min: 0
+      max: 65
+
+  frequency_hz:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: Hz
+    eu_range: [0, 65]
+    generator:
+      type: expression
+      expression: "(1 - $param.medium_gas) * (mean_frequency_hz)"
+      min: 0
+      max: 65
+
+  voltage_l1_v:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: V
+    eu_range: [0, 1100]
+    generator:
+      type: expression
+      expression: "(1 - $param.medium_gas) * (mean_voltage_v + 0.3)"
+      min: 0
+      max: 1100
+
+  voltage_l2_v:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: V
+    eu_range: [0, 1100]
+    generator:
+      type: expression
+      expression: "(1 - $param.medium_gas) * (mean_voltage_v - 0.4)"
+      min: 0
+      max: 1100
+
+  voltage_l3_v:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: V
+    eu_range: [0, 1100]
+    generator:
+      type: expression
+      expression: "(1 - $param.medium_gas) * mean_voltage_v"
+      min: 0
+      max: 1100
+
+  # Phase current from power, voltage and power factor; L1 reads 1 % high and L2 1 % low.
+  current_l1_a:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: A
+    eu_range: [0, 100000]
+    generator:
+      type: expression
+      expression: "(1 - $param.medium_gas) * 1.01 * power_kw * 1000 / (sqrt(3) * $param.nominal_voltage_v * max(power_factor, 0.01))"
+      min: 0
+      max: 100000
+    observation_effects:
+      - type: quantize
+        resolution: 0.01
+
+  current_l2_a:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: A
+    eu_range: [0, 100000]
+    generator:
+      type: expression
+      expression: "(1 - $param.medium_gas) * 0.99 * power_kw * 1000 / (sqrt(3) * $param.nominal_voltage_v * max(power_factor, 0.01))"
+      min: 0
+      max: 100000
+    observation_effects:
+      - type: quantize
+        resolution: 0.01
+
+  current_l3_a:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: A
+    eu_range: [0, 100000]
+    generator:
+      type: expression
+      expression: "(1 - $param.medium_gas) * power_kw * 1000 / (sqrt(3) * $param.nominal_voltage_v * max(power_factor, 0.01))"
+      min: 0
+      max: 100000
+    observation_effects:
+      - type: quantize
+        resolution: 0.01
+
+  # --- Gas ---
+  flow_m3h:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: m3/h
+    eu_range: [0, 5000]
+    generator:
+      type: expression
+      expression: "$param.medium_gas * ($port.load_m3h + $param.residual_m3h * (1 + residual_flow_noise_pu))"
+      min: 0
+      max: 5000
+    observation_effects:
+      - type: quantize
+        resolution: 0.01
+
+  totalized_m3:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: m3
+    eu_range: [0, 1000000000]
+    generator:
+      type: integrator
+      initial_value: 0
+      gain: 0.00027778
+      bias_rate: 0
+      min: 0
+      max: 1000000000
+      wrap: false
+      wrap_at: null
+      input:
+        member: flow_m3h
+
+  gas_pressure_noise_mbar:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: mbar
+    eu_range: [-5, 5]
+    generator:
+      type: mean-reverting-noise
+      mean: 0
+      tau: 600
+      sigma: 0.05
+      initial_value: 0
+      min: -1
+      max: 1
+
+  gas_pressure_mbar:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: mbar
+    eu_range: [0, 500]
+    generator:
+      type: expression
+      expression: "$param.medium_gas * ($param.nominal_gas_pressure_mbar + gas_pressure_noise_mbar)"
+      min: 0
+      max: 500
+    observation_effects:
+      - type: quantize
+        resolution: 0.1
+
+  # Gas in a buried service line follows the ground, so its drift off the nominal temperature moves
+  # over minutes rather than seconds.
+  gas_temperature_offset_degc:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [-5, 5]
+    generator:
+      type: first-order-lag
+      tau: 900
+      initial_value: 0
+      gain: 1
+      bias: 0
+      input:
+        generator: { type: expression, expression: "gas_pressure_noise_mbar * 0.2" }
+
+  gas_temperature_degc:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [-25, 60]
+    generator:
+      type: expression
+      expression: "$param.medium_gas * ($param.nominal_gas_temperature_degc + gas_temperature_offset_degc)"
+      min: -25
+      max: 60
+    observation_effects:
+      - type: quantize
+        resolution: 0.1
+
+  # --- Status ---
+  fault_active:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding: { type: fault-active }
+    default: false
+
+  fault_count:
+    kind: variable
+    data_type: UInt16
+    access: read
+    unit: count
+    binding: { type: fault-count }
+    default: 0
+
+  active_fault_code:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [none]
+    binding: { type: active-fault-code, fallback: none }
+    default: none
+
+  health_state:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [normal, faulted]
+    binding: { type: health-state }
+    default: normal

@@ -224,6 +224,15 @@ settings: { seed: 42, time_multiplier: 1, tick_interval_ms: 100 }
   - **Declare and read:** a model declares `inputs: { name: { default, unit? } }` (port names must differ from member and parameter names: suffix `_in`) and reads it with `input: { port: name }` (`$port.name` in `expression`); `miravo models inspect <model> --json` shows `model.inputs`.
   - **Bind** per assignment as above: `inputs: { <port>: { asset: <assignment id>, member: <numeric member> } }`. The source is an explicit assignment `id` in the same template, possibly the asset itself (then `$prev.<member>` is simpler). Sources are numeric: validate rejects a Boolean ("input ports read numbers"), so publish a 0/1 Double next to it and bind that (`online_pu: { kind: variable, data_type: Double, access: read, eu_range: [0, 1], generator: { type: expression, expression: "running" } }`).
   - **Units:** match the port's unit to the source member's unit: `miravo models inspect <model> --json` gives `inputs.<port>.unit` and `members.<m>.unit`. `lint` warns when a binding joins different units; fix each by choosing the port in the right unit (pump flow demand: `flow_demand_m3h`, `flow_demand_lps`, `flow_demand_lpm`).
+  - **Summing port:** bind a list of 2-64 bindings and the port reads their sum (a main meter over sub-meters). Elements are checked individually (`inputs.<port>[n]`); a missing, member-less or non-numeric source adds nothing; no readable element reads `default`. A list of one is an error: write a single binding. In `GET /api/assets/{id}`, `inputs[].sources` lists every configured source and `inputs[].binding` holds the first one.
+    ```yaml
+    - model: utility-meter
+      id: main-meter-001
+      inputs:
+        load_kw:
+          - { asset: hvac-001, member: power_draw }
+          - { asset: chiller-001, member: power_draw }
+    ```
   - **Timing:** a bound port reads the source's process value from the previous substep, so asset order is irrelevant and cycles are valid. Unbound ports and removed sources read `default`; `count > 1` shares one binding; `miravo spawn` leaves ports unbound. Validation errors name the path `areas[i].lines[j].assets[k].inputs.<port>`.
   - **Built-in ports:** `hydraulic-press.supply_air_pressure` and `industrial-robot.supply_air_pressure` <- `air-compressor.header_pressure`; `heat-substation.network_supply_temp` <- `hot-water-boiler.supply_temperature`; `cleanroom-zone.makeup_air_temp` <- `hvac-rtu.supply_air_temp`; `cold-room.refrigeration_available` <- a plant head's `coverage_pu`, `cold-room.ambient_temp` <- a dock or `hvac-rtu` zone temperature; `dry-room.makeup_dewpoint`, `occupancy_pu`, `door_activity_pu`, `cooling_available`; `industrial-chiller.duty_compressor_stage`; `cooling-tower.load_a..d_kw` <- `industrial-chiller.cooling_load_kw` / `power_draw` (with `demand_follow: 1`), `cooling-tower.weather_wet_bulb_temp` <- another tower's `wet_bulb_temp` (with `shared_weather: 1`). A water balance: a pump's `flow_rate` into a tank's `supply_a_m3h`, a vessel's `inflow_rate` into the upstream tank's `draw_lps`, a tank's `level_percent` into a pump's `destination_level_pct` (fills it) or `source_level_pct` (draws it); tank `draw_a..d_m3h` take customers' flows. `standby_unit: 1` on a pump plus `duty_speed_rpm` / `duty_fault_count` bound to the duty pump makes a real standby (see `water-treatment`); `flow_follow: 1` with `flow_setpoint_m3h` and the `flow_demand_m3h` (m3/h), `flow_demand_lps` (L/s) or `flow_demand_lpm` (L/min) port, whichever matches the source's unit, makes a pump hold or follow a flow (see `district-heating`, `pharma-cleanroom`; `smart-factory` binds `flow_demand_lpm` to a chiller's `coolant_flow_rate`); `hot-water-boiler` `demand_follow: 1` + `stage` + `load_a..d_kw` make a lead/lag boiler group. Drive-driven machine: `variable-frequency-drive.load_current_a` <- motor `current_phase_a` / pump `motor_current`, and the motor's or pump's `drive_speed_rpm` <- the drive's `output_speed_rpm` with `drive_follow: 1` (still gated by its own `run_command`; it coasts down on a drive trip). Valve: `flow-control-valve.inlet_pressure_bar` <- pump `discharge_pressure`, `destination_pressure_bar` <- downstream pressure (optional), `position_command_pct` <- a controller output with `position_follow: 1`; unbound pressures read -1 and fall back to the nominal params. A diversion valve is the same model with `three_way: 1`: bind a downstream asset to `forward_flow_m3h` or `divert_flow_m3h`.
 - **Line flow** (stations, buffers, shifts): [production-lines.md](production-lines.md).
@@ -252,6 +261,23 @@ areas:
 pipes:
   - { from: pump-001, to: cnc-001, medium: coolant }
 ```
+
+### Plant flows (lots across machines)
+
+For parallel machines, splits, merges, timed holds and lab release, add a top-level `flows:` list instead of a line `flow`. A flow lists `products` (`code`, numeric `id`, `lot_prefix`), a `schedule` (product rotation, optional `clean_min`) and `stages`. Each stage names explicit `count: 1` station ids and a `mode`: `batch` (`cycle_s`), `rate` (`rate_per_min`, one station) or `hold` (`dwell_s`, `capacity`, one station). For parallel rate machines, use sibling stages with the same `from`. Stages join by `from`; every non-source stage needs `buffer.capacity`. Full rules and members: [production-lines.md](production-lines.md#plant-flows-lots-pools-holds).
+
+```yaml
+flows:
+  - name: tablets
+    products: [{ code: std, id: 1, name: Standard, lot_prefix: TB }]
+    schedule: [{ product: std, lots: 3 }]
+    stages:
+      - { id: press, mode: batch, stations: [press-001], unit: tray, cycle_s: 600, emit: 1 }
+      - { id: age, mode: hold, stations: [room-001], from: [press], unit: tray, dwell_s: 14400, capacity: 8, buffer: { capacity: 8 } }
+      - { id: pack, mode: batch, stations: [pack-001, pack-002], from: [age], unit: box, cycle_s: 30, take: 1, emit: 20, buffer: { capacity: 8 } }
+```
+
+Station models declare only their own members (and a writable Boolean `run_command` for gating); production, lot and mode-specific members are injected and a clash fails validation. Run `miravo validate`, then `start` and read `lot_id` along the stages to confirm one id follows the material.
 
 ### Plant patterns
 

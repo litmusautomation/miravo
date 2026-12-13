@@ -9,11 +9,10 @@ import type {
 } from "@miravo/shared";
 import type { RegisteredAdapter } from "./adapter-manager.ts";
 import { buildAssetControls, serializeMethodDef } from "./asset-controls.ts";
-import type { AssetGraph } from "./asset-graph.ts";
+import type { AssetGraph, AssetNode } from "./asset-graph.ts";
 import type { AssetRuntime } from "./asset-runtime.ts";
 import type { EventLog, EventLogQuery, EventLogResult } from "./event-log.ts";
 import { resolveInputPorts } from "./input-ports.ts";
-import { PRODUCTION_MEMBERS } from "./line/members.ts";
 import type { LineSummary } from "./line/runtime.ts";
 import type { Scheduler } from "./scheduler.ts";
 
@@ -134,6 +133,15 @@ function computeAllAssetMetrics(
   };
 }
 
+function stationMembers(
+  names: ReadonlySet<string>,
+  members: AssetNode["members"],
+): Record<string, number | string | boolean> {
+  return Object.fromEntries(
+    [...members].filter(([name]) => names.has(name)).map(([name, member]) => [name, member.value]),
+  );
+}
+
 function measureTickRate(recentTickTimestamps: readonly number[]): number {
   if (recentTickTimestamps.length < 2) return 0;
   const first = recentTickTimestamps[0];
@@ -245,13 +253,7 @@ export function getState(params: GetStateParams): EngineStateSnapshot {
     activeFaults: [...node.activeFaults],
     isQuarantined: scheduler.isQuarantined(id),
     ...(runtime.lines.isStation(id)
-      ? {
-          production: Object.fromEntries(
-            [...node.members]
-              .filter(([name]) => PRODUCTION_MEMBERS.has(name))
-              .map(([name, member]) => [name, member.value]),
-          ),
-        }
+      ? { production: stationMembers(runtime.lines.stationMemberNames(id), node.members) }
       : {}),
   }));
 
@@ -295,13 +297,15 @@ export function getAssetDetails(graph: AssetGraph, runtime: AssetRuntime): Asset
         ...(memberDef?.euRange !== undefined ? { range: [...memberDef.euRange] } : {}),
       });
     }
-    const inputs = Object.entries(node.inputBindings ?? {}).map(([port, binding]) => ({
-      port,
-      asset: binding.asset,
-      member: binding.member,
-      ...(binding.flow !== undefined ? { flow: binding.flow } : {}),
-      ...(binding.medium !== undefined ? { medium: binding.medium } : {}),
-    }));
+    const inputs = Object.entries(node.inputBindings ?? {}).flatMap(([port, bindings]) =>
+      bindings.map((binding) => ({
+        port,
+        asset: binding.asset,
+        member: binding.member,
+        ...(binding.flow !== undefined ? { flow: binding.flow } : {}),
+        ...(binding.medium !== undefined ? { medium: binding.medium } : {}),
+      })),
+    );
     details.push({
       id: node.id,
       name: node.displayName,
@@ -312,6 +316,12 @@ export function getAssetDetails(graph: AssetGraph, runtime: AssetRuntime): Asset
     });
   }
   return details;
+}
+
+function sourcesOf(
+  bindings: readonly { readonly asset: string; readonly member: string }[] | undefined,
+): readonly { readonly asset: string; readonly member: string }[] {
+  return (bindings ?? []).map(({ asset, member }) => ({ asset, member }));
 }
 
 export function getAssetDetail(params: GetAssetDetailParams): AssetDetail | undefined {
@@ -325,13 +335,13 @@ export function getAssetDetail(params: GetAssetDetailParams): AssetDetail | unde
   if (model?.inputs) {
     const resolved = resolveInputPorts(node, runtime);
     for (const [name, def] of Object.entries(model.inputs)) {
+      const sources = sourcesOf(node.inputBindings?.[name]);
       inputs[name] = {
         value: resolved.get(name) ?? def.default,
         default: def.default,
         ...(def.unit ? { unit: def.unit } : {}),
-        binding: node.inputBindings?.[name]
-          ? { asset: node.inputBindings[name].asset, member: node.inputBindings[name].member }
-          : null,
+        binding: sources[0] ?? null,
+        sources,
       };
     }
   }
@@ -474,7 +484,7 @@ function connectionsOf(
       out.set(key, { from, to, medium, kind });
   };
   for (const id of assetIds) {
-    for (const binding of Object.values(runtime.getAsset(id)?.inputBindings ?? {})) {
+    for (const binding of Object.values(runtime.getAsset(id)?.inputBindings ?? {}).flat()) {
       if (binding.flow === undefined || binding.medium === undefined) continue;
       if (binding.flow === "in") add(binding.asset, id, binding.medium, "bound");
       else add(id, binding.asset, binding.medium, "bound");

@@ -1,0 +1,96 @@
+---
+title: "Machine de pochage"
+description: "Testez la température des mâchoires de soudure, les épissures de film et l'impression du code sur une ligne de pochage sous film."
+icon: Package
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+La machine de pochage enveloppe chaque patch dans un film et le scelle à chaud entre deux mâchoires. Elle imprime un code sur chaque poche et le vérifie. Le modèle expose les signaux d'une ligne de pochage : température des mâchoires par rapport à leur consigne, pression de soudure, tension du film et comptage des rebuts.
+
+Au démarrage, la machine tourne à environ 335 poches par minute, avec les mâchoires à leur consigne de 180 °C.
+
+## Test du modèle
+
+Demandez à votre agent de lancer le test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance une usine vide, ajoute une machine de pochage et déclenche une épissure de film. Montre-moi la cadence de pochage, la tension du film et la durée pendant laquelle la machine reste à l'arrêt.
+```
+
+</div>
+
+Pour faire le test vous-même, [installez Miravo](/fr/docs#installer-miravo-vous-même) et lancez ces commandes dans un terminal quand le simulateur est à l'arrêt.
+
+```bash
+miravo start -t none -d
+miravo spawn pouching-machine --id pouch-001
+miravo inject pouch-001 film_splice
+```
+
+Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `pouch-001`. Pour annuler le défaut, ajoutez `--clear` à la commande `miravo inject`.
+
+## Mesures et états
+
+| Valeur | Unité |
+| --- | --- |
+| Commande et état de marche | Booléen |
+| Consigne et cadence de pochage | Comptage par minute |
+| Consigne de soudure, température de la mâchoire 1 et de la mâchoire 2 | °C |
+| Durée de soudure | s |
+| Pression de soudure | bar |
+| Rebuts de soudure, rebuts de code et qualité d'impression du code | % |
+| Tension du film | N |
+| Film utilisé | m |
+| Diamètre de la bobine de film | mm |
+| Durée de fonctionnement | h |
+| Puissance électrique | kW |
+| Demande d'air | cfm |
+| Étape d'usure, santé et disponibilité | États |
+| Indicateur, nombre et code de défaut | Booléen, nombre, texte |
+
+## Modes de panne
+
+- Dérive de la résistance de mâchoire. Peut survenir à l'étape dégradée. Après un délai de cinq minutes, la mâchoire 1 affiche 14 °C de moins. Effacez le défaut pour revenir à la normale.
+- Épissure de film. Peut survenir quand la machine tourne à plus de 5 poches par minute. La machine s'arrête pendant deux minutes après un délai de cinq secondes, et la tension du film monte de 60 %.
+- Défaut d'imprimante. Peut survenir quand la machine tourne à plus de 5 poches par minute. La qualité d'impression du code est divisée par deux pendant cinq minutes, après un délai de 30 secondes.
+- Claquage de la barre de soudure. Peut survenir à l'étape critique. La machine s'arrête après 10 secondes, et les deux mâchoires baissent de 60 °C après 30 secondes. Le défaut n'a pas de fin programmée.
+
+## Usure et maintenance
+
+L'usure progresse avec les heures de fonctionnement. La pression de soudure baisse et la mâchoire 2 refroidit à mesure que les éléments de soudure vieillissent.
+
+| Étape | Durée (h) | Effets principaux |
+| --- | --- | --- |
+| Saine | 3 000 à 4 000 | Aucun |
+| Usure précoce | 800 à 1 200 | Pression de soudure ×0,99 |
+| Dégradée | 400 à 600 | Pression de soudure ×0,96, mâchoire 2 −1 °C |
+| Usure avancée | 150 à 250 | Pression de soudure ×0,92, mâchoire 2 −2 °C |
+| Critique | 150 à 250 | Pression de soudure ×0,88, mâchoire 2 −4 °C |
+
+`Maintain` remplace les éléments de soudure, rétablit l'étape saine et efface les défauts.
+
+## Raccordements et réglages
+
+Le modèle n'a pas d'entrée. Les mâchoires de soudure chauffent avec une constante de temps de 90 s. Les résistances restent allumées à l'arrêt de la machine, qui absorbe donc environ 1,6 kW à l'arrêt et 4,6 kW à 335 poches par minute. Réglez sur le modèle la cadence de pochage, la consigne de soudure et la durée de soudure. Les valeurs par défaut sont 335 poches par minute, 180 °C et 0,45 s. La cadence se règle de 0 à 600 poches par minute, la consigne de soudure de 100 à 260 °C, et la durée de soudure de 0,1 à 2 s.
+
+Utilisez `Start` et `Stop` pour lancer et arrêter la machine. `SetRate` et `SetSealSetpoint` règlent les consignes. `ResetFault` efface le défaut une fois l'imprimante et le film vérifiés.
+
+## Pages liées
+
+<Cards>
+  <Card title="Modèles" href="/fr/docs/models">
+    Choisissez un autre équipement pour votre usine.
+  </Card>
+  <Card title="Tags" href="/fr/docs/console/tags">
+    Trouvez l'adresse que votre client doit lire.
+  </Card>
+  <Card title="Inspecter le modèle" href="/fr/docs/cli/reference#miravo-models-inspect">
+    Vérifiez les noms exacts des tags, les valeurs par défaut et les défauts avec `miravo models inspect pouching-machine`.
+  </Card>
+  <Card title="Modèles personnalisés" href="/fr/docs/core/custom-content">
+    Copiez ce modèle dans un template et adaptez son comportement.
+  </Card>
+</Cards>

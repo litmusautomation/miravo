@@ -7,6 +7,7 @@ const FLOORS: ReadonlyMap<string, () => Promise<AnyFloorEntry>> = new Map([
   ["pharma-cleanroom", () => import("./pharma-cleanroom").then((m) => m.pharmaFloor)],
   ["commercial-building", () => import("./commercial-building").then((m) => m.buildingFloor)],
   ["backup-power", () => import("./backup-power").then((m) => m.backupFloor)],
+  ["proveit-kestrel-pharma", () => import("./proveit-kestrel-pharma").then((m) => m.kestrelFloor)],
 ]);
 
 function hasFloor(templateId: string): boolean {

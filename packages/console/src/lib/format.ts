@@ -97,6 +97,10 @@ function formatIntegerCount(n: number): string {
   return n.toLocaleString(DISPLAY_LOCALE);
 }
 
+function formatCount(n: number, noun: string): string {
+  return `${n} ${noun}${n === 1 ? "" : "s"}`;
+}
+
 function formatAssetName(id: string): string {
   const match = id.match(/^(.+)-(\d{3,})$/);
   if (!match) return formatKebabCase(id);
@@ -196,6 +200,7 @@ export {
   DISPLAY_LOCALE,
   formatAbsoluteTime,
   formatAssetName,
+  formatCount,
   formatIdentifierDisplay,
   formatIntegerCount,
   formatKebabCase,

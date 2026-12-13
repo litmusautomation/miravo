@@ -308,7 +308,10 @@ export interface AssetDetail {
         value: number;
         default: number;
         unit?: string | undefined;
+        /** The port's only source, or the first of a summing port's; null when unbound. */
         binding: { readonly asset: string; readonly member: string } | null;
+        /** Every source the port reads, in the template's order; more than one means the value is their sum. */
+        sources: readonly { readonly asset: string; readonly member: string }[];
       }
     >
   >;

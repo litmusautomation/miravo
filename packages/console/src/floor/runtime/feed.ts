@@ -17,6 +17,8 @@ export interface FloorFeed {
   station(assetId: string): StationReading | undefined;
   buffers(): readonly BufferReading[];
   faults(assetId: string): readonly string[];
+  /** Active faults whose production effect is only scrap or derate: the machine keeps running. */
+  qualityFaults(assetId: string): readonly string[];
   engineState(): string;
   simSpeed(): number;
   simTime(): number;

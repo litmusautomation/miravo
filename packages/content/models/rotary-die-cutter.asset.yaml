@@ -1,0 +1,696 @@
+schema_version: "2"
+model:
+  name: rotary-die-cutter
+  namespace: com.miravo.industrial.packaging
+  description: "Rotary die cutter for a coated web. Unwinds a cured roll, cuts individual patches at a fixed pitch with a rotary die against an anvil, and rewinds the matrix (skeleton) waste. Exposes the PLC signals a cutter gives: web speed and cut rate, unwind roll diameter (a splice shows as a jump back to full diameter), web tension, die cylinder temperature, anvil pressure, blade wear, burr rejects, register error and drive power. Based on 300 mm web rotary die cutters (Bobst, Gallus class) for pharmaceutical patch converting."
+
+display:
+  headline: [cuts_per_min, web_speed, die_temperature]
+
+parameters:
+  pitch_mm:
+    type: float
+    default: 150
+    min: 20
+    max: 500
+    unit: mm
+  core_diameter_mm:
+    type: float
+    default: 152
+    min: 50
+    max: 300
+    unit: mm
+  full_diameter_mm:
+    type: float
+    default: 1000
+    min: 200
+    max: 1500
+    unit: mm
+  matrix_full_diameter_mm:
+    type: float
+    default: 500
+    min: 200
+    max: 1000
+    unit: mm
+  rated_speed_m_min:
+    type: float
+    default: 50.25
+    min: 1
+    max: 120
+    unit: m/min
+  # Web on one roll, and the rolls one unit of the flow's input (a rack) holds.
+  roll_length_m:
+    type: float
+    default: 1500
+    min: 50
+    max: 5000
+    unit: m
+  rolls_per_unit:
+    type: int
+    default: 1
+    min: 1
+    max: 100
+  drive_power_kw:
+    type: float
+    default: 11
+    min: 1
+    max: 100
+    unit: kW
+
+inputs:
+  cycle_progress:
+    default: -1
+    unit: pu
+    description: "Share of the current input unit (a rack) cut, 0 to 1. In a plant flow bind it to this cutter's own cycle_progress, so the roll ends fall on the real cutting: rolls_per_unit of them per rack. Unbound (-1) the roll runs down with the web speed."
+
+methods:
+  Start:
+    description: "Start the die cutter."
+    runtime:
+      type: set-members
+      writes:
+        - member: run_command
+          value: true
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the start request is accepted."
+  Stop:
+    description: "Stop the die cutter."
+    runtime:
+      type: set-members
+      writes:
+        - member: run_command
+          value: false
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the stop request is accepted."
+  ResetFault:
+    description: "Reset the active die cutter fault after the web is re-threaded."
+    runtime:
+      type: clear-faults
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the reset request is accepted."
+  Maintain:
+    description: "Service the die cutter: fit a new die, restore the lifecycle to the healthy stage and clear faults."
+    runtime:
+      type: reset-lifecycle
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the maintenance request is accepted."
+  SetSpeed:
+    description: "Set the web speed reference."
+    input_arguments:
+      speed_m_min:
+        data_type: Double
+        unit: m/min
+        description: "Requested web speed."
+    runtime:
+      type: set-members
+      writes:
+        - member: speed_setpoint
+          argument: speed_m_min
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the speed request is accepted."
+
+members:
+  # Identity and nameplate
+  serial_number:
+    kind: property
+    data_type: String
+    access: read
+    default: "SN-0000"
+
+  model_number:
+    kind: property
+    data_type: String
+    access: read
+    default: "RDC-300"
+
+  manufacturer:
+    kind: property
+    data_type: String
+    access: read
+    default: "Miravo Industrial"
+
+  # Commands
+  run_command:
+    kind: variable
+    data_type: Boolean
+    access: readwrite
+    default: true
+
+  speed_setpoint:
+    kind: variable
+    data_type: Double
+    access: readwrite
+    unit: m/min
+    eu_range: [0, 120]
+    default: 50.25
+
+  # Web speed follows the setpoint through a slew limiter: 3 m/min per second up, 6 m/min per second down.
+  # A stopped cutter coasts to zero, and a restart re-accelerates from zero.
+  web_speed:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: m/min
+    eu_range: [0, 120]
+    generator:
+      type: slew-rate-limiter
+      rate_up: 3
+      rate_down: 6
+      initial_value: 50.25
+      min: 0
+      max: 120
+      input:
+        generator:
+          type: gate
+          enabled_member: run_command
+          disabled_value: 0
+          input:
+            member: speed_setpoint
+    observation_effects:
+      - type: white_noise
+        strength: 0.001
+        scale: 100
+      - type: quantize
+        bits: 14
+
+  running:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: threshold
+      member: web_speed
+      operator: ">"
+      threshold: 1
+    default: false
+
+  # Patch pitch sets the cut rate: 50.25 m/min over a 150 mm pitch is 335 patches a minute.
+  cuts_per_min:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: count
+    eu_range: [0, 6000]
+    generator:
+      type: expression
+      expression: "web_speed * 1000 / $param.pitch_mm"
+      min: 0
+      max: 6000
+    observation_effects:
+      - type: quantize
+        resolution: 1
+
+  # Fallback while cycle_progress is unbound: the share of a roll unwound at the web speed.
+  roll_clock:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: integrator
+      initial_value: 0.28
+      gain: "1 / (60 * $param.roll_length_m)"
+      bias_rate: 0
+      min: 0
+      max: 1
+      wrap: true
+      wrap_at: 1
+      input:
+        member: web_speed
+
+  # Metres unwound from the current roll. In a flow the roll ends fall where the rack's progress crosses a
+  # multiple of 1 / rolls_per_unit, so a stop mid-roll holds the position and every roll end is a splice.
+  web_on_roll_m:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: m
+    eu_range: [0, 5000]
+    generator:
+      type: expression
+      expression: "$param.roll_length_m * (clamp(1000 * $port.cycle_progress + 1, 0, 1) * (max($port.cycle_progress, 0) * $param.rolls_per_unit - floor(max($port.cycle_progress, 0) * $param.rolls_per_unit)) + (1 - clamp(1000 * $port.cycle_progress + 1, 0, 1)) * roll_clock)"
+
+  # Area-based roll diameter: d^2 = core^2 + (full^2 - core^2) x remaining fraction of the roll.
+  # The jump back to full diameter at each splice is the visible splice.
+  unwind_diameter_mm:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: mm
+    eu_range: [50, 1500]
+    generator:
+      type: expression
+      expression: "sqrt($param.core_diameter_mm * $param.core_diameter_mm + ($param.full_diameter_mm * $param.full_diameter_mm - $param.core_diameter_mm * $param.core_diameter_mm) * clamp(1 - web_on_roll_m / $param.roll_length_m, 0, 1))"
+    observation_effects:
+      - type: quantize
+        bits: 14
+
+  # Unwind brake holds about 45 N plus 1.2 N per m/min of web speed; the brake dithers by a few newtons.
+  web_tension:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: N
+    eu_range: [0, 400]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: weighted-sum
+          bias: 45
+          terms:
+            - weight: 1.2
+              input:
+                member: web_speed
+            - weight: 1.0
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 0
+                  tau: 20
+                  sigma: 2.5
+                  initial_value: 0
+                  min: -8
+                  max: 8
+          min: 0
+          max: 400
+    observation_effects:
+      - type: white_noise
+        strength: 0.004
+        scale: 400
+      - type: quantize
+        bits: 12
+
+  # First-order thermal lag on web speed (friction heat): 30 degC bias plus 0.3 degC per m/min.
+  # Coasts back toward the bias when the cutter stops.
+  die_temperature:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [0, 150]
+    generator:
+      type: first-order-lag
+      tau: 300
+      initial_value: 45
+      gain: 0.3
+      bias: 30
+      min: 20
+      max: 120
+      input:
+        member: web_speed
+    observation_effects:
+      - type: white_noise
+        strength: 0.003
+        scale: 150
+      - type: drift
+        tau: 900
+        sigma: 0.002
+        scale: 150
+      - type: quantize
+        bits: 14
+
+  # Pneumatic anvil loading: a regulated 4.5 bar with a small loop variation.
+  anvil_pressure:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: bar
+    eu_range: [0, 10]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: weighted-sum
+          bias: 4.5
+          terms:
+            - weight: 1.0
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 0
+                  tau: 45
+                  sigma: 0.04
+                  initial_value: 0
+                  min: -0.25
+                  max: 0.25
+          min: 0
+          max: 10
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+        scale: 10
+      - type: quantize
+        bits: 12
+
+  # Blade and die edge wear as a percentage of the cutting edge used up.
+  blade_wear_pct:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 100]
+    generator:
+      type: health-dependent
+      stages:
+        healthy:
+          type: mean-reverting-noise
+          mean: 10
+          tau: 3600
+          sigma: 0.2
+          initial_value: 10
+          min: 0
+          max: 100
+        early_wear:
+          type: mean-reverting-noise
+          mean: 18
+          tau: 3600
+          sigma: 0.3
+          initial_value: 18
+          min: 0
+          max: 100
+        degraded:
+          type: mean-reverting-noise
+          mean: 32
+          tau: 3600
+          sigma: 0.4
+          initial_value: 32
+          min: 0
+          max: 100
+        advanced_wear:
+          type: mean-reverting-noise
+          mean: 52
+          tau: 3600
+          sigma: 0.6
+          initial_value: 52
+          min: 0
+          max: 100
+        critical:
+          type: mean-reverting-noise
+          mean: 75
+          tau: 3600
+          sigma: 0.8
+          initial_value: 75
+          min: 0
+          max: 100
+    observation_effects:
+      - type: quantize
+        bits: 12
+
+  # Burr rejects: a 0.15 % floor plus 0.012 % per percent of blade wear.
+  burr_reject_pct:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 20]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: weighted-sum
+          bias: 0.15
+          terms:
+            - weight: 0.012
+              input:
+                member: blade_wear_pct
+            - weight: 1.0
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 0
+                  tau: 60
+                  sigma: 0.03
+                  initial_value: 0
+                  min: -0.1
+                  max: 0.1
+          min: 0
+          max: 20
+    observation_effects:
+      - type: quantize
+        bits: 12
+
+  # Register error between printed and die registration marks: a few hundredths of a mm, pulled by web tension.
+  register_error_mm:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: mm
+    eu_range: [-2, 2]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: weighted-sum
+          bias: 0
+          terms:
+            - weight: 0.0004
+              input:
+                member: web_tension
+            - weight: 1.0
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 0
+                  tau: 30
+                  sigma: 0.04
+                  initial_value: 0
+                  min: -0.2
+                  max: 0.2
+          min: -2
+          max: 2
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+        scale: 4
+      - type: quantize
+        resolution: 0.01
+
+  # Matrix (skeleton) waste is about 20 % of the web; it is rewound onto a 600 m core-wound reel.
+  matrix_wound_m:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: m
+    eu_range: [0, 600]
+    generator:
+      type: integrator
+      initial_value: 250
+      gain: 0.0033333
+      bias_rate: 0
+      min: 0
+      max: 600
+      wrap: true
+      wrap_at: 600
+      input:
+        member: web_speed
+
+  matrix_rewind_diameter_mm:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: mm
+    eu_range: [50, 1000]
+    generator:
+      type: expression
+      expression: "sqrt($param.core_diameter_mm * $param.core_diameter_mm + ($param.matrix_full_diameter_mm * $param.matrix_full_diameter_mm - $param.core_diameter_mm * $param.core_diameter_mm) * clamp(matrix_wound_m / 600, 0, 1))"
+    observation_effects:
+      - type: quantize
+        bits: 14
+
+  # Drive power: 0.8 kW standby plus a share of nameplate power proportional to web speed.
+  drive_power_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 100]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: expression
+          expression: "0.8 + $param.drive_power_kw * 0.55 * web_speed / $param.rated_speed_m_min"
+          min: 0
+          max: 100
+    observation_effects:
+      - type: white_noise
+        strength: 0.003
+        scale: 100
+      - type: quantize
+        bits: 14
+
+  runtime_hours:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: h
+    eu_range: [0, 200000]
+    generator:
+      type: integrator
+      initial_value: 0
+      gain: 0.00027778
+      bias_rate: 0
+      min: 0
+      max: 200000
+      wrap: false
+      input:
+        member: running
+
+  # State bindings
+  fault_active:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: fault-active
+    default: false
+
+  fault_count:
+    kind: variable
+    data_type: UInt16
+    access: read
+    unit: count
+    binding:
+      type: fault-count
+    default: 0
+
+  active_fault_code:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [none, die_wear, web_break, misregister, die_cylinder_seizure]
+    binding:
+      type: active-fault-code
+      fallback: none
+    default: "none"
+
+  lifecycle_stage:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [healthy, early_wear, degraded, advanced_wear, critical]
+    binding:
+      type: lifecycle-stage
+    default: "healthy"
+
+  health_state:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [healthy, early_wear, degraded, advanced_wear, critical, faulted]
+    binding:
+      type: health-state
+    default: "healthy"
+
+lifecycle:
+  running_member: running
+  hours_member: runtime_hours
+  stages:
+    - name: healthy
+      duration_hours: [3000, 4000]
+      effects: {}
+    - name: early_wear
+      duration_hours: [800, 1200]
+      effects:
+        anvil_pressure: { offset: 0.2 }
+        die_temperature: { offset: 1 }
+    - name: degraded
+      duration_hours: [400, 600]
+      effects:
+        anvil_pressure: { offset: 0.5 }
+        die_temperature: { offset: 3 }
+        web_tension: { offset: 15 }
+        drive_power_kw: { multiplier: 1.04 }
+    - name: advanced_wear
+      duration_hours: [150, 250]
+      effects:
+        anvil_pressure: { offset: 0.9 }
+        die_temperature: { offset: 6 }
+        web_tension: { offset: 30 }
+        drive_power_kw: { multiplier: 1.08 }
+    - name: critical
+      duration_hours: [150, 250]
+      effects:
+        die_temperature: { offset: 10 }
+        web_tension: { offset: 45 }
+        drive_power_kw: { multiplier: 1.15 }
+
+faults:
+  # Worn cutting edge: burr rejects and register error rise first, then the die is out of tolerance until replaced.
+  - name: die_wear
+    production_effect:
+      scrap: 0.05
+    trigger:
+      condition: "blade_wear_pct > 30 AND web_speed > 5"
+      rate_per_hour: 0.4
+    precursor:
+      duration_s: 900
+      effects:
+        burr_reject_pct: { multiplier: 2.5 }
+        register_error_mm: { offset: 0.12 }
+    effects:
+      burr_reject_pct: { multiplier: 3 }
+      register_error_mm: { offset: 0.3 }
+
+  # Web tension climbs before the web lets go; the cutter stops until the web is re-threaded.
+  - name: web_break
+    production_effect: stop
+    trigger:
+      condition: "web_tension > 130 AND web_speed > 5"
+      rate_per_hour: 0.5
+    precursor:
+      duration_s: 180
+      effects:
+        web_tension: { offset: 15 }
+    effects:
+      web_speed: { multiplier: 0, onset_s: 2 }
+      web_tension: { multiplier: 0, onset_s: 2 }
+
+  # Registration drifts for four minutes, scrapping patches cut during the excursion.
+  - name: misregister
+    production_effect:
+      scrap: 0.25
+    trigger:
+      lifecycle_stage: degraded
+      condition: "web_speed > 5"
+      rate_per_hour: 0.2
+    effects:
+      register_error_mm: { offset: 0.9, onset_s: 20, duration_s: 240 }
+
+  # Terminal failure: a cutter left in critical loses its die cylinder bearing. Stays stopped
+  # (no duration_s) until ResetFault / Maintain / inject --clear.
+  - name: die_cylinder_seizure
+    production_effect: stop
+    trigger:
+      lifecycle_stage: critical
+      rate_per_hour: 0.05
+    precursor:
+      duration_s: 900
+      effects:
+        die_temperature: { offset: 5 }
+        drive_power_kw: { multiplier: 1.2 }
+    effects:
+      web_speed: { multiplier: 0, onset_s: 10 }
+      die_temperature: { offset: 15 }

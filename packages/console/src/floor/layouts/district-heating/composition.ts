@@ -8,7 +8,7 @@ import { createSubstationDriver } from "@/floor/runtime/drivers/substation";
 import { createTankDriver } from "@/floor/runtime/drivers/tank";
 import { createShaker } from "@/floor/runtime/fx-kit";
 import { clamp01 } from "@/floor/runtime/math";
-import { assetStatus, lampOf } from "@/floor/runtime/status";
+import { assetStatus, lampOf, qualityWarning } from "@/floor/runtime/status";
 import type { HeatingIds } from "./assets";
 
 const glintSpeed = (pu: number): number => (pu > 0.002 ? 6 + 26 * clamp01(pu * 2) : 0);
@@ -21,10 +21,14 @@ const composeHeating: Compose<HeatingIds> = (scene) => {
   const tanks = createTankDriver(scene);
   const subs = createSubstationDriver(scene);
   const drivers = [pumps, boilers, tanks, subs];
-  const lamps = createLamps(scene, (id) => lampOf(feed, id, "availability"));
+  const lamps = createLamps(
+    scene,
+    (id) => lampOf(feed, id, "availability"),
+    (id) => qualityWarning(feed, id, "availability"),
+  );
   const gauges = createGauges(scene, {
-    needle: (name) => boilers.needle(name) ?? 0,
-    bar: (id) => drivers.reduce<number | undefined>((v, d) => v ?? d.bar(id), undefined) ?? 0,
+    needle: (name) => boilers.needle(name),
+    bar: (id) => drivers.reduce<number | undefined>((v, d) => v ?? d.bar(id), undefined),
     alertsHigh: () => true,
     ready: () => true,
   });

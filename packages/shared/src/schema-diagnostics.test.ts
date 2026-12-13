@@ -93,6 +93,37 @@ describe("schemaDiagnostics under Zod 4 issue shapes", () => {
     expect(diagnostics[0]?.line).toBe(5);
   });
 
+  test("a one-element binding list reports the list's minimum, not a type clash", () => {
+    const data = {
+      kind: "MiravoTemplate",
+      version: "1",
+      name: "T",
+      areas: [
+        {
+          name: "a",
+          lines: [
+            {
+              name: "l",
+              assets: [
+                { model: "m", id: "m-1" },
+                { model: "meter", inputs: { load: [{ asset: "m-1", member: "power" }] } },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const result = MiravoTemplateSchema.safeParse(data);
+    if (result.success) throw new Error("expected failure");
+
+    const diagnostics = schemaDiagnostics(result.error.issues, MiravoTemplateSchema, data);
+
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0]?.path).toBe("areas[0].lines[0].assets[1].inputs.load");
+    expect(diagnostics[0]?.message).toContain("has 1 item, minimum is 2");
+    expect(diagnostics[0]?.hint).toBe("Add at least 2 items.");
+  });
+
   test.each([
     ["expression", { expression: "x", min: false }],
     ["second-order", { natural_freq_hz: 1, damping_ratio: 1, input: { param: "p" }, min: false }],

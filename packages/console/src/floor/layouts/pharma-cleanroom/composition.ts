@@ -28,8 +28,8 @@ const composePharma: Compose<PharmaIds> = (scene) => {
   const drivers = [rooms, rtus, chillers, pumps, tanks, boilers];
   const lamps = createLamps(scene, (id) => lampOf(feed, id, "availability"));
   const gauges = createGauges(scene, {
-    needle: (name) => rooms.needle(name) ?? chillers.needle(name) ?? boilers.needle(name) ?? 0,
-    bar: (id) => drivers.reduce<number | undefined>((v, d) => v ?? d.bar(id), undefined) ?? 0,
+    needle: (name) => rooms.needle(name) ?? chillers.needle(name) ?? boilers.needle(name),
+    bar: (id) => drivers.reduce<number | undefined>((v, d) => v ?? d.bar(id), undefined),
     alertsHigh: () => true,
     ready: () => true,
   });

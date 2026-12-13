@@ -39,6 +39,12 @@ parameters:
     max: 500
     unit: kW
 
+inputs:
+  header_pressure_in:
+    default: -1
+    unit: bar
+    description: "Pressure of the shared compressed air header this unit feeds, from a compressed-air-system's header_pressure. Bound, the unit loads and unloads on that header, so a lag unit with lower load and unload pressures stays unloaded while the lead holds it, and header_pressure reads the shared header. Unbound (-1) the unit keeps its own header."
+
 methods:
   Start:
     description: "Start the compressor package."
@@ -143,7 +149,9 @@ members:
       output_off: 0
       initial_state: on
       input:
-        previous_member: header_pressure
+        generator:
+          type: expression
+          expression: "clamp($port.header_pressure_in + 1, 0, 1) * $port.header_pressure_in + (1 - clamp($port.header_pressure_in + 1, 0, 1)) * $prev.header_pressure"
 
   compressor_load_tag:
     kind: variable
@@ -216,7 +224,9 @@ members:
       gain: 1
       bias: 0
       input:
-        member: header_pressure_target
+        generator:
+          type: expression
+          expression: "clamp($port.header_pressure_in + 1, 0, 1) * $port.header_pressure_in + (1 - clamp($port.header_pressure_in + 1, 0, 1)) * header_pressure_target"
     observation_effects:
       - type: white_noise
         strength: 0.002

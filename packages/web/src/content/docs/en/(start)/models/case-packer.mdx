@@ -1,0 +1,101 @@
+---
+title: "Case packer"
+description: "Test case rate, grip misses and shop air loss on a case packer."
+icon: PackageOpen
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+The case packer erects shipping cases, loads a set number of cartons into each one, seals the case with tape, weighs it and applies a label. Its grippers and erector run on shop air. Low shop air raises grip misses, and grip misses can jam the erector.
+
+At boot it packs 10 cartons into each case at about 2.79 cases a minute.
+
+## Model test
+
+Ask your agent to run the test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Start an empty factory, spawn a case packer and trigger a tape out on it. Show me the case rate, the tape remaining and how long the packer stays stopped before it resumes.
+```
+
+</div>
+
+To run the test yourself, [install Miravo](/docs#install-miravo-yourself) and run these commands in a terminal when the simulator is stopped.
+
+```bash
+miravo start -t none -d
+miravo spawn case-packer --id case-001
+miravo inject case-001 tape_out
+```
+
+In the Console, open [**Assets**](/docs/console/assets) and select `case-001`. To clear the fault, add `--clear` to the `miravo inject` command.
+
+## Readings and states
+
+| Value | Unit |
+| --- | --- |
+| Run command and running state | Boolean |
+| Rate setpoint, cases per minute and cartons packed per minute | Count per minute |
+| Shop air pressure | bar |
+| Misgrip | % |
+| Case weight, expected case weight and empty case | kg |
+| Packed carton weight | g |
+| Cartons in the case | Count |
+| Partial pack | Boolean |
+| Partial packs total | Count |
+| Weigh reject | % |
+| Tape used and tape remaining | % |
+| Label print quality | % |
+| Runtime | h |
+| Electrical power | kW |
+| Air demand | cfm |
+| Lifecycle stage, health and availability | States |
+| Fault flag, count and code | Boolean, count, text |
+
+At 4 bar of shop air, grip misses rise to about 8 %.
+
+## Failure modes
+
+- Label applicator jam. Can occur while the packer runs faster than 0.5 cases a minute. The packer stops for 2.5 minutes after a five-second delay, and label print quality drops to zero during the stop.
+- Tape out. Can occur while the packer runs faster than 0.5 cases a minute. The packer stops for four minutes after a two-second delay.
+- Case erector jam. Can occur when the misgrip is above 6 % while the packer runs faster than 0.5 cases a minute. The packer stops for two minutes after a three-second delay.
+- Erector drive failure. Can occur in the critical stage. The packer stops after 10 seconds and the misgrip rises by 10 points.
+
+## Wear and maintenance
+
+Wear advances with runtime hours. Grip misses rise and label quality falls as the grippers age.
+
+| Stage | Duration (h) | Main effects |
+| --- | --- | --- |
+| Healthy | 3,000 to 4,000 | None |
+| Early wear | 800 to 1,200 | Misgrip +0.2 % |
+| Degraded | 400 to 600 | Misgrip +0.8 %, label print quality ×0.998 |
+| Advanced wear | 150 to 250 | Misgrip +2 %, label print quality ×0.995 |
+| Critical | 150 to 250 | Misgrip +4 %, label print quality ×0.99 |
+
+`Maintain` replaces the gripper seals and erector parts, restores the healthy stage and clears faults.
+
+## Connections and settings
+
+Bind the supply air pressure to a compressor header pressure. Unbound, it holds a healthy 6.5 bar header. Bind the supply air pressure to a compressed air system's header pressure, or to a compressor header pressure. The machine draws about 0.4 kW stopped and 3 kW at the default case rate. Bind `product_id`, `cycle_input_units`, `cycle_input_gap` and `short_cycles` to the case packer's own members in a plant flow. The case target is derived like the cartoner's: the cartons of the product's format plus the empty case (corrugated board over the cartons' surface, tape and label). A short last case is weighed against its own cartons in a full-size case and flagged as a partial pack, counted from the flow's per-cycle count of short cases (rejected ones included). The flow also carries the lot's short last carton to the case that takes it: `cycle_input_gap` is the cartons short of full (0.5 for a six-pouch carton of 12), and the case's expected weight drops by those pouches, even when the case holds a full count of cartons. That case sets `underfilled_carton`, apart from `partial_pack`, which is the carton count. Set the cartons per case, the carton and pouch geometry (the same parameters as the cartoner, product ids up to 52 in the format bitmasks) and the case board on the model. The defaults are 10 cartons per case and 12 pouches per carton, a 1.336 kg case of the large format.
+
+Use `Start` and `Stop` to run the packer. `SetRate` sets the case rate. `ResetFault` clears the fault after the erector is cleared.
+
+## Related pages
+
+<Cards>
+  <Card title="Models" href="/docs/models">
+    Find another piece of equipment for your plant.
+  </Card>
+  <Card title="Tags" href="/docs/console/tags">
+    Find the address your client needs to read.
+  </Card>
+  <Card title="Inspect the model" href="/docs/cli/reference#miravo-models-inspect">
+    Look up exact tag names, defaults and faults with `miravo models inspect case-packer`.
+  </Card>
+  <Card title="Custom models" href="/docs/core/custom-content">
+    Copy this model into a template and adapt its behavior.
+  </Card>
+</Cards>

@@ -1,0 +1,835 @@
+schema_version: "2"
+model:
+  name: curing-room
+  namespace: com.miravo.industrial.curing
+  description: "Conditioned curing room holding racks of coated rolls at a held air temperature. Lumped thermal model with envelope loss to the hall, electric air heater and chilled-water cooling coil under PI control, a circulation fan, door openings, cure exotherm and room humidity. Exposes the controller signals of a walk-in room: supply and return air temperatures, heater and cooling valve outputs, fan status, temperature uniformity across the racks, high-temperature excursion alarm and counter, and rack positions occupied. Based on walk-in curing rooms for coated pharmaceutical films (ProveIt Kestrel curing rooms)."
+
+display:
+  headline: [room_temperature, heater_output_kw, racks_occupied]
+
+parameters:
+  setpoint_c:
+    type: float
+    default: 30
+    min: 15
+    max: 40
+    unit: degC
+  # Room air volume; the thermal mass below adds racks and rolls to it.
+  room_volume_m3:
+    type: float
+    default: 80
+    min: 5
+    max: 2000
+    unit: m3
+  # Air, racks and rolls in kJ/K: about 100 kJ/K of air in 80 m3, and about 2400 kJ/K of racks, rolls and walls.
+  thermal_mass_kj_k:
+    type: float
+    default: 2500
+    min: 50
+    max: 100000
+  # Whole-envelope conductance to the hall. 0.25 kW/K is about 170 m2 of 100 mm insulated panel.
+  envelope_ua_kw_k:
+    type: float
+    default: 0.25
+    min: 0.01
+    max: 5
+  heater_capacity_kw:
+    type: float
+    default: 6
+    min: 0.5
+    max: 200
+    unit: kW
+  cooling_capacity_kw:
+    type: float
+    default: 8
+    min: 0.5
+    max: 500
+    unit: kW
+  # Cooling delivered per kW of electric power (coefficient of performance), for a local compressor.
+  cooling_cop:
+    type: float
+    default: 3
+    min: 1
+    max: 6
+  # 0 = the room's own compressor makes the cooling (power_draw carries cooling / COP);
+  # 1 = a central chiller makes it, so the room's power_draw keeps only heater and fan.
+  # Bind the central chiller's load_demand_kw to cooling_delivered_kw in this mode.
+  chilled_water_mode:
+    type: int
+    default: 0
+    min: 0
+    max: 1
+  circulation_fan_kw:
+    type: float
+    default: 0.6
+    min: 0.05
+    max: 50
+    unit: kW
+  # Air moved by the circulation fan at full speed.
+  airflow_m3h:
+    type: float
+    default: 6000
+    min: 500
+    max: 200000
+    unit: m3/h
+  # Rack positions used when the racks_held input is unbound (-1).
+  racks_default:
+    type: float
+    default: 12
+    min: 0
+    max: 200
+    unit: count
+  alarm_band_c:
+    type: float
+    default: 2
+    min: 0.5
+    max: 10
+    unit: degC
+
+inputs:
+  ambient_temp:
+    default: 22
+    unit: degC
+    description: "Hall air temperature outside the room envelope. Bind it per template to the hall air handler return or the weather station; unbound it holds 22 degC."
+  chilled_water_supply_temp:
+    default: 7
+    unit: degC
+    flow: in
+    medium: coolant
+    description: "Chilled water supply temperature from the process chiller feeding the cooling coil. Bind it per template to the chiller; unbound it holds 7 degC."
+  racks_held:
+    default: -1
+    unit: count
+    description: "Rack positions occupied, normally the units_held of the curing hold this room serves. Unbound (-1) the room reports racks_default."
+
+methods:
+  Start:
+    description: "Start the circulation fan, heater and cooling control."
+    runtime:
+      type: set-members
+      writes:
+        - member: run_command
+          value: true
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the start request is accepted."
+  Stop:
+    description: "Stop the circulation fan and temperature control. The room drifts toward the hall temperature."
+    runtime:
+      type: set-members
+      writes:
+        - member: run_command
+          value: false
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the stop request is accepted."
+  SetTemperatureSetpoint:
+    description: "Set the curing room air temperature setpoint."
+    input_arguments:
+      temperature_setpoint:
+        data_type: Double
+        unit: degC
+        description: "Requested room air temperature setpoint."
+    runtime:
+      type: set-parameters
+      writes:
+        - parameter: setpoint_c
+          argument: temperature_setpoint
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the setpoint request is accepted."
+  ResetFault:
+    description: "Reset the active curing room fault."
+    runtime:
+      type: clear-faults
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the reset request is accepted."
+
+members:
+  serial_number: { kind: property, data_type: String, access: read, default: "SN-0000" }
+
+  model_number: { kind: property, data_type: String, access: read, default: "CUR-80" }
+
+  manufacturer: { kind: property, data_type: String, access: read, default: "Miravo Industrial" }
+
+  run_command: { kind: variable, data_type: Boolean, access: readwrite, default: true }
+
+  operating_pu:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: expression
+      expression: "run_command"
+      min: 0
+      max: 1
+
+  # --- Boundary inputs ---
+  ambient_temperature:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [-20, 50]
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: 1.0
+          input:
+            port: ambient_temp
+      min: -20
+      max: 50
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+        scale: 70
+      - type: quantize
+        bits: 14
+
+  chilled_water_temperature:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [0, 30]
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: 1.0
+          input:
+            port: chilled_water_supply_temp
+      min: 0
+      max: 30
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+        scale: 30
+      - type: quantize
+        bits: 14
+
+  # Racks in the room. A bound port (0 or more) is used as is; an unbound port (-1) falls back to the
+  # racks_default parameter. step is 1 when bound and 0 when unbound, computed from clamps because
+  # the expression language has no conditionals.
+  racks_occupied:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: count
+    eu_range: [0, 500]
+    generator:
+      type: expression
+      expression: "clamp(($port.racks_held + 1) * 1000, 0, 1) * $port.racks_held + (1 - clamp(($port.racks_held + 1) * 1000, 0, 1)) * $param.racks_default"
+      min: 0
+      max: 500
+
+  temperature_setpoint:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [15, 40]
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: 1.0
+          input:
+            param: setpoint_c
+
+  # --- Air circulation ---
+  # The fan runs near 90 % of full speed while the room runs, with a slow ±5 % drift.
+  circulation_fan_speed:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 100]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: mean-reverting-noise
+          mean: 90
+          tau: 300
+          sigma: 0.6
+          initial_value: 90
+          min: 85
+          max: 95
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+        scale: 100
+
+  circulation_fan_running:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding: { type: threshold, member: circulation_fan_speed, operator: ">", threshold: 5 }
+    default: true
+
+  # --- Temperature control (PI on the room air) ---
+  temperature_error_k:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: K
+    eu_range: [-40, 40]
+    generator:
+      type: expression
+      expression: "$param.setpoint_c - $prev.air_temperature"
+      min: -40
+      max: 40
+
+  # One PI integrator drives both outputs (split range): above zero it heats, below zero it cools, so the
+  # heater and the cooling valve never fight. Starts at the steady heater demand of a 30 degC room.
+  control_integral_pu:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [-1, 1]
+    generator:
+      type: integrator
+      initial_value: 0.19
+      gain: 0.002
+      bias_rate: 0
+      min: -1
+      max: 1
+      wrap: false
+      wrap_at: null
+      input:
+        generator:
+          type: expression
+          expression: "operating_pu * temperature_error_k"
+
+  control_pu:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [-1, 1]
+    generator:
+      type: expression
+      expression: "clamp((0.25 * temperature_error_k + control_integral_pu) * operating_pu, -1, 1)"
+      min: -1
+      max: 1
+
+  heater_command_pct:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 100]
+    generator:
+      type: expression
+      expression: "clamp(control_pu, 0, 1) * 100"
+      min: 0
+      max: 100
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+        scale: 100
+
+  cooling_valve_pct:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 100]
+    generator:
+      type: expression
+      expression: "clamp(-control_pu, 0, 1) * 100"
+      min: 0
+      max: 100
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+        scale: 100
+
+  heater_output_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 200]
+    generator:
+      type: expression
+      expression: "heater_command_pct / 100 * $param.heater_capacity_kw"
+      min: 0
+      max: 200
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+        scale: 20
+
+  # Chilled water warmer than the room minus 3 K gives no cooling; full cooling at 11 K below the room.
+  cooling_delivered_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 500]
+    generator:
+      type: expression
+      expression: "cooling_valve_pct / 100 * $param.cooling_capacity_kw * clamp(($prev.air_temperature - chilled_water_temperature - 3) / 8, 0, 1)"
+      min: 0
+      max: 500
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+        scale: 30
+
+  # --- Heat sources and losses into the air node ---
+  # Doors open at 1.5 per hour, about 2 minutes each: 0.1 kW of exchange per K of hall-to-room difference.
+  door_event_tag:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: impulse
+          baseline: 0
+          amplitude: 1
+          rate_per_hour: 1.5
+          duration_s: 120
+
+  door_open:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding: { type: threshold, member: door_event_tag, operator: ">", threshold: 0.5 }
+    default: false
+
+  door_open_count:
+    kind: variable
+    data_type: UInt32
+    access: read
+    unit: count
+    eu_range: [0, 4294967295]
+    default: 0
+    generator:
+      type: expression
+      expression: "$prev.door_open_count + max(0, door_open - $prev.door_open)"
+      min: 0
+      max: 4294967295
+
+  door_heat_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [-20, 20]
+    generator:
+      type: expression
+      expression: "door_event_tag * (ambient_temperature - $prev.air_temperature) * 0.1"
+      min: -20
+      max: 20
+
+  envelope_loss_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [-300, 300]
+    generator:
+      type: expression
+      expression: "$param.envelope_ua_kw_k * (ambient_temperature - $prev.air_temperature)"
+      min: -300
+      max: 300
+
+  # Curing exotherm: 0.05 kW per rack.
+  cure_heat_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 50]
+    generator:
+      type: expression
+      expression: "racks_occupied * 0.05"
+      min: 0
+      max: 50
+
+  fan_heat_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 50]
+    generator:
+      type: expression
+      expression: "$param.circulation_fan_kw * circulation_fan_speed / 100"
+      min: 0
+      max: 50
+
+  # Air node: heat in less cooling, against the envelope loss and door exchange. This is the process
+  # temperature the PI controllers act on; the sensor reading is room_temperature below.
+  # Sanity (default room at 30 degC, 22 degC hall): 2 kW envelope loss against 0.6 kW cure and 0.5 kW fan
+  # heat, so the heater runs near 0.9 kW of 6 kW. Time constant 2500 kJ/K over 0.25 kW/K, about 2.8 h.
+  air_temperature:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [-10, 80]
+    default: 30
+    generator:
+      type: integrator
+      initial_value: "$param.setpoint_c"
+      gain: "1 / $param.thermal_mass_kj_k"
+      bias_rate: 0
+      min: -10
+      max: 80
+      wrap: false
+      wrap_at: null
+      input:
+        generator:
+          type: expression
+          expression: "heater_output_kw - cooling_delivered_kw + envelope_loss_kw + door_heat_kw + cure_heat_kw + fan_heat_kw"
+
+  # Room sensor: the air temperature as read by the room transmitter, with its noise and quantization.
+  # The sensor-drift fault acts on this reading only, so the control loop keeps the true air.
+  room_temperature:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [-10, 80]
+    default: 30
+    generator:
+      type: expression
+      expression: "air_temperature"
+      min: -10
+      max: 80
+    observation_effects:
+      - type: white_noise
+        strength: 0.0008
+        scale: 90
+      - type: drift
+        tau: 900
+        sigma: 0.001
+      - type: quantize
+        bits: 14
+
+  supply_air_temperature:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [-10, 90]
+    generator:
+      type: expression
+      expression: "$prev.air_temperature + (heater_output_kw - cooling_delivered_kw) / max(0.2, circulation_fan_speed / 100 * $param.airflow_m3h / 3000)"
+      min: -10
+      max: 90
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+        scale: 90
+      - type: quantize
+        bits: 14
+
+  return_air_temperature:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [-10, 80]
+    generator:
+      type: first-order-lag
+      tau: 120
+      initial_value: "$param.setpoint_c"
+      gain: 1
+      bias: 0
+      min: -10
+      max: 80
+      input:
+        member: room_temperature
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+        scale: 90
+      - type: quantize
+        bits: 14
+
+  # Spread across the racks: a poor fan or a hot heater coil widens it.
+  temperature_spread_k:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: K
+    eu_range: [0, 10]
+    generator:
+      type: expression
+      expression: "clamp(0.3 + 0.8 * (1 - circulation_fan_speed / 100) + 0.05 * heater_output_kw, 0, 10)"
+      min: 0
+      max: 10
+    observation_effects:
+      - type: white_noise
+        strength: 0.005
+        scale: 10
+
+  # Room humidity: door exchange raises it; warm air dries it.
+  relative_humidity:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [20, 90]
+    default: 45
+    generator:
+      type: first-order-lag
+      tau: 900
+      initial_value: 45
+      gain: 1
+      bias: 0
+      min: 20
+      max: 90
+      input:
+        generator:
+          type: expression
+          expression: "clamp(45 + 3 * door_event_tag - 0.3 * (room_temperature - $param.setpoint_c), 30, 70)"
+    observation_effects:
+      - type: white_noise
+        strength: 0.003
+      - type: quantize
+        resolution: 0.1
+
+  # --- Alarm ---
+  temperature_deviation_k:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: K
+    eu_range: [0, 30]
+    generator:
+      type: expression
+      expression: "max(room_temperature - $param.setpoint_c, 0) + max($param.setpoint_c - room_temperature, 0)"
+      min: 0
+      max: 30
+
+  # The deviation must hold for about 10 minutes (first-order lag tau 600 s) before the alarm asserts,
+  # so a door opening or a defrost-like transient does not alarm. It clears at 0.5 K inside the band.
+  excursion_alarm_tag:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: hysteresis-relay
+      mode: rising
+      on_threshold: "$param.alarm_band_c"
+      off_threshold: "$param.alarm_band_c - 0.5"
+      output_on: 1
+      output_off: 0
+      initial_state: off
+      input:
+        generator:
+          type: first-order-lag
+          tau: 600
+          initial_value: 0
+          gain: 1
+          bias: 0
+          min: 0
+          max: 30
+          input:
+            member: temperature_deviation_k
+
+  excursion_alarm:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding: { type: threshold, member: excursion_alarm_tag, operator: ">", threshold: 0.5 }
+    default: false
+
+  excursion_count:
+    kind: variable
+    data_type: UInt32
+    access: read
+    unit: count
+    eu_range: [0, 4294967295]
+    default: 0
+    generator:
+      type: expression
+      expression: "$prev.excursion_count + max(0, excursion_alarm - $prev.excursion_alarm)"
+      min: 0
+      max: 4294967295
+
+  # --- Electrical ---
+  # Electric heater, circulation fan and, unless chilled_water_mode is 1, a local compressor at the
+  # coefficient of performance. Chilled-water cooling is charged to the central chiller instead.
+  power_draw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 750]
+    generator:
+      type: expression
+      expression: "heater_output_kw + (1 - $param.chilled_water_mode) * cooling_delivered_kw / $param.cooling_cop + $param.circulation_fan_kw * circulation_fan_speed / 100"
+      min: 0
+      max: 750
+    observation_effects:
+      - type: white_noise
+        strength: 0.003
+        scale: 100
+
+  energy_total:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kWh
+    eu_range: [0, 100000000]
+    generator:
+      type: integrator
+      initial_value: 0
+      gain: 0.00027778
+      bias_rate: 0
+      min: 0
+      max: 100000000
+      wrap: false
+      wrap_at: null
+      input:
+        member: power_draw
+
+  # --- State and health surfaces ---
+  running:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding: { type: threshold, member: operating_pu, operator: ">", threshold: 0.5 }
+    default: true
+
+  fault_active:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding: { type: fault-active }
+    default: false
+
+  fault_count:
+    kind: variable
+    data_type: UInt16
+    access: read
+    unit: count
+    binding: { type: fault-count }
+    default: 0
+
+  active_fault_code:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [none, heater_failure, door_left_open, room_sensor_drift, circulation_fan_seizure]
+    binding: { type: active-fault-code, fallback: none }
+    default: none
+
+  lifecycle_stage:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [healthy, early_wear, degraded, advanced_wear, critical]
+    binding: { type: lifecycle-stage }
+    default: healthy
+
+  health_state:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [healthy, early_wear, degraded, advanced_wear, critical, faulted]
+    binding: { type: health-state }
+    default: healthy
+
+  availability_state:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [stopped, running, faulted]
+    binding: { type: availability-state, member: operating_pu, operator: ">", threshold: 0.5 }
+    default: running
+
+faults:
+  # The heater element fails open-circuit: the room loses its heat input and sags slowly, because the
+  # air, racks and rolls hold about 2500 kJ/K. A precursor shows the element drifting weak first. It
+  # takes a technician about four hours to swap the element, and an element fails about once a year
+  # (a few times a year across a plant's rooms).
+  - name: heater_failure
+    trigger:
+      condition: "heater_command_pct > 5 AND circulation_fan_speed > 20"
+      rate_per_hour: 0.0001
+    precursor:
+      duration_s: 1800
+      effects:
+        heater_output_kw: { multiplier: 0.85 }
+    effects:
+      heater_output_kw: { multiplier: 0, onset_s: 120, recovery_s: 300, duration_s: 14400 }
+
+  # A door propped open or jammed for 40 minutes: hall air exchanges heat at 0.1 kW per kelvin of difference,
+  # which the heater or the coil absorbs, so the room holds its temperature. The opening is counted; the alarm
+  # stays clear.
+  - name: door_left_open
+    trigger:
+      condition: "operating_pu > 0.5 AND circulation_fan_speed > 20"
+      rate_per_hour: 0.003
+    effects:
+      door_event_tag: { offset: 1, onset_s: 5, recovery_s: 60, duration_s: 2400 }
+
+  # The room air sensor reads high by 1.5 K for an hour. The drift stays under the 2 K alarm band, so the
+  # alarm stays clear.
+  - name: room_sensor_drift
+    trigger:
+      rate_per_hour: 0.003
+    effects:
+      room_temperature: { offset: 1.5, onset_s: 900, recovery_s: 900, duration_s: 3600 }
+
+  # The circulation fan seizes at end of life and stays down until maintenance. Without circulation the
+  # racks' spread widens and the fan reads zero.
+  - name: circulation_fan_seizure
+    trigger:
+      lifecycle_stage: critical
+      rate_per_hour: 0.5
+    effects:
+      circulation_fan_speed: { multiplier: 0, onset_s: 30 }
+
+lifecycle:
+  running_member: running
+  stages:
+    - name: healthy
+      duration_hours: [7000, 11000]
+      effects: {}
+    - name: early_wear
+      duration_hours: [1500, 2500]
+      effects:
+        circulation_fan_speed: { multiplier: 0.98 }
+    - name: degraded
+      duration_hours: [1000, 1800]
+      effects:
+        circulation_fan_speed: { multiplier: 0.95 }
+        heater_output_kw: { multiplier: 0.97 }
+    - name: advanced_wear
+      duration_hours: [400, 800]
+      effects:
+        circulation_fan_speed: { multiplier: 0.9 }
+        heater_output_kw: { multiplier: 0.93 }
+    - name: critical
+      duration_hours: [200, 600]
+      effects:
+        circulation_fan_speed: { multiplier: 0.8 }
+        heater_output_kw: { multiplier: 0.9 }

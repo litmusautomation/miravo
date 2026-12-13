@@ -271,7 +271,7 @@ function AppSidebar() {
                               type="button"
                               tooltip={formatKebabCase(group.model)}
                               aria-expanded={expanded}
-                              className="h-8"
+                              className="h-8 pr-9"
                               onClick={() => {
                                 setExpandedModels((prev) => {
                                   const next = new Set(prev);
@@ -285,7 +285,10 @@ function AppSidebar() {
                                 className={`size-3 shrink-0 text-muted-foreground transition-transform ${expanded ? "rotate-90" : ""}`}
                               />
                               <CircleDotIcon className={`size-3 shrink-0 ${okDot}`} />
-                              <span className="truncate text-xs">
+                              <span
+                                className="truncate text-xs"
+                                title={formatKebabCase(group.model)}
+                              >
                                 {formatKebabCase(group.model)}
                               </span>
                             </SidebarMenuButton>

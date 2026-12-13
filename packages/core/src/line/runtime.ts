@@ -1,10 +1,28 @@
-import type { MemberChanged, MiravoTemplate, SeededRNG } from "@miravo/shared";
+import type {
+  MemberChanged,
+  MemberDefinition,
+  MemberScalar,
+  MiravoTemplate,
+  SeededRNG,
+} from "@miravo/shared";
 import { MiravoError } from "@miravo/shared";
 import type { AssetNode } from "../asset-graph.ts";
 import type { SchedulerRuntime } from "../scheduler-helpers.ts";
-import { writeMemberValue } from "../scheduler-helpers.ts";
 import { calendarAt, type Shifts } from "./calendar.ts";
-import { PRODUCTION_MEMBERS, STATES, type StationState } from "./members.ts";
+import { productionEffects } from "./effects.ts";
+import {
+  PRODUCTION_MEMBERS,
+  plantMemberNames,
+  STATES,
+  type StationState,
+  stationMemberDefs,
+} from "./members.ts";
+import { holdRuns } from "./plant-flow-hold.ts";
+import { type LotReport, PlantFlowRuntime } from "./plant-flow-runtime.ts";
+import { publishMembers } from "./publish.ts";
+import { resolveState } from "./resolve-state.ts";
+
+export { resolveState };
 
 type StationConfig = NonNullable<
   MiravoTemplate["areas"][number]["lines"][number]["flow"]
@@ -54,27 +72,15 @@ const PACING_LEVEL_SHARE = 0.5;
 /** E|N(0, 1)| = √(2/π): a station's mean cycle is nominal × (1 + cycle_cv × this). */
 const MEAN_ABS_NORMAL = Math.sqrt(2 / Math.PI);
 
-export function resolveState(input: {
-  readonly scheduled: boolean;
-  readonly planned: string;
-  readonly fault: string;
-  readonly blocked: boolean;
-  readonly starved: boolean;
-}): { state: StationState; reason: string } {
-  if (!input.scheduled) return { state: "off_shift", reason: "off_shift" };
-  if (input.planned) return { state: "down_planned", reason: input.planned };
-  if (input.fault) return { state: "down_unplanned", reason: input.fault };
-  if (input.blocked) return { state: "blocked", reason: "blocked" };
-  if (input.starved) return { state: "starved", reason: "starved" };
-  return { state: "running", reason: "" };
-}
-
 /** Serial, event-driven material runtime; all mutable line state commits after resolution. */
 export class LineRuntime {
   readonly #lines: Line[] = [];
   readonly #pendingInitial = new Map<string, MemberChanged[]>();
   readonly #cycleRngs = new Map<string, SeededRNG>();
-  constructor(private readonly runtime: SchedulerRuntime) {}
+  readonly #plants: PlantFlowRuntime;
+  constructor(private readonly runtime: SchedulerRuntime) {
+    this.#plants = new PlantFlowRuntime(runtime);
+  }
 
   validate(template: MiravoTemplate): void {
     const known = new Set(this.stationIds());
@@ -90,6 +96,7 @@ export class LineRuntime {
           known.add(config.asset);
         }
       }
+    this.#plants.validate(template, known);
   }
   configure(template: MiravoTemplate): void {
     this.validate(template);
@@ -107,6 +114,7 @@ export class LineRuntime {
           stations: line.flow.stations.map((config) => this.#newStation(config)),
         });
       }
+    this.#plants.configure(template);
   }
   #newStation(config: StationConfig): Station {
     return {
@@ -128,6 +136,7 @@ export class LineRuntime {
     };
   }
   initializeStation(id: string): void {
+    this.#plants.initializeStation(id);
     for (const line of this.#lines) {
       const station = line.stations.find((s) => s.config.asset === id);
       if (station) {
@@ -144,19 +153,55 @@ export class LineRuntime {
     }
   }
   stationIds(): readonly string[] {
-    return this.#lines.flatMap((l) => l.stations.map((s) => s.config.asset));
+    return [
+      ...this.#lines.flatMap((l) => l.stations.map((s) => s.config.asset)),
+      ...this.#plants.stationIds(),
+    ];
   }
   isStation(id: string): boolean {
-    return this.stationIds().includes(id);
+    return (
+      this.#lines.some((l) => l.stations.some((s) => s.config.asset === id)) ||
+      this.#plants.isStation(id)
+    );
+  }
+  /**
+   * Whether the station's machine runs now. A line station runs while its state is `running`; a
+   * hold room (curing room) also runs while blocked or empty, and stops only for a fault or a stop.
+   */
+  stationRuns(id: string, state: unknown): boolean {
+    return this.#plants.stageOf(id)?.mode === "hold" ? holdRuns(state) : state === "running";
   }
   stationLine(id: string): string | undefined {
-    return this.#lines.find((l) => l.stations.some((s) => s.config.asset === id))?.name;
+    return (
+      this.#lines.find((l) => l.stations.some((s) => s.config.asset === id))?.name ??
+      this.#plants.stationFlow(id)
+    );
+  }
+  /** Model members of a station: production members for line stations, plus lot members in flows. */
+  memberDefsFor(
+    id: string,
+    defs: ReadonlyMap<string, MemberDefinition>,
+  ): ReadonlyMap<string, MemberDefinition> {
+    const plant = this.#plants.memberDefsFor(id, defs);
+    if (plant) return plant;
+    return this.#lines.some((l) => l.stations.some((s) => s.config.asset === id))
+      ? stationMemberDefs(defs)
+      : defs;
+  }
+  /** Names of the members the line layer publishes for a station. */
+  stationMemberNames(id: string): ReadonlySet<string> {
+    const stage = this.#plants.stageOf(id);
+    return stage ? plantMemberNames(stage) : new Set(PRODUCTION_MEMBERS.keys());
+  }
+  flowLots(name: string): readonly LotReport[] {
+    return this.#plants.lots(name);
   }
   reset(clear = false): void {
     this.#pendingInitial.clear();
     this.#cycleRngs.clear();
     if (clear) {
       this.#lines.length = 0;
+      this.#plants.reset(true);
       return;
     }
     for (const line of this.#lines) {
@@ -174,9 +219,11 @@ export class LineRuntime {
       line.sourceOut = line.levels.reduce((a, b) => a + b, 0);
       line.sinkIn = 0;
     }
-    this.step(0, 0, []);
+    this.#stepLines(0, 0, []);
+    this.#plants.reset(false);
   }
   remove(id: string): void {
+    this.#plants.remove(id);
     for (let i = this.#lines.length - 1; i >= 0; i--)
       if (this.#lines[i]?.stations.some((s) => s.config.asset === id)) {
         for (const s of this.#lines[i]?.stations ?? []) {
@@ -187,6 +234,9 @@ export class LineRuntime {
       }
   }
   summary(): readonly LineSummary[] {
+    return [...this.#lineSummary(), ...this.#plants.summary()];
+  }
+  #lineSummary(): readonly LineSummary[] {
     return this.#lines.map((l) => ({
       line: l.name,
       stations: l.stations.map((s) => ({
@@ -219,20 +269,12 @@ export class LineRuntime {
     }));
   }
   #effects(node: AssetNode, config: StationConfig): { cycle: number; scrap: number; stop: string } {
-    const model = this.runtime.getModel(node.assetType);
-    let derate = 1;
-    let scrap =
-      config.scrap_rate +
-      (model?.lifecycle?.stages.find((s) => s.name === node.lifecycleStage)?.scrap_rate_add ?? 0);
-    let stop = "";
-    for (const fault of model?.faults ?? []) {
-      if (!node.activeFaults.has(fault.name)) continue;
-      const effect = fault.production_effect;
-      if (effect === "stop") stop ||= fault.name;
-      else if (effect && "derate" in effect) derate *= effect.derate;
-      else if (effect && "scrap" in effect) scrap += effect.scrap;
-    }
-    return { cycle: config.ideal_cycle_s / derate, scrap: Math.min(1, Math.max(0, scrap)), stop };
+    const { derate, scrap, stop } = productionEffects(
+      this.runtime.getModel(node.assetType),
+      node,
+      config.scrap_rate,
+    );
+    return { cycle: config.ideal_cycle_s / derate, scrap, stop };
   }
   #cycleOf(line: Line, i: number, part = true): number {
     const s = line.stations[i];
@@ -305,6 +347,10 @@ export class LineRuntime {
     }
   }
   step(dt: number, end: number, delta: MemberChanged[]): void {
+    this.#stepLines(dt, end, delta);
+    this.#plants.step(dt, end, delta);
+  }
+  #stepLines(dt: number, end: number, delta: MemberChanged[]): void {
     for (const initial of this.#pendingInitial.values()) delta.push(...initial);
     this.#pendingInitial.clear();
     for (const committed of this.#lines) {
@@ -379,7 +425,7 @@ export class LineRuntime {
   #publish(s: Station, runId: string, time: number, delta: MemberChanged[]): void {
     const node = this.runtime.getAssets().get(s.config.asset);
     if (!node) return;
-    const values = new Map<string, number | string | boolean>([
+    const values = new Map<string, MemberScalar>([
       ["state", STATES.indexOf(s.state)],
       ["state_label", s.state],
       ["stop_reason", s.reason],
@@ -391,17 +437,6 @@ export class LineRuntime {
       ["run_id", runId],
       ...STATES.map((state) => [`time_${state}_s`, s.times.get(state) ?? 0] as const),
     ]);
-    const command = node.memberDefs.get("run_command");
-    if (
-      command?.dataType === "Boolean" &&
-      (command.access === "readwrite" || command.access === "write")
-    )
-      values.set("run_command", s.state === "running");
-    const hasProcessHistory = node.previousProcessValues.size > 0;
-    for (const [name, value] of values) {
-      writeMemberValue(node, name, value, time, "good", delta);
-      node.previousMembers.set(name, value);
-      if (hasProcessHistory) node.previousProcessValues.set(name, value);
-    }
+    publishMembers(node, values, s.state === "running", time, delta);
   }
 }

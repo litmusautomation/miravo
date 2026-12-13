@@ -2,7 +2,7 @@ import type {
   AssetDisplay,
   AssetGraphSnapshot,
   AssetNodeSnapshot,
-  InputBinding,
+  InputBindings,
   MemberDefinition,
   MemberScalar,
   MemberValue,
@@ -29,10 +29,10 @@ interface AssetNode {
   /** False when the owning template disabled random faults (`settings.random_faults: false`). */
   readonly randomFaults?: boolean | undefined;
   /** Input-port bindings (port name to source asset member). Undefined when the asset has none. */
-  readonly inputBindings?: Readonly<Record<string, ResolvedInputBinding>> | undefined;
+  readonly inputBindings?: Readonly<Record<string, readonly ResolvedInputBinding[]>> | undefined;
   /** Resolved drawing kind and headline members. */
   readonly display: AssetDisplay;
-  readonly templateBindings?: Readonly<Record<string, InputBinding>> | undefined;
+  readonly templateBindings?: Readonly<Record<string, InputBindings>> | undefined;
   members: Map<string, MemberValue>;
   parameters: Readonly<Record<string, number | string | boolean>>;
   operatingHours: number;

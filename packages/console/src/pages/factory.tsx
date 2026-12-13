@@ -141,18 +141,18 @@ function FactoryPage() {
       <Tabs value={tab} onValueChange={(value) => void setTab(value as FactoryTab)}>
         <div className="overflow-x-auto">
           <TabsList variant="line" className="h-10! min-w-max gap-0.5">
-            <TabsTrigger value="overview" className="gap-1.5 px-3 text-sm">
-              <LayoutGridIcon className="size-3.5 shrink-0" aria-hidden />
+            <TabsTrigger value="overview" className="gap-1.5 px-2 text-sm sm:px-3">
+              <LayoutGridIcon className="size-3.5 shrink-0 max-sm:hidden" aria-hidden />
               Overview
               <CountChip value={templates.length} />
             </TabsTrigger>
-            <TabsTrigger value="assets" className="gap-1.5 px-3 text-sm">
-              <BoxesIcon className="size-3.5 shrink-0" aria-hidden />
+            <TabsTrigger value="assets" className="gap-1.5 px-2 text-sm sm:px-3">
+              <BoxesIcon className="size-3.5 shrink-0 max-sm:hidden" aria-hidden />
               Assets
               <CountChip value={assetCount} />
             </TabsTrigger>
-            <TabsTrigger value="integrations" className="gap-1.5 px-3 text-sm">
-              <PlugIcon className="size-3.5 shrink-0" aria-hidden />
+            <TabsTrigger value="integrations" className="gap-1.5 px-2 text-sm sm:px-3">
+              <PlugIcon className="size-3.5 shrink-0 max-sm:hidden" aria-hidden />
               Integrations
             </TabsTrigger>
           </TabsList>

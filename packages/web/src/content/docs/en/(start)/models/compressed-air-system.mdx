@@ -1,0 +1,74 @@
+---
+title: "Compressed air system"
+description: "Test header pressure, dew point and leak flow on a shared compressed air header."
+icon: Wind
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+The compressed air system is the shared header and receiver that the compressors feed and the pneumatic machines draw from. The header pressure is the receiver volume integrating the compressors' delivered air against the machines' draw, the header leak and the drain bleed. It rises while a compressor loads and falls while the machines draw alone. The receiver sits ahead of the filters and the refrigerated dryer, so its pressure reads the header plus their pressure drop.
+
+## Model test
+
+Ask your agent to run the test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Start an empty factory, spawn a compressed air system and trigger a header leak on it. Show me the leak flow, the total demand and what the header pressure does over the next five minutes.
+```
+
+</div>
+
+To run the test yourself, [install Miravo](/docs#install-miravo-yourself) and run these commands in a terminal when the simulator is stopped.
+
+```bash
+miravo start -t none -d
+miravo spawn compressed-air-system --id air-001
+miravo inject air-001 header_leak
+```
+
+In the Console, open [**Assets**](/docs/console/assets) and select `air-001`. To clear the fault, add `--clear` to the `miravo inject` command. With no compressor bound the header decays under the leak. Bind compressors to see it hold.
+
+## Readings and states
+
+| Value | Unit |
+| --- | --- |
+| Header pressure and receiver pressure | bar |
+| Filter and dryer pressure drop | bar |
+| Pressure dew point | °C |
+| Supply flow, machine demand, leak flow, drain flow and total demand | cfm |
+| Fault flag, count and code, health | Boolean, count, text, state |
+
+The header starts at 8.3 bar. One cfm of free air is 0.02832 m³ a minute at 1.013 bar, spread over the receiver volume. The leak scales with header pressure and is 6 cfm at 8 bar by default. The filter pressure drop is 0.12 bar plus 0.25 bar at the rated flow, growing with its square. The dryer holds a 3 °C pressure dew point with slow wander.
+
+## Failure modes
+
+- Dryer failure. Can occur while the system carries air. The dew point climbs by 18 °C over 10 minutes and stays up for two hours.
+- Header leak. Can occur while the system carries air. The leak flow rises by 25 cfm for an hour, so the compressors load more and the header sags between their cycles.
+- Receiver drain stuck. Can occur while the system carries air. The drain bleeds an extra 8 cfm for 90 minutes.
+
+The system does not wear.
+
+## Connections and settings
+
+Bind `supply_flow_cfm` to the discharge flow of each compressor and `demand_cfm` to the air demand of each machine. Each is a summing input. Then bind the header pressure back to each compressor's `header_pressure_in` and to the pneumatic machines' air supply pressure. A compressor set 0.3 bar below the lead then stays unloaded until the lead cannot hold the header.
+
+Set the receiver volume, the leak, the rated filter flow and the dryer's dew point on the model. The defaults are 3,000 L, 6 cfm, 250 cfm and 3 °C. `ResetFault` clears the active fault.
+
+## Related pages
+
+<Cards>
+  <Card title="Models" href="/docs/models">
+    Find another piece of equipment for your plant.
+  </Card>
+  <Card title="Tags" href="/docs/console/tags">
+    Find the address your client needs to read.
+  </Card>
+  <Card title="Inspect the model" href="/docs/cli/reference#miravo-models-inspect">
+    Look up exact tag names, defaults and faults with `miravo models inspect compressed-air-system`.
+  </Card>
+  <Card title="Custom models" href="/docs/core/custom-content">
+    Copy this model into a template and adapt its behavior.
+  </Card>
+</Cards>

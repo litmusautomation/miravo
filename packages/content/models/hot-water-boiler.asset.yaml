@@ -44,6 +44,12 @@ parameters:
     min: 0.5
     max: 1.0
     unit: pu
+  # Lower heating value of the gas the burner fires, in kWh per m3: the basis of fuel_flow.
+  fuel_heating_value_kwh_m3:
+    type: float
+    default: 10
+    min: 8
+    max: 12
   # 0 = fire to the daily firing_schedule; 1 = fire to the heat the plant must deliver (the
   # load_*_kw inputs), as one boiler of an equally rated lead/lag group
   demand_follow:
@@ -492,44 +498,47 @@ members:
       - type: quantize
         bits: 14
 
+  # Gas the burner draws: heat released = rated output x firing fraction / efficiency, over the
+  # fuel's heating value. A 200 kW boiler at 90 % efficiency burns 22.2 m3/h at full fire. The range holds the
+  # parameter envelope's worst case: 5,000 kW at 0.5 efficiency and 8 kWh/m3 is 1,250 m3/h.
   fuel_flow:
     kind: variable
     data_type: Double
     access: read
     unit: m3/h
-    eu_range: [0, 10]
+    eu_range: [0, 1250]
     generator:
       type: gate
       enabled_member: running
       disabled_value: 0
       input:
         generator:
-          type: correlated
-          source: firing_rate
-          factor: 0.03
-          offset: 0.2
+          type: expression
+          expression: "$param.rated_output_kw * firing_rate / 100 / ($param.efficiency * $param.fuel_heating_value_kwh_m3)"
     observation_effects:
       - type: white_noise
         strength: 0.003
+        scale: 10
       - type: outlier
         probability: 0.002
         magnitude: 0.3
+        scale: 10
       - type: quantize
-        bits: 12
+        resolution: 0.01
 
   fuel_consumed_total:
     kind: variable
     data_type: Double
     access: read
     unit: m3
-    eu_range: [0, 1000000]
+    eu_range: [0, 1000000000]
     generator:
       type: integrator
       initial_value: 0
       gain: 0.00027778
       bias_rate: 0
       min: 0
-      max: 1000000
+      max: 1000000000
       wrap: false
       wrap_at: null
       input:

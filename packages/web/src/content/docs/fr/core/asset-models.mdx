@@ -102,9 +102,9 @@ members:
 
 - Un nom de port suit les règles des identifiants et ne peut pas reprendre le nom d'un membre ou d'un paramètre.
 - Un port relié lit la valeur de process du membre source (avant les effets d'observation) au sous-pas du scheduler précédent. Le résultat ne dépend pas de l'ordre des assets. Un cycle entre assets est valide et ajoute un sous-pas de retard.
-- Un port non relié lit `default`. C'est aussi le cas quand l'asset ou le membre source a disparu, par exemple après `miravo remove`. Au premier sous-pas, un port relié lit la valeur initiale de la source, si bien que les retards et les lissages démarrent sur le vrai signal.
+- Un port accepte une liaison ou une liste de 2 à 64 liaisons. Une liste additionne les sources lisibles et ignore les valeurs manquantes ou non numériques. Si aucune source n'est lisible, ou si le port n'est pas relié, il lit `default`. Au premier sous-pas, un port relié lit les valeurs initiales de ses sources.
 - `miravo spawn` laisse tous les ports non reliés. Les liaisons viennent du template (voir [Templates](/fr/docs/core/templates#wire-assets-together)).
-- `miravo models inspect <id>` liste les ports. L'API de détail d'un asset (`GET /api/assets/{id}`) renvoie la liaison et la valeur courante de chaque port.
+- `miravo models inspect <id>` liste les ports. L'API de détail d'un asset (`GET /api/assets/{id}`) renvoie la valeur courante de chaque port, sa première source configurée dans `binding` (`null` sans liaison) et toutes ses sources configurées dans `sources` (une liste vide sans liaison).
 
 <h3 id="describe-drawing">Réglages d'affichage</h3>
 
@@ -189,7 +189,7 @@ Le cycle de vie et les défauts suivent le temps simulé. `lifecycle.running_mem
 
 ### Effets de production sur les stations
 
-Un défaut peut définir `production_effect` à `stop`, `{ derate: 0.5 }` (un facteur dans ]0, 1]) ou `{ scrap: 0.3 }` (un ajout dans [0, 1]). Une étape de cycle de vie peut définir `scrap_rate_add >= 0`. Ces réglages n'agissent sur la production que pour les assets configurés comme [stations de ligne](/fr/docs/core/production-lines).
+Un défaut peut définir `production_effect` à `stop`, `{ derate: 0.5 }` (un facteur dans ]0, 1]) ou `{ scrap: 0.3 }` (un ajout dans [0, 1]). Une étape de cycle de vie peut définir `scrap_rate_add >= 0`. Ces réglages n'agissent sur la production que pour les assets configurés comme [stations de ligne ou de flux d'usine](/fr/docs/core/production-lines).
 
 Miravo ajoute les membres de station à chaque instance de station, pas au modèle partagé. Ne déclarez pas ces noms de membres dans votre modèle.
 

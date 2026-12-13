@@ -95,6 +95,25 @@ areas:
 - `miravo validate`, `miravo lint` et `miravo start` signalent un port non déclaré, un asset ou un membre source inconnu, ou un membre non numérique, avec le chemin `areas[i].lines[j].assets[k].inputs.<port>`.
 - Un port relié lit la source au sous-pas précédent. Voir [Modèles d'asset](/fr/docs/core/asset-models#input-ports) pour les règles de repli.
 
+### Ports sommateurs
+
+Un port peut recevoir une liste de 2 à 64 liaisons. Il lit la somme des valeurs numériques des membres listés. Un compteur général qui lit ses sous-compteurs en est l'usage typique.
+
+```yaml
+          - model: utility-meter
+            id: main-meter-001
+            inputs:
+              load_kw:
+                - { asset: hvac-001, member: power_draw }
+                - { asset: chiller-001, member: power_draw }
+                - { asset: compressor-001, member: power_draw }
+```
+
+- Une liaison seule garde sa forme. Une liste d'un élément ou une liste vide est une erreur.
+- Chaque élément est vérifié comme une liaison seule. Un rapport nomme l'élément : `areas[i].lines[j].assets[k].inputs.<port>[n]`.
+- Une source absente, sans ce membre ou non numérique n'ajoute rien. Quand aucun élément ne donne un nombre, le port lit la valeur par défaut du modèle.
+- La somme est lue au sous-pas précédent, comme pour tout port relié.
+
 <h3 id="declare-pipes">Tuyaux et libellés</h3>
 
 Le plan de la Console dessine les raccordements physiques à partir des liaisons d'entrée admissibles et des entrées `pipes`. Pour une liaison, il utilise le fluide de la liaison ou, à défaut, celui de l'entrée du modèle. Le nom d'un asset ne suffit pas à créer un tuyau.
@@ -154,6 +173,8 @@ areas:
 
 Un `flow` facultatif sur une ligne définit des stations en série. Chaque station référence l'`id` d'une affectation (avec `count: 1`) et fixe le temps de cycle, le rebut et les buffers. Un bloc `shifts` facultatif au niveau racine définit des horaires hebdomadaires, des pauses et des changements de série par nombre de pièces. Voir [Lignes de production](/fr/docs/core/production-lines).
 
+Une liste facultative `flows` au niveau racine définit des flux d'usine : des stages joints par `from`, avec des pools parallèles, des séparations, des fusions, des attentes temporisées et des lots qui gardent un même identifiant d'un stage à l'autre. Chaque stage nomme des `id` d'affectation explicites avec `count: 1`, présents dans les zones du template, dans n'importe quelle zone ou ligne. Une station appartient à un seul stage d'un seul flux et à aucun `flow` de ligne. Voir [Flux d'usine](/fr/docs/core/production-lines#flux-dusine).
+
 Le template intégré Smart Factory illustre les deux. Il compte dix assets : CNC, robot de déchargement, convoyeur de transfert et de lavage, presse, convoyeur d'inspection et robot d'emballage sur la ligne, plus un groupe froid, un compresseur, une pompe et un AMR de transport de bacs. Il utilise la graine `20261004` et deux équipes en semaine, avec des pauses. Chaque asset est exposé sur les endpoints MQTT, OPC UA et Modbus TCP du template.
 
 ### Pas de temps simulé
@@ -186,8 +207,9 @@ Dans l'usine en marche, chaque ID d'asset commence par l'ID du template. Un `id:
 | `version` | Doit valoir `"1"` |
 | `name`, `description` | `name` est obligatoire ; `description` est facultatif |
 | `namespace` | `{ enterprise, site }` ou `{ prefix }` |
-| `areas[].lines[].assets[]` | `model`, `id`, `count`, `variation`, `starting_hours`, `maintenance`, `parameters`, `inputs` (`asset`, `member`, `medium`, `pipe: false`), `display`, `protocol_scope` |
+| `areas[].lines[].assets[]` | `model`, `id`, `count`, `variation`, `starting_hours`, `maintenance`, `parameters`, `inputs` (`asset`, `member`, `medium`, `pipe: false`, ou une liste de 2 à 64 liaisons de ce type), `display`, `protocol_scope` |
 | `areas[].lines[].flow` | Stations en série. Voir [Lignes de production](/fr/docs/core/production-lines). |
+| `flows[]` | Flux d'usine : `name`, `products`, `schedule`, `stages`. Voir [Flux d'usine](/fr/docs/core/production-lines#flux-dusine). |
 | `pipes` | Liste facultative de raccordements physiques `{ from, to, medium }` que la simulation ne lie pas. Voir [Tuyaux et libellés](#declare-pipes). |
 | `protocols` | `mqtt`, `sparkplug`, `opcua`, `modbus`, `s7` |
 | `shifts` | Horaire hebdomadaire. Voir [Lignes de production](/fr/docs/core/production-lines). |

@@ -1,0 +1,285 @@
+schema_version: "2"
+model:
+  name: compressed-air-system
+  namespace: com.miravo.industrial.compressedair
+  description: "Plant compressed air system: the shared header and receiver the compressors feed and the pneumatic machines draw from. The header pressure is the receiver's volume integrating compressor supply against machine demand, header leaks and the drain bleed, so it rises while a compressor loads and falls while the machines draw alone. Exposes receiver pressure behind the filter pressure drop, the refrigerated dryer's pressure dew point, the demand and its split into machine draw, leak and drain, and the filter pressure drop. Bind the compressors' discharge flow to supply_flow_cfm and each machine's air demand to demand_cfm; bind the header pressure back to the compressors and the machines. Faults: dryer failure (dew point climbs), header leak (leak flow rises) and receiver drain stuck open (air bleeds out). A passive system: no wear."
+
+display:
+  headline: [header_pressure, dew_point_degc, total_demand_cfm]
+
+parameters:
+  # Air receiver plus the header piping, in litres.
+  receiver_volume_l:
+    type: float
+    default: 3000
+    min: 200
+    max: 50000
+    unit: L
+  # Leakage of a well kept plant header at 8 bar, in free air.
+  leak_cfm:
+    type: float
+    default: 6
+    min: 0
+    max: 200
+    unit: cfm
+  # Flow the filters and dryer are sized for; their pressure drop grows with its square.
+  rated_flow_cfm:
+    type: float
+    default: 250
+    min: 20
+    max: 5000
+    unit: cfm
+  # Pressure dew point the refrigerated dryer holds.
+  dryer_dew_point_c:
+    type: float
+    default: 3
+    min: -40
+    max: 10
+    unit: degC
+
+inputs:
+  supply_flow_cfm:
+    default: 0
+    unit: cfm
+    description: "Free air the compressors deliver. Bind it per template to the compressors' discharge_flow; the system sums a list of bindings. Unbound it reads 0 and the header decays."
+  demand_cfm:
+    default: 0
+    unit: cfm
+    description: "Free air the pneumatic machines draw. Bind it per template to each machine's air_demand_cfm; the system sums a list of bindings."
+
+methods:
+  ResetFault:
+    description: "Clear the active compressed air fault."
+    runtime:
+      type: clear-faults
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the reset request is accepted."
+
+members:
+  serial_number: { kind: property, data_type: String, access: read, default: "SN-0000" }
+
+  model_number: { kind: property, data_type: String, access: read, default: "CAS-1" }
+
+  manufacturer: { kind: property, data_type: String, access: read, default: "Miravo Industrial" }
+
+  supply_flow:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: cfm
+    eu_range: [0, 5000]
+    generator: { type: expression, expression: "$port.supply_flow_cfm", min: 0, max: 5000 }
+
+  machine_demand_cfm:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: cfm
+    eu_range: [0, 5000]
+    generator: { type: expression, expression: "$port.demand_cfm", min: 0, max: 5000 }
+
+  # Leakage scales with header pressure: a well kept header leaks the parameter at 8 bar.
+  leak_flow:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: cfm
+    eu_range: [0, 500]
+    default: 6
+    generator:
+      type: expression
+      expression: "$param.leak_cfm * $prev.header_pressure / 8"
+      min: 0
+      max: 500
+    observation_effects:
+      - type: white_noise
+        strength: 0.003
+        scale: 20
+
+  # The receiver's timed condensate drain bleeds a little air on average.
+  drain_flow:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: cfm
+    eu_range: [0, 100]
+    default: 0.3
+    generator: { type: expression, expression: "0.3", min: 0, max: 100 }
+
+  total_demand_cfm:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: cfm
+    eu_range: [0, 5000]
+    default: 6
+    generator:
+      type: expression
+      expression: "machine_demand_cfm + leak_flow + drain_flow"
+      min: 0
+      max: 5000
+
+  # Header pressure: net free air into the receiver (supply less demand), as bar per second. One cfm is
+  # 0.02832 m3/min of free air at 1.013 bar, spread over the receiver volume.
+  header_pressure:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: bar
+    eu_range: [0, 12]
+    default: 8.3
+    generator:
+      type: integrator
+      initial_value: 8.3
+      gain: 1
+      bias_rate: 0
+      min: 0
+      max: 12
+      input:
+        generator:
+          type: expression
+          expression: "(supply_flow - total_demand_cfm) * 0.000478 / ($param.receiver_volume_l / 1000)"
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+        scale: 12
+      - type: quantize
+        bits: 14
+
+  # Pressure drop across the filters and dryer: a 0.12 bar base plus 0.25 bar at the rated flow, with its square.
+  filter_dp_bar:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: bar
+    eu_range: [0, 2]
+    default: 0.12
+    generator:
+      type: expression
+      expression: "0.12 + 0.25 * pow(total_demand_cfm / $param.rated_flow_cfm, 2)"
+      min: 0
+      max: 2
+    observation_effects:
+      - type: white_noise
+        strength: 0.003
+        scale: 2
+      - type: quantize
+        bits: 14
+
+  # The receiver sits ahead of the dryer and filters, so it reads the header plus their pressure drop.
+  receiver_pressure:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: bar
+    eu_range: [0, 14]
+    default: 8.42
+    generator:
+      type: expression
+      expression: "header_pressure + filter_dp_bar"
+      min: 0
+      max: 14
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+        scale: 14
+      - type: quantize
+        bits: 14
+
+  # Pressure dew point at the dryer outlet: the dryer's setpoint with slow wander. The dryer holds it
+  # within a degree or two, so the water in the air stays below the ambient temperature.
+  dew_point_degc:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [-40, 60]
+    default: 3
+    generator:
+      type: first-order-lag
+      tau: 300
+      initial_value: "$param.dryer_dew_point_c"
+      gain: 1
+      bias: 0
+      min: -40
+      max: 60
+      input:
+        generator:
+          type: weighted-sum
+          bias: "$param.dryer_dew_point_c"
+          terms:
+            - weight: 1
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 0
+                  tau: 900
+                  sigma: 0.3
+                  initial_value: 0
+                  min: -1
+                  max: 1
+    observation_effects:
+      - type: white_noise
+        strength: 0.003
+        scale: 100
+      - type: quantize
+        bits: 14
+
+  fault_active:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding: { type: fault-active }
+    default: false
+
+  fault_count:
+    kind: variable
+    data_type: UInt16
+    access: read
+    unit: count
+    binding: { type: fault-count }
+    default: 0
+
+  active_fault_code:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [none, dryer_failure, header_leak, receiver_drain_stuck]
+    binding: { type: active-fault-code, fallback: none }
+    default: none
+
+  health_state:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [normal, faulted]
+    binding: { type: health-state }
+    default: normal
+
+faults:
+  # The refrigerated dryer trips: the dew point climbs toward ambient over ten minutes and stays up for two hours.
+  - name: dryer_failure
+    trigger:
+      condition: "total_demand_cfm > 1"
+      rate_per_hour: 0.005
+    effects:
+      dew_point_degc: { offset: 18, onset_s: 600, recovery_s: 900, duration_s: 7200 }
+
+  # A hose or coupling bursts on the header: leak flow jumps by 25 cfm for an hour, so the compressors load more
+  # and the header sags between their cycles.
+  - name: header_leak
+    trigger:
+      condition: "total_demand_cfm > 1"
+      rate_per_hour: 0.01
+    effects:
+      leak_flow: { offset: 25, onset_s: 30, recovery_s: 120, duration_s: 3600 }
+
+  # The receiver's drain valve sticks open and bleeds air for an hour and a half.
+  - name: receiver_drain_stuck
+    trigger:
+      condition: "total_demand_cfm > 1"
+      rate_per_hour: 0.01
+    effects:
+      drain_flow: { offset: 8, onset_s: 10, recovery_s: 60, duration_s: 5400 }

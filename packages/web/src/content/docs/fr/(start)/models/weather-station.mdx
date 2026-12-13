@@ -1,0 +1,73 @@
+---
+title: "Station météo"
+description: "Simulez la température extérieure, l'humidité, le soleil, le vent et la pluie pour les modèles qui les lisent."
+icon: CloudSun
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+La station météo de toiture mesure les conditions extérieures. Ses valeurs suivent des profils journaliers et saisonniers issus de l'horloge simulée, autour d'une moyenne climatique. Elle fournit la température sèche, l'humidité relative, le point de rosée, la température humide, la pression barométrique, la vitesse et la direction du vent, l'éclairement solaire et la pluie.
+
+Les autres modèles lisent ces valeurs comme entrées. Par exemple, une chambre de polymérisation peut lire la station météo pour sa température ambiante. La station est un instrument passif. Elle ne s'use pas et n'a pas de mode de panne.
+
+## Test du modèle
+
+Demandez à votre agent de lancer le test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance une usine vide, ajoute une station météo et montre-moi la température sèche sur une journée simulée, l'heure du pic d'éclairement solaire et le nombre d'heures de pluie sur un mois.
+```
+
+</div>
+
+Pour faire le test vous-même, [installez Miravo](/fr/docs#installer-miravo-vous-même) et lancez ces commandes dans un terminal quand le simulateur est à l'arrêt.
+
+```bash
+miravo start -t none -d
+miravo spawn weather-station --id weather-001
+```
+
+Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `weather-001`. La station n'a pas de défaut à déclencher.
+
+## Mesures et états
+
+| Valeur | Unité |
+| --- | --- |
+| Températures sèche, humide et point de rosée | °C |
+| Humidité relative et facteur de nuage | %, pu |
+| Pression barométrique | mbar |
+| Vitesse du vent | m/s |
+| Direction du vent | ° |
+| Éclairement solaire | W/m² |
+| Intensité de pluie et débit de pluie | mm/h |
+| Cumul de pluie | mm |
+| Pluie en cours | Booléen |
+
+La température sèche est la plus basse vers 03 h 00 et la plus haute vers 15 h 00, avec une amplitude journalière de 6 K de part et d'autre de la moyenne. L'amplitude saisonnière ajoute 10 K au quart de l'année et les retire aux trois quarts. Il n'y a pas de soleil la nuit, et le pic de midi reste sous le maximum de 850 W/m² par ciel clair. Il pleut environ une heure sur dix en un mois, à une intensité de 0,2 à 15 mm/h.
+
+## Modes de panne
+
+Ce modèle n'a pas de mode de panne. C'est un instrument passif.
+
+## Raccordements et réglages
+
+Le modèle n'a pas d'entrée. Réglez sur le modèle la température moyenne, les amplitudes journalière et saisonnière, l'humidité relative moyenne, la pression moyenne, la vitesse moyenne du vent et l'éclairement solaire maximal. Les valeurs par défaut sont une moyenne de 12 °C, une amplitude journalière de 6 K, une amplitude saisonnière de 10 K, 70 % d'humidité relative, 1 013 mbar, 3,5 m/s et 850 W/m².
+
+## Pages liées
+
+<Cards>
+  <Card title="Modèles" href="/fr/docs/models">
+    Choisissez un autre équipement pour votre usine.
+  </Card>
+  <Card title="Tags" href="/fr/docs/console/tags">
+    Trouvez l'adresse que votre client doit lire.
+  </Card>
+  <Card title="Inspecter le modèle" href="/fr/docs/cli/reference#miravo-models-inspect">
+    Vérifiez les noms exacts des tags, les valeurs par défaut et les défauts avec `miravo models inspect weather-station`.
+  </Card>
+  <Card title="Modèles personnalisés" href="/fr/docs/core/custom-content">
+    Copiez ce modèle dans un template et adaptez son comportement.
+  </Card>
+</Cards>

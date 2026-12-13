@@ -51,7 +51,7 @@ const PLANS = {
 } as const satisfies Record<string, Plan>;
 
 const drawPump = (K: Kit, id: string): string => pumpSvg(K, id, "coolant", true);
-const drawChiller = (K: Kit, id: string): string => chillerSvg(K, id, true);
+const drawChiller = (K: Kit, id: string): string => chillerSvg(K, id, "side");
 
 const BOLLARDS = [
   [-326, -42],

@@ -392,7 +392,16 @@ function describeUnion(
   const absolute = branches.map((branch) =>
     branch.map((inner) => ({ ...inner, path: [...path, ...inner.path] })),
   );
-  const best = [...absolute].sort((a, b) => a.length - b.length || deepest(b) - deepest(a))[0];
+  const sameKind = absolute.filter(
+    (branch) =>
+      !(
+        branch.length === 1 &&
+        branch[0]?.code === "invalid_type" &&
+        branch[0].path.length === path.length
+      ),
+  );
+  const pool = sameKind.length > 0 ? sameKind : absolute;
+  const best = [...pool].sort((a, b) => a.length - b.length || deepest(b) - deepest(a))[0];
   return schemaDiagnostics(best ?? [], schema, data, locate);
 }
 

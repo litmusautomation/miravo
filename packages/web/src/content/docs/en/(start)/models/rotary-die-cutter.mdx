@@ -1,0 +1,96 @@
+---
+title: "Rotary die cutter"
+description: "Test patch cut rate, web breaks and die wear on a rotary die cutter."
+icon: Scissors
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+The die cutter unwinds a cured roll and cuts patches at a fixed pitch with a rotary die against an anvil. It rewinds the leftover matrix. The model exposes the signals a PLC gives for a cutter, including the roll diameter. A splice shows as a jump back to full diameter.
+
+At boot, from a partly used roll, the cutter cuts about 335 patches a minute at its default speed of 50.25 m/min and 150 mm pitch.
+
+## Model test
+
+Ask your agent to run the test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Start an empty factory, spawn a rotary die cutter and trigger a web break on it. Show me the web speed, the cut rate and how the web tension changes when the web breaks.
+```
+
+</div>
+
+To run the test yourself, [install Miravo](/docs#install-miravo-yourself) and run these commands in a terminal when the simulator is stopped.
+
+```bash
+miravo start -t none -d
+miravo spawn rotary-die-cutter --id cutter-001
+miravo inject cutter-001 web_break
+```
+
+In the Console, open [**Assets**](/docs/console/assets) and select `cutter-001`. To clear the fault, add `--clear` to the `miravo inject` command.
+
+## Readings and states
+
+| Value | Unit |
+| --- | --- |
+| Run command and running state | Boolean |
+| Speed setpoint and web speed | m/min |
+| Cut rate | Count per minute |
+| Web on roll and matrix wound | m |
+| Unwind diameter and matrix rewind diameter | mm |
+| Web tension | N |
+| Die temperature | °C |
+| Anvil pressure | bar |
+| Blade wear and burr rejects | % |
+| Register error | mm |
+| Drive power | kW |
+| Runtime | h |
+| Lifecycle stage, health and availability | States |
+| Fault flag, count and code | Boolean, count, text |
+
+## Failure modes
+
+- Die wear. Can occur when blade wear is above 30 % while the web runs faster than 5 m/min. Burr rejects triple and the register error rises by 0.3 mm. Both stay high until the fault clears.
+- Web break. Can occur when the web tension is above 130 N while the web runs faster than 5 m/min. The web speed and tension drop to zero after 2 seconds. The stop holds until the fault clears.
+- Misregister. Can occur in the degraded stage while the web runs faster than 5 m/min. The register error rises by 0.9 mm after 20 seconds for four minutes.
+- Die cylinder seizure. Can occur in the critical stage. The die temperature rises by 15 °C and the web stops after 10 seconds. The fault has no end time.
+
+## Wear and maintenance
+
+Wear advances with runtime hours. Each stage adds to the die temperature, the web tension and the drive power.
+
+| Stage | Duration (h) | Main effects |
+| --- | --- | --- |
+| Healthy | 3,000 to 4,000 | None |
+| Early wear | 800 to 1,200 | Anvil pressure +0.2 bar, die temperature +1 °C |
+| Degraded | 400 to 600 | Anvil pressure +0.5 bar, die temperature +3 °C, web tension +15 N, drive power ×1.04 |
+| Advanced wear | 150 to 250 | Anvil pressure +0.9 bar, die temperature +6 °C, web tension +30 N, drive power ×1.08 |
+| Critical | 150 to 250 | Die temperature +10 °C, web tension +45 N, drive power ×1.15 |
+
+`Maintain` fits a new die, restores the healthy stage and clears faults.
+
+## Connections and settings
+
+In a plant flow, bind `cycle_progress` to the cutter's own `cycle_progress`: the roll position then follows the cutting. A roll ends at every `1 / rolls_per_unit` of an input unit, so a rack of ten 427.5 m rolls shows ten splices, a stop mid-roll holds the position, and the roll length sets both the splice and the diameter. Unbound, the roll runs down at the web speed. Set the roll length, the rolls per unit, the pitch, the core diameter, the full roll diameter, the matrix full diameter, the rated speed and the drive power on the model. The defaults are a 1,500 m roll, one roll per unit, a 150 mm pitch, a 152 mm core, a 1,000 mm full roll, a 500 mm full matrix, 50.25 m/min and 11 kW.
+
+Use `Start` and `Stop` to run the cutter. `SetSpeed` sets the web speed reference. `ResetFault` clears the fault after the web is re-threaded.
+
+## Related pages
+
+<Cards>
+  <Card title="Models" href="/docs/models">
+    Find another piece of equipment for your plant.
+  </Card>
+  <Card title="Tags" href="/docs/console/tags">
+    Find the address your client needs to read.
+  </Card>
+  <Card title="Inspect the model" href="/docs/cli/reference#miravo-models-inspect">
+    Look up exact tag names, defaults and faults with `miravo models inspect rotary-die-cutter`.
+  </Card>
+  <Card title="Custom models" href="/docs/core/custom-content">
+    Copy this model into a template and adapt its behavior.
+  </Card>
+</Cards>

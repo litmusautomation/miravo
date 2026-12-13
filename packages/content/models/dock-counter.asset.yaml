@@ -1,0 +1,442 @@
+schema_version: "2"
+model:
+  name: dock-counter
+  namespace: com.miravo.industrial.warehouse
+  description: "Dock case counter at a loading door. Counts every case loaded out of the dock door onto a trailer: the door opens when a trailer is docked, cases come from the staging area fed by the upstream case packer, a barcode scanner reads each case with a read rate and counts the no-reads, and the dock light comes on with the trailer. A light telemetry model with no wear. Its one fault is a scanner no-read burst."
+
+display:
+  headline: [cases_counted, cases_out_cpm, no_read_count]
+
+parameters:
+  # Cases per minute the loader moves out of staging onto a docked trailer while the door is open.
+  loading_rate_cpm:
+    type: float
+    default: 40
+    min: 1
+    max: 500
+    unit: count
+  # Cases in staging when the counter starts.
+  staged_cases_open:
+    type: float
+    default: 20
+    min: 0
+    max: 100000
+    unit: count
+  # Share of cases the scanner reads on the first pass (the rest are counted by the photo-eye, not read).
+  read_rate_pu:
+    type: float
+    default: 0.985
+    min: 0.5
+    max: 1
+    unit: pu
+
+inputs:
+  cases_in:
+    default: 0
+    unit: count
+    description: "Cases per minute from the upstream case packer into the staging area. Bind it per template to the case packer's cases_per_min."
+  trailer_docked:
+    default: -1
+    unit: count
+    description: "1 while a trailer is docked, 0 while the dock waits for the next one (the dock station's trailer_docked). Bound, the door follows the plant's trailer cycle, which also gates what the plant ships. Unbound (-1) the door follows the built-in schedule: a trailer for 45 minutes in every 2 hours."
+  cases_shipped:
+    default: -1
+    unit: count
+    description: "Cases the plant has shipped, cumulative (the dock station's good_count). Bound, the loader moves what the plant ships and nothing while product waits for QA release. Unbound (-1) the loader ships staged cases through the open door."
+
+members:
+  serial_number: { kind: property, data_type: String, access: read, default: "SN-0000" }
+
+  model_number: { kind: property, data_type: String, access: read, default: "DCK-1" }
+
+  manufacturer: { kind: property, data_type: String, access: read, default: "Miravo Industrial" }
+
+  # Built-in trailer schedule for an unbound dock: a trailer docked for 45 minutes in every 2 hours, repeating.
+  scheduled_presence:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: step
+      values: [1, 1, 1, 0, 0, 0, 0, 0]
+      interval: 900
+
+  # Bound to the plant's trailer cycle the trailer follows it; unbound it follows the built-in schedule.
+  trailer_presence:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: expression
+      expression: "clamp($port.trailer_docked + 1, 0, 1) * clamp($port.trailer_docked, 0, 1) + (1 - clamp($port.trailer_docked + 1, 0, 1)) * scheduled_presence"
+      min: 0
+      max: 1
+
+  trailer_present:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding: { type: threshold, member: trailer_presence, operator: ">", threshold: 0.5 }
+    default: true
+
+  # The door travels to fully open in about 15 seconds when a trailer is docked.
+  door_position_pct:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 100]
+    default: 100
+    generator:
+      type: first-order-lag
+      tau: 15
+      initial_value: 100
+      gain: 1
+      bias: 0
+      min: 0
+      max: 100
+      input:
+        generator:
+          type: expression
+          expression: "100 * trailer_presence"
+    observation_effects:
+      - type: quantize
+        resolution: 1
+
+  door_open:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding: { type: threshold, member: door_position_pct, operator: ">", threshold: 90 }
+    default: true
+
+  cases_in_cpm:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: count
+    eu_range: [0, 500]
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: 1.0
+          input:
+            port: cases_in
+      min: 0
+      max: 500
+    observation_effects:
+      - type: quantize
+        resolution: 0.1
+
+  # Shipped cases trail the plant's count by one minute, so the gap is the shipping rate in cases a minute.
+  shipped_lag:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: count
+    eu_range: [0, 4294967295]
+    generator:
+      type: first-order-lag
+      tau: 60
+      initial_value: 0
+      gain: 1
+      bias: 0
+      input:
+        generator: { type: expression, expression: "max($port.cases_shipped, 0)" }
+
+  # Bound to the plant's shipped count: cases shipped now and 20 s ago. Cases moved in the window mean the
+  # loader is moving, so the rate, the utilization and the scanner fault stop with the last case.
+  shipped_seen:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: count
+    eu_range: [-1, 4294967295]
+    default: -1
+    generator:
+      type: expression
+      expression: "max($port.cases_shipped, 0)"
+  shipped_20s_ago:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: count
+    eu_range: [0, 4294967295]
+    generator:
+      type: transport-delay
+      delay: 20
+      interpolation: zoh
+      initial_value: 0
+      input:
+        member: shipped_seen
+  loader_moving:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: expression
+      expression: "clamp(1000 * (shipped_seen - shipped_20s_ago), 0, 1)"
+
+  # Unbound, cases leave staging only while the door is open, at the loading rate, and only with cases staged.
+  # Bound to the plant's shipped count, they leave at the rate the plant ships, and only while cases are moving.
+  cases_out_cpm:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: count
+    eu_range: [0, 500]
+    generator:
+      type: expression
+      expression: "clamp($port.cases_shipped + 1, 0, 1) * loader_moving * max(max($port.cases_shipped, 0) - shipped_lag, 0) + (1 - clamp($port.cases_shipped + 1, 0, 1)) * door_position_pct / 100 * $param.loading_rate_cpm * clamp($prev.staging_cases / 5, 0, 1)"
+      min: 0
+      max: 500
+    observation_effects:
+      - type: quantize
+        resolution: 0.1
+
+  # Loader utilization: the share of its rated loading rate the loader is moving.
+  load_pu:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: expression
+      expression: "clamp(cases_out_cpm / $param.loading_rate_cpm, 0, 1)"
+      min: 0
+      max: 1
+
+  # Unbound, the photo-eye integrates the loader's rate; bound, it counts the cases the plant ships.
+  unbound_counted:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: count
+    eu_range: [0, 1000000000]
+    default: 0
+    generator:
+      type: integrator
+      initial_value: 0
+      gain: 0.0166667
+      bias_rate: 0
+      min: 0
+      max: 1000000000
+      wrap: false
+      wrap_at: null
+      input:
+        generator:
+          type: expression
+          expression: "(1 - clamp($port.cases_shipped + 1, 0, 1)) * cases_out_cpm"
+
+  # Cases through the door since the last tick: the plant's shipped delta when bound (the first tick only
+  # sets the baseline), the loader integral when unbound.
+  cases_step:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: count
+    eu_range: [0, 1000000]
+    generator:
+      type: expression
+      expression: "clamp($port.cases_shipped + 1, 0, 1) * clamp($prev.shipped_seen + 1, 0, 1) * max(shipped_seen - $prev.shipped_seen, 0) + max(unbound_counted - $prev.unbound_counted, 0)"
+
+  # Every case out the door, counted by the photo-eye.
+  cases_counted:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: count
+    eu_range: [0, 1000000000]
+    default: 0
+    generator:
+      type: expression
+      expression: "$prev.cases_counted + cases_step"
+      min: 0
+      max: 1000000000
+
+  # Cases that have come in from the packer since the start.
+  cases_arrived:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: count
+    eu_range: [0, 1000000000]
+    default: 0
+    generator:
+      type: integrator
+      initial_value: 0
+      gain: 1
+      bias_rate: 0
+      min: 0
+      max: 1000000000
+      wrap: false
+      wrap_at: null
+      input:
+        generator:
+          type: expression
+          expression: "cases_in_cpm / 60"
+
+  # Estimate of the cases in the staging area: the opening stock plus the packer's arrivals (its rate, integrated),
+  # less the cases the photo-eye counted out the door. It is indicative only: it does not follow the plant's own
+  # queue, so cases of a lot QA rejects are never taken out of it, and arrivals are the packer's nominal rate, not
+  # its cycles. Only the unbound loader reads it.
+  staging_cases:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: count
+    eu_range: [0, 100000]
+    default: 20
+    generator:
+      type: expression
+      expression: "clamp($param.staged_cases_open + cases_arrived - cases_counted, 0, 100000)"
+
+  # Scanner reads: the scanner reads most cases on the first pass and drifts within 0.5 % of its target.
+  scan_read_wander_pu:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [-0.01, 0.01]
+    generator:
+      type: mean-reverting-noise
+      mean: 0
+      tau: 600
+      sigma: 0.002
+      initial_value: 0
+      min: -0.005
+      max: 0.005
+
+  scan_read_rate_pu:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: expression
+      expression: "clamp($param.read_rate_pu + scan_read_wander_pu, 0, 1)"
+      min: 0
+      max: 1
+
+  cases_scanned_cpm:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: count
+    eu_range: [0, 500]
+    generator:
+      type: expression
+      expression: "cases_out_cpm * scan_read_rate_pu"
+      min: 0
+      max: 500
+
+  no_read_count:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: count
+    eu_range: [0, 1000000000]
+    default: 0
+    generator:
+      type: expression
+      expression: "$prev.no_read_count + cases_step * (1 - scan_read_rate_pu)"
+      min: 0
+      max: 1000000000
+
+  # Dock light: a 20 % night setting, full with a trailer docked.
+  dock_light_pct:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 100]
+    default: 100
+    generator:
+      type: first-order-lag
+      tau: 30
+      initial_value: 100
+      gain: 1
+      bias: 0
+      min: 0
+      max: 100
+      input:
+        generator:
+          type: expression
+          expression: "20 + 80 * trailer_presence"
+
+  dock_light_on:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding: { type: threshold, member: dock_light_pct, operator: ">", threshold: 50 }
+    default: true
+
+  # Electrical input: 0.12 kW of scanner and controller, 0.4 kW of dock lighting at full brightness and the
+  # 0.75 kW loader conveyor while cases move out.
+  power_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 5]
+    generator:
+      type: expression
+      expression: "0.12 + 0.4 * dock_light_pct / 100 + 0.75 * load_pu"
+      min: 0
+      max: 5
+    observation_effects:
+      - type: white_noise
+        strength: 0.003
+        scale: 2
+      - type: quantize
+        bits: 14
+
+  fault_active:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding: { type: fault-active }
+    default: false
+
+  fault_count:
+    kind: variable
+    data_type: UInt16
+    access: read
+    unit: count
+    binding: { type: fault-count }
+    default: 0
+
+  active_fault_code:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [none, scanner_no_read_burst]
+    binding: { type: active-fault-code, fallback: none }
+    default: none
+
+  health_state:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [normal, faulted]
+    binding: { type: health-state }
+    default: normal
+
+faults:
+  # The scanner loses the barcodes (a dirty window or a misaligned beam): about one case in five is read for
+  # five minutes, the rest pass the door unread and are counted as no-reads. The photo-eye still counts every case.
+  - name: scanner_no_read_burst
+    trigger:
+      condition: "cases_out_cpm > 1 AND load_pu > 0.02"
+      rate_per_hour: 0.3
+    effects:
+      scan_read_rate_pu: { multiplier: 0.2, onset_s: 5, duration_s: 300 }

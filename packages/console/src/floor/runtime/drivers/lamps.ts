@@ -6,7 +6,11 @@ interface Lamps {
   draw(lampTest: boolean): void;
 }
 
-export function createLamps(scene: DriverScene, lampOf: (assetId: string) => Lamp): Lamps {
+export function createLamps(
+  scene: DriverScene,
+  lampOf: (assetId: string) => Lamp,
+  qualityOf: (assetId: string) => boolean = () => false,
+): Lamps {
   const { svg } = scene;
   const assets = $$(svg, "[data-alarm]").map((alarm) => {
     const id = alarm.dataset.alarm ?? "";
@@ -22,8 +26,13 @@ export function createLamps(scene: DriverScene, lampOf: (assetId: string) => Lam
     draw(lampTest) {
       for (const a of assets) {
         const c = lampOf(a.id);
+        const quality = qualityOf(a.id);
         if (!lampTest)
-          for (const lamp of a.andon) setAttr(lamp, "data-on", lamp.dataset.c === c ? "" : null);
+          for (const lamp of a.andon) {
+            const warn = quality && lamp.dataset.c === "a" && c !== "a";
+            setAttr(lamp, "data-on", lamp.dataset.c === c || warn ? "" : null);
+            setAttr(lamp, "data-q", warn ? "" : null);
+          }
         setAttr(a.alarm, "data-on", c === "r" ? "" : null);
         setAttr(a.glow, "data-c", lampTest ? null : c || null);
         setAttr(a.dot, "data-s", c || null);

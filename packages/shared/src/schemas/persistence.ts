@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { LifecycleMaintenanceSchema } from "./asset-model.ts";
 import { FactoryNameSchema } from "./factory.ts";
-import { InputBindingSchema, ProtocolNameSchema } from "./template.ts";
+import { InputBindingsSchema, ProtocolNameSchema } from "./template.ts";
 
 export const PERSISTED_STATE_VERSION = 4 as const;
 
@@ -23,7 +23,7 @@ export const PersistedAssetSchema = z.object({
    * Only what the template entry gave. Flow, medium defaults and the headline come from the
    * current model file when the asset is restored, so editing a model is never stale.
    */
-  inputBindings: z.record(z.string(), InputBindingSchema).optional(),
+  inputBindings: z.record(z.string(), InputBindingsSchema).optional(),
   displayName: z.string().min(1).optional(),
   /** Per-member observation effect state (drift AR value, gap counters, etc.). */
   observationState: z.record(z.string(), z.record(z.string(), z.unknown())).optional().default({}),

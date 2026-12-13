@@ -1,0 +1,100 @@
+---
+title: "Purified water system"
+description: "Test conductivity, TOC, UV lamp aging and loop pump faults in a purified water loop."
+icon: Droplet
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+The system makes purified water with reverse osmosis and electrodeionization. The water goes to a storage tank, and a circulating loop carries it to the kettle and cleaning stations. The loop runs at 12 m³/h and 22 °C by default. The model monitors the water against a 1.3 µS/cm conductivity limit at 25 °C and a 500 ppb TOC limit.
+
+Every week, at hour 72, the loop runs a hot-water sanitization at 80 °C for one hour. It then returns to 22 °C.
+
+## Model test
+
+Ask your agent to run the test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Start an empty factory, spawn a purified water system and trigger a UV lamp aging fault on it. Show me the TOC reading against its 500 ppb limit and how long it takes to recover after the fault clears.
+```
+
+</div>
+
+To run the test yourself, [install Miravo](/docs#install-miravo-yourself) and run these commands in a terminal when the simulator is stopped.
+
+```bash
+miravo start -t none -d
+miravo spawn purified-water-system --id water-001
+miravo inject water-001 uv_lamp_aging
+```
+
+In the Console, open [**Assets**](/docs/console/assets) and select `water-001`. To clear the fault, add `--clear` to the `miravo inject` command.
+
+## Readings and states
+
+| Value | Unit |
+| --- | --- |
+| Run command, loop pump running, sanitization active and availability states | Boolean, states |
+| Operating signal and RO demand | pu |
+| RO production and delivered draw | L/min |
+| Tank level | % |
+| Loop pump speed | % |
+| Loop flow and return flow | m³/h |
+| Loop velocity | m/s |
+| Loop temperature | °C |
+| Pump bearing temperature | °C |
+| Conductivity | µS/cm |
+| TOC | ppb |
+| UV intensity | % |
+| UV lamp hours | h |
+| Electrical power | kW |
+| Lifecycle stage and health | States |
+| Fault flag, count and code | Boolean, count, text |
+
+## Failure modes
+
+- RO membrane fouling. Can occur in the degraded stage. Conductivity rises by 0.9 µS/cm after one hour and stays high until the fault is reset.
+- UV lamp aging. Can occur while UV intensity is below 80 %. TOC rises by 60 % for two hours after a 10-minute ramp.
+- Loop pump bearing fault. Can occur in the degraded stage while the pump runs above 50 % speed. The pump bearing runs 25 °C hotter and the loop flow falls by 10 % for one hour, after a 10-minute delay.
+- Loop pump seizure. Can occur in the critical stage. The pump speed drops to zero 20 seconds after the fault starts.
+
+## Wear and maintenance
+
+Wear advances while the loop pump runs. Loop flow falls and the pump bearing runs hotter as the pump ages.
+
+| Stage | Duration (h) | Main effects |
+| --- | --- | --- |
+| Healthy | 7,000 to 11,000 | None |
+| Early wear | 1,500 to 2,500 | Loop flow ×0.99 |
+| Degraded | 1,000 to 1,800 | Loop flow ×0.96, pump bearing +2 °C |
+| Advanced wear | 400 to 800 | Loop flow ×0.92, pump bearing +4 °C |
+| Critical | 200 to 600 | Loop flow ×0.88, pump bearing +6 °C |
+
+UV intensity falls as the lamp accumulates hours. It reaches 65 % at the rated life, which is 9,000 hours by default.
+
+Use `ResetFault` to clear active faults.
+
+## Connections and settings
+
+Bind `draw_lpm` to the summed demand of the kettle and cleaning stations, or to one source such as the kettle's `water_draw_lpm`. Read actual delivery from `delivered_draw_lpm`. The loop pump caps delivery, and a tank below 5 % reduces it to zero at 2 %. A stopped or seized pump delivers nothing. Without a binding, demand is zero.
+
+Set the RO capacity, the tank volume, the tank low and high levels, the design flow, the loop setpoint, the base conductivity and TOC, and the UV rated life on the model. Use `SetLoopSetpoint` to change the loop temperature. `Start` runs the RO feed, the storage loop and the loop pump. `Stop` ends them and the sanitization cycle.
+
+## Related pages
+
+<Cards>
+  <Card title="Models" href="/docs/models">
+    Find another piece of equipment for your plant.
+  </Card>
+  <Card title="Tags" href="/docs/console/tags">
+    Find the address your client needs to read.
+  </Card>
+  <Card title="Inspect the model" href="/docs/cli/reference#miravo-models-inspect">
+    Look up exact tag names, defaults and faults with `miravo models inspect purified-water-system`.
+  </Card>
+  <Card title="Custom models" href="/docs/core/custom-content">
+    Copy this model into a template and adapt its behavior.
+  </Card>
+</Cards>

@@ -12,8 +12,14 @@ function stateTone(state: string | undefined, faulted: boolean): StatusPillTone 
   return "idle";
 }
 
+const STOPPED = new Set(["stopped", "down_planned", "off_shift"]);
+
+function isStoppedState(state: string | undefined): boolean {
+  return state !== undefined && STOPPED.has(state.replace(/ /g, "_"));
+}
+
 function stateLabel(state: string | undefined): string {
   return state ? state.replace(/_/g, " ") : "–";
 }
 
-export { stateLabel, stateTone };
+export { isStoppedState, stateLabel, stateTone };

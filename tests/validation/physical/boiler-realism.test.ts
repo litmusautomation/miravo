@@ -224,8 +224,61 @@ describe("Boiler: Steady State at 65% Firing", () => {
     runTicks(scheduler, 200);
     const fuel = collect(scheduler, graph, id, "fuel_flow", 200);
     const med = median(fuel);
-    expect(med).toBeGreaterThan(1.5);
-    expect(med).toBeLessThan(3.0);
+    // 500 kW x 0.65 / (0.92 x 10 kWh/m3) = 35.3 m3/h
+    expect(med).toBeGreaterThan(34);
+    expect(med).toBeLessThan(36.5);
+  });
+
+  test("fuel flow carries the rated heat: output / efficiency / heating value, totalizer included", async () => {
+    const { graph, runtime, scheduler } = await createBoilerStack(SEED, 1, {
+      rated_output_kw: 200,
+      efficiency: 0.9,
+    });
+    const id = getAssetId(graph);
+    setBoilerFiring(runtime, id, 100);
+    runTicks(scheduler, 300);
+    expect(median(collect(scheduler, graph, id, "fuel_flow", 100))).toBeCloseTo(22.2, 0);
+    const before = getProcessVal(graph, id, "fuel_consumed_total");
+    runTicks(scheduler, 360);
+    const burned = getProcessVal(graph, id, "fuel_consumed_total") - before;
+    expect(burned).toBeGreaterThan(22.2 * 0.1 * 0.97);
+    expect(burned).toBeLessThan(22.2 * 0.1 * 1.03);
+    setBoilerFiring(runtime, id, 20);
+    runTicks(scheduler, 300);
+    expect(median(collect(scheduler, graph, id, "fuel_flow", 100))).toBeCloseTo(4.4, 0);
+    scheduler.stop();
+  });
+
+  test("the widest allowed boiler (5,000 kW, 0.5 efficiency, 8 kWh/m3) reports its 1,250 m3/h unclipped", async () => {
+    const { graph, runtime, scheduler } = await createBoilerStack(SEED, 1, {
+      rated_output_kw: 5000,
+      efficiency: 0.5,
+      fuel_heating_value_kwh_m3: 8,
+    });
+    const id = getAssetId(graph);
+    setBoilerFiring(runtime, id, 100);
+    runTicks(scheduler, 300);
+    const flow = median(collect(scheduler, graph, id, "fuel_flow", 100));
+    expect(flow).toBeGreaterThan(1200);
+    expect(flow).toBeLessThan(1300);
+    scheduler.stop();
+  });
+
+  test("the fuel totalizer keeps counting past the old 1,000,000 m3 cap", async () => {
+    const { graph, runtime, scheduler } = await createBoilerStack(SEED, 1000, {
+      rated_output_kw: 5000,
+      efficiency: 0.5,
+      fuel_heating_value_kwh_m3: 8,
+    });
+    const id = getAssetId(graph);
+    setBoilerFiring(runtime, id, 100);
+    // 1,250 m3/h for 3,600,000 simulated seconds (3,600 ticks of 1,000 s) burns 1.25 million m3
+    runTicks(scheduler, 3600);
+    const total = getProcessVal(graph, id, "fuel_consumed_total");
+    expect(total).toBeGreaterThan(1_100_000);
+    runTicks(scheduler, 360);
+    expect(getProcessVal(graph, id, "fuel_consumed_total")).toBeGreaterThan(total + 100_000);
+    scheduler.stop();
   });
 
   test("flue gas temperature in realistic range", async () => {

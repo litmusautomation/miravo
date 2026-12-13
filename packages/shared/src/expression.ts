@@ -15,7 +15,7 @@ import { MiravoError } from "./errors.ts";
  *   primary := NUMBER | REF | CALL | "(" expr ")"
  *   REF     := "$param." NAME | "$port." NAME | "$prev." NAME | NAME
  *   CALL    := ("min" | "max") "(" expr ("," expr)+ ")" | "clamp" "(" expr "," expr "," expr ")"
- *            | "sqrt" "(" expr ")" | "pow" "(" expr "," expr ")"
+ *            | "sqrt" "(" expr ")" | "floor" "(" expr ")" | "pow" "(" expr "," expr ")"
  *   NAME    := [A-Za-z_][A-Za-z0-9_]*
  */
 
@@ -38,7 +38,7 @@ export type ExpressionNode =
       readonly args: readonly ExpressionNode[];
     };
 
-export type ExpressionFunction = "min" | "max" | "clamp" | "sqrt" | "pow";
+export type ExpressionFunction = "min" | "max" | "clamp" | "sqrt" | "floor" | "pow";
 
 /** Looks up each kind of reference as a number. Implementations throw on missing values. */
 export interface ExpressionResolver {
@@ -81,6 +81,7 @@ const FUNCTION_ARITY: Readonly<
   },
   clamp: { min: 3, max: 3, usage: "clamp(x, lo, hi) takes exactly 3 arguments" },
   sqrt: { min: 1, max: 1, usage: "sqrt(x) takes exactly 1 argument" },
+  floor: { min: 1, max: 1, usage: "floor(x) takes exactly 1 argument" },
   pow: { min: 2, max: 2, usage: "pow(base, exponent) takes exactly 2 arguments" },
 };
 
@@ -161,7 +162,7 @@ function tokenize(source: string): Token[] {
         source,
         column,
         `unexpected character "${ch}".`,
-        "Use only numbers, + - * /, parentheses, min/max/clamp/sqrt/pow, and references ($param.X, $port.X, $prev.X, or a member name).",
+        "Use only numbers, + - * /, parentheses, min/max/clamp/sqrt/floor/pow, and references ($param.X, $port.X, $prev.X, or a member name).",
       );
     }
   }
@@ -393,6 +394,8 @@ export function evaluateExpression(node: ExpressionNode, resolver: ExpressionRes
           return Math.min(Math.max(args[0] ?? 0, args[1] ?? 0), args[2] ?? 0);
         case "sqrt":
           return Math.sqrt(args[0] ?? 0);
+        case "floor":
+          return Math.floor(args[0] ?? 0);
         case "pow":
           return (args[0] ?? 0) ** (args[1] ?? 0);
         default: {

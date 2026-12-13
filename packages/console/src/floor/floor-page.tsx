@@ -7,7 +7,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { factoryAssetsHref } from "@/lib/factory-assets-href";
 import { cn } from "@/lib/utils";
-import { useEngineStore } from "@/stores/engine-store";
+import { type RuntimeConnectionState, useEngineStore } from "@/stores/engine-store";
 import { FloorCanvas } from "./floor-canvas";
 import type { AnyFloorEntry } from "./layouts/layout";
 import { hasFloor, loadFloor } from "./layouts/registry";
@@ -26,6 +26,16 @@ const ENGINE_DOT: Readonly<Record<string, string>> = {
 };
 
 const STATUS_MS = 500;
+
+function headerStatus(
+  linkState: RuntimeConnectionState,
+  engineState: string,
+): { readonly label: string; readonly dot: string } {
+  if (linkState === "live")
+    return { label: engineState, dot: ENGINE_DOT[engineState] ?? "bg-muted-foreground/50" };
+  const label = linkState === "booting" ? "connecting" : linkState;
+  return { label: label === "unauthenticated" ? "signed out" : label, dot: "bg-warning" };
+}
 
 function Notice({
   title,
@@ -84,6 +94,8 @@ function TemplateFloor({
   const { feed, line, speed } = useFloorFeed(template);
   const assets = useEngineStore((s) => s.assets);
   const engineState = useEngineStore((s) => s.engineState);
+  const linkState = useEngineStore((s) => s.connectionState);
+  const status = headerStatus(linkState, engineState);
   const resolution = entry.resolve({ template, assets, line });
   const idsKey = resolution.status === "ready" ? JSON.stringify(resolution.ids) : "";
   const stableIds = useMemo(() => (idsKey ? (JSON.parse(idsKey) as object) : null), [idsKey]);
@@ -140,16 +152,10 @@ function TemplateFloor({
           >
             {template.templateName}
           </h1>
-          <span className="flex shrink-0 items-center gap-1.5 pl-1 max-sm:hidden">
-            <span
-              aria-hidden
-              className={cn(
-                "size-1.5 rounded-full",
-                ENGINE_DOT[engineState] ?? "bg-muted-foreground/50",
-              )}
-            />
+          <span className="flex shrink-0 items-center gap-1.5 pl-1">
+            <span aria-hidden className={cn("size-1.5 rounded-full", status.dot)} />
             <span className="text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
-              {engineState}
+              {status.label}
             </span>
           </span>
         </nav>
@@ -219,6 +225,7 @@ function TemplateFloor({
                       assetId={thing.assetId}
                       line={line}
                       basis={entry.statusBasis}
+                      back={entry.tab ?? "Line"}
                       onBack={() => select(null)}
                     />
                   )}

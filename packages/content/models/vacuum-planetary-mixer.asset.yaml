@@ -1,0 +1,455 @@
+schema_version: "2"
+model:
+  name: vacuum-planetary-mixer
+  namespace: com.miravo.industrial.mixer
+  description: "Jacketed planetary mixer and vacuum deaerator for viscous batches."
+
+display:
+  headline: [planetary_speed, vacuum_pressure, product_temperature]
+
+parameters:
+  batch_weight_kg: { type: float, default: 400, min: 50, max: 1000, unit: kg }
+  planetary_rpm: { type: float, default: 45, min: 10, max: 100, unit: rpm }
+  disperser_rpm: { type: float, default: 1000, min: 100, max: 3000, unit: rpm }
+  jacket_setpoint_c: { type: float, default: 25, min: 5, max: 70, unit: degC }
+  vacuum_setpoint_bar: { type: float, default: 0.15, min: 0.05, max: 0.8, unit: bar }
+  # Batch time when the mixer runs on its own clock, with no line cycle bound to cycle_progress.
+  cycle_s: { type: float, default: 3900, min: 600, max: 86400, unit: s }
+
+inputs:
+  chilled_water_supply_temp:
+    default: 7
+    unit: degC
+    description: "Temperature of chilled water available to the jacket."
+  cycle_progress:
+    default: -1
+    unit: pu
+    description: "Share of the current batch elapsed, 0 to 1. In a plant flow bind it to this mixer's own cycle_progress, so charge, dispersion, vacuum and hold follow the lot's cycle. Unbound (-1) the mixer uses its own clock over cycle_s."
+  cycle_length_s:
+    default: -1
+    unit: s
+    description: "Seconds the current batch lasts. Bind it to this mixer's own cycle_length_s with cycle_progress; unbound (-1) the mixer uses cycle_s."
+
+methods:
+  Start:
+    description: "Start the mixer."
+    runtime:
+      type: set-members
+      writes:
+        - { member: run_command, value: true }
+    output_arguments:
+      accepted: { data_type: Boolean, description: "True when accepted." }
+  Stop:
+    description: "Stop the mixer."
+    runtime:
+      type: set-members
+      writes:
+        - { member: run_command, value: false }
+    output_arguments:
+      accepted: { data_type: Boolean, description: "True when accepted." }
+  ResetFault:
+    description: "Clear active faults."
+    runtime: { type: clear-faults }
+    output_arguments:
+      accepted: { data_type: Boolean, description: "True when accepted." }
+  Maintain:
+    description: "Service drives and reset wear."
+    runtime: { type: reset-lifecycle }
+    output_arguments:
+      accepted: { data_type: Boolean, description: "True when accepted." }
+
+members:
+  run_command:
+    kind: variable
+    data_type: Boolean
+    access: readwrite
+    default: true
+  # Fallback clock: the share of cycle_s elapsed. Unused while cycle_progress is bound.
+  cycle_clock:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: integrator
+      initial_value: 0
+      gain: "1 / $param.cycle_s"
+      bias_rate: 0
+      min: 0
+      max: 1
+      wrap: true
+      wrap_at: 1
+      input:
+        generator:
+          type: gate
+          enabled_member: run_command
+          disabled_value: 0
+          input:
+            generator: { type: expression, expression: "1" }
+  # Share of the batch elapsed: the line's cycle when bound (-1 = unbound), else the mixer's own clock.
+  cycle_position:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: expression
+      expression: "clamp(1000 * $port.cycle_progress + 1, 0, 1) * max($port.cycle_progress, 0) + (1 - clamp(1000 * $port.cycle_progress + 1, 0, 1)) * cycle_clock"
+  cycle_span_s:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: s
+    eu_range: [0, 86400]
+    generator:
+      type: expression
+      expression: "clamp(1000 * $port.cycle_progress + 1, 0, 1) * max($port.cycle_length_s, 1) + (1 - clamp(1000 * $port.cycle_progress + 1, 0, 1)) * $param.cycle_s"
+  # The recipe in a 3900 s frame (charge 0-300, planetary mix to 1200, disperse to 2400, deaerate to 3300,
+  # hold to 3600, transfer to 3900), stretched over the real batch.
+  cycle_seconds:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: s
+    eu_range: [0, 3900]
+    generator: { type: expression, expression: "cycle_position * 3900" }
+  batch_phase:
+    kind: variable
+    data_type: Double
+    access: read
+    eu_range: [0, 6]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: expression
+          expression: "1 + clamp(cycle_seconds - 299, 0, 1) + clamp(cycle_seconds - 1199, 0, 1) + clamp(cycle_seconds - 2399, 0, 1) + clamp(cycle_seconds - 3299, 0, 1) + clamp(cycle_seconds - 3599, 0, 1)"
+  # The batch in the vessel: it charges over the first 300 s of the recipe and stays until the batch is
+  # handed over, so a finished batch waiting for the coater is still in the vessel.
+  batch_fraction:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: expression
+      expression: "clamp(cycle_seconds / 300, 0, 1)"
+  batch_weight:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kg
+    eu_range: [0, 1000]
+    generator: { type: expression, expression: "$param.batch_weight_kg * batch_fraction" }
+    observation_effects:
+      - { type: quantize, bits: 14 }
+      - { type: deadband, absolute: 0.2 }
+  planetary_reference:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: rpm
+    eu_range: [0, 100]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator: { type: expression, expression: "$param.planetary_rpm" }
+  planetary_speed:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: rpm
+    eu_range: [0, 100]
+    default: 45
+    generator:
+      type: slew-rate-limiter
+      rate_up: 2
+      rate_down: 1
+      initial_value: 45
+      input: { member: planetary_reference }
+    observation_effects:
+      - { type: quantize, bits: 14 }
+  running:
+    kind: variable
+    data_type: Boolean
+    access: read
+    default: true
+    binding: { type: threshold, member: planetary_speed, operator: ">", threshold: 1 }
+  disperser_reference:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: rpm
+    eu_range: [0, 3000]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: expression
+          expression: "$param.disperser_rpm * clamp(1 - max(batch_phase - 2.5, 2.5 - batch_phase), 0, 0.5) * 2"
+  disperser_speed:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: rpm
+    eu_range: [0, 3000]
+    generator:
+      type: slew-rate-limiter
+      rate_up: 50
+      rate_down: 30
+      initial_value: 0
+      input: { member: disperser_reference }
+    observation_effects:
+      - { type: quantize, bits: 14 }
+  # Builds from 0.1 as the disperser works the batch (3000 s of the recipe frame) and starts over with
+  # the next charge.
+  viscosity_proxy:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: expression
+      expression: "0.1 + 0.9 * clamp((cycle_seconds - 300) / 3000, 0, 1)"
+    observation_effects:
+      - { type: quantize, bits: 14 }
+  planetary_torque:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 2]
+    generator:
+      {
+        type: expression,
+        expression: "(0.15 + batch_fraction * (0.25 + 0.5 * viscosity_proxy)) * planetary_speed / $param.planetary_rpm",
+      }
+    observation_effects:
+      - { type: white_noise, strength: 0.002 }
+      - { type: quantize, bits: 14 }
+  disperser_torque:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 2]
+    generator:
+      {
+        type: expression,
+        expression: "(0.1 + 0.6 * batch_fraction * viscosity_proxy) * disperser_speed / $param.disperser_rpm",
+      }
+    observation_effects:
+      - { type: quantize, bits: 14 }
+  planetary_power:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 30]
+    generator:
+      {
+        type: expression,
+        expression: "15 * planetary_torque * planetary_speed / $param.planetary_rpm",
+      }
+  disperser_power:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 50]
+    generator:
+      {
+        type: expression,
+        expression: "30 * disperser_torque * disperser_speed / $param.disperser_rpm",
+      }
+  vacuum_target:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: bar
+    eu_range: [0, 1.2]
+    generator:
+      {
+        type: expression,
+        expression: "1 - (1 - $param.vacuum_setpoint_bar) * clamp(1 - max(batch_phase - 4, 4 - batch_phase), 0, 1)",
+      }
+  vacuum_pressure:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: bar
+    eu_range: [0, 1.2]
+    generator:
+      type: first-order-lag
+      tau: 90
+      initial_value: 1
+      gain: 1
+      bias: 0
+      input: { member: vacuum_target }
+    observation_effects:
+      - { type: white_noise, strength: 0.002 }
+      - { type: quantize, bits: 14 }
+  jacket_target:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [0, 100]
+    generator:
+      {
+        type: expression,
+        expression: "max($port.chilled_water_supply_temp, $param.jacket_setpoint_c - 2)",
+      }
+  jacket_temperature:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [0, 100]
+    generator:
+      type: first-order-lag
+      tau: 120
+      initial_value: 23
+      gain: 1
+      bias: 0
+      input: { member: jacket_target }
+    observation_effects:
+      - { type: quantize, bits: 14 }
+  product_target:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [0, 120]
+    generator:
+      {
+        type: expression,
+        expression: "jacket_temperature + 8 * planetary_torque + 5 * disperser_torque",
+      }
+  product_temperature:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [0, 120]
+    generator:
+      type: first-order-lag
+      tau: 600
+      initial_value: 25
+      gain: 1
+      bias: 0
+      input: { member: product_target }
+    observation_effects:
+      - { type: white_noise, strength: 0.001, scale: 100 }
+      - { type: quantize, bits: 14 }
+      - { type: deadband, absolute: 0.05 }
+  hold_seconds:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: s
+    eu_range: [0, 14400]
+    generator:
+      type: integrator
+      initial_value: 0
+      gain: 1
+      bias_rate: 0
+      min: 0
+      max: 14400
+      wrap: false
+      input:
+        generator:
+          {
+            type: expression,
+            expression: "clamp(batch_phase - 4, 0, 1) + clamp(1 - batch_phase, 0, 1) * clamp($prev.hold_seconds, 0, 1) - 100 * clamp(1 - max(batch_phase - 1, 1 - batch_phase), 0, 1)",
+          }
+  # Heat the chilled jacket removes: the planetary and disperser shaft power, 90 % of which ends up as heat
+  # in the gel. A chiller reads it as cooling load.
+  jacket_cooling_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 60]
+    generator:
+      type: expression
+      expression: "0.9 * (planetary_power + disperser_power)"
+      min: 0
+      max: 60
+    observation_effects:
+      - { type: white_noise, strength: 0.003, scale: 30 }
+      - { type: quantize, bits: 14 }
+  fault_active:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding: { type: fault-active }
+    default: false
+  health_state:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [healthy, early_wear, degraded, advanced_wear, critical, faulted]
+    binding: { type: health-state }
+    default: healthy
+
+faults:
+  - name: vacuum_leak
+    trigger: { condition: "planetary_speed > 1", rate_per_hour: 0.02 }
+    effects:
+      vacuum_pressure: { offset: 0.4, duration_s: 1800 }
+  - name: gearbox_wear
+    trigger: { lifecycle_stage: degraded, condition: "planetary_speed > 1", rate_per_hour: 0.2 }
+    precursor:
+      duration_s: 600
+      effects: { planetary_torque: { multiplier: 1.1 } }
+    effects: { planetary_torque: { multiplier: 1.3, duration_s: 1800 } }
+  - name: disperser_bearing
+    trigger:
+      { lifecycle_stage: advanced_wear, condition: "disperser_speed > 10", rate_per_hour: 0.2 }
+    precursor:
+      duration_s: 600
+      effects: { disperser_torque: { multiplier: 1.1 } }
+    effects: { disperser_torque: { multiplier: 1.4, duration_s: 1800 } }
+  - name: gearbox_failure
+    production_effect: stop
+    trigger: { lifecycle_stage: critical, rate_per_hour: 0.1 }
+    precursor:
+      duration_s: 300
+      effects: { planetary_torque: { multiplier: 1.2 } }
+    effects: { planetary_speed: { multiplier: 0 } }
+
+lifecycle:
+  running_member: running
+  stages:
+    - { name: healthy, duration_hours: [5000, 9000], effects: {} }
+    - {
+        name: early_wear,
+        duration_hours: [1500, 2500],
+        effects: { planetary_torque: { multiplier: 1.05 } },
+      }
+    - {
+        name: degraded,
+        duration_hours: [700, 1500],
+        effects: { planetary_torque: { multiplier: 1.1 } },
+      }
+    - {
+        name: advanced_wear,
+        duration_hours: [300, 700],
+        effects: { planetary_torque: { multiplier: 1.2 } },
+      }
+    - {
+        name: critical,
+        duration_hours: [200, 500],
+        effects: { planetary_torque: { multiplier: 1.3 } },
+      }

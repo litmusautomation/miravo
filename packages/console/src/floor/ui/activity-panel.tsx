@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import { buttonVariants } from "@/components/ui/button";
 import { AdminRoutes, fetchJSON } from "@/lib/api";
 import { formatSnakeCase } from "@/lib/format";
+import { getErrorMessage } from "@/lib/get-error-message";
 import { queryKeys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
 import {
@@ -14,6 +15,7 @@ import {
   getAssetId,
   isIntegrationEvent,
 } from "@/pages/events-format";
+import { PanelError } from "./status-kit";
 
 const REFRESH_MS = 3_000;
 
@@ -46,10 +48,20 @@ function ActivityPanel({
 
   return (
     <div className="flex flex-col">
+      {query.isError ? (
+        <PanelError
+          title={query.data ? "Events may be out of date" : "Couldn't load events"}
+          message={getErrorMessage(query.error, "The events request failed.")}
+          onRetry={() => void query.refetch()}
+          isRetrying={query.isFetching}
+        />
+      ) : null}
       {events.length === 0 ? (
-        <p className="px-4 py-6 text-xs text-muted-foreground">
-          {query.isPending ? "Loading events…" : "No events yet. Inject a fault to see one here."}
-        </p>
+        query.isError ? null : (
+          <p className="px-4 py-6 text-xs text-muted-foreground">
+            {query.isPending ? "Loading events…" : "No events yet. Inject a fault to see one here."}
+          </p>
+        )
       ) : (
         <ol className="flex flex-col px-2 py-2">
           {events.map((evt) => {

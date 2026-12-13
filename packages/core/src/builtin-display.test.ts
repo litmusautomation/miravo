@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { resolve } from "node:path";
 import type { AssetModel } from "@miravo/shared";
+import { bindingList } from "@miravo/shared";
 import { loadAssetModel, loadTemplate } from "./config-loader.ts";
 
 const contentDir = resolve(import.meta.dir, "..", "..", "content");
@@ -29,22 +30,24 @@ async function couplingsOf(name: string): Promise<readonly string[]> {
           model = await loadAssetModel(resolve(modelsDir, `${assignment.model}.asset.yaml`));
           models.set(assignment.model, model);
         }
-        for (const [port, binding] of Object.entries(assignment.inputs ?? {})) {
-          const def = model.inputs?.[port];
-          if (def?.flow === undefined || binding.pipe === false) continue;
-          if (assignment.id === undefined) {
-            throw new Error(
-              `${name}: ${assignment.model} binds physical port ${port} but has no id`,
+        for (const [port, written] of Object.entries(assignment.inputs ?? {})) {
+          for (const binding of bindingList(written)) {
+            const def = model.inputs?.[port];
+            if (def?.flow === undefined || binding.pipe === false) continue;
+            if (assignment.id === undefined) {
+              throw new Error(
+                `${name}: ${assignment.model} binds physical port ${port} but has no id`,
+              );
+            }
+            const medium = binding.medium ?? def.medium;
+            if (medium === undefined)
+              throw new Error(`${name}: ${assignment.id}.${port} has no medium`);
+            add(
+              def.flow === "in"
+                ? { from: binding.asset, to: assignment.id, medium }
+                : { from: assignment.id, to: binding.asset, medium },
             );
           }
-          const medium = binding.medium ?? def.medium;
-          if (medium === undefined)
-            throw new Error(`${name}: ${assignment.id}.${port} has no medium`);
-          add(
-            def.flow === "in"
-              ? { from: binding.asset, to: assignment.id, medium }
-              : { from: assignment.id, to: binding.asset, medium },
-          );
         }
       }
     }
@@ -169,6 +172,26 @@ const EXPECTED: ReadonlyMap<string, readonly string[]> = new Map([
       "motor-002 -> pump-001 (coolant)",
     ],
   ],
+  [
+    "proveit-kestrel-pharma",
+    [
+      "air-compressor-01 -> air-system-01 (air)",
+      "air-compressor-02 -> air-system-01 (air)",
+      "air-handler-01 -> env-monitor-01 (air)",
+      "air-system-01 -> cartoner-01 (air)",
+      "air-system-01 -> case-packer-01 (air)",
+      "air-system-01 -> pouching-machine-01 (air)",
+      "air-system-01 -> slot-die-coater-01 (air)",
+      "boiler-01 -> air-handler-01 (heat)",
+      "boiler-01 -> kettle-01 (heat)",
+      "gas-meter-01 -> boiler-01 (fuel)",
+      "process-chiller-01 -> curing-room-a-01 (coolant)",
+      "process-chiller-01 -> curing-room-b-01 (coolant)",
+      "process-chiller-01 -> planetary-mixer-01 (coolant)",
+      "process-chiller-01 -> planetary-mixer-02 (coolant)",
+      "purified-water-01 -> kettle-01 (water)",
+    ],
+  ],
 ]);
 
 describe("built-in templates declare the pipework their floors draw", () => {
@@ -182,8 +205,8 @@ describe("built-in templates declare the pipework their floors draw", () => {
 describe("built-in models declare their headline members", () => {
   const names = [...new Bun.Glob("*.asset.yaml").scanSync(modelsDir)].sort();
 
-  test("all 19 models are present", () => {
-    expect(names).toHaveLength(19);
+  test("all 33 models are present", () => {
+    expect(names).toHaveLength(33);
   });
 
   for (const file of names) {

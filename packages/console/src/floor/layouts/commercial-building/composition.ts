@@ -33,8 +33,8 @@ const composeBuilding: Compose<BuildingIds> = (scene) => {
   const drivers = [rtus, chillers, pumps, boilers, fans, gens, zones];
   const lamps = createLamps(scene, (id) => lampOf(feed, id, "availability"));
   const gauges = createGauges(scene, {
-    needle: (name) => chillers.needle(name) ?? boilers.needle(name) ?? 0,
-    bar: (id) => drivers.reduce<number | undefined>((v, d) => v ?? d.bar(id), undefined) ?? 0,
+    needle: (name) => chillers.needle(name) ?? boilers.needle(name),
+    bar: (id) => drivers.reduce<number | undefined>((v, d) => v ?? d.bar(id), undefined),
     alertsHigh: () => true,
     ready: () => true,
   });

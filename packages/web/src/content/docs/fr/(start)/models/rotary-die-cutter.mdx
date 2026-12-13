@@ -1,0 +1,96 @@
+---
+title: "Découpeuse rotative à outil"
+description: "Testez la cadence de découpe, les ruptures de bande et l'usure de l'outil sur une découpeuse rotative."
+icon: Scissors
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+La découpeuse dévide une bobine polymérisée et découpe des patchs à pas fixe avec un outil rotatif contre une enclume. Elle rebobine la matrice, c'est-à-dire les chutes. Le modèle expose les signaux qu'un automate fournit pour une découpeuse, dont le diamètre de bobine. Une épissure apparaît comme un retour brusque au diamètre plein.
+
+Au démarrage, à partir d'une bobine partiellement utilisée, la découpeuse coupe environ 335 patchs par minute à sa vitesse nominale de 50,25 m/min et avec un pas de 150 mm.
+
+## Test du modèle
+
+Demandez à votre agent de lancer le test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance une usine vide, ajoute une découpeuse rotative et déclenche une rupture de bande. Montre-moi la vitesse de bande, la cadence de découpe et l'évolution de la tension de bande au moment de la rupture.
+```
+
+</div>
+
+Pour faire le test vous-même, [installez Miravo](/fr/docs#installer-miravo-vous-même) et lancez ces commandes dans un terminal quand le simulateur est à l'arrêt.
+
+```bash
+miravo start -t none -d
+miravo spawn rotary-die-cutter --id cutter-001
+miravo inject cutter-001 web_break
+```
+
+Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `cutter-001`. Pour annuler le défaut, ajoutez `--clear` à la commande `miravo inject`.
+
+## Mesures et états
+
+| Valeur | Unité |
+| --- | --- |
+| Commande et état de marche | Booléen |
+| Consigne et vitesse de bande | m/min |
+| Cadence de découpe | Comptage par minute |
+| Bande sur bobine et matrice rebobinée | m |
+| Diamètre de dévidage et diamètre de rebobinage de la matrice | mm |
+| Tension de bande | N |
+| Température de l'outil | °C |
+| Pression de l'enclume | bar |
+| Usure de la lame et rebuts de bavures | % |
+| Erreur de repérage | mm |
+| Puissance de l'entraînement | kW |
+| Durée de fonctionnement | h |
+| Étape d'usure, santé et disponibilité | États |
+| Indicateur, nombre et code de défaut | Booléen, nombre, texte |
+
+## Modes de panne
+
+- Usure de l'outil. Peut survenir quand l'usure de la lame dépasse 30 % pendant que la bande défile à plus de 5 m/min. Les rebuts de bavures triplent et l'erreur de repérage augmente de 0,3 mm. Les deux restent élevés jusqu'à l'effacement du défaut.
+- Rupture de bande. Peut survenir quand la tension de bande dépasse 130 N pendant que la bande défile à plus de 5 m/min. La vitesse et la tension de bande tombent à zéro après 2 secondes. L'arrêt dure jusqu'à l'effacement du défaut.
+- Mauvais repérage. Peut survenir à l'étape dégradée, pendant que la bande défile à plus de 5 m/min. L'erreur de repérage augmente de 0,9 mm après 20 secondes, pendant quatre minutes.
+- Grippage du cylindre porte-outil. Peut survenir à l'étape critique. La température de l'outil augmente de 15 °C et la bande s'arrête après 10 secondes. Le défaut n'a pas de fin programmée.
+
+## Usure et maintenance
+
+L'usure progresse avec les heures de fonctionnement. Chaque étape augmente la température de l'outil, la tension de bande et la puissance de l'entraînement.
+
+| Étape | Durée (h) | Effets principaux |
+| --- | --- | --- |
+| Saine | 3 000 à 4 000 | Aucun |
+| Usure précoce | 800 à 1 200 | Pression d'enclume +0,2 bar, température de l'outil +1 °C |
+| Dégradée | 400 à 600 | Pression d'enclume +0,5 bar, température de l'outil +3 °C, tension de bande +15 N, puissance ×1,04 |
+| Usure avancée | 150 à 250 | Pression d'enclume +0,9 bar, température de l'outil +6 °C, tension de bande +30 N, puissance ×1,08 |
+| Critique | 150 à 250 | Température de l'outil +10 °C, tension de bande +45 N, puissance ×1,15 |
+
+`Maintain` monte un outil neuf, rétablit l'étape saine et efface les défauts.
+
+## Raccordements et réglages
+
+Dans un flux d'usine, liez `cycle_progress` au `cycle_progress` de la découpeuse elle-même : la position sur la bobine suit alors la découpe. Une bobine se termine à chaque `1 / rolls_per_unit` d'unité d'entrée : un rack de dix bobines de 427,5 m montre donc dix raccords, un arrêt en cours de bobine garde la position, et la longueur de bobine fixe à la fois le raccord et le diamètre. Sans liaison, la bobine se dévide à la vitesse de bande. Réglez sur le modèle la longueur de bobine, le nombre de bobines par unité, le pas, le diamètre du mandrin, le diamètre plein de la bobine, le diamètre plein de la matrice, la vitesse nominale et la puissance de l'entraînement. Les valeurs par défaut sont une bobine de 1 500 m, une bobine par unité, un pas de 150 mm, un mandrin de 152 mm, une bobine pleine de 1 000 mm, une matrice pleine de 500 mm, 50,25 m/min et 11 kW.
+
+Utilisez `Start` et `Stop` pour lancer et arrêter la découpeuse. `SetSpeed` règle la consigne de vitesse de bande. `ResetFault` efface le défaut une fois la bande réenfilée.
+
+## Pages liées
+
+<Cards>
+  <Card title="Modèles" href="/fr/docs/models">
+    Choisissez un autre équipement pour votre usine.
+  </Card>
+  <Card title="Tags" href="/fr/docs/console/tags">
+    Trouvez l'adresse que votre client doit lire.
+  </Card>
+  <Card title="Inspecter le modèle" href="/fr/docs/cli/reference#miravo-models-inspect">
+    Vérifiez les noms exacts des tags, les valeurs par défaut et les défauts avec `miravo models inspect rotary-die-cutter`.
+  </Card>
+  <Card title="Modèles personnalisés" href="/fr/docs/core/custom-content">
+    Copiez ce modèle dans un template et adaptez son comportement.
+  </Card>
+</Cards>

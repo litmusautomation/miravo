@@ -92,7 +92,7 @@ generator:
 
 ### Expressions
 
-An `expression` can combine values in one formula when a `weighted-sum` would need nested terms. Miravo parses the formula at load time and evaluates it on each substep. The language supports numbers, `+ - * /`, unary minus, parentheses, `min(a, b, ...)`, `max(a, b, ...)`, `clamp(x, lo, hi)`, `sqrt(x)`, and `pow(base, exponent)`.
+An `expression` can combine values in one formula when a `weighted-sum` would need nested terms. Miravo parses the formula at load time and evaluates it on each substep. The language supports numbers, `+ - * /`, unary minus, parentheses, `min(a, b, ...)`, `max(a, b, ...)`, `clamp(x, lo, hi)`, `sqrt(x)`, `floor(x)` and `pow(base, exponent)`. `x - floor(x)` is a sawtooth.
 
 ```yaml
 generator:

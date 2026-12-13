@@ -63,7 +63,7 @@ Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `
 
 ## Raccordements et réglages
 
-Pour une paire service-secours, transmettez l'étage du compresseur de service au groupe de secours. Le groupe seul suppose un refroidissement par air à 35 °C à l'entrée du condenseur. Pour un refroidissement par eau, raccordez la température de départ de la [tour de refroidissement](/fr/docs/models/cooling-tower) au condenseur. Une eau plus froide réduit la pression de refoulement et la puissance du compresseur.
+Reliez `load_demand_kw` à la puissance frigorifique appelée par les consommateurs de la boucle, par exemple le refroidissement de l'enveloppe d'un mélangeur et le froid fourni à une salle de cure ; le groupe additionne les liaisons et porte cette charge en proportion de sa capacité. Sans liaison, il porte la charge de base de la boucle. Pour une paire service-secours, transmettez l'étage du compresseur de service au groupe de secours. Le groupe seul suppose un refroidissement par air à 35 °C à l'entrée du condenseur. Pour un refroidissement par eau, raccordez la température de départ de la [tour de refroidissement](/fr/docs/models/cooling-tower) au condenseur. Une eau plus froide réduit la pression de refoulement et la puissance du compresseur.
 
 ## Pages liées
 

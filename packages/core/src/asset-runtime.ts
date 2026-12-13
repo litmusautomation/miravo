@@ -27,7 +27,6 @@ import type { EventBus } from "./event-bus.ts";
 import type { FaultState, FaultTriggerResult } from "./fault-engine.ts";
 import { createGenerator } from "./generators/index.ts";
 import type { PersistedLifecycleState } from "./lifecycle.ts";
-import { stationMemberDefs } from "./line/members.ts";
 import { forkAssetRng } from "./line/rng.ts";
 import { LineRuntime } from "./line/runtime.ts";
 import type { CompiledMember, CompiledModel } from "./model-compiler.ts";
@@ -425,9 +424,7 @@ class AssetRuntime {
         displayName: options?.displayName ?? id,
         browsePath,
         protocolScope: options?.protocolScope,
-        memberDefs: this.lines.isStation(id)
-          ? stationMemberDefs(compiled.memberDefs)
-          : compiled.memberDefs,
+        memberDefs: this.lines.memberDefsFor(id, compiled.memberDefs),
         methodDefs: compiled.methodDefs,
         templateId: options?.templateId,
         randomFaults: this.#randomFaultsFor(options?.templateId),
@@ -598,9 +595,7 @@ class AssetRuntime {
       displayName: snapshot.displayName ?? snapshot.id,
       browsePath: [...snapshot.browsePath],
       protocolScope: snapshot.protocolScope,
-      memberDefs: this.lines.isStation(snapshot.id)
-        ? stationMemberDefs(compiled.memberDefs)
-        : compiled.memberDefs,
+      memberDefs: this.lines.memberDefsFor(snapshot.id, compiled.memberDefs),
       methodDefs: compiled.methodDefs,
       templateId: snapshot.templateId,
       randomFaults: this.#randomFaultsFor(snapshot.templateId),

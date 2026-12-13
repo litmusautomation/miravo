@@ -1,6 +1,7 @@
 import type { Kit } from "../kit/kit";
 import type { MeridianPoint } from "../kit/lathe-core";
 import type { Plan, Vec3 } from "../kit/types";
+import { hcyl } from "./patch-parts";
 
 const AXIS_Z = 26;
 const SHELL_R = 20;
@@ -14,13 +15,23 @@ export const BOILER_RETURN: Vec3 = [-26, 0, AXIS_Z + SHELL_R + 8];
 export const BOILER_PLAN: Plan = { x: -64, y: -24, w: 140, d: 52, r: 3 };
 
 export const BOILER_STACK_TOP: Vec3 = STACK;
+const BURNER_X1 = SHELL_X0 + SHELL_LEN + 26.6;
+/** The burner's gas inlet flange face, when the boiler is drawn with its gas train nozzle. */
+export const BOILER_GAS_IN: Vec3 = [BURNER_X1 + 6, 0, AXIS_Z + 2];
 
 /**
  * `id` binds the HMI and the pressure dial. `dialFull` is the pressure (bar) at full scale.
  * `flueTop` is the height (local) of the top of a flue the layout carries on from the stack:
- * the stack then stays open at its flange and the plume rises from `flueTop`.
+ * the stack then stays open at its flange and the plume rises from `flueTop`. `gasNozzle` adds the
+ * burner's gas inlet nozzle at `BOILER_GAS_IN` for a layout that pipes gas to it.
  */
-export function boilerSvg(K: Kit, id: string, dialFull: number, flueTop?: number): string {
+export function boilerSvg(
+  K: Kit,
+  id: string,
+  dialFull: number,
+  flueTop?: number,
+  gasNozzle = false,
+): string {
   const { k, G, P, at, S, L, D, slab, cyl, hmi, screws, dial, faceRule } = K;
   const out: string[] = [];
 
@@ -100,6 +111,13 @@ export function boilerSvg(K: Kit, id: string, dialFull: number, flueTop?: number
   out.push(D(G.dotsOf(FB, 4.6, 12.6, 10, P, { all: true }), { size: 0.4 }));
   const bx = SHELL_X0 + SHELL_LEN + 4.6;
   out.push(slab({ x: bx, y: -10, w: 22, d: 20, r: 2 }, AXIS_Z - 12, 22, { tone: "mid" }, 3, 0.5));
+  if (gasNozzle) {
+    const [gx, gy, gz] = BOILER_GAS_IN;
+    out.push(
+      hcyl(K, "x", [BURNER_X1, gy, gz], 1.4, gx - BURNER_X1, { tone: "mid" }),
+      hcyl(K, "x", [gx - 1, gy, gz], 2.4, 1, { tone: "mid" }),
+    );
+  }
   out.push(cyl(bx + 14, -1, 7, AXIS_Z + 10, 5, { tone: "mid" }, 28));
   out.push(L(k.ring(bx + 14, -1, 4.4, AXIS_Z + 15, P, 28), { tone: "lo" }));
   out.push(cyl(bx + 6, -13, 1.4, 4, AXIS_Z - 6, { tone: "mid", crease: "none" }, 12));

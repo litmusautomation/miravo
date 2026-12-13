@@ -1,0 +1,76 @@
+---
+title: "Utility meter"
+description: "Test electric and gas sub-meter readings, including demand and residual load."
+icon: Gauge
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+The utility meter is a revenue or sub-meter for electricity or natural gas. Set the `medium_gas` parameter to choose the medium: `0` reads electricity and is the default, and `1` reads gas.
+
+The metered load is the sum of the consumers bound to the meter plus a residual load. The residual covers the meter's own standby, lighting and unmetered loads, with noise added in proportion to the residual: a meter with no residual adds none. `residual_load_noise_pu` (electricity) and `residual_flow_noise_pu` (gas) are fractional offsets, not kW or m³/h. The meter is a passive instrument. It does not wear and has no fault modes.
+
+## Model test
+
+Ask your agent to run the test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Start an empty factory, spawn a utility meter, connect a 100 kW load to it and show me the power, the energy after one hour and how the demand follows a load step.
+```
+
+</div>
+
+To run the test yourself, [install Miravo](/docs#install-miravo-yourself) and run these commands in a terminal when the simulator is stopped.
+
+```bash
+miravo start -t none -d
+miravo spawn utility-meter --id meter-001
+```
+
+In the Console, open [**Assets**](/docs/console/assets) and select `meter-001`. The meter has no fault to inject.
+
+## Readings and states
+
+| Value | Unit |
+| --- | --- |
+| Active power and demand | kW |
+| Energy | kWh |
+| Power factor | pu |
+| Frequency | Hz |
+| Phase voltages L1, L2 and L3 | V |
+| Phase currents L1, L2 and L3 | A |
+| Gas flow | m³/h |
+| Totalized gas volume | m³ |
+| Gas supply pressure | mbar |
+| Gas supply temperature | °C |
+
+On a gas meter, every electric channel reads zero, including demand, voltage and frequency.
+
+## Failure modes
+
+This model has no failure modes. It is a passive instrument.
+
+## Connections and settings
+
+Bind one or more consumers to the `load_kw` input for an electric meter, or to `load_m3h` for a gas meter. The meter adds the bindings together. Unbound, each input is zero. A consumer that reports amps instead of kW, such as a compressor's motor current, binds to `load_current_a`; the electric meter converts it to power at its nominal voltage and base power factor.
+
+Set the residual load, the nominal voltage and frequency, the base power factor, and the nominal gas pressure and temperature on the model. Demand is the power smoothed by a first-order lag with a 15-minute time constant. It reaches 63 % of a sustained step after 15 minutes, which is not a 15-minute window average. `voltage_wander_v` and `frequency_wander_hz` are offsets from the configured nominal values. A 480 V, 60 Hz plant reads around 480 V and 60 Hz. The defaults are a 15 kW residual, 400 V, 50 Hz, a power factor of 0.9, 21 mbar and 15 °C. For a gas meter, the residual is 2 m³/h.
+
+## Related pages
+
+<Cards>
+  <Card title="Models" href="/docs/models">
+    Find another piece of equipment for your plant.
+  </Card>
+  <Card title="Tags" href="/docs/console/tags">
+    Find the address your client needs to read.
+  </Card>
+  <Card title="Inspect the model" href="/docs/cli/reference#miravo-models-inspect">
+    Look up exact tag names, defaults and faults with `miravo models inspect utility-meter`.
+  </Card>
+  <Card title="Custom models" href="/docs/core/custom-content">
+    Copy this model into a template and adapt its behavior.
+  </Card>
+</Cards>

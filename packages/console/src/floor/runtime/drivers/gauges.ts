@@ -3,9 +3,10 @@ import { $, $$, nums, setAttr } from "../dom";
 import { clamp01, ease } from "../math";
 import { assetOf, type DriverScene } from "./driver";
 
+/** A gauge no rule drives reads `undefined`: it rests at 0 and carries `data-unwired`. */
 interface GaugeRules {
-  needle(name: string, assetId: string): number;
-  bar(assetId: string): number;
+  needle(name: string, assetId: string): number | undefined;
+  bar(assetId: string): number | undefined;
   alertsHigh(assetId: string): boolean;
   ready(): boolean;
 }
@@ -55,7 +56,9 @@ export function createGauges(scene: DriverScene, rules: GaugeRules): Gauges {
     draw(dt, t) {
       const still = scene.reducedMotion();
       for (const nd of needles) {
-        const want = clamp01(rules.needle(nd.id, nd.asset));
+        const raw = rules.needle(nd.id, nd.asset);
+        setAttr(nd.n, "data-unwired", raw === undefined ? "" : null);
+        const want = clamp01(raw ?? 0);
         nd.rate += ((want - nd.v) * 90 - nd.rate * 13) * dt;
         nd.v += nd.rate * dt;
         if (still) nd.v = want;
@@ -75,7 +78,9 @@ export function createGauges(scene: DriverScene, rules: GaugeRules): Gauges {
       }
 
       for (const b of bars) {
-        b.v = ease(b.v, clamp01(rules.bar(b.id)), dt, 0.5, still);
+        const raw = rules.bar(b.id);
+        setAttr(b.n, "data-unwired", raw === undefined ? "" : null);
+        b.v = ease(b.v, clamp01(raw ?? 0), dt, 0.5, still);
         const [x0 = 0, x1 = 0, z0 = 0, z1 = 0] = b.box;
         setAttr(b.n, "d", `M${x0} ${-z1}H${(x0 + (x1 - x0) * b.v).toFixed(2)}V${-z0}H${x0}Z`);
         setAttr(b.n, "data-s", b.v > 0.9 && rules.alertsHigh(b.id) ? "hi" : null);
@@ -84,7 +89,7 @@ export function createGauges(scene: DriverScene, rules: GaugeRules): Gauges {
       if (simT !== lastSample && rules.ready()) {
         lastSample = simT;
         for (const s of sparks) {
-          const v = clamp01(rules.bar(s.id));
+          const v = clamp01(rules.bar(s.id) ?? 0);
           if (!s.hist.length) for (let i = 0; i < 27; i++) s.hist.push(v);
           s.hist.push(v);
           if (s.hist.length > 28) s.hist.shift();

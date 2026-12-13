@@ -1,11 +1,5 @@
 import { basename } from "node:path";
-import {
-  loadAssetModel,
-  loadTemplate,
-  validateTemplateInputs,
-  validateTemplateLifecycle,
-  validateTemplateParameters,
-} from "@miravo/core";
+import { loadAssetModel, loadTemplate, validateTemplateModels } from "@miravo/core";
 import { checkInputBindingUnits } from "@miravo/core/lint/input-units";
 import { bundleRelativePath, runAllRealismRules } from "@miravo/core/lint/realism";
 import type { Diagnostic, ParsedTemplateBundle } from "@miravo/core/lint/types";
@@ -45,11 +39,7 @@ async function lintAction(id: string | undefined, options: LintOptions): Promise
   try {
     const { bundle, source } = await loadParsedTemplateBundle(id);
     const models = new Map(bundle.models.map(({ doc }) => [doc.model.name, doc]));
-    const parameterIssues = [
-      ...validateTemplateParameters(bundle.entry.doc, models, bundle.entry.path),
-      ...validateTemplateInputs(bundle.entry.doc, models, bundle.entry.path),
-      ...validateTemplateLifecycle(bundle.entry.doc, models, bundle.entry.path),
-    ];
+    const parameterIssues = validateTemplateModels(bundle.entry.doc, models, bundle.entry.path);
     const diagnostics: Diagnostic[] = [
       ...parameterIssues.map((issue) => ({
         file: bundleRelativePath(bundle.bundleRoot, bundle.entry.path),

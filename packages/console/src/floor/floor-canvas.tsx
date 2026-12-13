@@ -2,11 +2,13 @@ import { MaximizeIcon, MinusIcon, PlusIcon } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { useEngineStore } from "@/stores/engine-store";
+import { AlarmChips } from "./alarm-chips";
 import "./floor.css";
 import "./floor-states.css";
 import "./floor-water.css";
 import "./floor-utilities.css";
 import "./floor-building.css";
+import "./floor-patch.css";
 import type { FloorLayout, FloorThing } from "./layouts/layout";
 import { FloorKitProvider } from "./machines/markup";
 import { createFloorRuntime, debugHandle, type FloorRuntime } from "./runtime";
@@ -164,6 +166,7 @@ function FloorCanvas<Ids>({
     (assets.find((a) => a.id === t.assetId)?.activeFaults ?? []).map((fault) => ({
       thing: t,
       fault,
+      quality: runtime?.status(t.key)[2]?.includes(fault) ?? false,
     })),
   );
 
@@ -205,32 +208,11 @@ function FloorCanvas<Ids>({
         </FloorKitProvider>
       </svg>
 
-      <div className="pointer-events-none absolute inset-x-3 top-3 flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+      <div className="pointer-events-none absolute inset-x-3 top-3 bottom-20 flex flex-wrap content-start items-start justify-between gap-x-3 gap-y-2">
         <p className="pt-1 pl-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
           Floor <span className="text-primary">·</span> {caption}
         </p>
-        {alarms.length > 0 ? (
-          <ul className="pointer-events-auto ml-auto flex max-w-full flex-col items-end gap-1.5">
-            {alarms.map(({ thing, fault }) => (
-              <li key={`${thing.key}:${fault}`}>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onSelect(thing.key);
-                  }}
-                  className="flex max-w-full items-center gap-2 rounded-[var(--miravo-radius-pill)] border border-destructive/40 bg-background/90 px-2.5 py-1 text-[11px] text-destructive outline-none transition-colors hover:border-destructive/70 focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-destructive" />
-                  <span className="shrink-0 font-medium">{thing.name}</span>
-                  <span className="min-w-0 truncate font-mono text-[10px] opacity-80">
-                    {fault.replace(/_/g, " ")}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : null}
+        <AlarmChips alarms={alarms} onSelect={onSelect} />
       </div>
 
       {tag ? (
@@ -270,7 +252,9 @@ function FloorCanvas<Ids>({
           setKeyFocus(key);
           const frame = frameRef.current;
           const svg = svgRef.current;
-          setTag(key && frame && svg ? tagPosition(frame, svg, key) : null);
+          const next = key && frame && svg ? tagPosition(frame, svg, key) : null;
+          setTag(next);
+          if (key && frame && next && !inside(next.box, frame)) runtime?.view.flyTo(key);
         }}
         onActivate={(key) => {
           onSelect(key);
@@ -298,6 +282,15 @@ function FloorCanvas<Ids>({
         </ViewButton>
       </div>
     </section>
+  );
+}
+
+function inside(box: TagState["box"], frame: HTMLElement): boolean {
+  return (
+    box.left >= 0 &&
+    box.top >= 0 &&
+    box.left + box.width <= frame.clientWidth &&
+    box.top + box.height <= frame.clientHeight
   );
 }
 

@@ -137,7 +137,10 @@ function FactoryTemplateCard({
           <CatalogTemplateGlyph id={template.templateId} className="size-5" />
         </div>
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <h2 className="truncate font-heading text-sm font-semibold uppercase tracking-wide">
+          <h2
+            title={template.templateName}
+            className="truncate font-heading text-sm font-semibold uppercase tracking-wide"
+          >
             {template.templateName}
           </h2>
           <span className="truncate font-mono text-[10px] text-muted-foreground">
@@ -157,7 +160,10 @@ function FactoryTemplateCard({
       </header>
 
       {description ? (
-        <p className="line-clamp-2 text-pretty text-xs leading-relaxed text-muted-foreground">
+        <p
+          title={description}
+          className="line-clamp-2 text-pretty text-xs leading-relaxed text-muted-foreground"
+        >
           {description}
         </p>
       ) : null}

@@ -2,7 +2,7 @@
 
 Choose one of two ways to show a running factory:
 
-- **Built-in templates** (`smart-factory`, `water-treatment`, `district-heating`, `pharma-cleanroom`, `backup-power`, `commercial-building`) have a hand-drawn live floor in the console: `http://127.0.0.1:<admin-port>/floor/<templateId>`. Give that link.
+- **Built-in templates** (`smart-factory`, `water-treatment`, `district-heating`, `pharma-cleanroom`, `backup-power`, `commercial-building`, `proveit-kestrel-pharma`) have a hand-drawn live floor in the console: `http://127.0.0.1:<admin-port>/floor/<templateId>`. Give that link.
 - **Every other template** gets a plant-kit view only when the user asks to see or watch it.
 
 Keep the factory running while anyone watches (SKILL.md step 8). For a non-built-in template, “can I see it / show me” means build and open the kit in this turn; Console alone or a follow-up offer does not fulfill the request.
@@ -36,7 +36,7 @@ After adding or changing faults or methods, update the existing view's inspector
 
 ## What the view shows comes from the plant model
 
-Miravo owns the data; the view never computes or fakes plant values, states, counts or faults. Connections are what the template declares: input bindings with physical `flow` ports, and `pipes:` entries (drawn dotted, not simulated). When adding a parallel machine, declare `pipes:` from its shared upstream to it and from it to shared downstream equipment. Engine lines are serial only: the split is declared, not simulated. These are dotted, labeled “declared, not simulated”; they do not add engine material flow. Equipment with neither has no pipe in the view. When a real pipe is missing, fix the template (declare the port or the pipe), not the view. Moving flow appears only where the meter on that connection reads above zero, or, between a production line's stations (taken from the engine's line order), while the upstream station runs. Stopped equipment and declared pipes stay still.
+Miravo owns the data; the view never computes or fakes plant values, states, counts or faults. Connections are what the template declares: input bindings with physical `flow` ports, and `pipes:` entries (drawn dotted, not simulated). Use `pipes:` to draw connections from shared upstream equipment to parallel machines and onward. These pipes are dotted and labeled “declared, not simulated”. Use [plant flows](production-lines.md#plant-flows-lots-pools-holds) for simulated material splits; the kit does not infer pipes from a flow's `from` graph. Equipment with neither has no pipe in the view. When a real pipe is missing, fix the template (declare the port or the pipe), not the view. Moving flow appears only where the meter on that connection reads above zero, or, between a production line's stations (taken from the engine's line order), while the upstream station runs. Stopped equipment and declared pipes stay still.
 
 ## Other tools
 

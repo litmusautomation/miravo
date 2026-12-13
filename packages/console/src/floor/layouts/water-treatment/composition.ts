@@ -24,8 +24,8 @@ const composeWater: Compose<WaterIds> = (scene) => {
   const drivers = [pumps, blowers, mixers, tanks];
   const lamps = createLamps(scene, (id) => lampOf(feed, id, "availability"));
   const gauges = createGauges(scene, {
-    needle: (name) => blowers.needle(name) ?? 0,
-    bar: (id) => drivers.reduce<number | undefined>((v, d) => v ?? d.bar(id), undefined) ?? 0,
+    needle: (name) => blowers.needle(name),
+    bar: (id) => drivers.reduce<number | undefined>((v, d) => v ?? d.bar(id), undefined),
     alertsHigh: () => true,
     ready: () => true,
   });

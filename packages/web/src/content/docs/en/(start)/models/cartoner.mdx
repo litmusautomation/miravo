@@ -1,0 +1,98 @@
+---
+title: "Cartoner"
+description: "Test carton rate, glue temperature and vacuum loss on a hot-melt cartoner."
+icon: Box
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+The cartoner picks flat carton blanks from a magazine with vacuum. It folds and glues the closure with hot melt, packs a set number of pouches into each carton and checkweighs every carton. The model exposes the PLC signals of a cartoner, including the blank magazine level, the blank pick vacuum and the glue temperature.
+
+At boot it packs 12 pouches into each carton at about 27.9 cartons a minute.
+
+## Model test
+
+Ask your agent to run the test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Start an empty factory, spawn a cartoner and trigger a vacuum loss on it. Show me the blank pick vacuum, the carton rate and how long the cartoner stays stopped.
+```
+
+</div>
+
+To run the test yourself, [install Miravo](/docs#install-miravo-yourself) and run these commands in a terminal when the simulator is stopped.
+
+```bash
+miravo start -t none -d
+miravo spawn cartoner --id carton-001
+miravo inject carton-001 vacuum_loss
+```
+
+In the Console, open [**Assets**](/docs/console/assets) and select `carton-001`. To clear the fault, add `--clear` to the `miravo inject` command.
+
+## Readings and states
+
+| Value | Unit |
+| --- | --- |
+| Run command and running state | Boolean |
+| Rate setpoint, cartons per minute and pouches packed per minute | Count per minute |
+| Glue setpoint and glue temperature | °C |
+| Blank magazine level and magazine used | % |
+| Blank pick vacuum | kPa |
+| Closure reject, weigh reject, code reject and code print quality | % |
+| Carton weight and expected carton weight | g |
+| Pouch weight and carton tare | g |
+| Pouches in the carton | Count |
+| Partial pack | Boolean |
+| Partial packs total | Count |
+| Runtime | h |
+| Electrical power | kW |
+| Air demand | cfm |
+| Lifecycle stage, health and availability | States |
+| Fault flag, count and code | Boolean, count, text |
+
+## Failure modes
+
+- Blank misfeed. Can occur while the cartoner runs faster than 5 cartons a minute. Carton output stops for three minutes after a three-second delay.
+- Glue temperature low. Can occur while the cartoner runs faster than 5 cartons a minute. The glue runs 25 °C cold for five minutes after a one-minute delay.
+- Vacuum loss. Can occur in the degraded stage while the cartoner runs faster than 5 cartons a minute. The blank pick vacuum falls to 30 % of its value and carton output stops for five minutes.
+- Cam drive failure. Can occur in the critical stage. Carton output stops after 10 seconds and the blank pick vacuum halves.
+
+## Wear and maintenance
+
+Wear advances with runtime hours. Vacuum falls and closure rejects rise as the cups and pump age.
+
+| Stage | Duration (h) | Main effects |
+| --- | --- | --- |
+| Healthy | 3,000 to 4,000 | None |
+| Early wear | 800 to 1,200 | Blank pick vacuum −1 kPa |
+| Degraded | 400 to 600 | Blank pick vacuum −3 kPa, closure reject +0.1 % |
+| Advanced wear | 150 to 250 | Blank pick vacuum −6 kPa, closure reject +0.3 % |
+| Critical | 150 to 250 | Blank pick vacuum −12 kPa, closure reject +0.6 % |
+
+`Maintain` replaces the vacuum cups, services the pump, restores the healthy stage and clears faults.
+
+## Connections and settings
+
+Bind `product_id`, `cycle_input_units` and `short_cycles` to the cartoner's own members of the same names in a plant flow. The product's patch format then sets the checkweigher's target, and a short last carton is checked against its own pouch count and flagged as a partial pack, apart from the full cartons. The partial pack total is the flow's count of short cartons: each is counted once when its cycle completes, so back-to-back short lots and cycles that fall between two publications all count, and a pack that QA later rejects still counts (the machine packed it short). The machine draws about 1.9 kW stopped, for the controls and the glue heater, and 5.3 kW at the default carton rate. The target is derived, not set: the patch area of the product's format, the coat weight less the drying loss, the backing film and liner, and the foil pouch make a pouch, and the carton board is the tare. Set the pouches per carton, the four patch areas, the format product-id bitmasks (bit n is product id n, for ids up to 52; a larger id packs the large format), the coat weight, the drying loss, the film, foil and board weights on the model. The defaults are 12 pouches per carton, a 140 cm² patch, 312 g/m² coat with 10 % dried off, 150 g/m² of films, 85 g/m² of foil, 300 g/m² of board and a 180 °C glue setpoint: a 123.5 g carton. Unbound, every carton is a full carton of the large format.
+
+Use `Start` and `Stop` to run the cartoner. `SetRate` sets the carton rate. `SetGlueSetpoint` sets the glue temperature. `ResetFault` clears the fault after the blank magazine is checked.
+
+## Related pages
+
+<Cards>
+  <Card title="Models" href="/docs/models">
+    Find another piece of equipment for your plant.
+  </Card>
+  <Card title="Tags" href="/docs/console/tags">
+    Find the address your client needs to read.
+  </Card>
+  <Card title="Inspect the model" href="/docs/cli/reference#miravo-models-inspect">
+    Look up exact tag names, defaults and faults with `miravo models inspect cartoner`.
+  </Card>
+  <Card title="Custom models" href="/docs/core/custom-content">
+    Copy this model into a template and adapt its behavior.
+  </Card>
+</Cards>

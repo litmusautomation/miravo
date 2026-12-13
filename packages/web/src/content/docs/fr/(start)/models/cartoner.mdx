@@ -1,0 +1,98 @@
+---
+title: "Cartonneuse"
+description: "Testez la cadence des cartons, la température de la colle et la perte de vide sur une cartonneuse à colle thermofusible."
+icon: Box
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+La cartonneuse prélève des flans de carton à plat dans un magasin par dépression. Elle plie et colle la fermeture à chaud, puis range un nombre fixe de poches dans chaque carton et pèse chaque carton. Le modèle expose les signaux d'automate d'une cartonneuse : niveau du magasin de flans, dépression de prise des flans et température de la colle.
+
+Au démarrage, elle range 12 poches par carton à environ 27,9 cartons par minute.
+
+## Test du modèle
+
+Demandez à votre agent de lancer le test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance une usine vide, ajoute une cartonneuse et déclenche une perte de vide. Montre-moi la dépression de prise des flans, la cadence des cartons et la durée pendant laquelle la cartonneuse reste à l'arrêt.
+```
+
+</div>
+
+Pour faire le test vous-même, [installez Miravo](/fr/docs#installer-miravo-vous-même) et lancez ces commandes dans un terminal quand le simulateur est à l'arrêt.
+
+```bash
+miravo start -t none -d
+miravo spawn cartoner --id carton-001
+miravo inject carton-001 vacuum_loss
+```
+
+Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `carton-001`. Pour annuler le défaut, ajoutez `--clear` à la commande `miravo inject`.
+
+## Mesures et états
+
+| Valeur | Unité |
+| --- | --- |
+| Commande et état de marche | Booléen |
+| Consigne de cadence, cartons par minute et poches rangées par minute | Comptage par minute |
+| Consigne et température de la colle | °C |
+| Niveau du magasin de flans et consommation du magasin | % |
+| Dépression de prise des flans | kPa |
+| Rebuts de fermeture, rebuts de pesée, rebuts de code et qualité d'impression du code | % |
+| Poids du carton et poids attendu | g |
+| Poids d'une poche et tare du carton | g |
+| Poches dans le carton | Nombre |
+| Colisage partiel | Booléen |
+| Total des colisages partiels | Nombre |
+| Durée de fonctionnement | h |
+| Puissance électrique | kW |
+| Demande d'air | cfm |
+| Étape d'usure, santé et disponibilité | États |
+| Indicateur, nombre et code de défaut | Booléen, nombre, texte |
+
+## Modes de panne
+
+- Alimentation défaillante des flans. Peut survenir quand la cartonneuse tourne à plus de 5 cartons par minute. La sortie des cartons s'arrête pendant trois minutes, après un délai de trois secondes.
+- Colle trop froide. Peut survenir quand la cartonneuse tourne à plus de 5 cartons par minute. La colle fonctionne 25 °C plus froide pendant cinq minutes, après un délai d'une minute.
+- Perte de vide. Peut survenir à l'étape dégradée, quand la cartonneuse tourne à plus de 5 cartons par minute. La dépression de prise tombe à 30 % de sa valeur et la sortie des cartons s'arrête pendant cinq minutes.
+- Panne de l'entraînement à came. Peut survenir à l'étape critique. La sortie des cartons s'arrête après 10 secondes et la dépression de prise est divisée par deux.
+
+## Usure et maintenance
+
+L'usure progresse avec les heures de fonctionnement. La dépression baisse et les rebuts de fermeture augmentent à mesure que les ventouses et la pompe vieillissent.
+
+| Étape | Durée (h) | Effets principaux |
+| --- | --- | --- |
+| Saine | 3 000 à 4 000 | Aucun |
+| Usure précoce | 800 à 1 200 | Dépression de prise −1 kPa |
+| Dégradée | 400 à 600 | Dépression de prise −3 kPa, rebuts de fermeture +0,1 % |
+| Usure avancée | 150 à 250 | Dépression de prise −6 kPa, rebuts de fermeture +0,3 % |
+| Critique | 150 à 250 | Dépression de prise −12 kPa, rebuts de fermeture +0,6 % |
+
+`Maintain` remplace les ventouses, entretient la pompe, rétablit l'étape saine et efface les défauts.
+
+## Raccordements et réglages
+
+Dans un flux d'usine, liez `product_id`, `cycle_input_units` et `short_cycles` aux membres du même nom de la cartonneuse elle-même. Le format de patch du produit fixe alors la cible du contrôle pondéral, et un dernier carton court est contrôlé contre son propre nombre de poches et signalé comme colisage partiel, à part des cartons pleins. Le total de colisages partiels est le décompte du flux des cartons courts : chacun est compté une fois à la fin de son cycle, donc des lots courts consécutifs et des cycles tombant entre deux publications comptent tous, et un colis que la qualité rejette ensuite compte encore (la machine l'a emballé court). La machine absorbe environ 1,9 kW à l'arrêt, pour la commande et la résistance de colle, et 5,3 kW à la cadence de cartons par défaut. La cible est calculée, pas réglée : la surface de patch du format du produit, le poids de dépôt moins la perte au séchage, le film support et le liner, et la poche en aluminium font une poche, et le carton fournit la tare. Réglez sur le modèle le nombre de poches par carton, les quatre surfaces de patch, les masques de binaire des identifiants de produit par format (le bit n est l'identifiant de produit n, jusqu'à l'identifiant 52 ; un identifiant plus grand emballe le grand format), le poids de dépôt, la perte au séchage et les poids de films, d'aluminium et de carton. Les valeurs par défaut sont 12 poches par carton, un patch de 140 cm², un dépôt de 312 g/m² dont 10 % sèchent, 150 g/m² de films, 85 g/m² d'aluminium, 300 g/m² de carton et une consigne de colle de 180 °C : un carton de 123,5 g. Sans liaison, chaque carton est un carton plein du grand format.
+
+Utilisez `Start` et `Stop` pour lancer et arrêter la cartonneuse. `SetRate` règle la cadence des cartons. `SetGlueSetpoint` règle la température de la colle. `ResetFault` efface le défaut une fois le magasin de flans vérifié.
+
+## Pages liées
+
+<Cards>
+  <Card title="Modèles" href="/fr/docs/models">
+    Choisissez un autre équipement pour votre usine.
+  </Card>
+  <Card title="Tags" href="/fr/docs/console/tags">
+    Trouvez l'adresse que votre client doit lire.
+  </Card>
+  <Card title="Inspecter le modèle" href="/fr/docs/cli/reference#miravo-models-inspect">
+    Vérifiez les noms exacts des tags, les valeurs par défaut et les défauts avec `miravo models inspect cartoner`.
+  </Card>
+  <Card title="Modèles personnalisés" href="/fr/docs/core/custom-content">
+    Copiez ce modèle dans un template et adaptez son comportement.
+  </Card>
+</Cards>

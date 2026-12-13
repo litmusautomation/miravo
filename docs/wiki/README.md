@@ -4,7 +4,7 @@ Architecture reference for contributors and agents: what each component does, it
 
 | File                                                                                   | Domain                                                                                         |
 | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| [`01-core-engine.md`](01-core-engine.md)                                               | Engine, scheduler tick pipeline, generators, line layer, persistence, invariants.              |
+| [`01-core-engine.md`](01-core-engine.md)                                               | Engine, scheduler tick pipeline, generators, serial lines, plant flows and lot tracking, persistence.              |
 | [`02-mqtt-adapter.md`](02-mqtt-adapter.md)                                             | MQTT adapter: delta-driven publish, retain/tombstones, backpressure.                           |
 | [`03-opcua-adapter.md`](03-opcua-adapter.md)                                           | OPC UA address space, write path, lifecycle.                                                   |
 | [`04-cli.md`](04-cli.md)                                                               | CLI structure, start/detach/shutdown flow, Console and Litmus Edge integration notes, release. |
@@ -15,7 +15,7 @@ Architecture reference for contributors and agents: what each component does, it
 | [`09-modbus-adapter.md`](09-modbus-adapter.md)                                         | Modbus register allocation, framing, exception policy.                                         |
 | [`11-sparkplug-adapter.md`](11-sparkplug-adapter.md) | Sparkplug B Edge Node, MQTT session, commands and UTC timestamps. |
 | [`12-s7-adapter.md`](12-s7-adapter.md) | Classic S7 native server, durable DB allocation and validated writes. |
-| [`13-floor.md`](13-floor.md) | Floors: the six hand-built console floors, the display, flow and pipe data every template declares, and connections. |
+| [`13-floor.md`](13-floor.md) | Floors: the seven hand-built console floors, the display, flow and pipe data every template declares, and connections. |
 | [`diagrams/`](diagrams/README.md)                                                      | Mermaid diagrams per domain.                                                                   |
 
 Update the relevant page and diagram in the same change that alters behavior. Keep pages architecture-level: no per-PR history, no exhaustive flag lists.

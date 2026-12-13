@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { formatAssetName, formatIdentifierDisplay, matchesAssetFilter } from "@/lib/format";
+import {
+  formatAssetName,
+  formatCount,
+  formatIdentifierDisplay,
+  matchesAssetFilter,
+} from "@/lib/format";
 
 describe("asset labels", () => {
   test("formats plain asset ids", () => {
@@ -23,5 +28,11 @@ describe("asset labels", () => {
     expect(matchesAssetFilter("smart-factory-motor-001", "smart factory")).toBe(true);
     expect(matchesAssetFilter("smart-factory-motor-001", "motor-001")).toBe(true);
     expect(matchesAssetFilter("smart-factory-motor-001", "sf motor")).toBe(false);
+  });
+
+  test("counts take a singular noun only for exactly one", () => {
+    expect(formatCount(1, "asset")).toBe("1 asset");
+    expect(formatCount(0, "asset")).toBe("0 assets");
+    expect(formatCount(2, "line")).toBe("2 lines");
   });
 });

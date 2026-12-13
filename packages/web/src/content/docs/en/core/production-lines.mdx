@@ -1,6 +1,6 @@
 ---
 title: Production lines
-description: Serial material flow, station states, production signals, and OEE inputs for assets in a template line.
+description: Serial material flow, plant flows with lots, station states, production signals, and OEE inputs for assets in a template.
 ---
 
 import { Card, Cards } from "fumadocs-ui/components/card";
@@ -17,7 +17,7 @@ Build a machining line with a CNC spindle followed by a wash conveyor. Give the 
 
 </div>
 
-To define the line yourself, use a `flow` block. Parts move one-to-one through a fixed series of stations from an unlimited source to a sink. The flow tracks finished parts and scrap. Routing, joining, bills of materials and component consumption are outside its scope. Each station references a unique explicit assignment `id` in the same line. That assignment must have `count: 1`. Other assets stay independent of the material flow.
+To define the line yourself, use a `flow` block. Parts move one-to-one through a fixed series of stations from an unlimited source to a sink. The flow tracks finished parts and scrap. Routing, joining, bills of materials and component consumption are outside its scope; for routing and lots, use a [plant flow](#plant-flows). Each station references a unique explicit assignment `id` in the same line. That assignment must have `count: 1`. Other assets stay independent of the material flow.
 
 ```yaml
 areas:
@@ -121,6 +121,125 @@ MQTT and OPC UA publish every injected member. Modbus appends the numeric ones i
 A station loaded at runtime publishes a complete initial snapshot, with zero counters and timers, in the next tick delta. Writing Start to a stopped station is corrected in the actual `run_command` and in the published delta.
 
 To remove a line, unload its template with `miravo unload <template>` or from the Console. `miravo remove` rejects individual stations. A runtime load checks for explicit-ID collisions and injected-member conflicts first, and a failed load rolls back without reserving station IDs. Reloading one line leaves the `run_id` of other lines unchanged. Litmus Edge exports use the same generated names as the runtime, so explicit IDs do not advance the prefix counters.
+
+## Plant flows
+
+A plant flow moves lots of material through machines across areas and lines. It is opt-in: a template without a top-level `flows` list behaves as before, and its line stations publish exactly the members above. Use a flow for parallel machines, splits, merges, timed holds such as a curing room, and lab release. Serial joins, bills of materials and ERP records are outside its scope.
+
+A flow lists `products`, a `schedule`, and `stages`. A stage names its `stations`: explicit assignment ids with `count: 1`. A station belongs to one stage of one flow and to no line `flow`. Several stations in a `batch` stage form a parallel pool that shares one input buffer. A `rate` stage runs exactly one station: model parallel rate lines as sibling stages with the same `from`. The router chooses a sibling for each handoff, not for the whole lot. Stages join through `from`, so the graph can fork and merge but never loop. Exactly one stage, the source, has no `from`. It creates lots, cannot be a hold, and takes no `buffer` or `products` filter. Product codes and flow names are unique, a campaign (`lots` in `schedule`) and a seed hold at most 10000 lots, and `miravo validate` and `miravo lint` run the same flow checks as `miravo start`.
+
+```yaml
+flows:
+  - name: patch
+    products:
+      - { code: pain, id: 1, name: Pain patch, lot_prefix: PN }
+    schedule:
+      - { product: pain, lots: 4, clean_min: 30 }
+    stages:
+      - { id: coat, mode: batch, stations: [coater-001], unit: roll, cycle_s: 1800, emit: 1 }
+      - id: cure
+        mode: hold
+        stations: [cure-a-001]
+        from: [coat]
+        unit: roll
+        dwell_s: 172800
+        capacity: 12
+        buffer: { capacity: 12 }
+        seed: { lots: 4, units_per_lot: 2 }
+      - id: cut
+        mode: rate
+        stations: [cutter-001]
+        from: [cure]
+        unit: patch
+        rate_per_min: 335
+        take: 1
+        emit: 4000
+        buffer: { capacity: 20, expiry_s: 604800 }
+        scrap_rate: 0.01
+      - id: pouch
+        mode: batch
+        stations: [pouch-001, pouch-002]
+        from: [cut]
+        unit: pouch
+        cycle_s: 1
+        take: 3
+        emit: 3
+        buffer: { capacity: 4000 }
+        release: { after_stage: cut, tests: 6, fail_rate: 0.01, review_s: 14400 }
+```
+
+### Stages and modes
+
+Every stage sets `unit` (the output unit, such as `roll`, `patch` or `pouch`), `take` and `emit` (default 1): one cycle consumes `take` input units of one lot and yields `emit` output units. A stage other than the source needs a `buffer` with a positive `capacity` in its input units. Its `scrap_rate` (default 0) adds to the lifecycle and fault scrap, as on a line station. A hold scraps nothing, so it takes no `scrap_rate`.
+
+| Mode | Behavior |
+| --- | --- |
+| `batch` | Needs `cycle_s` and `cycle_cv` (default 0.02). A free station takes `take` units from the head lot and never mixes two lots in a cycle. After `cycle_s` x (1 + abs(N(0, `cycle_cv`))) it emits `emit` x taken / `take` units of the same lot, rounded up for a partial pack. A head run with fewer than `take` units left is taken whole once nothing upstream still holds the lot. The source starts a new lot each cycle with `emit` units. |
+| `rate` | Needs `rate_per_min` in output units. While running, a station emits at that rate and consumes input at the rate x `take` / `emit`. Output counts whole units. A lot's run finishes before the next one starts, and a lot's output is the rounded input x `emit` / `take`. The source starts a lot of `emit` units. |
+| `hold` | Needs `dwell_s` and `capacity`, and takes exactly one station: the room. A lot enters while the units held plus the lot fit in `capacity`. An oversized lot may enter an empty room. Each lot leaves no sooner than its entry time plus `dwell_s` of qualifying cure, strictly first in, first out, once a later stage has room. A hold ignores shifts and breaks, and sanitation skips it. Add `control` to count only the time the room is in control (see [Cure control](#cure-control)). |
+| `rate` with `trailer` | A loading dock. The stage consumes only while a trailer is docked and its door is open (see [Loading docks](#loading-docks)). |
+
+### Lots, FIFO and routing
+
+Each source cycle starts a new lot of the product the `schedule` names. A schedule entry runs `lots` lots, then the next entry, and the rotation repeats. The lot id is `<lot_prefix>-<lot_seq>` with `lot_seq` as six digits, counted per flow from 1 (`PN-000001`). The lot keeps its product and id through every stage.
+
+A buffer holds FIFO runs of lots. The same lot arriving twice in a row joins one run. When a stage hands off output, it picks a downstream stage whose `products` filter admits the product and whose buffer can accept the output. If several qualify, the most free buffer space wins, with ties going to the first declared. A rate stage routes each unit separately, so one lot can span sibling stages. If no stage has room, the station is `blocked` and holds its output. A consumer waiting for more of its lot accepts a chunk past capacity, so a buffer close to `take` does not deadlock the stage before it. The last stage hands its output out of the flow. When lots interleave in a rate stage's buffer, a station that has used up its run takes the lot at the head of the buffer instead of waiting for its own lot's next chunk, and its output for the first lot is still exactly the rounded share of its input. A stopped machine holds only the lots in its own buffer: a sibling stage carries on with the other lots.
+
+`buffer.expiry_s` scraps material that waited longer than that, for example a gel with a pot life. The wait counts from when the producing cycle finished, not from when the material reached the buffer, so output blocked behind a full buffer spoils on the same clock, and it is scrapped on time even while the producing station is off shift. A batch that finishes at shift close is ready from that moment. A stopped station still books earned output and retires completed work with nothing left to hand off, so it does not delay QA. Starting new work and handing off output still require the station to be allowed to run. Runs a station is drawing from are exempt. Expired units count once, in the consuming stage's first station `scrap_count`, in output units; the producer counts them as made.
+
+Validation follows the products. A stage must route only the products that can reach it, so a source that splits products A and B to dedicated A-only and B-only machines is valid. A product that no later stage admits, or that reaches a `release` stage around its `after_stage`, fails with a fix. So does a flow with a cure-controlled hold that a lot can pass but that is neither `after_stage` nor upstream of it (see [Lab release](#lab-release)).
+
+### Lab release
+
+`release` on a stage makes it wait for QA. When `after_stage` finishes a lot's last output and no earlier stage holds it, its lab tests start. After `review_s`, the lot is released, or rejected when any of the `tests` fails or when a hold room flagged the lot for a cure excursion. Each test fails with probability `fail_rate`, drawn from the seeded stream. The stage consumes only released runs at the head of its buffer. While the head awaits a decision, its stations are `starved` with `stop_reason: qa_hold`. QA increments `lots_rejected` once per rejected lot. The stage removes rejected runs from the head of the buffer without consuming them or sending them on. The buffer of a `release` stage is a quarantine warehouse: it always accepts finished output from the stage before it, so that stage never blocks while a lot waits for its review. Its `capacity` is the planned size, not a limit. QA decides a lot once per release stage, when its review ends. Any `control` hold that serves a product reaching the release stage must be `after_stage` itself or one of its ancestors. This makes the cure flag final before tests start. Stock seeded downstream of `after_stage` starts released and is never tested for that release stage. Validation rejects other seed routes that bypass the tests.
+
+### Cure control
+
+`control: { faults: [...], member: <alarm>, max_excursion_s: 1800 }` on a hold stage makes the dwell qualifying time. A lot accrues cure time only while the room runs (not stopped by a fault or `run_command` false), none of the listed `faults` is active on the room's asset and the asset's alarm `member` (true, or above 0.5, while the room is outside its band) is off. List faults that break control outright, and name the alarm for the rest, so a fault only costs cure time when it really moves the room out of its band. Wall-clock residence is separate: `oldest_lot_age_h` keeps counting while `oldest_lot_cured_h` stops, and the lot leaves later by the time lost. A lot that sees an uninterrupted loss of control longer than `max_excursion_s` (default 30 minutes) is flagged, and QA rejects it at release with `last_decision_reason: cure_excursion`. Without `control`, every second counts and nothing flags. The faults and the alarm member must exist on the room's model, and the member must be Boolean or numeric: a misspelled name fails at load with the list of valid ones. A member that cannot be read at run time counts as out of control.
+
+### Loading docks
+
+`trailer: { dock_s, swap_s, door_s, destinations }` on a `rate` stage models a loading dock. A trailer is docked for `dock_s`, then the dock waits `swap_s` for the next one, repeating from the flow's start (a trailer is docked at boot). The stage consumes only from `door_s` after docking until `door_s` before the trailer leaves; outside that window it is `idle` with `stop_reason: no_trailer`, and QA holds still apply inside it. A trailer dock is the end of the flow: no stage may take its output. Size `rate_per_min` so that rate x (`dock_s` - 2 x `door_s`) / (`dock_s` + `swap_s`) exceeds the upstream average.
+
+Each trailer is one shipment. With `destinations: [{ id, weight }]`, the stage draws a destination for each trailer by weight from the seeded stream. Cases loaded count against that destination, so the per-destination totals always sum to `good_count`. Cases ship only while the door is open: a case earned in the last moment before the door closes waits for the next trailer and counts against that one.
+
+### Schedule and sanitation
+
+`clean_min` on a schedule entry sets the sanitation time owed when a station next switches from that product to a different one. A schedule boundary alone does not start a clean. Every lot carries the `clean_min` of its own entry. A batch or rate station, the source included, that is about to start a lot whose product differs from the last lot it started goes `down_planned` with `stop_reason: sanitation` for the `clean_min` that last lot carried first, and the clean blocks that start and nothing else. A station cleans when the new product reaches it, so machines along a line clean one after another, and products interleaved at a merge just make a station clean more often. A station that has not started a lot since boot compares with the first seeded lot in its own buffer, and cleans for its first lot only if it has one and its product differs. Hold rooms and loading docks never clean.
+
+### Seeding and reset
+
+`buffer.seed` places `lots` lots of `units_per_lot` units in a stage's buffer at boot, so downstream machines run from the first minute. `seed` on a hold places its lots with ages spread evenly over [0, `dwell_s`)`, measured from the current simulated time. Seeded lots take the first sequence numbers, starting downstream and placing older stock first within each hold. They take the first eligible products in the schedule rotation without moving the live schedule. A seed downstream of a release stage's `after_stage` starts released for that stage. When it reaches the head of that stage's buffer, `qa_status` reads `released`, and it does not increment `lots_released`. Seeds on or upstream of `after_stage` still need testing. Use this to start a plant with QA-released warehouse stock. A seed must fit its buffer or room. A reset, reload or restore seeds again and starts a new `run_id` with zero counters.
+
+### Flow members and OEE
+
+Flow stations publish the production members, in the stage's output units: `good_count` and `scrap_count` count output units, and `ideal_cycle_time` is `cycle_s / emit` for batch, `60 / rate_per_min` for rate and `dwell_s` for hold. Shifts, breaks, manual stops (`run_command` false) and fault `production_effect` follow the same rules as line stations, and the [OEE formulas](#oee-reference) apply unchanged, with counts in output units.
+
+Lot members, on every flow station. Strings and numbers are empty or 0 while the station holds no lot. Modbus skips Strings, so each id has a numeric twin.
+
+| Member | Type | Meaning |
+| --- | --- | --- |
+| `lot_id` | String | Lot being worked, or at the head of a hold |
+| `lot_seq` | UInt32 | Numeric twin of `lot_id` |
+| `product_code` | String | Product of that lot |
+| `product_id` | UInt16 | Numeric twin of `product_code` |
+| `lot_count` | UInt32 | Output units this station has emitted for the lot it works, summed over all its cycles. Each lot keeps its own total. On a hold, this is the head lot's quantity in output units |
+| `last_lot_id` | String | The last lot the station closed: no work, run or room stock of it left here and nothing upstream, even when it made no good unit. A lot still open between cycles is not yet last |
+| `last_lot_count` | UInt32 | Output units the station emitted for `last_lot_id`, the whole lot |
+
+Hold stations add `lots_held` (UInt32), `units_held`, `oldest_lot_age_h` (wall-clock hours in the room), `oldest_lot_cured_h` (qualifying cure hours), `next_release_h` and `cure_excursion_s` (Double), `cure_in_control` (Boolean) and `lots_flagged` (UInt32, flagged runs currently in the room). `cure_excursion_s` is the head run's current uninterrupted loss of control.
+
+Stages with `release` add two groups. The head-of-queue members describe the lot at the head of the stage's buffer: `qa_lot_id`, `qa_status` (String: `none`, `awaiting`, `pending`, `released`, `rejected`), `qa_status_code` (UInt16: none 0, pending 1, released 2, rejected 3, awaiting 4, the Modbus twin), `lab_tests_total` (UInt16, configured tests if there is a head lot) and `lab_tests_passed` (UInt16, 0 until QA decides the head lot). `awaiting` means the stage that makes the lot is still working on it; `pending` means its lab tests are under review. The last-decision members persist until the next decision, whatever lot it concerned: `last_decided_lot_id`, `last_decision_status` (String), `last_decision_code` (UInt16, same codes), `last_decision_reason` (`none` before the first decision, then `passed`, `test_failed` or `cure_excursion`; test failure takes precedence), `last_decision_time` (Double, simulated seconds) and `last_decision_failed_mask` (UInt32). The mask holds one bit per lab test: bit i (value 2^i) is set when test i + 1 failed, so 0 means all passed. `lots_released` and `lots_rejected` (UInt32) count decisions.
+
+A dock stage adds `trailer_docked` and `loading_open` (UInt16, 1 or 0) and `shipment_seq` (UInt32, trailers docked so far). With destinations it adds `last_destination` (String), `last_destination_id` (UInt16, 1-based) and one `shipped_<id>` UInt32 per destination, the id lowercased with non-alphanumerics as `_` (`DC-01` becomes `shipped_dc_01`). A model must not declare any of these names.
+
+Template inputs can bind these members. An input may read `good_count`, `lot_count`, `units_held` and the other injected members of any asset listed in a stage's `stations`, including its own: a curing room's `racks_held` binds its hold's `units_held`, a coater's `cycle_progress` binds its own `cycle_progress` and a dock counter's `cases_shipped` binds the dock station's `good_count`. Strings such as `lot_id` cannot bind, because input ports read numbers.
+
+Batch and rate stations also publish the cycle they run, so a machine model can draw its phases from it. `cycle_progress` (Double, 0 to 1) is the elapsed share of a batch cycle, held while the station is stopped or paused and 1 while its output waits for downstream room. On a rate station it is the share of the current `take` input units consumed (on a source, of the lot). `cycle_length_s` (Double) is the cycle's length in seconds at the present derate and cycle variation. `cycle_input_units` (Double) is the input a batch cycle took: fewer than `take` for the last, partial pack of a lot; 0 on a rate station. `cycle_input_gap` (Double) is the input a batch cycle took that was itself short of a full pack: nonzero only on the cycle that consumes a short pack of an upstream batch stage whole (6 of 12 pouches in a carton is 0.5 cartons), so a model can weigh the carton's real content. The gap travels with the material and is consumed once, whichever route the short pack takes. `short_cycles` (UInt32) counts batch cycles completed with fewer than `take` input units because the lot ran out, when each cycle completes and whatever QA later decides; it is 0 on a rate station and on the source, whose cycles are never short. The first four are 0 while the station holds no work. Hold stations publish none. Bind them to a model input with a self-binding, as the Kestrel booth, kettle, mixers, die cutter, cartoner and case packer do (`cycle_progress: { asset: kettle-01, member: cycle_progress }`). A model must not declare these names.
+
+The Litmus Edge planner uses the same injected member definitions as the runtime. Tag exports include the members for each station, subject to protocol support. A Digital Twin model includes the union of the injected members for its stations.
+
+Lots and counters are not persisted. `miravo status --json` lists a flow with its stations and one buffer per stage that has an input buffer.
 
 ## OEE reference
 

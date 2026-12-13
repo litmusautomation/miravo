@@ -1,0 +1,725 @@
+schema_version: "2"
+model:
+  name: cartoner
+  namespace: com.miravo.industrial.packaging
+  description: "Cartoner. Picks flat carton blanks from a magazine with vacuum, folds and glues the carton closure with hot melt, packs a set number of pouches into each carton, prints and verifies the carton code, and checkweighs every carton. Exposes the PLC signals of a cartoner: blank magazine level, blank pick vacuum, glue temperature, closure rejects, carton weight and code verification. Based on intermittent-motion cartoners with hot-melt closure (Bosch, Marchesini class)."
+
+display:
+  headline: [cartons_per_min, carton_weight_g, glue_temp_degc]
+
+parameters:
+  pouches_per_carton:
+    type: int
+    default: 12
+    min: 1
+    max: 60
+  # Finished-goods geometry. A format is the patch area of a product; product_id picks it through the
+  # bitmasks below (bit n set = product id n; the large format is every other product, and every product id
+  # above 52, which a mask cannot hold).
+  patch_area_cm2: { type: float, default: 140, min: 10, max: 1000 }
+  small_patch_area_cm2: { type: float, default: 70, min: 10, max: 1000 }
+  medium_patch_area_cm2: { type: float, default: 96, min: 10, max: 1000 }
+  extra_large_patch_area_cm2: { type: float, default: 234, min: 10, max: 1000 }
+  small_product_ids: { type: int, default: 0, min: 0, max: 9007199254740991 }
+  medium_product_ids: { type: int, default: 0, min: 0, max: 9007199254740991 }
+  extra_large_product_ids: { type: int, default: 0, min: 0, max: 9007199254740991 }
+  # Coat weight laid down wet, the share the cure dries off, and the backing film plus release liner.
+  coat_weight_g_m2: { type: float, default: 312, min: 50, max: 3000 }
+  drying_loss_pct: { type: float, default: 10, min: 0, max: 60 }
+  film_g_m2: { type: float, default: 150, min: 0, max: 1000 }
+  # Foil laminate of the pouch, both faces over the patch plus a 1.35x seal margin.
+  pouch_foil_g_m2: { type: float, default: 85, min: 0, max: 500 }
+  # Carton board: area per patch area, at its basis weight.
+  carton_board_g_m2: { type: float, default: 300, min: 50, max: 1000 }
+  carton_board_cm2_per_patch_cm2: { type: float, default: 3, min: 1, max: 10 }
+
+inputs:
+  product_id:
+    default: 0
+    unit: count
+    description: "Product id of the lot being cartoned. In a plant flow bind it to this cartoner's own product_id; the product's format sets the checkweigher's target. Unbound (0) the cartoner packs the large format."
+  cycle_input_units:
+    default: -1
+    unit: count
+    description: "Pouches the current carton takes. In a plant flow bind it to this cartoner's own cycle_input_units: fewer than pouches_per_carton is the lot's short last carton. Unbound (-1) every carton is full."
+  short_cycles:
+    default: -1
+    unit: count
+    description: "Cartons completed short of pouches_per_carton. In a plant flow bind it to this cartoner's own short_cycles: the flow counts each short carton when its cycle completes, so back-to-back short lots and cycles between two publications all count. Unbound (-1) no carton is short and the total stays 0."
+
+methods:
+  Start:
+    description: "Start the cartoner."
+    runtime:
+      type: set-members
+      writes:
+        - member: run_command
+          value: true
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the start request is accepted."
+  Stop:
+    description: "Stop the cartoner."
+    runtime:
+      type: set-members
+      writes:
+        - member: run_command
+          value: false
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the stop request is accepted."
+  ResetFault:
+    description: "Reset the active cartoner fault after the blank magazine is checked."
+    runtime:
+      type: clear-faults
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the reset request is accepted."
+  Maintain:
+    description: "Service the cartoner: replace the vacuum cups and pump service, restore the lifecycle to the healthy stage and clear faults."
+    runtime:
+      type: reset-lifecycle
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the maintenance request is accepted."
+  SetRate:
+    description: "Set the carton rate reference."
+    input_arguments:
+      cartons_per_min:
+        data_type: Double
+        unit: count
+        description: "Requested carton rate."
+    runtime:
+      type: set-members
+      writes:
+        - member: rate_setpoint
+          argument: cartons_per_min
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the rate request is accepted."
+  SetGlueSetpoint:
+    description: "Set the hot-melt glue temperature setpoint."
+    input_arguments:
+      setpoint_degc:
+        data_type: Double
+        unit: degC
+        description: "Requested glue temperature."
+    runtime:
+      type: set-members
+      writes:
+        - member: glue_setpoint_degc
+          argument: setpoint_degc
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the setpoint request is accepted."
+
+members:
+  # Identity and nameplate
+  serial_number:
+    kind: property
+    data_type: String
+    access: read
+    default: "SN-0000"
+
+  model_number:
+    kind: property
+    data_type: String
+    access: read
+    default: "CT-12"
+
+  manufacturer:
+    kind: property
+    data_type: String
+    access: read
+    default: "Miravo Industrial"
+
+  # Commands and setpoints
+  run_command:
+    kind: variable
+    data_type: Boolean
+    access: readwrite
+    default: true
+
+  rate_setpoint:
+    kind: variable
+    data_type: Double
+    access: readwrite
+    unit: count
+    eu_range: [0, 120]
+    default: 27.9167
+
+  glue_setpoint_degc:
+    kind: variable
+    data_type: Double
+    access: readwrite
+    unit: degC
+    eu_range: [100, 200]
+    default: 180
+
+  # Carton rate follows the reference through a slew limiter: 2 cartons a minute per second up.
+  cartons_per_min:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: count
+    eu_range: [0, 120]
+    generator:
+      type: slew-rate-limiter
+      rate_up: 2
+      rate_down: 4
+      initial_value: 27.9167
+      min: 0
+      max: 120
+      input:
+        generator:
+          type: gate
+          enabled_member: run_command
+          disabled_value: 0
+          input:
+            member: rate_setpoint
+
+  # Pouches packed per minute: cartons a minute times the pouches each carton holds.
+  pouches_packed_per_min:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: count
+    eu_range: [0, 7200]
+    generator:
+      type: expression
+      expression: "cartons_per_min * $param.pouches_per_carton"
+      min: 0
+      max: 7200
+
+  running:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: threshold
+      member: cartons_per_min
+      operator: ">"
+      threshold: 0.5
+    default: false
+
+  # Blank magazine: 900 blanks last about 32 minutes at 27.9 cartons a minute. The magazine is
+  # reloaded (wrap) each time the level runs out.
+  magazine_used_pct:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 100]
+    generator:
+      type: integrator
+      initial_value: 62
+      gain: 0.0018519
+      bias_rate: 0
+      min: 0
+      max: 100
+      wrap: true
+      wrap_at: 100
+      input:
+        member: cartons_per_min
+    observation_effects:
+      - type: quantize
+        bits: 12
+
+  blank_magazine_level_pct:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 100]
+    generator:
+      type: expression
+      expression: "100 - magazine_used_pct"
+      min: 0
+      max: 100
+    observation_effects:
+      - type: quantize
+        bits: 12
+
+  # Vacuum depth for blank pick-up: 52 kPa from a dedicated pump.
+  blank_pick_vacuum_kpa:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kPa
+    eu_range: [0, 100]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: weighted-sum
+          bias: 52
+          terms:
+            - weight: 1.0
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 0
+                  tau: 30
+                  sigma: 0.6
+                  initial_value: 0
+                  min: -2
+                  max: 2
+          min: 0
+          max: 100
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+        scale: 100
+      - type: quantize
+        bits: 12
+
+  # Hot-melt glue tank temperature: first-order response to the setpoint. The heater stays on when stopped.
+  glue_temp_degc:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [20, 200]
+    generator:
+      type: first-order-lag
+      tau: 60
+      initial_value: 180
+      gain: 1
+      bias: 0
+      min: 20
+      max: 200
+      input:
+        member: glue_setpoint_degc
+    observation_effects:
+      - type: white_noise
+        strength: 0.003
+        scale: 200
+      - type: quantize
+        bits: 14
+
+  # Closure rejects: 0.2 % floor, plus 0.3 % per degC the glue runs below setpoint.
+  closure_reject_pct:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 25]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: expression
+          expression: "clamp(0.2 + 0.3 * max(0, glue_setpoint_degc - glue_temp_degc), 0, 25)"
+          min: 0
+          max: 25
+    observation_effects:
+      - type: quantize
+        bits: 12
+
+  # Which format the lot being packed is: 1 for the small, medium and extra large product sets, all 0 for large.
+  is_small:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: expression
+      expression: "floor($param.small_product_ids / pow(2, $port.product_id)) - 2 * floor($param.small_product_ids / pow(2, $port.product_id + 1))"
+  is_medium:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: expression
+      expression: "floor($param.medium_product_ids / pow(2, $port.product_id)) - 2 * floor($param.medium_product_ids / pow(2, $port.product_id + 1))"
+  is_extra_large:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: expression
+      expression: "floor($param.extra_large_product_ids / pow(2, $port.product_id)) - 2 * floor($param.extra_large_product_ids / pow(2, $port.product_id + 1))"
+  format_patch_area_cm2:
+    kind: variable
+    data_type: Double
+    access: read
+    eu_range: [0, 1000]
+    generator:
+      type: expression
+      expression: "is_small * $param.small_patch_area_cm2 + is_medium * $param.medium_patch_area_cm2 + is_extra_large * $param.extra_large_patch_area_cm2 + (1 - is_small - is_medium - is_extra_large) * $param.patch_area_cm2"
+  # One finished pouch: the patch (dried gel, backing and liner over its area) in its foil pouch.
+  pouch_weight_g:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: g
+    eu_range: [0, 600]
+    generator:
+      type: expression
+      expression: "format_patch_area_cm2 / 10000 * ($param.coat_weight_g_m2 * (1 - $param.drying_loss_pct / 100) + $param.film_g_m2 + 2 * 1.35 * $param.pouch_foil_g_m2)"
+  # Board of one empty carton.
+  carton_tare_g:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: g
+    eu_range: [0, 1000]
+    generator:
+      type: expression
+      expression: "$param.carton_board_g_m2 * $param.carton_board_cm2_per_patch_cm2 * format_patch_area_cm2 / 10000"
+  # Pouches in the carton on the line: the cycle's input units, or a full carton when unbound.
+  pouches_in_carton:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: count
+    eu_range: [0, 60]
+    generator:
+      type: expression
+      expression: "clamp(1000 * $port.cycle_input_units + 1, 0, 1) * max($port.cycle_input_units, 0) + (1 - clamp(1000 * $port.cycle_input_units + 1, 0, 1)) * $param.pouches_per_carton"
+  # The lot's short last carton: fewer pouches than a full pack. It is checked against its own count and
+  # counted apart, so it is never read as a light full carton.
+  partial_gap:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: count
+    eu_range: [0, 60]
+    generator:
+      type: expression
+      expression: "clamp(1000 * pouches_in_carton, 0, 1) * ($param.pouches_per_carton - pouches_in_carton)"
+  partial_pack:
+    kind: variable
+    data_type: Boolean
+    access: read
+    default: false
+    binding: { type: threshold, member: partial_gap, operator: ">", threshold: 0.5 }
+  partial_packs_total:
+    kind: variable
+    data_type: UInt32
+    access: read
+    unit: count
+    eu_range: [0, 4294967295]
+    default: 0
+    generator:
+      type: expression
+      expression: "max($port.short_cycles, 0)"
+      min: 0
+      max: 4294967295
+  # Weight a carton of the pouches in it must show: their pouches and the carton board.
+  expected_carton_weight_g:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: g
+    eu_range: [0, 35000]
+    generator:
+      type: expression
+      expression: "clamp(1000 * pouches_in_carton, 0, 1) * (pouches_in_carton * pouch_weight_g + carton_tare_g)"
+
+  # Carton checkweigher: the weight of its pouches and board by format, with a small fill variation.
+  carton_weight_g:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: g
+    eu_range: [0, 35000]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: weighted-sum
+          bias: 0
+          terms:
+            - weight: 1.0
+              input:
+                member: expected_carton_weight_g
+            - weight: 1.0
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 0
+                  tau: 60
+                  sigma: 0.25
+                  initial_value: 0
+                  min: -1
+                  max: 1
+          min: 0
+          max: 35000
+    observation_effects:
+      - type: white_noise
+        strength: 0.0005
+        scale: 120
+      - type: quantize
+        resolution: 0.1
+
+  # Weight rejects: 0.25 % floor, rising with the square of the weight error against the carton's own expected
+  # weight (a missing pouch is ~6 to 15 g).
+  weigh_reject_pct:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 25]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: expression
+          expression: "clamp(0.25 + 0.5 * pow(carton_weight_g - expected_carton_weight_g, 2), 0, 25)"
+          min: 0
+          max: 25
+    observation_effects:
+      - type: quantize
+        bits: 12
+
+  # Code printer: print quality, percent of codes that read back cleanly.
+  code_print_quality_pct:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 100]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: weighted-sum
+          bias: 99.8
+          terms:
+            - weight: 1.0
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 0
+                  tau: 60
+                  sigma: 0.08
+                  initial_value: 0
+                  min: -0.3
+                  max: 0.3
+          min: 0
+          max: 100
+    observation_effects:
+      - type: quantize
+        bits: 12
+
+  code_reject_pct:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 20]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: expression
+          expression: "clamp(100 - code_print_quality_pct, 0, 20)"
+          min: 0
+          max: 20
+    observation_effects:
+      - type: quantize
+        bits: 12
+
+  runtime_hours:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: h
+    eu_range: [0, 200000]
+    generator:
+      type: integrator
+      initial_value: 0
+      gain: 0.00027778
+      bias_rate: 0
+      min: 0
+      max: 200000
+      wrap: false
+      input:
+        member: running
+
+  # Electrical input: 0.4 kW of controls, the hot-melt glue heater (1.5 kW holding 180 degC, falling when it trips),
+  # the 0.75 kW blank pick-up vacuum pump while cartoning and the cam drive in proportion to carton rate
+  # (2.6 kW at about 28 cartons a minute).
+  power_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 15]
+    generator:
+      type: expression
+      expression: "0.4 + 0.0095 * (glue_temp_degc - 22) + 0.75 * clamp(cartons_per_min / 5, 0, 1) + 2.6 * cartons_per_min / 28"
+      min: 0
+      max: 15
+    observation_effects:
+      - type: white_noise
+        strength: 0.003
+        scale: 10
+      - type: quantize
+        bits: 14
+
+  # Free air the cartoner's pneumatic cylinders draw: 1 cfm while powered, 4 cfm more at about 28 cartons a minute.
+  # A compressed air system reads it as demand.
+  air_demand_cfm:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: cfm
+    eu_range: [0, 50]
+    generator:
+      type: expression
+      expression: "1 + 4 * cartons_per_min / 28"
+      min: 0
+      max: 50
+    observation_effects:
+      - type: white_noise
+        strength: 0.003
+        scale: 20
+      - type: quantize
+        bits: 14
+
+  # State bindings
+  fault_active:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: fault-active
+    default: false
+
+  fault_count:
+    kind: variable
+    data_type: UInt16
+    access: read
+    unit: count
+    binding:
+      type: fault-count
+    default: 0
+
+  active_fault_code:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [none, blank_misfeed, glue_temp_low, vacuum_loss, cam_drive_failure]
+    binding:
+      type: active-fault-code
+      fallback: none
+    default: "none"
+
+  lifecycle_stage:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [healthy, early_wear, degraded, advanced_wear, critical]
+    binding:
+      type: lifecycle-stage
+    default: "healthy"
+
+  health_state:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [healthy, early_wear, degraded, advanced_wear, critical, faulted]
+    binding:
+      type: health-state
+    default: "healthy"
+
+lifecycle:
+  running_member: running
+  hours_member: runtime_hours
+  stages:
+    - name: healthy
+      duration_hours: [3000, 4000]
+      effects: {}
+    - name: early_wear
+      duration_hours: [800, 1200]
+      effects:
+        blank_pick_vacuum_kpa: { offset: -1 }
+    - name: degraded
+      duration_hours: [400, 600]
+      effects:
+        blank_pick_vacuum_kpa: { offset: -3 }
+        closure_reject_pct: { offset: 0.1 }
+    - name: advanced_wear
+      duration_hours: [150, 250]
+      effects:
+        blank_pick_vacuum_kpa: { offset: -6 }
+        closure_reject_pct: { offset: 0.3 }
+    - name: critical
+      duration_hours: [150, 250]
+      effects:
+        blank_pick_vacuum_kpa: { offset: -12 }
+        closure_reject_pct: { offset: 0.6 }
+
+faults:
+  # Blanks feed twice or not at all: the magazine jams and the cartoner stops for three minutes.
+  - name: blank_misfeed
+    production_effect: stop
+    trigger:
+      condition: "cartons_per_min > 5 AND power_kw > 3"
+      rate_per_hour: 0.3
+    effects:
+      cartons_per_min: { multiplier: 0, onset_s: 3, duration_s: 180 }
+
+  # The glue heater trips: glue runs 25 degC cold for five minutes, so closures fail more often.
+  - name: glue_temp_low
+    trigger:
+      condition: "cartons_per_min > 5 AND power_kw > 3"
+      rate_per_hour: 0.25
+    effects:
+      glue_temp_degc: { offset: -25, onset_s: 60, duration_s: 300 }
+
+  # The vacuum pump loses suction. Pick-up fails and the cartoner stops for five minutes.
+  # Vacuum sags for 5 minutes before the loss.
+  - name: vacuum_loss
+    production_effect: stop
+    trigger:
+      lifecycle_stage: degraded
+      condition: "cartons_per_min > 5 AND power_kw > 3"
+      rate_per_hour: 0.2
+    precursor:
+      duration_s: 300
+      effects:
+        blank_pick_vacuum_kpa: { multiplier: 0.8 }
+    effects:
+      blank_pick_vacuum_kpa: { multiplier: 0.3, onset_s: 20, duration_s: 300 }
+      cartons_per_min: { multiplier: 0, onset_s: 20, duration_s: 300 }
+
+  # Terminal failure: a cartoner left in critical loses its cam drive. Stays stopped
+  # (no duration_s) until ResetFault / Maintain / inject --clear.
+  - name: cam_drive_failure
+    production_effect: stop
+    trigger:
+      lifecycle_stage: critical
+      rate_per_hour: 0.05
+    precursor:
+      duration_s: 900
+      effects:
+        blank_pick_vacuum_kpa: { multiplier: 0.85 }
+    effects:
+      cartons_per_min: { multiplier: 0, onset_s: 10 }
+      blank_pick_vacuum_kpa: { multiplier: 0.5, onset_s: 10 }

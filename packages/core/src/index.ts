@@ -57,7 +57,13 @@ export { resolveInput, resolveScalarInput } from "./generators/resolve-input.ts"
 // Lifecycle
 export { LifecycleEngine } from "./lifecycle.ts";
 // Engine
-export { PRODUCTION_MEMBERS, stationMemberDefs } from "./line/members.ts";
+export {
+  HOLD_MEMBERS,
+  LOT_MEMBERS,
+  QA_STATES,
+  RELEASE_MEMBERS,
+} from "./line/lot-members.ts";
+export { PRODUCTION_MEMBERS, plantStationMemberDefs, stationMemberDefs } from "./line/members.ts";
 // Manifest
 export { buildManifest } from "./manifest.ts";
 // Model compiler
@@ -77,3 +83,4 @@ export { validateTemplateInputs } from "./template-inputs.ts";
 export { validateTemplateLifecycle } from "./template-lifecycle.ts";
 export { validateTemplateParameters } from "./template-parameters.ts";
 export type { TemplateLoaderFn } from "./template-registry.ts";
+export { validateTemplateModels } from "./template-validation.ts";

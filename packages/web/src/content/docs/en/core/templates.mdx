@@ -95,6 +95,25 @@ areas:
 - `miravo validate`, `miravo lint`, and `miravo start` report an undeclared port, an unknown source asset or member, or a non-numeric member, with the path `areas[i].lines[j].assets[k].inputs.<port>`.
 - A bound port reads the source from the previous substep. See [Asset models](/docs/core/asset-models#input-ports) for the fallback rules.
 
+### Summing ports
+
+A port can take a list of 2 to 64 bindings. It reads the sum of the numeric values of the listed members. A main meter reading its sub-meters is the typical use.
+
+```yaml
+          - model: utility-meter
+            id: main-meter-001
+            inputs:
+              load_kw:
+                - { asset: hvac-001, member: power_draw }
+                - { asset: chiller-001, member: power_draw }
+                - { asset: compressor-001, member: power_draw }
+```
+
+- A single binding keeps its form. A list of one or an empty list is an error.
+- Each element is checked like a single binding. A report names the element: `areas[i].lines[j].assets[k].inputs.<port>[n]`.
+- A source that is missing, lacks the member or reads non-numeric adds nothing. When no element yields a number, the port reads the model default.
+- The sum is read from the previous substep, like any bound port.
+
 <h3 id="declare-pipes">Pipes and display names</h3>
 
 The Console floor draws physical connections from eligible input bindings and explicit `pipes` entries. For bindings, it uses the medium on the binding or falls back to the model input's medium. Asset names alone do not create pipes.
@@ -154,6 +173,8 @@ areas:
 
 An optional `flow` on a line defines serial stations. Each station references an assignment `id` (with `count: 1`) and sets cycle time, scrap, and buffers. An optional top-level `shifts` block defines weekly schedules, breaks, and part-count changeovers. See [Production lines](/docs/core/production-lines).
 
+An optional top-level `flows` list defines plant flows: stages joined by `from`, with parallel pools, splits, merges, timed holds and lots that keep one id from stage to stage. Each stage names explicit assignment ids with `count: 1` that appear in the template's areas, in any area or line. A station belongs to one stage of one flow and to no line `flow`. See [Plant flows](/docs/core/production-lines#plant-flows).
+
 The built-in Smart Factory template shows both. It has ten assets: CNC, unload robot, transfer and wash conveyor, press, inspection conveyor and packing robot on the line, plus a chiller, compressor, pump and tote AMR. It uses seed `20261004` and two weekday shifts with breaks. Every asset is exposed on the template's MQTT, OPC UA and Modbus TCP endpoints.
 
 ### Simulated-time steps
@@ -186,8 +207,9 @@ In the running factory, every asset id starts with the template id. An `id: cnc-
 | `version` | Must be `"1"` |
 | `name`, `description` | `name` is required; `description` is optional |
 | `namespace` | `{ enterprise, site }` or `{ prefix }` |
-| `areas[].lines[].assets[]` | `model`, `id`, `count`, `variation`, `starting_hours`, `maintenance`, `parameters`, `inputs` (`asset`, `member`, `medium`, `pipe: false`), `display`, `protocol_scope` |
+| `areas[].lines[].assets[]` | `model`, `id`, `count`, `variation`, `starting_hours`, `maintenance`, `parameters`, `inputs` (`asset`, `member`, `medium`, `pipe: false`, or a list of 2 to 64 such bindings), `display`, `protocol_scope` |
 | `areas[].lines[].flow` | Serial stations. See [Production lines](/docs/core/production-lines). |
+| `flows[]` | Plant flows: `name`, `products`, `schedule`, `stages`. See [Plant flows](/docs/core/production-lines#plant-flows). |
 | `pipes` | Optional list of `{ from, to, medium }` physical connections the simulation does not bind. See [Pipes and display names](#declare-pipes). |
 | `protocols` | `mqtt`, `sparkplug`, `opcua`, `modbus`, `s7` |
 | `shifts` | Weekly schedule. See [Production lines](/docs/core/production-lines). |

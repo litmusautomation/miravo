@@ -1,0 +1,633 @@
+schema_version: "2"
+model:
+  name: purified-water-system
+  namespace: com.miravo.industrial.water
+  description: "Purified water system: reverse osmosis and electrodeionization make purified water into a storage tank, and a circulating loop carries it to the kettle and cleaning stations, with a periodic hot-water sanitization. Exposes the monitoring of a USP purified water system: storage level, loop flow and velocity, loop and pump bearing temperature, conductivity against the 1.3 uS/cm limit at 25 degC, TOC against 500 ppb, UV lamp intensity and hours, and pump speed. Faults: RO membrane fouling (conductivity creeps up), UV lamp aging (TOC rises), loop pump bearing fault, and an end-of-life loop pump seizure."
+
+display:
+  headline: [conductivity_uscm, toc_ppb, loop_velocity_ms]
+
+parameters:
+  # Reverse osmosis permeate capacity at full flux.
+  ro_capacity_lph:
+    type: float
+    default: 2000
+    min: 100
+    max: 50000
+    unit: L/h
+  tank_volume_l:
+    type: float
+    default: 3000
+    min: 100
+    max: 100000
+    unit: L
+  # The RO runs from below tank_low_pct until the tank reaches tank_high_pct.
+  tank_low_pct:
+    type: float
+    default: 40
+    min: 5
+    max: 90
+    unit: "%"
+  tank_high_pct:
+    type: float
+    default: 90
+    min: 20
+    max: 100
+    unit: "%"
+  loop_design_flow_m3h:
+    type: float
+    default: 12
+    min: 0.5
+    max: 200
+    unit: m3/h
+  # Free cross-section of the DN50 loop pipe (0.00196 m2). Loop velocity is flow over this area.
+  loop_pipe_area_m2:
+    type: float
+    default: 0.00196
+    min: 0.0001
+    max: 1
+  loop_setpoint_c:
+    type: float
+    default: 22
+    min: 10
+    max: 30
+    unit: degC
+  # Conductivity of permeate at 25 degC: USP limit 1.3 uS/cm.
+  conductivity_base_uscm:
+    type: float
+    default: 0.6
+    min: 0.05
+    max: 1.3
+    unit: uS/cm
+  # TOC of the water leaving the UV lamp at full intensity, in ppb (USP limit 500).
+  toc_base_ppb:
+    type: float
+    default: 120
+    min: 10
+    max: 500
+  # Rated UV lamp life. Intensity falls 35 % over this many hours.
+  uv_life_h:
+    type: float
+    default: 9000
+    min: 1000
+    max: 40000
+    unit: h
+
+inputs:
+  draw_lpm:
+    default: 0
+    unit: L/min
+    flow: out
+    medium: water
+    description: "Flow the kettle and cleaning stations draw from the loop, typically a summed draw from those consumers. Drawn from the storage tank, the draw starves when the tank runs dry."
+
+methods:
+  Start:
+    description: "Start the RO feed, the storage tank loop and the loop pump."
+    runtime:
+      type: set-members
+      writes:
+        - member: run_command
+          value: true
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the start request is accepted."
+  Stop:
+    description: "Stop the RO, the loop pump and the sanitization cycle."
+    runtime:
+      type: set-members
+      writes:
+        - member: run_command
+          value: false
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the stop request is accepted."
+  SetLoopSetpoint:
+    description: "Set the loop temperature setpoint in the loop control."
+    input_arguments:
+      loop_setpoint:
+        data_type: Double
+        unit: degC
+        description: "Requested loop temperature setpoint."
+    runtime:
+      type: set-parameters
+      writes:
+        - parameter: loop_setpoint_c
+          argument: loop_setpoint
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the setpoint request is accepted."
+  ResetFault:
+    description: "Reset the active purified water fault."
+    runtime:
+      type: clear-faults
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the reset request is accepted."
+
+members:
+  serial_number: { kind: property, data_type: String, access: read, default: "SN-0000" }
+
+  model_number: { kind: property, data_type: String, access: read, default: "PW-2000" }
+
+  manufacturer: { kind: property, data_type: String, access: read, default: "Miravo Industrial" }
+
+  run_command: { kind: variable, data_type: Boolean, access: readwrite, default: true }
+
+  operating_pu:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: expression
+      expression: "run_command"
+      min: 0
+      max: 1
+
+  # --- Periodic hot-water sanitization: 80 degC for one hour each week, at hour 72 of the week ---
+  sanitize_phase:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: timetable
+          repeat: true
+          interpolation: step
+          points:
+            - { time: 0, value: 0 }
+            - { time: 259200, value: 1 }
+            - { time: 262800, value: 0 }
+            - { time: 604800, value: 0 }
+
+  sanitize_active:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding: { type: threshold, member: sanitize_phase, operator: ">", threshold: 0.5 }
+    default: false
+
+  # --- Reverse osmosis and storage ---
+  # Level control: the RO demand latches on below tank_low_pct and off above tank_high_pct.
+  ro_demand_tag:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: hysteresis-relay
+      mode: falling
+      on_threshold: "$param.tank_low_pct"
+      off_threshold: "$param.tank_high_pct"
+      output_on: 1
+      output_off: 0
+      initial_state: off
+      input:
+        previous_member: tank_level_pct
+
+  ro_production_lpm:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: L/min
+    eu_range: [0, 850]
+    generator:
+      type: expression
+      expression: "operating_pu * ro_demand_tag * $param.ro_capacity_lph / 60"
+      min: 0
+      max: 850
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+        scale: 100
+
+  # --- Loop ---
+  # The loop pump runs at full speed while the system runs, with its speed slewed to a stop.
+  loop_pump_speed_pct:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 100]
+    generator:
+      type: slew-rate-limiter
+      rate_up: 20
+      rate_down: 25
+      initial_value: 100
+      min: 0
+      max: 100
+      input:
+        generator:
+          type: gate
+          enabled_member: run_command
+          disabled_value: 0
+          input:
+            generator:
+              type: mean-reverting-noise
+              mean: 100
+              tau: 300
+              sigma: 0.2
+              initial_value: 100
+              min: 98
+              max: 100
+
+  loop_pump_running:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding: { type: threshold, member: loop_pump_speed_pct, operator: ">", threshold: 50 }
+    default: true
+
+  loop_flow_m3h:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: m3/h
+    eu_range: [0, 200]
+    generator:
+      type: expression
+      expression: "$param.loop_design_flow_m3h * loop_pump_speed_pct / 100"
+      min: 0
+      max: 200
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+        scale: 200
+      - type: quantize
+        bits: 14
+
+  # Draws leave through the loop, so the loop pump's flow caps them (a stopped or seized pump delivers
+  # nothing), and they starve as the tank runs dry: full above 5 %, none below 2 %.
+  delivered_draw_lpm:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: L/min
+    eu_range: [0, 1000]
+    generator:
+      type: expression
+      expression: "min($port.draw_lpm, loop_flow_m3h / 0.06) * clamp(($prev.tank_level_pct - 2) / 3, 0, 1)"
+      min: 0
+      max: 1000
+
+  tank_level_pct:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 100]
+    default: 75
+    generator:
+      type: integrator
+      initial_value: 75
+      gain: "100 / $param.tank_volume_l"
+      bias_rate: 0
+      min: 0
+      max: 100
+      wrap: false
+      wrap_at: null
+      input:
+        generator:
+          type: expression
+          expression: "(ro_production_lpm - delivered_draw_lpm) / 60"
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+        scale: 100
+      - type: quantize
+        bits: 14
+      - type: deadband
+        absolute: 0.2
+
+  # Water returns to the storage tank after the draws: loop flow less the delivered draw.
+  loop_return_flow_m3h:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: m3/h
+    eu_range: [0, 200]
+    generator:
+      type: expression
+      expression: "loop_flow_m3h - delivered_draw_lpm * 0.06"
+      min: 0
+      max: 200
+
+  loop_velocity_ms:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: m/s
+    eu_range: [0, 5]
+    generator:
+      type: expression
+      expression: "loop_flow_m3h / 3600 / $param.loop_pipe_area_m2"
+      min: 0
+      max: 5
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+        scale: 5
+
+  # The loop follows its setpoint with a 10 min lag, and the sanitization heats it to 80 degC.
+  loop_temperature_c:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [0, 100]
+    default: 22
+    generator:
+      type: first-order-lag
+      tau: 600
+      initial_value: "$param.loop_setpoint_c"
+      gain: 1
+      bias: 0
+      min: 0
+      max: 100
+      input:
+        generator:
+          type: expression
+          expression: "$param.loop_setpoint_c + 58 * sanitize_phase"
+    observation_effects:
+      - type: white_noise
+        strength: 0.003
+        scale: 100
+      - type: drift
+        tau: 1800
+        sigma: 0.002
+      - type: quantize
+        bits: 14
+
+  pump_bearing_temp_c:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [0, 120]
+    default: 47
+    generator:
+      type: first-order-lag
+      tau: 300
+      initial_value: 47
+      gain: 1
+      bias: 0
+      min: 0
+      max: 120
+      input:
+        generator:
+          type: expression
+          expression: "35 + 0.12 * loop_pump_speed_pct"
+    observation_effects:
+      - type: white_noise
+        strength: 0.003
+        scale: 120
+      - type: quantize
+        bits: 12
+
+  # --- Water quality ---
+  # Permeate conductivity at 25 degC, the USP stage limit 1.3 uS/cm. RO fouling raises it.
+  conductivity_uscm:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: uS/cm
+    eu_range: [0, 10]
+    default: 0.6
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: 1.0
+          input:
+            param: conductivity_base_uscm
+      min: 0
+      max: 10
+    observation_effects:
+      - type: white_noise
+        strength: 0.005
+        scale: 10
+      - type: drift
+        tau: 1800
+        sigma: 0.001
+      - type: quantize
+        resolution: 0.01
+
+  # UV intensity falls with the lamp's operating hours: 100 % new, 65 % at rated life.
+  uv_hours:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: h
+    eu_range: [0, 100000]
+    generator:
+      type: integrator
+      initial_value: 0
+      gain: 0.00027778
+      bias_rate: 0
+      min: 0
+      max: 100000
+      wrap: false
+      wrap_at: null
+      input:
+        member: operating_pu
+
+  uv_intensity_pct:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 100]
+    default: 100
+    generator:
+      type: expression
+      expression: "clamp(100 - 35 * uv_hours / $param.uv_life_h, 0, 100)"
+      min: 0
+      max: 100
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+        scale: 100
+      - type: quantize
+        bits: 12
+
+  # TOC leaving the loop: the base value plus what the weakened UV lamp fails to oxidize.
+  toc_ppb:
+    kind: variable
+    data_type: Double
+    access: read
+    eu_range: [0, 5000]
+    default: 120
+    generator:
+      type: first-order-lag
+      tau: 300
+      initial_value: "$param.toc_base_ppb"
+      gain: 1
+      bias: 0
+      min: 0
+      max: 5000
+      input:
+        generator:
+          type: expression
+          expression: "$param.toc_base_ppb + 2 * (100 - uv_intensity_pct)"
+    observation_effects:
+      - type: white_noise
+        strength: 0.003
+        scale: 500
+      - type: quantize
+        bits: 14
+
+  # --- State and health surfaces ---
+  running:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding: { type: threshold, member: operating_pu, operator: ">", threshold: 0.5 }
+    default: true
+
+  # Electrical input: 0.3 kW of controls, the RO high-pressure pump (2.6 kW at full permeate flow), the UV lamp
+  # (0.4 kW while the loop pump runs), the loop pump (1.5 kW at full speed, cubic with speed) and the loop heat
+  # exchanger holding the loop above its setpoint (0.09 kW per kelvin, 5.2 kW at the 80 degC sanitization).
+  power_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 30]
+    generator:
+      type: expression
+      expression: "0.3 + 2.6 * ro_production_lpm / ($param.ro_capacity_lph / 60) + 0.4 * clamp(loop_pump_speed_pct / 10, 0, 1) + 1.5 * pow(loop_pump_speed_pct / 100, 3) + 0.09 * max(loop_temperature_c - $param.loop_setpoint_c, 0)"
+      min: 0
+      max: 30
+    observation_effects:
+      - type: white_noise
+        strength: 0.003
+        scale: 15
+      - type: quantize
+        bits: 14
+
+  fault_active:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding: { type: fault-active }
+    default: false
+
+  fault_count:
+    kind: variable
+    data_type: UInt16
+    access: read
+    unit: count
+    binding: { type: fault-count }
+    default: 0
+
+  active_fault_code:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values:
+      [none, ro_membrane_fouling, uv_lamp_aging, loop_pump_bearing_fault, loop_pump_seizure]
+    binding: { type: active-fault-code, fallback: none }
+    default: none
+
+  lifecycle_stage:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [healthy, early_wear, degraded, advanced_wear, critical]
+    binding: { type: lifecycle-stage }
+    default: healthy
+
+  health_state:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [healthy, early_wear, degraded, advanced_wear, critical, faulted]
+    binding: { type: health-state }
+    default: healthy
+
+  availability_state:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [stopped, running, faulted]
+    binding: { type: availability-state, member: operating_pu, operator: ">", threshold: 0.5 }
+    default: running
+
+faults:
+  # The RO membrane fouls: permeate conductivity creeps up over an hour and stays high until the
+  # membrane is replaced (ResetFault clears the alarm only after maintenance).
+  - name: ro_membrane_fouling
+    trigger:
+      lifecycle_stage: degraded
+      rate_per_hour: 0.02
+    effects:
+      conductivity_uscm: { offset: 0.9, onset_s: 3600 }
+
+  # The lamp is weak: TOC removal falls off and TOC rises for two hours.
+  - name: uv_lamp_aging
+    trigger:
+      condition: "uv_intensity_pct < 80 AND loop_pump_speed_pct > 50"
+      rate_per_hour: 0.5
+    effects:
+      toc_ppb: { multiplier: 1.6, onset_s: 600, recovery_s: 600, duration_s: 7200 }
+
+  # Bearing wear on the loop pump: the bearing runs hot and the loop flow drops for an hour.
+  - name: loop_pump_bearing_fault
+    trigger:
+      lifecycle_stage: degraded
+      condition: "loop_pump_speed_pct > 50"
+      rate_per_hour: 0.05
+    precursor:
+      duration_s: 1800
+      effects:
+        pump_bearing_temp_c: { offset: 8 }
+    effects:
+      pump_bearing_temp_c: { offset: 25, onset_s: 600, recovery_s: 600, duration_s: 3600 }
+      loop_flow_m3h: { multiplier: 0.9, onset_s: 600, recovery_s: 600, duration_s: 3600 }
+
+  # The loop pump seizes at end of life and stays down until maintenance.
+  - name: loop_pump_seizure
+    trigger:
+      lifecycle_stage: critical
+      rate_per_hour: 0.5
+    effects:
+      loop_pump_speed_pct: { multiplier: 0, onset_s: 20 }
+
+lifecycle:
+  running_member: loop_pump_running
+  stages:
+    - name: healthy
+      duration_hours: [7000, 11000]
+      effects: {}
+    - name: early_wear
+      duration_hours: [1500, 2500]
+      effects:
+        loop_flow_m3h: { multiplier: 0.99 }
+    - name: degraded
+      duration_hours: [1000, 1800]
+      effects:
+        loop_flow_m3h: { multiplier: 0.96 }
+        pump_bearing_temp_c: { offset: 2 }
+    - name: advanced_wear
+      duration_hours: [400, 800]
+      effects:
+        loop_flow_m3h: { multiplier: 0.92 }
+        pump_bearing_temp_c: { offset: 4 }
+    - name: critical
+      duration_hours: [200, 600]
+      effects:
+        loop_flow_m3h: { multiplier: 0.88 }
+        pump_bearing_temp_c: { offset: 6 }

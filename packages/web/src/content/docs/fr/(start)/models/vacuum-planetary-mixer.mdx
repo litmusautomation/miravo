@@ -1,0 +1,96 @@
+---
+title: "Malaxeur planétaire sous vide"
+description: "Testez le couple, le vide et la température d'enveloppe d'un malaxeur planétaire pour lots visqueux."
+icon: Blend
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Le malaxeur mélange des lots visqueux avec une action planétaire et un disperseur à grande vitesse. Il crée un vide pour retirer l'air du lot. Une enveloppe alimentée en eau glacée maintient la température du produit. Le chronomètre de durée de vie du lot continue de tourner pendant qu'un lot terminé attend à l'arrêt.
+
+## Test du modèle
+
+Demandez à votre agent de lancer le test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance une usine vide, ajoute un malaxeur planétaire sous vide et déclenche une fuite de vide. Montre-moi la pression de vide par rapport à sa consigne et l'évolution du couple planétaire pendant le lot.
+```
+
+</div>
+
+Pour faire le test vous-même, [installez Miravo](/fr/docs#installer-miravo-vous-même) et lancez ces commandes dans un terminal quand le simulateur est à l'arrêt.
+
+```bash
+miravo start -t none -d
+miravo spawn vacuum-planetary-mixer --id mixer-001
+miravo inject mixer-001 vacuum_leak
+```
+
+Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `mixer-001`. Pour annuler le défaut, ajoutez `--clear` à la commande `miravo inject`.
+
+## Mesures et états
+
+| Valeur | Unité |
+| --- | --- |
+| Commande et état de marche | Booléen |
+| Consigne et vitesse planétaire | tr/min |
+| Consigne et vitesse du disperseur | tr/min |
+| Couple planétaire et couple du disperseur | pu |
+| Puissance planétaire et puissance du disperseur | kW |
+| Poids du lot | kg |
+| Fraction de lot et indicateur de viscosité | pu |
+| Consigne et pression de vide | bar |
+| Consigne et température de l'enveloppe | °C |
+| Consigne et température du produit | °C |
+| Horloge et position du cycle | pu |
+| Durée du cycle et durée de maintien | s |
+| Phase du lot | Nombre de 0 à 6 |
+| Refroidissement de l'enveloppe | kW |
+| Étape d'usure, santé et disponibilité | États |
+| Indicateur, nombre et code de défaut | Booléen, nombre, texte |
+
+## Modes de panne
+
+- Fuite de vide. Peut survenir pendant que l'entraînement planétaire tourne. La pression de vide augmente de 0,4 bar pendant 30 minutes, et le lot perd son vide.
+- Usure du réducteur. Peut survenir à l'étape dégradée, pendant que l'entraînement planétaire tourne. Le couple planétaire augmente de 30 % pendant 30 minutes.
+- Défaut de palier du disperseur. Peut survenir à l'étape d'usure avancée, quand le disperseur tourne au-delà de 10 tr/min. Le couple du disperseur augmente de 40 % pendant 30 minutes.
+- Panne du réducteur. Peut survenir à l'étape critique. La vitesse planétaire tombe à zéro.
+
+## Usure et maintenance
+
+L'usure progresse uniquement pendant que le malaxeur fonctionne. Le couple planétaire augmente avec l'âge du réducteur.
+
+| Étape | Durée (h) | Effet sur le couple planétaire |
+| --- | --- | --- |
+| Saine | 5 000 à 9 000 | Aucun |
+| Usure précoce | 1 500 à 2 500 | Multiplié par 1,05 |
+| Dégradée | 700 à 1 500 | Multiplié par 1,1 |
+| Usure avancée | 300 à 700 | Multiplié par 1,2 |
+| Critique | 200 à 500 | Multiplié par 1,3 |
+
+`Maintain` entretient les entraînements et remet l'usure à zéro.
+
+## Raccordements et réglages
+
+Reliez la température d'alimentation de l'eau glacée au groupe froid. Sans liaison, elle reste à 7 °C. Dans un flux d'usine, liez `cycle_progress` et `cycle_length_s` aux membres du même nom du malaxeur lui-même. La recette (chargement jusqu'à 300 s, malaxage planétaire, dispersion, désaération, maintien, transfert, dans un cadre de 3 900 s) est alors étirée sur le lot que le flux exécute : chargement, dispersion et vide tombent à la même part de chaque lot. Le lot reste dans la cuve jusqu'à son transfert, et `hold_seconds` continue de compter la durée de vie en pot d'un lot terminé qui attend. Sans liaison, le malaxeur utilise sa propre horloge sur `cycle_s` (3 900 s). Le refroidissement de l'enveloppe vaut 90 % de la puissance sur l'arbre ; un groupe froid peut le lire comme charge frigorifique. Réglez sur le modèle le poids du lot, les vitesses planétaire et du disperseur, la consigne de l'enveloppe et la consigne de vide. Les valeurs par défaut sont un lot de 400 kg, 45 tr/min en planétaire, 1 000 tr/min pour le disperseur, 25 °C pour l'enveloppe et 0,15 bar de vide.
+
+Utilisez `Start` et `Stop` pour lancer et arrêter le malaxeur. `ResetFault` efface les défauts actifs.
+
+## Pages liées
+
+<Cards>
+  <Card title="Modèles" href="/fr/docs/models">
+    Choisissez un autre équipement pour votre usine.
+  </Card>
+  <Card title="Tags" href="/fr/docs/console/tags">
+    Trouvez l'adresse que votre client doit lire.
+  </Card>
+  <Card title="Inspecter le modèle" href="/fr/docs/cli/reference#miravo-models-inspect">
+    Vérifiez les noms exacts des tags, les valeurs par défaut et les défauts avec `miravo models inspect vacuum-planetary-mixer`.
+  </Card>
+  <Card title="Modèles personnalisés" href="/fr/docs/core/custom-content">
+    Copiez ce modèle dans un template et adaptez son comportement.
+  </Card>
+</Cards>

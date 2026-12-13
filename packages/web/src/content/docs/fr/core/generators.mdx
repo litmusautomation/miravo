@@ -92,7 +92,7 @@ generator:
 
 ### Expressions
 
-Une `expression` combine plusieurs valeurs dans une formule quand `weighted-sum` exigerait des termes imbriqués. Miravo analyse la formule au chargement et l'évalue à chaque sous-pas. Le langage accepte les nombres, `+ - * /`, le moins unaire, les parenthèses, `min(a, b, ...)`, `max(a, b, ...)`, `clamp(x, lo, hi)`, `sqrt(x)` et `pow(base, exposant)`.
+Une `expression` combine plusieurs valeurs dans une formule quand `weighted-sum` exigerait des termes imbriqués. Miravo analyse la formule au chargement et l'évalue à chaque sous-pas. Le langage accepte les nombres, `+ - * /`, le moins unaire, les parenthèses, `min(a, b, ...)`, `max(a, b, ...)`, `clamp(x, lo, hi)`, `sqrt(x)`, `floor(x)` et `pow(base, exposant)`. `x - floor(x)` donne une dent de scie.
 
 ```yaml
 generator:

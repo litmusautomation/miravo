@@ -111,6 +111,7 @@ import type {
   AreaSchema,
   AssetAssignmentSchema,
   InputBindingSchema,
+  InputBindingsSchema,
   LineSchema,
   MiravoTemplateSchema,
   ModbusProtocolConfigSchema,
@@ -237,8 +238,8 @@ export type AssetNodeSnapshot = Readonly<{
   operatingHours: number;
   lifecycleStage: string;
   activeFaults: ReadonlySet<string>;
-  /** Input-port bindings (port name to source asset member). Absent when the asset has none. */
-  inputBindings?: Readonly<Record<string, ResolvedInputBinding>> | undefined;
+  /** Input-port bindings (port name to its source members, summed when more than one). Absent when the asset has none. */
+  inputBindings?: Readonly<Record<string, readonly ResolvedInputBinding[]>> | undefined;
   /** Resolved drawing kind and headline members. */
   display?: AssetDisplay | undefined;
 }>;
@@ -282,6 +283,8 @@ export type MiravoTemplate = z.infer<typeof MiravoTemplateSchema>;
 export type AssetAssignment = z.infer<typeof AssetAssignmentSchema>;
 /** Template wiring of one input port to a member of another asset. */
 export type InputBinding = z.infer<typeof InputBindingSchema>;
+/** One binding of a port, or the list of bindings the port sums. */
+export type InputBindings = z.infer<typeof InputBindingsSchema>;
 /** An input binding with its physical direction resolved from the model; `medium` is the resolved one. */
 export interface ResolvedInputBinding extends InputBinding {
   readonly flow?: PortFlow | undefined;
@@ -462,8 +465,8 @@ export interface SpawnOptions {
   readonly templateId?: string | undefined;
   /** Protocols this asset should be exposed through. Undefined means all enabled adapters. */
   readonly protocolScope?: readonly ProtocolName[] | undefined;
-  /** Input-port bindings applied to every spawned asset (port name to source asset member). */
-  readonly inputBindings?: Readonly<Record<string, InputBinding>> | undefined;
+  /** Input-port bindings applied to every spawned asset (port name to source asset member, or a list the port sums). */
+  readonly inputBindings?: Readonly<Record<string, InputBindings>> | undefined;
   /** Label the console shows instead of the id (template `display.name`). */
   readonly displayName?: string | undefined;
 }
