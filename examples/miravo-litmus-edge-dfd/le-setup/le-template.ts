@@ -4,14 +4,6 @@ import type { DetroitExport } from "./identity.js";
 import { analyticsGroups, ownedResources } from "./ownership.js";
 import { FatalError, log, retry } from "./retry.js";
 
-interface Connector {
-  id: string;
-  config: string;
-  enabled: boolean;
-  providerId: string;
-  topics: { enabled: boolean; isLocalToRemote: boolean; localName: string; remoteName: string }[];
-}
-
 interface Component {
   name: string;
   status: string;
@@ -24,12 +16,7 @@ const recovery =
 function prepareUpload(template: DetroitExport & Record<string, unknown>, password: string) {
   const copy = structuredClone(template);
   for (const field of ["version", "access", "sysinfo"]) delete copy[field];
-  for (const { Dev } of copy.devicehub.Devs) {
-    const device = Dev as typeof Dev & {
-      driverId: string;
-      stopped: boolean;
-      settings: Record<string, string>;
-    };
+  for (const { Dev: device } of copy.devicehub.Devs) {
     if (!device.driverId || device.stopped !== true || !device.settings)
       throw new FatalError(
         "Restore the bundled export with stopped devices and resolved driver IDs.",
@@ -37,7 +24,7 @@ function prepareUpload(template: DetroitExport & Record<string, unknown>, passwo
     delete device.settings.SessionCertificate;
     delete device.settings.SessionPrivateKey;
   }
-  const connectors = (copy.cc as { instances?: Connector[] })?.instances;
+  const connectors = copy.cc?.instances;
   const invalid = new FatalError(
     "Restore the two enabled Detroit PostgreSQL routes with masked passwords and set PLANT_EVENTS_PASSWORD.",
   );

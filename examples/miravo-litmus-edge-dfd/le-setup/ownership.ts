@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { basicAuth, type LEClient } from "./http.js";
-import type { DetroitExport } from "./identity.js";
+import type { DetroitExport, ExportedConnector } from "./identity.js";
 import { FatalError } from "./retry.js";
 
 interface Resource {
@@ -26,13 +26,6 @@ interface ConnectorState {
   Enabled: boolean;
   Online: boolean;
   System: boolean;
-}
-
-interface ExportedConnector {
-  id: string;
-  config: string;
-  providerId: string;
-  topics: { id: string; localName: string; remoteName: string }[];
 }
 
 interface SubscriptionPage {
@@ -125,8 +118,7 @@ async function checkConnectors(
       "Cannot verify complete connector inventory. Check cc:View and Integration before rerunning setup. Do not replay the upload.",
     );
   }
-  const expected = (template as DetroitExport & { cc: { instances: ExportedConnector[] } }).cc
-    .instances;
+  const expected = template.cc.instances;
   if (list.some((item) => item.System && expected.some((c) => c.id === item.InstanceID)))
     mismatch("system connector collision");
   const writers = list.filter((item) => !item.System);
@@ -215,10 +207,7 @@ export async function ownedResources(
   }
   for (const { Dev } of template.devicehub.Devs) {
     const device = match(live.ListDevices ?? [], Dev);
-    const { driverId, settings } = Dev as typeof Dev & {
-      driverId: string;
-      settings: Record<string, string>;
-    };
+    const { driverId, settings } = Dev;
     if (!driverId || device.DriverID !== driverId) mismatch(Dev.name);
     for (const key of [
       "ServerURL",
@@ -273,14 +262,12 @@ export async function ownedResources(
   return devices;
 }
 
-export function analyticsGroups(template: DetroitExport) {
-  const { analytics2 } = template as DetroitExport & {
-    analytics2: { Positions: { GroupName: string }[]; Workspaces: { Name: string }[] };
-  };
+export function analyticsGroups({ analytics2 }: DetroitExport) {
   const groups = new Set(analytics2.Positions.map((p) => p.GroupName));
   const workspaces = new Set(analytics2.Workspaces.map((w) => w.Name));
   if (
     groups.size !== 6 ||
+    analytics2.Workspaces.length !== 6 ||
     workspaces.size !== 6 ||
     [...groups].some((name) => !name || !workspaces.has(name))
   )
