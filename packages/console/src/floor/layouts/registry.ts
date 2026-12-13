@@ -1,6 +1,8 @@
-import type { AnyFloorEntry } from "./layout";
+import { ownsDetroit } from "./acme-detroit/assets";
+import type { AnyFloorEntry, ResolveInput } from "./layout";
 
 const FLOORS: ReadonlyMap<string, () => Promise<AnyFloorEntry>> = new Map([
+  ["acme-detroit", () => import("./acme-detroit").then((m) => m.detroitFloor)],
   ["smart-factory", () => import("./smart-factory").then((m) => m.smartFactoryFloor)],
   ["water-treatment", () => import("./water-treatment").then((m) => m.waterFloor)],
   ["district-heating", () => import("./district-heating").then((m) => m.heatingFloor)],
@@ -10,7 +12,12 @@ const FLOORS: ReadonlyMap<string, () => Promise<AnyFloorEntry>> = new Map([
   ["proveit-kestrel-pharma", () => import("./proveit-kestrel-pharma").then((m) => m.kestrelFloor)],
 ]);
 
-function hasFloor(templateId: string): boolean {
+function hasFloor(
+  templateId: string,
+  assetIds?: readonly string[],
+  assets?: ResolveInput["assets"],
+): boolean {
+  if (templateId === "acme-detroit" && assetIds) return ownsDetroit(assetIds, assets);
   return FLOORS.has(templateId);
 }
 

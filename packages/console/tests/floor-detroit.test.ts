@@ -1,0 +1,139 @@
+import { expect, test } from "bun:test";
+import { MiravoTemplateSchema } from "@miravo/shared";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { resolveDetroit } from "../src/floor/layouts/acme-detroit/assets";
+import { detroitStatus, serviceSpeed } from "../src/floor/layouts/acme-detroit/composition";
+import { armPose, cycle } from "../src/floor/layouts/acme-detroit/motion";
+import { pack, transfer } from "../src/floor/layouts/acme-detroit/scene";
+import { floorHref, hasFloor, loadFloor } from "../src/floor/layouts/registry";
+import { FloorKitProvider } from "../src/floor/machines/markup";
+import { buildToteSlots, slotTip } from "../src/floor/runtime/packing";
+import { FakeFeed } from "./floor-fakes";
+
+const file = Bun.file(
+  `${import.meta.dir}/../../../examples/miravo-litmus-edge-dfd/miravo/acme-detroit/acme-detroit.miravo.yaml`,
+);
+const plant = MiravoTemplateSchema.parse(Bun.YAML.parse(await file.text()));
+const assets = plant.areas.flatMap((a) =>
+  a.lines.flatMap((l) => l.assets.map(({ id, model }) => ({ id: id ?? "", model }))),
+);
+const template = { assetIds: assets.map((a) => a.id) };
+const flow = plant.flows?.[0];
+if (!flow) throw new Error("The Detroit example needs a production flow.");
+const stations = flow.stages.flatMap((s) =>
+  s.stations.map((id) => ({ id, state: "running", good: 0, scrap: 0 })),
+);
+const line = {
+  line: flow.name,
+  stations,
+  buffers: stations.slice(0, -1).map(({ id }, i) => ({
+    after: id,
+    level: 0,
+    capacity: flow.stages[i + 1]?.buffer?.capacity ?? 0,
+  })),
+};
+const input = { template, assets, line };
+const result = resolveDetroit(input);
+if (result.status !== "ready") throw new Error("Detroit floor does not match the example.");
+const { ids } = result;
+
+test("Detroit opens from Factory and every live asset link has a selectable machine and alarm", async () => {
+  expect(hasFloor("acme-detroit", template.assetIds, assets)).toBe(true);
+  expect(floorHref("acme-detroit")).toBe("/floor/acme-detroit");
+  const entry = await loadFloor("acme-detroit");
+  const resolution = entry.resolve(input);
+  if (resolution.status !== "ready") throw new Error("Expected a matching floor.");
+  const things = entry.things(resolution.ids);
+  expect(things.filter((t) => t.kind === "station").map((t) => t.key)).toEqual(
+    stations.map((s) => s.id),
+  );
+  expect(things.filter((t) => t.kind === "utility")).toHaveLength(5);
+  const svg = renderToStaticMarkup(
+    createElement(
+      FloorKitProvider,
+      { value: entry.layout.kit },
+      createElement(entry.layout.Scene, { ids: resolution.ids }),
+    ),
+  );
+  for (const id of template.assetIds) {
+    expect(things.find((t) => t.key === id)?.assetId).toBe(id);
+    expect(svg.includes(`data-asset="${id}"`)).toBe(true);
+    expect(svg.includes(`data-alarm="${id}"`)).toBe(true);
+  }
+});
+
+test("a user namesake cannot redirect unrelated assets, swap CNCs or misbind the pump", () => {
+  const other = { assetIds: ["other-pump"] };
+  expect(hasFloor("acme-detroit", other.assetIds)).toBe(false);
+  expect(resolveDetroit({ ...input, template: other }).status).toBe("mismatch");
+  expect(resolveDetroit({ ...input, line: undefined }).status).toBe("pending");
+  const swapped = [...stations.slice(0, 2).reverse(), ...stations.slice(2)];
+  expect(resolveDetroit({ ...input, line: { ...line, stations: swapped } }).status).toBe(
+    "mismatch",
+  );
+  const wrong = assets.map((a) => (a.id === ids.pump ? { ...a, model: "industrial-robot" } : a));
+  expect(hasFloor("acme-detroit", template.assetIds, wrong)).toBe(false);
+  expect(resolveDetroit({ ...input, assets: wrong }).status).toBe("mismatch");
+});
+
+test("the inspector distinguishes standby, live power, quality warnings and trips", () => {
+  const feed = new FakeFeed();
+  feed.members.set(`${ids.generator}/available`, 1);
+  expect(detroitStatus(feed, ids, ids.generator)).toEqual(["standby", ""]);
+  feed.members.set(`${ids.generator}/running`, 1);
+  expect(detroitStatus(feed, ids, ids.generator)).toEqual(["running", "g"]);
+  feed.stations.set(ids.finish, { state: "running", good: 1, scrap: 0 });
+  feed.faultList.set(ids.finish, ["tool_wear"]);
+  feed.qualityList.set(ids.finish, ["tool_wear"]);
+  expect(detroitStatus(feed, ids, ids.finish)).toEqual(["running", "g", ["tool_wear"]]);
+  feed.faultList.set(ids.finish, ["drive_failure"]);
+  feed.qualityList.clear();
+  expect(detroitStatus(feed, ids, ids.finish)).toEqual(["fault", "r"]);
+});
+
+test("both arms follow their own station, freeze with the engine and stop when starved", () => {
+  const feed = new FakeFeed();
+  for (const [id, spec] of [
+    [ids.transfer, transfer],
+    [ids.pack, pack],
+  ] as const) {
+    const phase = cycle(feed, id);
+    const place =
+      spec === pack
+        ? slotTip(
+            buildToteSlots(() => 0),
+            0,
+          )
+        : transfer.place;
+    const pose = (dt: number) => armPose(spec, phase(dt, true), place);
+    feed.stations.set(id, { state: "running", good: 0, scrap: 0 });
+    feed.members.set(`${id}/cycle_progress`, 0.25);
+    const pickup = pose(1);
+    expect(pickup.holding).toBe(true);
+    for (const [i, value] of spec.pick.entries()) expect(pickup.tip[i]).toBeCloseTo(value, 8);
+    feed.members.set(`${id}/cycle_progress`, 0.75);
+    expect(pose(0).holding).toBe(true);
+    const release = pose(1);
+    expect(release.holding).toBe(false);
+    for (const [i, value] of place.entries()) expect(release.tip[i]).toBeCloseTo(value, 8);
+    feed.stations.set(id, { state: "starved", good: 1, scrap: 0 });
+    expect(pose(1)).toEqual({ tip: spec.home, holding: false });
+  }
+});
+
+test("shop air demand and the coolant pump gate separate services", () => {
+  const feed = new FakeFeed();
+  feed.members.set(`${ids.pump}/flow_rate`, 10);
+  feed.members.set(`${ids.press}/air_demand_cfm`, 12);
+  feed.members.set(`${ids.compressor}/header_pressure`, 8);
+  expect(serviceSpeed(feed, ids, "air-press")).toBeGreaterThan(0);
+  expect(serviceSpeed(feed, ids, "air-east")).toBeGreaterThan(0);
+  expect(serviceSpeed(feed, ids, "air-pack")).toBe(0);
+  expect(serviceSpeed(feed, ids, "air-transfer")).toBe(0);
+  expect(serviceSpeed(feed, ids, "supply")).toBe(0);
+  feed.members.set(`${ids.pump}/running`, 1);
+  feed.members.set(`${ids.compressor}/header_pressure`, 0);
+  expect(serviceSpeed(feed, ids, "air-press")).toBe(0);
+  expect(serviceSpeed(feed, ids, "finish-supply")).toBeGreaterThan(0);
+});

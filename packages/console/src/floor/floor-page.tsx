@@ -71,11 +71,11 @@ function FloorPage() {
       />
     );
   }
-  if (!hasFloor(templateId)) {
+  if (!hasFloor(templateId, template.assetIds)) {
     return (
       <Notice
         title="No floor for this template"
-        body="Floors are hand-drawn for the built-in templates only. Browse its assets instead."
+        body="This template has no matching floor layout. Browse its assets instead."
         to={factoryAssetsHref({ template: templateId })}
         action="Open assets"
       />

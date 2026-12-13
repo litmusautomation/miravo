@@ -198,7 +198,7 @@ function FactoryTemplateCard({
           <EyeIcon className="size-3.5" aria-hidden />
           Inspect
         </Button>
-        {hasFloor(template.templateId) && (
+        {hasFloor(template.templateId, template.assetIds, assets) && (
           <Link
             to={floorHref(template.templateId)}
             className={buttonVariants({ size: "sm", variant: "ghost" })}
