@@ -209,7 +209,7 @@ Dans l'usine en marche, chaque ID d'asset commence par l'ID du template. Un `id:
 | `namespace` | `{ enterprise, site }` ou `{ prefix }` |
 | `areas[].lines[].assets[]` | `model`, `id`, `count`, `variation`, `starting_hours`, `maintenance`, `parameters`, `inputs` (`asset`, `member`, `medium`, `pipe: false`, ou une liste de 2 à 64 liaisons de ce type), `display`, `protocol_scope` |
 | `areas[].lines[].flow` | Stations en série. Voir [Lignes de production](/fr/docs/core/production-lines). |
-| `flows[]` | Flux d'usine : `name`, `products`, `schedule`, `stages` et `serials` en option. Voir [Flux d'usine](/fr/docs/core/production-lines#flux-dusine). |
+| `flows[]` | Flux d'usine : `name`, `products`, `schedule`, `stages` et, en option, `serials` et `power_available`. Voir [Flux d'usine](/fr/docs/core/production-lines#flux-dusine). |
 | `pipes` | Liste facultative de raccordements physiques `{ from, to, medium }` que la simulation ne lie pas. Voir [Tuyaux et libellés](#declare-pipes). |
 | `protocols` | `mqtt`, `sparkplug`, `opcua`, `modbus`, `s7` |
 | `shifts` | Horaire hebdomadaire. Voir [Lignes de production](/fr/docs/core/production-lines). |

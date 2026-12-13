@@ -209,7 +209,7 @@ In the running factory, every asset id starts with the template id. An `id: cnc-
 | `namespace` | `{ enterprise, site }` or `{ prefix }` |
 | `areas[].lines[].assets[]` | `model`, `id`, `count`, `variation`, `starting_hours`, `maintenance`, `parameters`, `inputs` (`asset`, `member`, `medium`, `pipe: false`, or a list of 2 to 64 such bindings), `display`, `protocol_scope` |
 | `areas[].lines[].flow` | Serial stations. See [Production lines](/docs/core/production-lines). |
-| `flows[]` | Plant flows: `name`, `products`, `schedule`, `stages` and optional `serials`. See [Plant flows](/docs/core/production-lines#plant-flows). |
+| `flows[]` | Plant flows: `name`, `products`, `schedule`, `stages` and optional `serials` and `power_available`. See [Plant flows](/docs/core/production-lines#plant-flows). |
 | `pipes` | Optional list of `{ from, to, medium }` physical connections the simulation does not bind. See [Pipes and display names](#declare-pipes). |
 | `protocols` | `mqtt`, `sparkplug`, `opcua`, `modbus`, `s7` |
 | `shifts` | Weekly schedule. See [Production lines](/docs/core/production-lines). |

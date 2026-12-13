@@ -71,27 +71,23 @@ litmus edge datahub tag watch <device> --profile <profile> --tag <tag> --max-eve
 
 ## AcmePrecision Detroit demo (Docker Compose)
 
-A complete plant with Litmus Edge, Grafana and PostgreSQL, set up in one command: Miravo runs a six-station machining line with its utilities, and Litmus Edge reads it over OPC UA, Modbus TCP, MQTT and S7 and computes OEE, downtime and asset health. Run it when the user asks for the demo, or picks Litmus Edge without having one. It needs Docker Compose v2 and about 6 GB of free RAM.
+Use the [Detroit runbook](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#start-a-fresh-project) for a separate simulated plant. Preserve the user's target. For an authorized development appliance follow the [appliance procedure](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#connect-an-assigned-development-appliance) instead of bundled setup. Set `DETROIT_HOST` to the isolated lab interface on the Compose host. Remap the export offline. Never send first-boot setup to an existing site.
 
-1. This stack starts its own Edge, accepts its license terms on first boot and configures demo accounts. Confirm those terms are authorized before launch. Check for existing demo containers and volumes. Fetch the full source tree. Compose builds Miravo from the repository root to match the bundled Edge addresses:
+1. For bundled Edge require Docker Engine 24+, Compose 2.24.4+, a compatible licensed local Edge image (default `litmusedge-std-docker:4.4.2`, never pulled) and explicit authorization to accept terms. Stop without approval. Use the full checkout:
    ```bash
    git clone --depth 1 https://github.com/litmusautomation/miravo.git && cd miravo/examples/miravo-litmus-edge-dfd
    ```
-2. If host port 8080, 8443, 4222 or 3000 is taken, set `MIRAVO_PORT`, `LE_UI_PORT`, `LE_BROKER_PORT` or `GRAFANA_PORT` for that one in a `.env` file beside `docker-compose.yml`.
-3. If the user supplies a Miravo image built from the same revision, set `MIRAVO_IMAGE` in `.env` to skip the Miravo build. Check `docker compose config --quiet`, then run `docker compose up -d`. Allow time for downloads and the build, then run `docker wait le-setup`. Check the printed container exit code is `0` and verify actual device values and dashboard updates. Bound the wait. If setup fails, inspect service health and redacted setup diagnostics before retrying.
-4. Give the verified links and point to the checkout README for demo sign-in. Open Grafana if requested:
-   - Grafana: `http://localhost:<GRAFANA_PORT>`, opens on Plant Overview; KPIs fill in over the first minutes.
-   - Litmus Edge: `https://localhost:<LE_UI_PORT>` (self-signed certificate).
-   - Miravo: `http://localhost:<MIRAVO_PORT>`.
+2. Choose an unused `COMPOSE_PROJECT_NAME` with new volumes. Clear appliance overrides. Configure passwords privately per README. Only after approval set `LE_ACCEPT_EULA=Y`. Check `docker compose config --quiet` and run `docker compose up -d --build`. Keep Miravo, setup and the export on the same revision. Do not reuse old S7 or Modbus maps.
+3. Check `docker compose ps -a`. Allow up to ten minutes after `le-setup` starts. Require exit 0 and check license status. On failure inspect redacted logs before retrying. Resolve links with `docker compose port` for `miravo 8080`, `litmus-edge 443` (HTTPS) and `grafana 3000`.
+4. Check all eleven devices, six Analytics workspaces, both event routes and four dashboards. Compare fresh OPC UA CNC vibration, S7 press oil temperature, Modbus compressor pressure and plain MQTT conveyor and pump values with Edge. Use asset IDs for joins (`cnc-op10`, display `DET-L01-OP10`). Keep units, quality and receipt times. Replay of the v1 fixture cannot verify a live run.
+5. Watch `/floor/acme-detroit` fill. `robot-pack.last_serial_history` shows only the latest good pack. To [trace the first pack](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#trace-the-first-pack), select the earliest good packing completion by `sequence` for the target `runId` in the persisted SQLite journal. Match its history by `runId` and `serialId`. DET-A and DET-B alternate after 400 starts. For an authorized leak demo compare pressure in bar before robot and press symptoms, then check recovery. Loss of Mosquitto alone interrupts observations, not production. The local `standby-generator` powers essential loads before utilities. Production waits for stable grid power.
 
-   For a requested demonstration, record the baseline and run `docker exec miravo miravo inject compressor-001 valve_leak`. Compare actual header pressure, robot grip, press clamping and the downtime log. Check recovery before reporting the full incident.
-
-The demo defaults to a two-hour Edge trial. For a licensed run have the user supply `LITMUS_EDGE_LICENSE_KEY` privately before launch. Stop with `docker compose down`; add `-v` only when the user wants the demo's data deleted.
+Stop the selected project with `docker compose down`. Preserve volumes unless the user explicitly requests deletion. This does not undo appliance imports.
 
 ## Tips
 
 - MQTT tags on Litmus Edge are strings holding the whole Miravo JSON message, or the bare value text with `protocols.mqtt.payload: plain` (still `string` tags; the template's MQTT config) (the MQTT Client driver has no string-to-number or JSON field extraction). For numeric tag values, apply OPC UA, Modbus or S7.
-- S7 tags are typed `DB` tags at the DB number and byte offset of the factory's durable ledger: apply S7 from the running factory, since offline `le export` assumes a fresh ledger. Verified on Litmus Edge 4.4.0.
+- S7 tags are typed `DB` tags at the DB number and byte offset of the factory's durable ledger: apply S7 from the running factory, since offline `le export` assumes a fresh ledger. S7 omits flow-generated `last_serial_history`. Read it via MQTT or OPC UA where enabled.
 
 - Use 1× for live comparisons. Check whether analytics uses source timestamps or receipt time before interpreting accelerated data.
 - Fewer or more devices than expected after apply: the template changed between applies; `--dry-run` shows the plan.

@@ -97,6 +97,14 @@ Exit codes: `0` success, `1` unsupported shell.
 
 ## miravo start
 
+To record every station completion on [serial flows](/docs/core/production-lines), including scrap, set `MIRAVO_SERIAL_JOURNAL` to an absolute SQLite file path. Capture is off by default.
+
+```bash
+MIRAVO_SERIAL_JOURNAL="$PWD/serial.sqlite" miravo start -t smart-factory
+```
+
+Read `completions` by `runId` in `sequence` order. Each row includes `serialId`, `station`, `disposition` and cumulative JSON `history`. `recordedAt` is UTC. `simulationSeconds` marks handoff or, for scrap, cycle finish. A write failure pauses the scheduler and requests shutdown (exit code 4). Check disk space and permissions and reconcile the last sequence before restarting.
+
 Start a factory from a built-in template, a local template or a comma-separated list. Use `-t none` for an empty factory that does not save or restore state.
 
 ```bash tab="Built-in template"

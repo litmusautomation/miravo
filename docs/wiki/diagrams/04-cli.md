@@ -60,7 +60,7 @@ flowchart TD
     COMPLETION --> CF["fish - static Fish completion"]
 ```
 
-View requests use the installed skill, not a `miravo view` command. For non-built-in templates, the agent builds and opens the plant kit in the same turn; its areas repack to fit the canvas and Fit centers the visible drawing. See [`../13-floor.md`](../13-floor.md).
+View requests use the installed skill, not a `miravo view` command. For templates without a matching Console floor, the agent builds and opens the plant kit in the same turn; its areas repack to fit the canvas and Fit centers the visible drawing. See [`../13-floor.md`](../13-floor.md).
 
 See `docs/wiki/diagrams/11-litmus-edge-apply.md` for detailed LE apply/cleanup flows.
 

@@ -57,11 +57,12 @@ flowchart TD
     STEP --> ITER["For each AssetNode"]
     ITER --> QCHECK{"Quarantined?"}
     QCHECK -->|Yes| SKIP["Skip asset"]
-    QCHECK -->|No| LC["1. advanceLifecycle: seconds-based ramp\nhours gated by previous running_member;\nscheduled maintenance when interval_hours elapsed"]
+    QCHECK -->|No| LC["1. advanceLifecycle: seconds-based ramp\nhours gated by previous running_member;\ninterval or stage service unless awaiting repair"]
     LC --> FE["2. evaluateFaults (prefer previousProcessValues;\nfall back to asset.members if missing from process map;\nprecursor phase: trigger fired, activation deferred, no event, no RNG)"]
     GRADUAL["triggerFault + gradual: true\nRequire declared precursor; repeated request preserves timer"] -.-> FE
     CANCEL["clearFault / ResetFault / maintenance\nCancel precursor without a fault event"] -.-> FE
-    FE --> HISTORY["Previous process history: initialized members if empty; otherwise prior substep\nStation initialization preserves the empty-history marker"]
+    FE --> REPAIR["Active repair_after_s fault: count simulated intervals even while stopped<br/>When due, restore lifecycle and clear that fault only"]
+    REPAIR --> HISTORY["Previous process history: initialized members if empty; otherwise prior substep\nStation initialization preserves the empty-history marker"]
     HISTORY --> SEED["3. Seed inTickMemberValues\n(passive vars, properties, writable overrides)"]
     SEED --> MEMBERS["4. For each member in declaration order"]
     MEMBERS --> SKIPCHECK{"Variable with generator or binding?"}
