@@ -156,15 +156,24 @@ services:
   postgresql:
     <<: *service
     image: postgres:16-alpine
+    entrypoint: ["/bin/sh", "/detroit/start.sh"]
+    command: ["postgres"]
     environment:
+      DETROIT_PROJECT: ${COMPOSE_PROJECT_NAME}
+      DETROIT_HOST: ${DETROIT_HOST:-}
       POSTGRES_DB: acme
-      POSTGRES_USER: acme
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-Miravo@Demo1}
+      POSTGRES_USER: detroit_owner
+      POSTGRES_PASSWORD: ${POSTGRES_OWNER_PASSWORD:-}
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+      PLANT_EVENTS_PASSWORD: ${POSTGRES_PASSWORD:-Miravo@Demo1}
+      POSTGRES_READER_PASSWORD: ${POSTGRES_READER_PASSWORD:-${COMPOSE_PROJECT_NAME}-demo-reader}
     volumes:
-      - ./postgresql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - ./postgresql:/detroit:ro
+      - ./postgresql/init.sql:/docker-entrypoint-initdb.d/10-init.sql:ro
+      - ./postgresql/finish.sh:/docker-entrypoint-initdb.d/20-finish.sh:ro
       - events-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "acme", "-d", "acme"]
+      test: ["CMD", "/bin/sh", "/detroit/health.sh"]
       interval: 5s
       timeout: 5s
       retries: 12
@@ -188,8 +197,8 @@ services:
       LE_TSDB_PASSWORD: ${LE_TSDB_PASSWORD:-Miravo@Demo1}
       PLANT_EVENTS_HOST: postgresql:5432
       POSTGRES_DB: acme
-      POSTGRES_USER: acme
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-Miravo@Demo1}
+      POSTGRES_USER: acme_reader
+      POSTGRES_READER_PASSWORD: ${POSTGRES_READER_PASSWORD:-${COMPOSE_PROJECT_NAME}-demo-reader}
     volumes:
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro

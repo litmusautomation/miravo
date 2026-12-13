@@ -31,5 +31,5 @@ datasources:
       postgresVersion: 1600
       timescaledb: false
     secureJsonData:
-      password: ${POSTGRES_PASSWORD}
+      password: $POSTGRES_READER_PASSWORD
     editable: false

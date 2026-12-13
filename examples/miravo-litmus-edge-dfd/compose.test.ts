@@ -90,6 +90,84 @@ test("bundled import waits for healthy inputs and requires license consent", () 
 
 const history = { LE_TSDB_URL: "http://history.example.invalid:8086" };
 
+const passwords = {
+  POSTGRES_PASSWORD: crypto.randomUUID(),
+  POSTGRES_OWNER_PASSWORD: crypto.randomUUID(),
+  POSTGRES_READER_PASSWORD: crypto.randomUUID(),
+};
+
+test("Edge writes as acme and the provisioned Grafana datasource receives only reader credentials", async () => {
+  const file = join(import.meta.dir, "grafana/provisioning/datasources/datasources.yaml");
+  const template = await Bun.file(file).text();
+  for (const env of [{}, passwords]) {
+    const { services } = render("det01", env);
+    const db = services.postgresql?.environment;
+    const setup = services["le-setup"]?.environment;
+    const grafana = services.grafana?.environment ?? {};
+    const provisioned = Bun.YAML.parse(
+      template.replace(/\$\{?(\w+)\}?/g, (_, key) => grafana[key] ?? ""),
+    ) as {
+      datasources: {
+        uid: string;
+        user: string;
+        jsonData: { database: string };
+        secureJsonData: { password: string };
+      }[];
+    };
+    const events = provisioned.datasources.find((ds) => ds.uid === "plant-events");
+    if (!events) throw new Error("Missing Plant Events datasource");
+    expect(db?.POSTGRES_USER).not.toBe("acme");
+    expect(events.user).toBe("acme_reader");
+    expect(events.jsonData.database).toBe(db?.POSTGRES_DB);
+    expect(events.secureJsonData.password).toBeTruthy();
+    expect(events.secureJsonData.password).toBe(db?.POSTGRES_READER_PASSWORD);
+    expect(setup?.PLANT_EVENTS_PASSWORD).toBe(db?.PLANT_EVENTS_PASSWORD);
+    expect(events.secureJsonData.password).not.toBe(setup?.PLANT_EVENTS_PASSWORD);
+    if (env === passwords) {
+      expect(setup?.PLANT_EVENTS_PASSWORD).toBe(passwords.POSTGRES_PASSWORD);
+      expect(events.secureJsonData.password).toBe(passwords.POSTGRES_READER_PASSWORD);
+      expect(db?.POSTGRES_PASSWORD).toBe(passwords.POSTGRES_OWNER_PASSWORD);
+      expect(Object.values(grafana)).not.toContain(passwords.POSTGRES_PASSWORD);
+      for (const service of [grafana, setup]) {
+        expect(Object.values(service ?? {})).not.toContain(passwords.POSTGRES_OWNER_PASSWORD);
+      }
+    }
+  }
+});
+
+test("lab database refuses default or reused passwords and preserves incompatible volumes", async () => {
+  const data = await mkdtemp(join(tmpdir(), "detroit-events-"));
+  try {
+    await Bun.write(join(data, "PG_VERSION"), "16");
+    const start = (credentials: Record<string, string>) => {
+      const { services } = render(
+        "det01",
+        { ...history, DETROIT_HOST: "192.0.2.10", ...credentials },
+        true,
+      );
+      const result = Bun.spawnSync(["sh", "postgresql/start.sh", "postgres"], {
+        cwd: import.meta.dir,
+        env: { PATH: Bun.env.PATH, PGDATA: data, ...services.postgresql?.environment },
+      });
+      expect(result.exitCode).toBe(1);
+      return result.stderr.toString();
+    };
+    for (const key of Object.keys(passwords)) {
+      expect(start({ ...passwords, [key]: "" })).toContain(key);
+    }
+    expect(
+      start({ ...passwords, POSTGRES_PASSWORD: passwords.POSTGRES_READER_PASSWORD }),
+    ).toContain("distinct");
+    expect(start(passwords)).toContain("fresh Compose project");
+    const marker = join(data, "detroit-owner");
+    await Bun.write(marker, "other:appliance:events-v1");
+    expect(start(passwords)).toContain("fresh Compose project");
+    expect(await Bun.file(marker).text()).toBe("other:appliance:events-v1");
+  } finally {
+    await rm(data, { recursive: true, force: true });
+  }
+});
+
 test("appliance mode refuses an implicit host interface", () => {
   const result = config("det01", history, true);
   expect(result.exitCode).not.toBe(0);
