@@ -13,14 +13,23 @@ const {
   renderApplianceTemplate(source: string, env: Record<string, string>): string;
 } = await import(script);
 
+interface Attribute {
+  id: string;
+  parentId: string;
+  name: string;
+  topicExpression: string;
+}
+
 interface Template {
   analytics2: { Variables: { DBValue?: string; Value?: string }[] };
   stats: { devices: { id: string }[] };
   dtwin: {
+    models: { id: string; dynamicAttributes: Attribute[] }[];
     instances: {
       name: string;
+      modelId: string;
       parameters: { name: string; value: string }[];
-      dynamicAttributes: { name: string; topicExpression: string }[];
+      dynamicAttributes: Attribute[];
     }[];
   };
   devicehub: {
@@ -77,6 +86,55 @@ test("explicit output changes only the eleven routes and two masked connectors a
     await Bun.write(output, "keep");
     expect((await render().nothrow()).exitCode).not.toBe(0);
     expect(await Bun.file(output).text()).toBe("keep");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("private toolkit upload binds every owner and fills only the two event database passwords", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "detroit-upload-"));
+  const output = join(dir, "import.json");
+  const id = crypto.randomUUID();
+  const password = `test-"\\${crypto.randomUUID()}`;
+  const render = (runtime: string, secret: string) =>
+    Bun.$`bun ${script} --upload-output ${output}`
+      .env({
+        PATH: Bun.env["PATH"],
+        DETROIT_HOST: host,
+        DETROIT_MIRAVO_ID: runtime,
+        POSTGRES_PASSWORD: secret,
+      })
+      .quiet()
+      .nothrow();
+  try {
+    for (const [runtime, secret] of [
+      ["", password],
+      ["invalid", password],
+      [id, ""],
+      [id, "***"],
+    ] as const) {
+      const result = await render(runtime, secret);
+      expect(result.exitCode).not.toBe(0);
+      expect(result.text() + result.stderr.toString()).not.toContain(password);
+      expect(await Bun.file(output).exists()).toBe(false);
+    }
+    const result = await render(id, password);
+    expect(result.exitCode).toBe(0);
+    expect(result.text() + result.stderr.toString()).toBe("");
+    if (process.platform !== "win32") expect((await stat(output)).mode & 0o777).toBe(0o600);
+    const upload = await Bun.file(output).json();
+    const routed = expected([14840, 1502, 1102, 11883, 15432]);
+    const shipped = "b61f2973-e31d-4ee3-bdbd-eddef372177b";
+    const bound: Template = JSON.parse(JSON.stringify(routed).replaceAll(shipped, id));
+    for (const connector of bound.cc.instances) {
+      const config =
+        typeof connector.config === "string" ? JSON.parse(connector.config) : connector.config;
+      expect(config).toMatchObject({ username: "acme", database: "acme", password: "***" });
+      connector.config = JSON.stringify({ ...config, password });
+    }
+    const { devicehub, dtwin, analytics2, stats, cc } = bound;
+    expect(upload).toEqual({ devicehub, dtwin, analytics2, stats, cc });
+    expect((await render(id, password)).exitCode).not.toBe(0);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -155,6 +213,28 @@ test("a twin cannot subscribe to a renamed tag even when a sibling still publish
   reject();
   parameter.value = twin.name;
   binding.topicExpression += "_typo";
+  reject();
+});
+
+test("rejects a Modbus string subscription with no register source", () => {
+  const template: Template = JSON.parse(source);
+  const twin = template.dtwin.instances.find((t) => t.name === "acme_detroit_compressor_001");
+  if (!twin) throw new Error("Missing Detroit compressor");
+  const model = template.dtwin.models.find((m) => m.id === twin.modelId);
+  if (!model) throw new Error("Missing Detroit compressor model");
+  const attribute = {
+    id: crypto.randomUUID(),
+    parentId: "00000000-0000-0000-0000-000000000000",
+    name: "health_state",
+    topicExpression: "devicehub.alias.{device}.health_state",
+  };
+  const reject = () =>
+    expect(() => renderApplianceTemplate(JSON.stringify(template), { DETROIT_HOST: host })).toThrow(
+      /sanitized/,
+    );
+  model.dynamicAttributes.push(attribute);
+  reject();
+  twin.dynamicAttributes.push({ ...attribute, id: crypto.randomUUID(), parentId: attribute.id });
   reject();
 });
 
