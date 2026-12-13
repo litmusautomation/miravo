@@ -3262,6 +3262,45 @@
               "model": "cnc-spindle",
               "uns_path": "AcmePrecision/Detroit/Production/Line-1/cnc-op10/short_cycles"
             }
+          },
+          {
+            "deviceId": "04544695-8c37-404a-9a91-a309cb6dbf64",
+            "id": "d67a6102-dcc6-5032-ac63-f6248f7b8e17",
+            "name": "ns=1;s=AcmePrecision/Detroit/Production/Line-1/cnc-op10/stock_remaining",
+            "tag_name": "stock_remaining",
+            "value_type": "uint32",
+            "meta": {
+              "access": "read",
+              "asset": "cnc-op10",
+              "model": "cnc-spindle",
+              "uns_path": "AcmePrecision/Detroit/Production/Line-1/cnc-op10/stock_remaining"
+            }
+          },
+          {
+            "deviceId": "04544695-8c37-404a-9a91-a309cb6dbf64",
+            "id": "fed02146-99bd-52c4-ae93-558819676ccf",
+            "name": "ns=1;s=AcmePrecision/Detroit/Production/Line-1/cnc-op10/stock_received",
+            "tag_name": "stock_received",
+            "value_type": "uint32",
+            "meta": {
+              "access": "read",
+              "asset": "cnc-op10",
+              "model": "cnc-spindle",
+              "uns_path": "AcmePrecision/Detroit/Production/Line-1/cnc-op10/stock_received"
+            }
+          },
+          {
+            "deviceId": "04544695-8c37-404a-9a91-a309cb6dbf64",
+            "id": "5ebf3e26-babf-54a9-94db-985778d9acde",
+            "name": "ns=1;s=AcmePrecision/Detroit/Production/Line-1/cnc-op10/stock_consumed",
+            "tag_name": "stock_consumed",
+            "value_type": "uint32",
+            "meta": {
+              "access": "read",
+              "asset": "cnc-op10",
+              "model": "cnc-spindle",
+              "uns_path": "AcmePrecision/Detroit/Production/Line-1/cnc-op10/stock_consumed"
+            }
           }
         ]
       },
@@ -34848,7 +34887,7 @@
           {
             "id": "baf06252-c9be-514e-a76d-4ecb69ad1019",
             "modelId": "b79aab0d-881f-4970-8595-afdc3b8f801b",
-            "position": 58,
+            "position": 61,
             "parentId": "f6776625-edb1-451d-8fde-bba3685f01d9",
             "name": "cycle_progress",
             "isFolder": false,
@@ -34859,7 +34898,7 @@
           {
             "id": "60da1c00-d25f-5019-a049-7935fafe4d96",
             "modelId": "b79aab0d-881f-4970-8595-afdc3b8f801b",
-            "position": 59,
+            "position": 62,
             "parentId": "f6776625-edb1-451d-8fde-bba3685f01d9",
             "name": "cycle_length_s",
             "isFolder": false,
@@ -34870,7 +34909,7 @@
           {
             "id": "d4db76e8-357f-5448-a6b1-32d56002c67d",
             "modelId": "b79aab0d-881f-4970-8595-afdc3b8f801b",
-            "position": 60,
+            "position": 63,
             "parentId": "f6776625-edb1-451d-8fde-bba3685f01d9",
             "name": "cycle_input_units",
             "isFolder": false,
@@ -34881,7 +34920,7 @@
           {
             "id": "94fbdc74-52dd-53fe-b107-f8946cf71baf",
             "modelId": "b79aab0d-881f-4970-8595-afdc3b8f801b",
-            "position": 61,
+            "position": 64,
             "parentId": "f6776625-edb1-451d-8fde-bba3685f01d9",
             "name": "cycle_input_gap",
             "isFolder": false,
@@ -34892,7 +34931,7 @@
           {
             "id": "268ce4de-d4d9-591d-bf18-d3c96beb310c",
             "modelId": "b79aab0d-881f-4970-8595-afdc3b8f801b",
-            "position": 62,
+            "position": 65,
             "parentId": "f6776625-edb1-451d-8fde-bba3685f01d9",
             "name": "short_cycles",
             "isFolder": false,
