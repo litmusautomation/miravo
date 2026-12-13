@@ -585,7 +585,7 @@ members:
     data_type: Double
     access: read
     unit: L/min
-    eu_range: [0, 1000]
+    eu_range: [0, 10000]
     generator:
       type: weighted-sum
       bias: 0
@@ -595,28 +595,34 @@ members:
             generator:
               type: expression
               expression: "measured_flow * flow_proven * $port.flow_m3h / 0.06"
-        - weight: "$param.cooling_capacity_kw / 35 * 5.5 / $param.design_delta_t_k"
+        - weight: 1
           input:
             generator:
-              type: gate
-              enabled_member: internal_pump
-              disabled_value: 0
-              input:
-                generator:
-                  type: gate
-                  enabled_member: compressor_active
-                  disabled_value: 0
+              type: weighted-sum
+              bias: 0
+              max: 1000
+              terms:
+                - weight: "$param.cooling_capacity_kw / 35 * 5.5 / $param.design_delta_t_k"
                   input:
                     generator:
-                      type: mean-reverting-noise
-                      mean: 90
-                      tau: 300
-                      sigma: 3
-                      initial_value: 90
-                      min: 70
-                      max: 100
+                      type: gate
+                      enabled_member: internal_pump
+                      disabled_value: 0
+                      input:
+                        generator:
+                          type: gate
+                          enabled_member: compressor_active
+                          disabled_value: 0
+                          input:
+                            generator:
+                              type: mean-reverting-noise
+                              mean: 90
+                              tau: 300
+                              sigma: 3
+                              initial_value: 90
+                              min: 70
+                              max: 100
       min: 0
-      max: 1000
     observation_effects:
       - type: white_noise
         strength: 0.003
