@@ -64,6 +64,9 @@ export function scopeTemplateAssetIds(
       ? {
           flows: template.flows.map((flow) => ({
             ...flow,
+            ...(flow.power_available
+              ? { power_available: scopeBinding(flow.power_available) }
+              : {}),
             stages: flow.stages.map((stage) => ({
               ...stage,
               stations: stage.stations.map(scoped),

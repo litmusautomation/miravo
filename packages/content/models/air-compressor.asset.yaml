@@ -40,6 +40,7 @@ parameters:
     unit: kW
 
 inputs:
+  power_available: { default: 1, unit: pu, description: "Feeder energized." }
   demand_cfm:
     default: 0
     unit: cfm
@@ -169,7 +170,7 @@ members:
       enabled_member: run_command
       disabled_value: 0
       input:
-        member: compressor_demand_tag
+        generator: { type: expression, expression: "compressor_demand_tag * $port.power_available" }
 
   running:
     kind: variable
@@ -197,7 +198,7 @@ members:
       terms:
         - weight: "1.2 * ($param.unload_pressure - $param.load_pressure)"
           input:
-            member: run_command
+            generator: { type: expression, expression: "run_command * $port.power_available" }
         - weight: "2.0 * ($param.unload_pressure - $param.load_pressure)"
           input:
             member: compressor_load_tag

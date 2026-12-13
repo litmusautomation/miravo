@@ -1,0 +1,191 @@
+import { expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { resolve } from "node:path";
+import { loadTemplate } from "../../../packages/core/src/config-loader.ts";
+import { scopeTemplateAssetIds } from "../../../packages/shared/src/lib/template-scope.ts";
+import { bootTemplate, type TemplateStack } from "../template-stack.ts";
+
+const path = resolve(
+  import.meta.dir,
+  "../../../examples/miravo-litmus-edge-dfd/miravo/acme-detroit/acme-detroit.miravo.yaml",
+);
+const gen = "genset-001";
+const pack = "robot-pack";
+const stations = ["cnc-op10", "cnc-op20", "robot-transfer", "press-op40", "conveyor-inspect", pack];
+
+async function boot() {
+  const s = await bootTemplate(path, { seed: 20261015, timeMultiplier: 1 });
+  advance(s, 250);
+  return s;
+}
+
+function advance(s: TemplateStack, seconds: number) {
+  for (let i = 0; i < seconds; i++) s.scheduler.tick();
+}
+
+function production(s: TemplateStack) {
+  return stations.map((id) => [
+    s.read(id, "good_count"),
+    s.read(id, "scrap_count"),
+    s.read(id, "cycle_progress"),
+  ]);
+}
+
+function submeters(s: TemplateStack) {
+  const machines = ["cnc-op10", "cnc-op20", "robot-transfer", "press-op40", pack, "chiller-001"];
+  const motors =
+    s.read("compressor-001", "motor_current") + s.read("conveyor-inspect", "motor_current");
+  return (
+    machines.reduce((kw, id) => kw + s.read(id, "power_draw"), 0) +
+    (Math.sqrt(3) * 400 * 0.85 * motors) / 1000 +
+    s.read("vfd-001", "output_power") / 0.97 +
+    5
+  );
+}
+
+test("Detroit imports match electrical submeters including drive losses without counting the pump twice", async () => {
+  const s = await boot();
+  const start = s.read(pack, "good_count");
+  let activeKwh = 0;
+  for (const mode of ["running", "running", "running", "idle"]) {
+    const packed = s.read(pack, "good_count");
+    if (mode === "idle") {
+      for (const id of stations)
+        expect(s.runtime.setMemberValue(id, "run_command", false)).toBe(true);
+    }
+    let expectedKwh = 0;
+    let importedKwh = 0;
+    for (let t = 0; t < 300; t++) {
+      expectedKwh += submeters(s) / 3600;
+      s.scheduler.tick();
+      importedKwh += s.read(gen, "grid_kw") / 3600;
+    }
+    expect(Math.abs(importedKwh / expectedKwh - 1)).toBeLessThan(0.01);
+    if (mode === "running") activeKwh += importedKwh;
+    else {
+      expect(s.read(pack, "good_count")).toBe(packed);
+      expect(importedKwh).toBeGreaterThan((5 * 300) / 3600);
+      expect(importedKwh).toBeLessThan(activeKwh / 3);
+    }
+  }
+  expect(s.read(gen, "fuel_consumed_total")).toBe(0);
+  expect(s.read(pack, "good_count")).toBeGreaterThan(start);
+  expect(s.errors).toEqual([]);
+});
+
+async function peak(mode: "healthy" | "concurrent" | "staggered") {
+  const s = await boot();
+  advance(s, 15);
+  const start = s.read(pack, "good_count");
+  if (mode !== "healthy")
+    expect(s.runtime.setMemberValue("vfd-001", "frequency_setpoint", 55)).toBe(true);
+  let grid = 0,
+    air = 0,
+    drive = 0;
+  for (let t = 0; t < 22; t++) {
+    if (mode !== "healthy" && t === (mode === "concurrent" ? 0 : 15))
+      expect(s.runtime.setParameter("compressor-001", "load_pressure", 8.2).success).toBe(true);
+    s.scheduler.tick();
+    grid = Math.max(grid, s.read(gen, "grid_kw"));
+    air += s.read("compressor-001", "motor_current");
+    drive += s.read("vfd-001", "output_power");
+  }
+  expect(s.errors).toEqual([]);
+  return { grid, air, drive, packed: s.read(pack, "good_count") - start };
+}
+
+test("concurrent air recharge and coolant speed increase raise the short-window peak at equal output", async () => {
+  const healthy = await peak("healthy");
+  const concurrent = await peak("concurrent");
+  const staggered = await peak("staggered");
+  expect(healthy.packed).toBeGreaterThan(0);
+  expect(concurrent.packed).toBe(healthy.packed);
+  expect(staggered.packed).toBe(healthy.packed);
+  expect(concurrent.air).toBeGreaterThan(healthy.air);
+  expect(concurrent.drive).toBeGreaterThan(healthy.drive);
+  expect(concurrent.grid).toBeGreaterThan(healthy.grid + 10);
+  expect(staggered.grid).toBeLessThan(concurrent.grid);
+});
+
+test("scoped Detroit feeder stops the namespaced flow even when standby is isolated", async () => {
+  const dir = await mkdtemp(resolve(tmpdir(), "detroit-power-"));
+  try {
+    const scoped = scopeTemplateAssetIds(await loadTemplate(path), "acme-detroit");
+    const file = resolve(dir, "plant.miravo.yaml");
+    await Bun.write(file, JSON.stringify(scoped));
+    const s = await bootTemplate(file, { seed: 20261015, timeMultiplier: 1 });
+    const id = `acme-detroit-${gen}`;
+    const source = "acme-detroit-cnc-op10";
+    advance(s, 20);
+    expect(s.runtime.getAssets().size).toBe(11);
+    const progress = s.read(source, "cycle_progress");
+    expect(progress).toBeGreaterThan(0);
+    expect(s.runtime.setMemberValue(id, "available", false)).toBe(true);
+    expect(s.runtime.setMemberValue(id, "grid_available", false)).toBe(true);
+    advance(s, 90);
+    expect(s.read(source, "cycle_progress")).toBe(progress);
+    expect(s.read(source, "good_count")).toBe(0);
+    expect(s.read(id, "fuel_consumed_total")).toBe(0);
+    expect(s.read(id, "unserved_kw")).toBeGreaterThan(5);
+    expect(s.errors).toEqual([]);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("Detroit sheds production, starts on qualified voltage, restores utilities first and cools down unloaded", async () => {
+  const s = await boot();
+  const meter = (key: string) => s.read(gen, key);
+  const before = production(s);
+  const packed = s.read(pack, "good_count");
+  expect(packed).toBeGreaterThan(0);
+  expect(s.runtime.setMemberValue(gen, "grid_available", false)).toBe(true);
+  let generated = 0;
+  let utilityEnergy = 0;
+  for (let t = 1; t <= 60; t++) {
+    if (t >= 20) {
+      utilityEnergy +=
+        5 +
+        s.read("chiller-001", "power_draw") +
+        s.read("vfd-001", "output_power") / 0.97 +
+        Math.sqrt(3) * 0.4 * 0.85 * s.read("compressor-001", "motor_current");
+    }
+    s.scheduler.tick();
+    expect(meter("grid_kw")).toBe(0);
+    expect(meter("unserved_kw")).toBeGreaterThan(0);
+    expect(production(s)).toEqual(before);
+    if (t <= 7) expect(meter("load_actual")).toBe(0);
+    if (t === 6) {
+      expect(s.read("vfd-001", "output_frequency")).toBe(0);
+      expect(s.read("chiller-001", "cooling_permit")).toBe(0);
+      expect(s.read("compressor-001", "motor_current")).toBe(0);
+    }
+    if (t === 9) {
+      expect(meter("ready")).toBe(1);
+      expect(meter("load_actual")).toBe(5);
+      expect(meter("utility_permit")).toBe(0);
+    }
+    if (t >= 20) {
+      generated += meter("load_actual");
+      expect(meter("unserved_kw")).toBeCloseTo(meter("production_kw"));
+    }
+  }
+  expect(Math.abs(generated / utilityEnergy - 1)).toBeLessThan(0.01);
+  expect(meter("fuel_consumed_total")).toBeGreaterThan(0);
+  expect(meter("fuel_level_percent")).toBeLessThan(100);
+  expect(s.runtime.setMemberValue(gen, "grid_available", true)).toBe(true);
+  advance(s, 15);
+  expect(production(s)).toEqual(before);
+  expect(meter("grid_kw")).toBe(0);
+  advance(s, 1);
+  expect(meter("grid_kw")).toBeGreaterThan(0);
+  expect(meter("unserved_kw")).toBe(0);
+  expect(meter("load_actual")).toBe(0);
+  expect(meter("fuel_rate")).toBeGreaterThan(0);
+  advance(s, 30);
+  expect(meter("fuel_rate")).toBe(0);
+  advance(s, 180);
+  expect(s.read(pack, "good_count")).toBeGreaterThan(packed);
+  expect(s.errors).toEqual([]);
+});
