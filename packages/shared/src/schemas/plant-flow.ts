@@ -190,6 +190,11 @@ const PlantStageSchema = z.discriminatedUnion("mode", [
 const PlantFlowSchema = z
   .object({
     name: Identifier,
+    /** Track each 1:1 batch piece. The source rotates lots after this many starts, including scrap. */
+    serials: z
+      .object({ pieces_per_lot: z.number().int().min(1).max(10000) })
+      .strict()
+      .optional(),
     products: z.array(PlantProductSchema).min(1),
     schedule: z.array(ScheduleEntrySchema).min(1),
     stages: z.array(PlantStageSchema).min(2),
