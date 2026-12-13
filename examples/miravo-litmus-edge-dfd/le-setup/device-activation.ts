@@ -9,6 +9,8 @@ interface Device {
 
 const hub = "/devicehub/v2";
 
+class Disconnected extends Error {}
+
 async function running(client: LEClient, auth: string, device: Device) {
   const { status, errors, data } = await client.gql<{ DownloadDeviceLog: string | null }>(
     hub,
@@ -44,11 +46,16 @@ async function connected(client: LEClient, auth: string, device: Device) {
     states.status !== 200 ||
     states.errors?.length ||
     !Array.isArray(samples) ||
-    !samples.length ||
-    samples.some((r) => !ids.includes(r.ID))
+    samples.some((r) => !ids.includes(r.ID) || !["Unknown", "Failed", "OK"].includes(r.State))
   )
     throw new FatalError(`Cannot verify ${device.Name}. Check OPC UA register states.`);
-  return samples.some((r) => r.State === "OK");
+  if (samples.some((r) => r.State === "OK")) return true;
+  if (!samples.length || samples.some((r) => r.State === "Unknown")) {
+    throw new Error(
+      `Waiting for OPC UA samples from ${device.Name}. Check register states before restarting.`,
+    );
+  }
+  return false;
 }
 
 async function changeState(
@@ -76,7 +83,7 @@ async function verifyRunning(client: LEClient, auth: string, device: Device, opc
     !(await running(client, auth, device)) ||
     (opcua && !(await connected(client, auth, device)))
   ) {
-    throw new Error(`${device.Name} not ready. Check the device and plant connection.`);
+    throw new Disconnected(`${device.Name} not ready. Check the device and plant connection.`);
   }
 }
 
@@ -111,7 +118,7 @@ export async function ensureDevicesRunning(client: LEClient, apiToken: string, d
             maxDelayMs: 2500,
           });
         } catch (error) {
-          if (!isOpcua || error instanceof FatalError) throw error;
+          if (!isOpcua || !(error instanceof Disconnected)) throw error;
           // A first-start PKI race can leave an OPC UA driver running but disconnected.
           if (await running(client, auth, device)) {
             if (await connected(client, auth, device)) return;

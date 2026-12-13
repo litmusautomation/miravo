@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { basicAuth, type LEClient } from "./http.js";
 import type { DetroitExport } from "./identity.js";
 import { FatalError } from "./retry.js";
@@ -18,6 +19,87 @@ function mismatch(name: string): never {
   );
 }
 
+interface ConnectorState {
+  InstanceID: string;
+  ProviderID: string;
+  Config: unknown;
+  Enabled: boolean;
+  Online: boolean;
+  System: boolean;
+}
+
+interface ExportedConnector {
+  id: string;
+  config: string;
+  providerId: string;
+}
+
+async function checkConnectors(
+  client: LEClient,
+  auth: string,
+  template: DetroitExport,
+  before: boolean,
+) {
+  const limit = 100;
+  const inventory = await client
+    .gql<{ ListInstances: ConnectorState[] }>(
+      "/cc/v2",
+      `query ListInstances($input: ListInstancesRequest) {
+      ListInstances(input: $input) { InstanceID ProviderID Config Enabled System Online }
+    }`,
+      { input: { Limit: limit, SkipCount: 0 } },
+      auth,
+    )
+    .catch(() => {
+      throw new Error(
+        "Cannot read connector inventory. Check Integration service readiness and cc:View.",
+      );
+    });
+  const list = inventory.data?.ListInstances;
+  if (
+    inventory.status !== 200 ||
+    inventory.errors?.length ||
+    !Array.isArray(list) ||
+    list.length >= limit ||
+    list.some((item) => typeof item?.System !== "boolean")
+  ) {
+    throw new FatalError(
+      "Cannot verify complete connector inventory. Check cc:View and Integration before rerunning setup. Do not replay the upload.",
+    );
+  }
+  const expected = (template as DetroitExport & { cc: { instances: ExportedConnector[] } }).cc
+    .instances;
+  if (list.some((item) => item.System && expected.some((c) => c.id === item.InstanceID)))
+    mismatch("system connector collision");
+  const writers = list.filter((item) => !item.System);
+  if (before) {
+    if (writers.length) mismatch("unrecorded connectors");
+    return;
+  }
+  if (writers.length !== expected.length) mismatch("connector count");
+  for (const connector of expected) {
+    const live = writers.find((item) => item.InstanceID === connector.id);
+    if (!live || live.ProviderID !== connector.providerId || live.Enabled !== true)
+      mismatch("connector identity or activation");
+    let config: unknown;
+    try {
+      config = typeof live.Config === "string" ? JSON.parse(live.Config) : live.Config;
+    } catch {
+      mismatch("connector settings");
+    }
+    if (!config || typeof config !== "object" || Array.isArray(config))
+      mismatch("connector settings");
+    for (const [key, value] of Object.entries(JSON.parse(connector.config))) {
+      if (key !== "password" && !isDeepStrictEqual(Reflect.get(config, key), value))
+        mismatch("connector settings");
+    }
+    if (live.Online !== true)
+      throw new Error(
+        "PostgreSQL connector not online. Check Integration and PostgreSQL health; do not reimport.",
+      );
+  }
+}
+
 export async function ownedResources(
   client: LEClient,
   token: string,
@@ -25,6 +107,7 @@ export async function ownedResources(
   phase: "before" | "after",
 ) {
   const auth = basicAuth(token);
+  await checkConnectors(client, auth, template, phase === "before");
   async function query<T>(path: string, query: string, variables?: Record<string, string>) {
     const result = await client.gql<T>(path, query, variables, auth);
     if (result.status !== 200 || result.errors?.length || !result.data) {

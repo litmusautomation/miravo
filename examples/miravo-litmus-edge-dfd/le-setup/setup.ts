@@ -5,7 +5,6 @@ import { bootstrapAuth } from "./le-bootstrap.js";
 import { waitForLE } from "./le-readiness.js";
 import { importTemplate } from "./le-template.js";
 import { waitForEdgeHistory, waitForPlant } from "./observations.js";
-import { analyticsGroups } from "./ownership.js";
 import { log, retry } from "./retry.js";
 
 interface Config {
@@ -80,7 +79,6 @@ async function main(): Promise<void> {
   const identity = await loadPlantIdentity(project);
   const source = (await templateFile.json()) as DetroitExport & Record<string, unknown>;
   const template = bindDetroitIdentity(source, identity);
-  const groups = analyticsGroups(template);
 
   const client = new LEClient({ baseUrl, timeoutMs: 90_000 });
 
@@ -98,15 +96,13 @@ async function main(): Promise<void> {
   ]);
 
   await waitForPlant(template);
-  const { devices, uploaded } = await importTemplate(
+  const { devices, groupsReady } = await importTemplate(
     client,
     apiToken,
     template,
     config.plantEventsPassword,
     project,
   );
-  const groupsReady = await waitForAnalyticsGroups(client, apiToken, groups);
-  if (uploaded) await releaseGroupLocks(client, apiToken, [...groups]);
   await waitForPlant(template);
   const devicesStarted = await ensureDevicesRunning(client, apiToken, devices);
 
@@ -272,76 +268,6 @@ async function ensureTsdbReader(
     { maxAttempts: 5, initialDelayMs: 2_000, maxDelayMs: 10_000, label: "tsdb/reader" },
   );
   log("tsdb/reader", `database user ${user} can read tsdata`);
-}
-
-/**
- * Wait for the DM template import to finish processing analytics2.
- * DM processes analytics2 asynchronously — groups appear seconds after upload.
- * Returns the number of groups confirmed present.
- */
-async function waitForAnalyticsGroups(
-  client: LEClient,
-  apiToken: string,
-  expected: Set<string>,
-): Promise<number> {
-  const auth = basicAuth(apiToken);
-
-  await retry(
-    async () => {
-      const { data, status, errors } = await client.gql<{ GetGroups?: string[] }>(
-        "/analytics/v3",
-        "{ GetGroups }",
-        undefined,
-        auth,
-      );
-      if (status !== 200 || errors?.length || !Array.isArray(data?.GetGroups))
-        throw new Error("Cannot verify analytics groups. Check GetGroups permissions.");
-      const missing = [...expected].filter(
-        (g) => data.GetGroups?.filter((name) => name === g).length !== 1,
-      );
-      if (missing.length > 0)
-        throw new Error(`analytics groups not yet ready: ${missing.join(", ")}`);
-      log("analytics", `all ${expected.size} groups ready`);
-    },
-    { maxAttempts: 12, initialDelayMs: 5_000, maxDelayMs: 15_000, label: "analytics/ready" },
-  );
-
-  return expected.size;
-}
-
-/**
- * Release the CHECKIN lock the DM analytics2 import places on every group.
- * CHECKOUT with Force:true releases the guest lock so the admin can edit in the UI.
- */
-async function releaseGroupLocks(
-  client: LEClient,
-  apiToken: string,
-  groups: string[],
-): Promise<void> {
-  const auth = basicAuth(apiToken);
-
-  const results = await Promise.allSettled(
-    groups.map(async (group) => {
-      const { status, errors } = await client.gql(
-        "/analytics/v3",
-        `mutation($i: SetGroupTopicsRequest!) { SetGroupLockStatus(input: $i) }`,
-        { i: { Mode: "CHECKOUT", GroupName: group, Force: true } },
-        auth,
-      );
-      if (status !== 200 || errors?.length) throw new Error(`CHECKOUT ${group} failed`);
-    }),
-  );
-
-  const failedGroups = groups.filter((_, i) => results[i].status === "rejected");
-  if (failedGroups.length > 0) {
-    log(
-      "analytics/locks",
-      `released ${groups.length - failedGroups.length}/${groups.length} group locks` +
-        ` — could not unlock: ${failedGroups.join(", ")} (release manually in the UI)`,
-    );
-  } else {
-    log("analytics/locks", `released all ${groups.length} group locks`);
-  }
 }
 
 setTimeout(() => {

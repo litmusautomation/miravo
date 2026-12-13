@@ -1,7 +1,7 @@
 import { closeSync, fsyncSync, openSync, writeFileSync } from "node:fs";
 import { basicAuth, type LEClient } from "./http.js";
 import type { DetroitExport } from "./identity.js";
-import { ownedResources } from "./ownership.js";
+import { analyticsGroups, ownedResources } from "./ownership.js";
 import { FatalError, log, retry } from "./retry.js";
 
 interface Connector {
@@ -111,6 +111,51 @@ async function upload(client: LEClient, auth: string, bytes: Uint8Array) {
   checkComponents(result.data);
 }
 
+const analyticsRecovery = `Analytics checkout not confirmed. Inspect all six workspace locks in the Edge UI and release import locks manually. ${recovery}`;
+
+async function verifyGroups(
+  client: LEClient,
+  apiToken: string,
+  groups: Set<string>,
+  uploaded: boolean,
+) {
+  const auth = basicAuth(apiToken);
+  await retry(
+    async () => {
+      const { data, status, errors } = await client.gql<{ GetGroups: string[] }>(
+        "/analytics/v3",
+        "{ GetGroups }",
+        undefined,
+        auth,
+      );
+      const present = data?.GetGroups;
+      if (
+        status !== 200 ||
+        errors?.length ||
+        !Array.isArray(present) ||
+        [...groups].some((group) => present.filter((name) => name === group).length !== 1)
+      ) {
+        throw new Error(
+          "Cannot confirm all six Analytics groups. Check the import report and GetGroups permissions.",
+        );
+      }
+    },
+    { maxAttempts: 12, initialDelayMs: 5000, maxDelayMs: 15000, label: "analytics/ready" },
+  );
+  if (!uploaded) return;
+  // DM places a guest CHECKIN lock on each newly imported workspace.
+  for (const group of groups) {
+    const { status, errors, data } = await client.gql<{ SetGroupLockStatus: unknown }>(
+      "/analytics/v3",
+      `mutation($i: SetGroupTopicsRequest!) { SetGroupLockStatus(input: $i) }`,
+      { i: { Mode: "CHECKOUT", GroupName: group, Force: true } },
+      auth,
+    );
+    if (status !== 200 || errors?.length || !data?.SetGroupLockStatus)
+      throw new FatalError(analyticsRecovery);
+  }
+}
+
 /** Integration creates duplicate connectors on replay. Never remove an uncertain attempt. */
 export async function importTemplate(
   client: LEClient,
@@ -120,34 +165,36 @@ export async function importTemplate(
   project: string,
   home = "/data",
 ) {
-  const uploaded = await uploadOnce(client, apiToken, template, connectorPassword, project, home);
-  const devices = await retry(() => ownedResources(client, apiToken, template, "after"), {
-    maxAttempts: 5,
-    initialDelayMs: 1000,
-    maxDelayMs: 5000,
-    label: "ownership",
-  });
-  return { devices, uploaded };
-}
-
-async function uploadOnce(
-  client: LEClient,
-  apiToken: string,
-  template: DetroitExport & Record<string, unknown>,
-  connectorPassword: string,
-  project: string,
-  home: string,
-) {
+  const groups = analyticsGroups(template);
+  async function verify(uploaded: boolean) {
+    const devices = await retry(() => ownedResources(client, apiToken, template, "after"), {
+      maxAttempts: 5,
+      initialDelayMs: 1000,
+      maxDelayMs: 5000,
+      label: "ownership",
+    });
+    try {
+      await verifyGroups(client, apiToken, groups, uploaded);
+    } catch {
+      throw new FatalError(
+        uploaded ? analyticsRecovery : `Cannot confirm Analytics workspaces. ${recovery}`,
+      );
+    }
+    return { devices, uploaded, groupsReady: groups.size };
+  }
   const bytes = prepareUpload(template, connectorPassword);
   const receipt = Bun.file(`${home}/detroit-template-v1`);
   const digest = new Bun.CryptoHasher("sha256")
     .update(JSON.stringify([project, template]))
     .digest("hex");
   if (await receipt.exists()) {
-    if ((await receipt.text()) !== `${digest}\ncompleted\n`)
+    const saved = await receipt.text();
+    if (saved === `${digest}\nuploaded\n` || saved === `${digest}\ncompleted\n`)
+      throw new FatalError(analyticsRecovery);
+    if (saved !== `${digest}\nuploaded\nanalytics-ready\n`)
       throw new FatalError(`Interrupted import or changed Detroit identity/template. ${recovery}`);
     log("template", "Upload already confirmed; verifying active Edge resources without replay");
-    return false;
+    return verify(false);
   }
   if (await Bun.file(`${home}/.env`).exists())
     throw new FatalError(`Missing import receipt for initialized project. ${recovery}`);
@@ -170,9 +217,12 @@ async function uploadOnce(
       closeSync(directory);
     }
     await upload(client, basicAuth(apiToken), bytes);
-    writeFileSync(fd, "completed\n");
+    writeFileSync(fd, "uploaded\n");
     fsyncSync(fd);
-    return true;
+    const result = await verify(true);
+    writeFileSync(fd, "analytics-ready\n");
+    fsyncSync(fd);
+    return result;
   } catch (error) {
     if (error instanceof FatalError) throw error;
     throw new FatalError(`Import outcome uncertain. ${recovery}`);

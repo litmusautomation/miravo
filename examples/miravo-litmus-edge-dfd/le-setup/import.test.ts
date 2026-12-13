@@ -27,12 +27,29 @@ function inventory(t: typeof template) {
   }));
 }
 
+function connectorInventory(t: typeof template) {
+  return t.cc.instances.map((c) => ({
+    InstanceID: c.id,
+    ProviderID: c.providerId,
+    Enabled: c.enabled,
+    Online: true,
+    System: false,
+    Config: c.config,
+  }));
+}
+
 class Edge extends LEClient {
   constructor() {
     super({ baseUrl: "https://unused.invalid" });
   }
   devices: ReturnType<typeof inventory> = [];
-  connectors = 0;
+  connectors: ReturnType<typeof connectorInventory> = [];
+  imported = false;
+  pendingSamples = 0;
+  checkouts = 0;
+  checkoutInterrupted = false;
+  omitWriter = false;
+  rejectInventory = false;
   sessions = 0;
   starts: string[] = [];
   outcome: "ok" | "lost" | "failed" | "missing" = "ok";
@@ -48,9 +65,12 @@ class Edge extends LEClient {
   override async uploadMultipart(_path: string, bytes: Uint8Array) {
     const uploaded = JSON.parse(new TextDecoder().decode(bytes)) as typeof template;
     this.devices = inventory(uploaded);
-    this.connectors += uploaded.cc.instances.filter(
-      (c) => JSON.parse(c.config).password === password,
-    ).length;
+    this.imported = true;
+    this.groups = uploaded.analytics2.Workspaces.map((w) => w.Name);
+    this.connectors.push(
+      ...connectorInventory(uploaded).filter((c) => JSON.parse(c.Config).password === password),
+    );
+    if (this.omitWriter) this.connectors.pop();
     if (this.outcome === "lost") throw new Error(`response lost: ${password}`);
     const cc =
       this.outcome === "failed"
@@ -64,11 +84,15 @@ class Edge extends LEClient {
     return { status: 200, data: { status: { components } } };
   }
   override async gql<T>(_path: string, query: string, vars?: Record<string, unknown>) {
-    const live = this.connectors > 0;
+    const live = this.imported;
     const twins = [...template.dtwin.instances, ...template.dtwin.models];
     const input = vars?.i as { DevID: string; IDs: string[] };
     let data: unknown;
-    if (query.includes("ListDevices")) data = { ListDevices: this.devices };
+    if (_path === "/cc/v2" && query.includes("ListInstances")) {
+      if (this.rejectInventory)
+        return { status: 200, data: null as T, errors: [{ message: "denied" }] };
+      data = { ListInstances: this.connectors };
+    } else if (query.includes("ListDevices")) data = { ListDevices: this.devices };
     else if (query.includes("ListModels"))
       data = {
         ListInstances: live
@@ -82,7 +106,11 @@ class Edge extends LEClient {
         ListModels: live ? template.dtwin.models.map((m) => ({ ID: m.id, Name: m.name })) : [],
       };
     else if (query.includes("GetGroups")) data = { GetGroups: this.groups };
-    else if (query.includes("ListStaticAttributes"))
+    else if (query.includes("SetGroupLockStatus")) {
+      this.checkouts++;
+      if (this.checkoutInterrupted) throw new Error("response lost");
+      data = { SetGroupLockStatus: true };
+    } else if (query.includes("ListStaticAttributes"))
       data = {
         ListStaticAttributes: twins
           .find((t) => t.id === vars?.id)
@@ -112,7 +140,7 @@ class Edge extends LEClient {
     } else if (query.includes("ListRegisters"))
       data = { ListRegisters: { Registers: [{ ID: "probe" }] } };
     else if (query.includes("RegistersStates"))
-      data = { RegistersStates: [{ ID: "probe", State: "OK" }] };
+      data = { RegistersStates: this.pendingSamples-- > 0 ? [] : [{ ID: "probe", State: "OK" }] };
     else throw new Error("Unexpected request");
     return { status: 200, data: data as T };
   }
@@ -148,7 +176,7 @@ test("both enabled connector routes must be present before a session is created"
   await expect(run(changed)).rejects.toThrow("two enabled Detroit PostgreSQL routes");
   expect(edge.sessions).toBe(0);
   await run();
-  expect(edge.connectors).toBe(2);
+  expect(edge.connectors).toHaveLength(2);
 });
 
 test("rerun verifies only the eleven owned devices without duplicating connectors or bouncing drivers", async () => {
@@ -159,7 +187,8 @@ test("rerun verifies only the eleven owned devices without duplicating connector
   const second = await run();
   expect(second.uploaded).toBe(false);
   expect(edge.sessions).toBe(1);
-  expect(edge.connectors).toBe(2);
+  expect(edge.connectors).toHaveLength(2);
+  expect(edge.checkouts).toBe(6);
   for (const result of [first, second])
     expect(await ensureDevicesRunning(edge, token, result.devices)).toBe(11);
   expect(edge.starts.sort()).toEqual(template.devicehub.Devs.map((d) => d.Dev.id).sort());
@@ -178,7 +207,7 @@ for (const outcome of ["lost", "failed", "missing"] as const) {
     edge.outcome = "ok";
     await expect(run()).rejects.toThrow("Interrupted import");
     expect(edge.sessions).toBe(1);
-    expect(edge.connectors).toBe(2);
+    expect(edge.connectors).toHaveLength(2);
   });
 }
 
@@ -187,7 +216,7 @@ test("concurrent setup cannot submit two sessions", async () => {
   const outcomes = await Promise.allSettled([run(), run()]);
   expect(outcomes.some((r) => r.status === "fulfilled")).toBe(true);
   expect(edge.sessions).toBe(1);
-  expect(edge.connectors).toBe(2);
+  expect(edge.connectors).toHaveLength(2);
 });
 
 test("a receipt never authorizes another project, plant, export or changed live inventory", async () => {
@@ -210,6 +239,73 @@ test("a receipt never authorizes another project, plant, export or changed live 
   edge.devices[0].ID = crypto.randomUUID();
   await expect(run()).rejects.toThrow("ownership mismatch");
   expect(edge.sessions).toBe(1);
+});
+
+test("a connector alone blocks the first import before session creation", async () => {
+  const { edge, run } = project();
+  edge.connectors = connectorInventory(template).slice(0, 1);
+  await expect(run()).rejects.toThrow("connector");
+  expect(edge.sessions).toBe(0);
+});
+
+test("a denied connector read blocks import and a missing writer after upload blocks checkout", async () => {
+  const { edge, run } = project();
+  edge.rejectInventory = true;
+  await expect(run()).rejects.toThrow("cc:View");
+  expect(edge.sessions).toBe(0);
+  edge.rejectInventory = false;
+  edge.omitWriter = true;
+  await expect(run()).rejects.toThrow("connector count");
+  expect(edge.checkouts).toBe(0);
+  await expect(run()).rejects.toThrow("Analytics");
+  expect(edge.sessions).toBe(1);
+});
+
+test("connector drift cannot hide behind owned twins or trigger another upload", async () => {
+  const { edge, run } = project();
+  await run();
+  const [first, second] = edge.connectors;
+  for (const changed of [
+    [],
+    [{ ...first, Enabled: false }],
+    [{ ...first, InstanceID: "other" }],
+    [{ ...first, Config: second.Config }],
+    [{ ...first, Config: "invalid" }],
+    [first, first],
+  ]) {
+    edge.connectors = [second, ...changed];
+    await expect(run()).rejects.toThrow("connector");
+  }
+  expect(edge.sessions).toBe(1);
+});
+
+test("offline writers cannot pass rerun verification", async () => {
+  const { edge, run } = project();
+  await run();
+  edge.connectors[0].Online = false;
+  await expect(run()).rejects.toThrow("connector not online");
+  expect(edge.sessions).toBe(1);
+  expect(edge.checkouts).toBe(6);
+}, 20000);
+
+test("interrupted checkout blocks success and never forces another checkout", async () => {
+  const { edge, run } = project();
+  edge.checkoutInterrupted = true;
+  await expect(run()).rejects.toThrow("Analytics");
+  const attempted = edge.checkouts;
+  expect(attempted).toBeGreaterThan(0);
+  edge.checkoutInterrupted = false;
+  await expect(run()).rejects.toThrow("Analytics");
+  expect(edge.checkouts).toBe(attempted);
+  expect(edge.sessions).toBe(1);
+});
+
+test("an empty initial OPC UA sample is polled without restarting a running driver", async () => {
+  const { edge, run } = project();
+  const { devices } = await run();
+  edge.pendingSamples = 1;
+  expect(await ensureDevicesRunning(edge, token, devices)).toBe(11);
+  expect(edge.starts).toHaveLength(11);
 });
 
 test("unknown device health is neither a successful start nor permission to restart", async () => {
