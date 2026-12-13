@@ -7,7 +7,7 @@ RUN bun install --frozen-lockfile --ignore-scripts
 
 COPY --chown=bun:bun \
      wire.ts wire-routes.ts wire-client.ts \
-     setup.ts http.ts retry.ts identity.ts ownership.ts observations.ts \
+     setup.ts http.ts retry.ts identity.ts ownership.ts observations.ts device-activation.ts \
      le-readiness.ts le-bootstrap.ts le-template.ts \
      ./
 
