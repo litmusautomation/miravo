@@ -3,6 +3,7 @@ import { bindDetroitIdentity, type DetroitExport, loadPlantIdentity } from "./id
 import { bootstrapAuth } from "./le-bootstrap.js";
 import { waitForLE } from "./le-readiness.js";
 import { importTemplate } from "./le-template.js";
+import { waitForEdgeHistory, waitForPlant } from "./observations.js";
 import { ownedResources } from "./ownership.js";
 import { log, retry } from "./retry.js";
 
@@ -138,6 +139,7 @@ async function main(): Promise<void> {
     label: "ownership",
   });
 
+  await waitForPlant();
   const [devicesStarted, groupsReady] = await Promise.all([
     ensureDevicesRunning(client, apiToken, devices),
     waitForAnalyticsGroups(client, apiToken, a2),
@@ -146,6 +148,7 @@ async function main(): Promise<void> {
   await releaseGroupLocks(client, apiToken, a2);
 
   await ensureTsdbReader(client, apiToken, config.tsdbUser, config.tsdbPassword);
+  await waitForEdgeHistory(config.tsdbUser, config.tsdbPassword);
 
   try {
     await Bun.write("/data/.env", `EDGE_API_TOKEN=${apiToken}\n`);
@@ -770,6 +773,14 @@ function chunkItems<T>(items: T[], size: number): T[][] {
   for (let i = 0; i < items.length; i += size) chunks.push(items.slice(i, i + size));
   return chunks;
 }
+
+setTimeout(() => {
+  log(
+    "setup",
+    "FATAL: setup exceeded 10 minutes. Check the last logged phase and rerun le-setup after restoring service health.",
+  );
+  process.exit(1);
+}, 600_000).unref();
 
 main().catch((err) => {
   const msg = err instanceof Error ? err.message : String(err);

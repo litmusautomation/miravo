@@ -17,6 +17,7 @@
  */
 
 import { basicAuth, type LEClient } from "./http.js";
+import { waitForPlant } from "./observations.js";
 import { FatalError, log, retry } from "./retry.js";
 
 interface UploadResult {
@@ -67,6 +68,11 @@ export async function importTemplate(
   await retry(
     async (attempt) => {
       log("template", `import attempt ${attempt}`);
+      try {
+        await waitForPlant();
+      } catch (error) {
+        throw new FatalError(`Detroit activation blocked. Check Miravo and mqtt logs: ${error}`);
+      }
       await clearSessions(client, auth);
       const sessionId = await createSession(client, auth, templateData.length);
       const result = await upload(client, auth, sessionId, templateData);
