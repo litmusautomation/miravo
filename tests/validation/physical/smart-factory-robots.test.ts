@@ -226,4 +226,27 @@ describe("Smart factory: the tote AMR", () => {
     expect(amr("cycle_time")).toBe(0);
     expect(s.graph.getNode("amr-001")?.members.has("state_label")).toBe(false);
   });
+
+  test("cycle edits preserve delivered totes and fractional travel on the next dispatch", async () => {
+    const s = await boot();
+    const amr = (key: string) => s.read("amr-001", key);
+    const setCycle = (seconds: number) => {
+      expect(s.runtime.setParameter("amr-001", "nominal_cycle_s", seconds).success).toBe(true);
+    };
+    for (let t = 0; t < 900 && !amr("pick_count"); t++) s.scheduler.tick();
+    expect(amr("pick_count")).toBe(1);
+    setCycle(100);
+    run(s, 2);
+    expect(amr("pick_count")).toBe(1);
+    expect(amr("cycle_time")).toBe(0);
+    for (let t = 0; t < 600 && s.read("robot-002", "good_count") < 20; t++) s.scheduler.tick();
+    expect(s.read("robot-002", "good_count")).toBe(20);
+    run(s, 50);
+    expect(amr("cycle_time")).toBe(100);
+    setCycle(300);
+    run(s, 149);
+    expect(amr("pick_count")).toBe(1);
+    run(s, 1);
+    expect(amr("pick_count")).toBe(2);
+  });
 });

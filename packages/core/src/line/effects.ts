@@ -16,8 +16,10 @@ export function productionEffects(
     if (!node.activeFaults.has(fault.name)) continue;
     const effect = fault.production_effect;
     if (effect === "stop") stop ||= fault.name;
-    else if (effect && "derate" in effect) derate *= effect.derate;
-    else if (effect && "scrap" in effect) scrap += effect.scrap;
+    else if (effect && "derate" in effect) {
+      const { when } = effect;
+      if (!when || node.parameters[when.parameter] === when.equals) derate *= effect.derate;
+    } else if (effect && "scrap" in effect) scrap += effect.scrap;
   }
   return { derate, scrap: Math.min(1, Math.max(0, scrap)), stop };
 }

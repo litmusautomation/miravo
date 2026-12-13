@@ -462,15 +462,17 @@ members:
     default: 0
     generator: { type: expression, expression: "max(0, $port.packed_parts)" }
 
-  dispatch_origin_s:
+  motion_cycles:
     kind: variable
     data_type: Double
     access: read
-    unit: s
+    unit: count
     default: 0
     generator:
       type: expression
-      expression: "$prev.dispatch_origin_s + clamp($prev.packed_total - packed_total, 0, 1) * (moving_seconds - $prev.dispatch_origin_s)"
+      expression: >-
+        clamp(1 + packed_total - $prev.packed_total, 0, 1)
+        * ($prev.motion_cycles + (moving_seconds - $prev.moving_seconds) / $param.nominal_cycle_s)
 
   pick_count:
     kind: variable
@@ -480,7 +482,7 @@ members:
     default: 0
     generator:
       type: expression
-      expression: "max(0, $port.completed_parts) + clamp(-$port.completed_parts, 0, 1) * floor((moving_seconds - dispatch_origin_s) / $param.nominal_cycle_s)"
+      expression: "max(0, $port.completed_parts) + clamp(-$port.completed_parts, 0, 1) * floor(motion_cycles + 0.000000001)"
 
   runtime_hours:
     kind: variable
