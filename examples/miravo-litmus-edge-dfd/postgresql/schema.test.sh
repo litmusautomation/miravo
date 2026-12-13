@@ -3,18 +3,15 @@ set -eu
 
 # Run inside the disposable PostgreSQL service. DDL takes exclusive locks.
 sh /detroit/health.sh
-for change in \
-  'ALTER VIEW correlations RENAME COLUMN summary TO old_summary' \
-  'ALTER VIEW downtime RENAME COLUMN station TO old_station' \
-  'ALTER TABLE correlation_events RENAME COLUMN root_signal TO old_signal' \
-  'ALTER TABLE downtime_events ALTER COLUMN inserted_at TYPE timestamp'
-do
+reject() {
+  grants=$1
+  change=$2
   result=$(psql -XqAtw -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" <<SQL
 BEGIN;
 SET LOCAL lock_timeout = '2s';
 $change;
 SET LOCAL ROLE acme_reader;
-\i /detroit/grants.sql
+\i /detroit/$grants.sql
 ROLLBACK;
 SQL
   )
@@ -23,5 +20,19 @@ SQL
     exit 1
   fi
   echo "Rejected: $change"
-done
+}
+
+reject grants 'ALTER VIEW correlations RENAME COLUMN summary TO old_summary'
+reject grants 'ALTER VIEW downtime RENAME COLUMN station TO old_station'
+reject grants 'ALTER TABLE correlation_events RENAME COLUMN root_signal TO old_signal'
+reject grants 'ALTER TABLE downtime_events ALTER COLUMN inserted_at TYPE timestamp'
+
+if [ -n "${DETROIT_HOST:-}" ] && [ -z "${DETROIT_EXTERNAL_HISTORY:-}" ]; then
+  reject history-grants 'DROP TABLE history_energy CASCADE'
+  reject history-grants 'DROP VIEW sensor_history'
+  reject history-grants 'ALTER TABLE history_supply_target RENAME COLUMN observed_ms TO wrong_clock'
+  reject history-grants 'REVOKE INSERT ON history_predictive FROM acme'
+  reject history-grants 'REVOKE SELECT ON kpi_anomaly FROM acme_reader'
+  reject history-grants 'GRANT INSERT ON history_vibration_x TO acme_reader'
+fi
 sh /detroit/health.sh

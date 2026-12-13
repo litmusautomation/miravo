@@ -169,10 +169,12 @@ test("lab database refuses default or reused passwords and preserves incompatibl
 });
 
 test("appliance dashboards default to the native PostgreSQL reader unless a TSDB is supplied", async () => {
-  for (const external of [false, true]) {
+  const custom = { LE_TSDB_USER: "historian", LE_TSDB_PASSWORD: crypto.randomUUID() };
+  for (const settings of [{}, history, { ...history, ...custom }]) {
+    const external = "LE_TSDB_URL" in settings;
     const { services } = render(
       "det01",
-      { ...passwords, DETROIT_HOST: "192.0.2.10", ...(external ? history : {}) },
+      { ...passwords, DETROIT_HOST: "192.0.2.10", ...settings },
       true,
     );
     const mounts = new Map(
@@ -190,6 +192,16 @@ test("appliance dashboards default to the native PostgreSQL reader unless a TSDB
     expect(config.datasources.map((ds) => ds.uid)).toEqual(
       external ? ["le-tsdb", "plant-events"] : ["plant-events"],
     );
+    if (external) {
+      expect(config.datasources[0]).toMatchObject({
+        url: history.LE_TSDB_URL,
+        user: "LE_TSDB_USER" in settings ? custom.LE_TSDB_USER : "grafana",
+        secureJsonData: {
+          password: "LE_TSDB_PASSWORD" in settings ? custom.LE_TSDB_PASSWORD : "Miravo@Demo1",
+        },
+      });
+    }
+    expect(services.postgresql?.environment?.DETROIT_EXTERNAL_HISTORY).toBe(external ? "yes" : "");
     expect(config.datasources.at(-1)).toMatchObject({
       user: "acme_reader",
       secureJsonData: { password: passwords.POSTGRES_READER_PASSWORD },
