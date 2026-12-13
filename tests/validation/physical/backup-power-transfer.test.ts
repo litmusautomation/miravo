@@ -13,7 +13,7 @@ async function boot() {
   const set = (member: string, value: number | boolean) =>
     stack.runtime.setMemberValue(ats, member, value);
   stack.scheduler.tick();
-  const bootErrors = stack.errors.length;
+  expect(stack.errors).toEqual([]);
   const run = (seconds: number) => {
     for (let i = 0; i < seconds; i++) {
       const measured = engines.reduce((total, id) => total + stack.read(id, "load_actual"), 0);
@@ -30,7 +30,7 @@ async function boot() {
     }
     for (const id of stack.graph.getNodes().keys())
       expect(stack.scheduler.isQuarantined(id)).toBe(false);
-    expect(stack.errors.slice(bootErrors)).toEqual([]);
+    expect(stack.errors).toEqual([]);
   };
   run(60);
   return { ...stack, bus, set, run };
