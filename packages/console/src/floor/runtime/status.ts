@@ -40,15 +40,20 @@ export function qualityFaultsOf(
   });
 }
 
+export function stationStatus(
+  state: string,
+  faults: readonly string[],
+  quality: readonly string[],
+): AssetStatus {
+  const [label, lamp]: AssetStatus =
+    faults.length > quality.length ? ["fault", "r"] : [state, stationLamp(state)];
+  return quality.length ? [label, lamp, quality] : [label, lamp];
+}
+
 export function assetStatus(feed: FloorFeed, id: string, basis: StatusBasis): AssetStatus {
   const faults = feed.faults(id);
   const station = feed.station(id);
-  if (station) {
-    const quality = feed.qualityFaults(id);
-    const [label, lamp]: AssetStatus =
-      faults.length > quality.length ? ["fault", "r"] : [station.state, stationLamp(station.state)];
-    return quality.length ? [label, lamp, quality] : [label, lamp];
-  }
+  if (station) return stationStatus(station.state, faults, feed.qualityFaults(id));
   if (faults.length) return ["fault", "r"];
   if (basis === "availability") {
     const state = feed.text(id, "availability_state");

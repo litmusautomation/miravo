@@ -22,20 +22,32 @@ function LevelRow({ name, level }: { readonly name: string; readonly level: numb
   );
 }
 
+function areaKpis(statuses: readonly AssetStatus[]) {
+  const faulted = statuses.filter(([, lamp]) => lamp === "r").length;
+  const stopped = statuses.filter(([state, lamp]) => lamp !== "r" && isStoppedState(state)).length;
+  return [
+    { label: "Online", value: String(statuses.length - faulted - stopped) },
+    { label: "Stopped", value: String(stopped) },
+    { label: "Faulted", value: String(faulted) },
+  ];
+}
+
 function AreasPanel({
   things,
   status,
+  summarize = areaKpis,
   onSelect,
 }: {
   readonly things: readonly FloorThing[];
   readonly status: (key: string) => AssetStatus;
+  readonly summarize?: (
+    statuses: readonly AssetStatus[],
+  ) => readonly { label: string; value: string }[];
   readonly onSelect: (key: string) => void;
 }) {
   const memberValues = useEngineStore((s) => s.memberValues);
   const rows = things.map((t) => ({ thing: t, status: status(t.key) }));
-  const faulted = rows.filter((r) => r.status[1] === "r").length;
-  const stopped = rows.filter((r) => r.status[1] !== "r" && isStoppedState(r.status[0])).length;
-  const online = rows.length - faulted - stopped;
+  const kpis = summarize(rows.map((r) => r.status));
   const levels = things.flatMap((t) => {
     const v = memberValues.get(t.assetId)?.get("level_percent")?.value;
     return typeof v === "number" ? [{ name: t.name, level: v }] : [];
@@ -45,9 +57,9 @@ function AreasPanel({
   return (
     <>
       <div className="grid grid-cols-3 gap-3 px-4 pt-4 pb-5">
-        <Kpi label="Online" value={String(online)} />
-        <Kpi label="Stopped" value={String(stopped)} />
-        <Kpi label="Faulted" value={String(faulted)} />
+        {kpis.map((k) => (
+          <Kpi key={k.label} {...k} />
+        ))}
       </div>
       {levels.length > 0 ? (
         <Section title="Levels" note="live">

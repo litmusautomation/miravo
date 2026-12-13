@@ -37,6 +37,8 @@ function TemplateLiveTab({
     [memberValues, assetDetails],
   );
   const live = summarizeTemplateLive({
+    templateId,
+    assetDetails,
     assetIds,
     assets,
     lines,

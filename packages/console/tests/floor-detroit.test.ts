@@ -6,6 +6,7 @@ import { resolveDetroit } from "../src/floor/layouts/acme-detroit/assets";
 import { detroitStatus, serviceSpeed } from "../src/floor/layouts/acme-detroit/composition";
 import { armPose, cycle } from "../src/floor/layouts/acme-detroit/motion";
 import { pack, transfer } from "../src/floor/layouts/acme-detroit/scene";
+import { detroitKpis } from "../src/floor/layouts/acme-detroit/status";
 import { floorHref, hasFloor, loadFloor } from "../src/floor/layouts/registry";
 import { FloorKitProvider } from "../src/floor/machines/markup";
 import { buildToteSlots, slotTip } from "../src/floor/runtime/packing";
@@ -171,7 +172,12 @@ test("a user namesake cannot redirect unrelated assets, swap CNCs or misbind the
 test("the inspector distinguishes standby, live power, quality warnings and trips", () => {
   const feed = new FakeFeed();
   feed.members.set(`${ids.generator}/available`, 1);
+  expect(detroitStatus(feed, ids, ids.generator)).toEqual(["unknown", ""]);
+  feed.members.set(`${ids.generator}/running`, 0);
+  feed.members.set(`${ids.generator}/run_command`, 0);
   expect(detroitStatus(feed, ids, ids.generator)).toEqual(["standby", ""]);
+  feed.members.set(`${ids.generator}/run_command`, 1);
+  expect(detroitStatus(feed, ids, ids.generator)).toEqual(["starting", "a"]);
   feed.members.set(`${ids.generator}/running`, 1);
   expect(detroitStatus(feed, ids, ids.generator)).toEqual(["running", "g"]);
   feed.stations.set(ids.finish, { state: "running", good: 1, scrap: 0 });
@@ -181,6 +187,34 @@ test("the inspector distinguishes standby, live power, quality warnings and trip
   feed.faultList.set(ids.finish, ["drive_failure"]);
   feed.qualityList.clear();
   expect(detroitStatus(feed, ids, ids.finish)).toEqual(["fault", "r"]);
+});
+
+test("Detroit Plant separates waiting, down, and standby machines from running equipment", () => {
+  const feed = new FakeFeed();
+  for (const [i, station] of stations.entries()) {
+    feed.stations.set(station.id, {
+      ...station,
+      state: ["running", "down_unplanned"][i] ?? "starved",
+    });
+  }
+  for (const id of [ids.compressor, ids.chiller, ids.pump])
+    feed.texts.set(`${id}/availability_state`, "stopped");
+  feed.faultList.set(ids.drive, ["input_phase_loss"]);
+  feed.members.set(`${ids.generator}/running`, 0);
+  feed.members.set(`${ids.generator}/run_command`, 0);
+  feed.members.set(`${ids.generator}/available`, 1);
+  const counts = () => detroitKpis(template.assetIds.map((id) => detroitStatus(feed, ids, id)));
+  expect(counts()).toEqual([
+    { label: "Running", value: "1" },
+    { label: "Waiting", value: "4" },
+    { label: "Stopped", value: "4" },
+    { label: "Standby", value: "1" },
+    { label: "Faulted", value: "1" },
+  ]);
+  feed.texts.delete(`${ids.pump}/availability_state`);
+  feed.members.set(`${ids.pump}/run_command`, 1);
+  expect(detroitStatus(feed, ids, ids.pump)).toEqual(["unknown", ""]);
+  expect(counts()).toContainEqual({ label: "Unknown", value: "1" });
 });
 
 test("both arms follow their own station, freeze with the engine and stop when starved", () => {

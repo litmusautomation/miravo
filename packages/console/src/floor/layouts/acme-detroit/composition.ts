@@ -11,20 +11,20 @@ import { createShaker } from "../../runtime/fx-kit";
 import { createMachineData } from "../../runtime/machine-data";
 import { createMachineFx } from "../../runtime/machine-fx";
 import { clamp01 } from "../../runtime/math";
-import { assetStatus } from "../../runtime/status";
 import type { DetroitIds } from "./assets";
 import { createProduction } from "./motion";
+import { equipmentStatus } from "./status";
 
 export function detroitStatus(feed: FloorFeed, ids: DetroitIds, id: string): AssetStatus {
-  if (feed.station(id) || feed.faults(id).length) return assetStatus(feed, id, "availability");
-  if (id === ids.generator) {
-    if (feed.num(id, "running")) return ["running", "g"];
-    if (feed.num(id, "run_command")) return ["starting", "a"];
-    return feed.num(id, "available") ? ["standby", ""] : ["stopped", ""];
-  }
-  const state = feed.text(id, "availability_state");
-  if (state === undefined && feed.num(id, "run_command", -1) === -1) return ["--", ""];
-  return assetStatus(feed, id, "availability");
+  const faults = feed.faults(id);
+  return equipmentStatus({
+    station: feed.station(id)?.state,
+    faults,
+    quality: faults.length ? feed.qualityFaults(id) : [],
+    generator: id === ids.generator,
+    member: (name) =>
+      name === "availability_state" ? feed.text(id, name) : feed.num(id, name, Number.NaN),
+  });
 }
 
 export function serviceSpeed(feed: FloorFeed, ids: DetroitIds, route: string): number {
