@@ -200,3 +200,35 @@ test("commissioning replay keeps protocol readings separate from plant observati
     expect(reading.value).toBeLessThan(4);
   }
 });
+
+test("Edge replay preserves failed press polls and the first measured recovery across all four routes", async () => {
+  const capture = await Bun.file(join(demo, "fixtures/edge-v1.json")).json();
+  const { data, sha256 } = recording.replayRecording(capture, "live");
+  expect(sha256).toBe("7b95d95beef2c11c37e3600b83cbe0bb1c6834f18514603383f1b0f7b3a50108");
+  const changes = new Map<string, Set<unknown>>();
+  const press = [];
+  for (const sample of data.observations) {
+    expect(sample.provenance).toBe("edge");
+    expect(sample.sourceAt).toBeNull();
+    expect(sample.observedAt <= sample.ingestedAt).toBe(true);
+    if (sample.asset === "press-op40") press.push(sample);
+    if (sample.quality === "good") {
+      const values = changes.get(sample.asset) ?? new Set<unknown>();
+      values.add(sample.value);
+      changes.set(sample.asset, values);
+    }
+  }
+  expect(changes.size).toBe(4);
+  for (const values of changes.values()) expect(values.size).toBeGreaterThan(1);
+  expect(press.slice(0, 4).map(({ quality, value }) => [quality, value])).toEqual(
+    Array(4).fill(["bad", null]),
+  );
+  expect(press[4]).toMatchObject({ quality: "good", value: 35.206006226 });
+  expect(data.observations).toContainEqual(
+    expect.objectContaining({
+      signal: "vibration_x",
+      observedAt: "2026-12-13T22:53:19.969Z",
+      value: 2.5253460004701274,
+    }),
+  );
+});

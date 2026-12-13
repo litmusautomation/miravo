@@ -1,0 +1,542 @@
+{
+  "catalog": {
+    "version": 1,
+    "origin": "miravo:acme-detroit",
+    "runId": "40633c7f-3d29-4d5f-94ab-e50d7a3f849c",
+    "startedAt": "2026-12-13T22:53:19.474Z",
+    "clock": "live",
+    "signals": [
+      {
+        "asset": "cnc-op10",
+        "signal": "vibration_x",
+        "displayTag": "DET-L01-OP10",
+        "equipment": "Rough machining center",
+        "path": "AcmePrecision/Detroit/Production/Line-1/cnc-op10/vibration_x",
+        "unit": "mm/s",
+        "protocol": "opcua",
+        "route": "ns=1;s=AcmePrecision/Detroit/Production/Line-1/cnc-op10/vibration_x",
+        "update": "on-change",
+        "heartbeatMs": 5000
+      },
+      {
+        "asset": "press-op40",
+        "signal": "oil_temperature",
+        "displayTag": "DET-L01-OP40",
+        "equipment": "Assembly press",
+        "path": "AcmePrecision/Detroit/Production/Line-1/press-op40/oil_temperature",
+        "unit": "degC",
+        "protocol": "s7",
+        "route": "DB2,LREAL2928",
+        "update": "periodic",
+        "heartbeatMs": 1000
+      },
+      {
+        "asset": "compressor-001",
+        "signal": "header_pressure",
+        "displayTag": "DET-UTL-AC01",
+        "equipment": "Shop air compressor",
+        "path": "AcmePrecision/Detroit/Utilities/Compressed-Air/compressor-001/header_pressure",
+        "unit": "bar",
+        "protocol": "modbus",
+        "route": "H @10 float32",
+        "update": "periodic",
+        "heartbeatMs": 1000
+      },
+      {
+        "asset": "pump-coolant",
+        "signal": "elapsed_s",
+        "displayTag": "DET-UTL-P01",
+        "equipment": "Coolant pump",
+        "path": "AcmePrecision/Detroit/Utilities/Process-Cooling/pump-coolant/elapsed_s",
+        "unit": "s",
+        "protocol": "mqtt",
+        "route": "AcmePrecision/Detroit/Utilities/Process-Cooling/pump-coolant/elapsed_s",
+        "update": "on-change",
+        "heartbeatMs": 1000
+      }
+    ]
+  },
+  "observations": [
+    {
+      "asset": "press-op40",
+      "signal": "oil_temperature",
+      "sourceAt": null,
+      "observedAt": "2026-12-13T22:53:19.781Z",
+      "ingestedAt": "2026-12-13T22:53:19.781Z",
+      "provenance": "edge",
+      "quality": "bad",
+      "value": null
+    },
+    {
+      "asset": "compressor-001",
+      "signal": "header_pressure",
+      "sourceAt": null,
+      "observedAt": "2026-12-13T22:53:19.982Z",
+      "ingestedAt": "2026-12-13T22:53:19.993Z",
+      "provenance": "edge",
+      "quality": "good",
+      "value": 7.9365077
+    },
+    {
+      "asset": "pump-coolant",
+      "signal": "elapsed_s",
+      "sourceAt": null,
+      "observedAt": "2026-12-13T22:53:20.424Z",
+      "ingestedAt": "2026-12-13T22:53:20.425Z",
+      "provenance": "edge",
+      "quality": "good",
+      "value": "8"
+    },
+    {
+      "asset": "cnc-op10",
+      "signal": "vibration_x",
+      "sourceAt": null,
+      "observedAt": "2026-12-13T22:53:19.969Z",
+      "ingestedAt": "2026-12-13T22:53:20.576Z",
+      "provenance": "edge",
+      "quality": "good",
+      "value": 2.5253460004701274
+    },
+    {
+      "asset": "press-op40",
+      "signal": "oil_temperature",
+      "sourceAt": null,
+      "observedAt": "2026-12-13T22:53:20.773Z",
+      "ingestedAt": "2026-12-13T22:53:20.773Z",
+      "provenance": "edge",
+      "quality": "bad",
+      "value": null
+    },
+    {
+      "asset": "compressor-001",
+      "signal": "header_pressure",
+      "sourceAt": null,
+      "observedAt": "2026-12-13T22:53:20.983Z",
+      "ingestedAt": "2026-12-13T22:53:20.984Z",
+      "provenance": "edge",
+      "quality": "good",
+      "value": 7.9365077
+    },
+    {
+      "asset": "pump-coolant",
+      "signal": "elapsed_s",
+      "sourceAt": null,
+      "observedAt": "2026-12-13T22:53:21.421Z",
+      "ingestedAt": "2026-12-13T22:53:21.422Z",
+      "provenance": "edge",
+      "quality": "good",
+      "value": "9"
+    },
+    {
+      "asset": "cnc-op10",
+      "signal": "vibration_x",
+      "sourceAt": null,
+      "observedAt": "2026-12-13T22:53:20.969Z",
+      "ingestedAt": "2026-12-13T22:53:21.576Z",
+      "provenance": "edge",
+      "quality": "good",
+      "value": 2.4963851056411492
+    },
+    {
+      "asset": "press-op40",
+      "signal": "oil_temperature",
+      "sourceAt": null,
+      "observedAt": "2026-12-13T22:53:21.772Z",
+      "ingestedAt": "2026-12-13T22:53:21.772Z",
+      "provenance": "edge",
+      "quality": "bad",
+      "value": null
+    },
+    {
+      "asset": "compressor-001",
+      "signal": "header_pressure",
+      "sourceAt": null,
+      "observedAt": "2026-12-13T22:53:21.983Z",
+      "ingestedAt": "2026-12-13T22:53:21.984Z",
+      "provenance": "edge",
+      "quality": "good",
+      "value": 8
+    },
+    {
+      "asset": "pump-coolant",
+      "signal": "elapsed_s",
+      "sourceAt": null,
+      "observedAt": "2026-12-13T22:53:22.421Z",
+      "ingestedAt": "2026-12-13T22:53:22.422Z",
+      "provenance": "edge",
+      "quality": "good",
+      "value": "10"
+    },
+    {
+      "asset": "cnc-op10",
+      "signal": "vibration_x",
+      "sourceAt": null,
+      "observedAt": "2026-12-13T22:53:21.969Z",
+      "ingestedAt": "2026-12-13T22:53:22.577Z",
+      "provenance": "edge",
+      "quality": "good",
+      "value": 2.6670801185604063
+    },
+    {
+      "asset": "press-op40",
+      "signal": "oil_temperature",
+      "sourceAt": null,
+      "observedAt": "2026-12-13T22:53:22.771Z",
+      "ingestedAt": "2026-12-13T22:53:22.771Z",
+      "provenance": "edge",
+      "quality": "bad",
+      "value": null
+    },
+    {
+      "asset": "compressor-001",
+      "signal": "header_pressure",
+      "sourceAt": null,
+      "observedAt": "2026-12-13T22:53:22.982Z",
+      "ingestedAt": "2026-12-13T22:53:22.984Z",
+      "provenance": "edge",
+      "quality": "good",
+      "value": 7.9853477
+    },
+    {
+      "asset": "pump-coolant",
+      "signal": "elapsed_s",
+      "sourceAt": null,
+      "observedAt": "2026-12-13T22:53:23.423Z",
+      "ingestedAt": "2026-12-13T22:53:23.424Z",
+      "provenance": "edge",
+      "quality": "good",
+      "value": "11"
+    },
+    {
+      "asset": "cnc-op10",
+      "signal": "vibration_x",
+      "sourceAt": null,
+      "observedAt": "2026-12-13T22:53:22.969Z",
+      "ingestedAt": "2026-12-13T22:53:23.577Z",
+      "provenance": "edge",
+      "quality": "good",
+      "value": 2.6944832902126725
+    },
+    {
+      "asset": "press-op40",
+      "signal": "oil_temperature",
+      "sourceAt": null,
+      "observedAt": "2026-12-13T22:53:23.838Z",
+      "ingestedAt": "2026-12-13T22:53:23.839Z",
+      "provenance": "edge",
+      "quality": "good",
+      "value": 35.206006226
+    },
+    {
+      "asset": "compressor-001",
+      "signal": "header_pressure",
+      "sourceAt": null,
+      "observedAt": "2026-12-13T22:53:23.982Z",
+      "ingestedAt": "2026-12-13T22:53:23.983Z",
+      "provenance": "edge",
+      "quality": "good",
+      "value": 7.960928
+    },
+    {
+      "asset": "pump-coolant",
+      "signal": "elapsed_s",
+      "sourceAt": null,
+      "observedAt": "2026-12-13T22:53:24.422Z",
+      "ingestedAt": "2026-12-13T22:53:24.423Z",
+      "provenance": "edge",
+      "quality": "good",
+      "value": "12"
+    },
+    {
+      "asset": "cnc-op10",
+      "signal": "vibration_x",
+      "sourceAt": null,
+      "observedAt": "2026-12-13T22:53:23.969Z",
+      "ingestedAt": "2026-12-13T22:53:24.578Z",
+      "provenance": "edge",
+      "quality": "good",
+      "value": 2.740754056135529
+    },
+    {
+      "asset": "press-op40",
+      "signal": "oil_temperature",
+      "sourceAt": null,
+      "observedAt": "2026-12-13T22:53:24.837Z",
+      "ingestedAt": "2026-12-13T22:53:24.838Z",
+      "provenance": "edge",
+      "quality": "good",
+      "value": 34.5852407984
+    },
+    {
+      "asset": "compressor-001",
+      "signal": "header_pressure",
+      "sourceAt": null,
+      "observedAt": "2026-12-13T22:53:24.983Z",
+      "ingestedAt": "2026-12-13T22:53:24.984Z",
+      "provenance": "edge",
+      "quality": "good",
+      "value": 8.0097685
+    },
+    {
+      "asset": "pump-coolant",
+      "signal": "elapsed_s",
+      "sourceAt": null,
+      "observedAt": "2026-12-13T22:53:25.421Z",
+      "ingestedAt": "2026-12-13T22:53:25.422Z",
+      "provenance": "edge",
+      "quality": "good",
+      "value": "13"
+    },
+    {
+      "asset": "cnc-op10",
+      "signal": "vibration_x",
+      "sourceAt": null,
+      "observedAt": "2026-12-13T22:53:24.969Z",
+      "ingestedAt": "2026-12-13T22:53:25.577Z",
+      "provenance": "edge",
+      "quality": "good",
+      "value": 2.530287828283889
+    },
+    {
+      "asset": "press-op40",
+      "signal": "oil_temperature",
+      "sourceAt": null,
+      "observedAt": "2026-12-13T22:53:25.837Z",
+      "ingestedAt": "2026-12-13T22:53:25.839Z",
+      "provenance": "edge",
+      "quality": "good",
+      "value": 34.7335652811
+    },
+    {
+      "asset": "compressor-001",
+      "signal": "header_pressure",
+      "sourceAt": null,
+      "observedAt": "2026-12-13T22:53:25.982Z",
+      "ingestedAt": "2026-12-13T22:53:25.983Z",
+      "provenance": "edge",
+      "quality": "good",
+      "value": 8.087913
+    },
+    {
+      "asset": "pump-coolant",
+      "signal": "elapsed_s",
+      "sourceAt": null,
+      "observedAt": "2026-12-13T22:53:26.422Z",
+      "ingestedAt": "2026-12-13T22:53:26.424Z",
+      "provenance": "edge",
+      "quality": "good",
+      "value": "14"
+    },
+    {
+      "asset": "cnc-op10",
+      "signal": "vibration_x",
+      "sourceAt": null,
+      "observedAt": "2026-12-13T22:53:25.969Z",
+      "ingestedAt": "2026-12-13T22:53:26.577Z",
+      "provenance": "edge",
+      "quality": "good",
+      "value": 2.617028492901437
+    },
+    {
+      "asset": "press-op40",
+      "signal": "oil_temperature",
+      "sourceAt": null,
+      "observedAt": "2026-12-13T22:53:26.837Z",
+      "ingestedAt": "2026-12-13T22:53:26.838Z",
+      "provenance": "edge",
+      "quality": "good",
+      "value": 34.4698773118
+    },
+    {
+      "asset": "compressor-001",
+      "signal": "header_pressure",
+      "sourceAt": null,
+      "observedAt": "2026-12-13T22:53:26.983Z",
+      "ingestedAt": "2026-12-13T22:53:26.984Z",
+      "provenance": "edge",
+      "quality": "good",
+      "value": 8.078144
+    },
+    {
+      "asset": "pump-coolant",
+      "signal": "elapsed_s",
+      "sourceAt": null,
+      "observedAt": "2026-12-13T22:53:27.423Z",
+      "ingestedAt": "2026-12-13T22:53:27.424Z",
+      "provenance": "edge",
+      "quality": "good",
+      "value": "15"
+    },
+    {
+      "asset": "cnc-op10",
+      "signal": "vibration_x",
+      "sourceAt": null,
+      "observedAt": "2026-12-13T22:53:26.969Z",
+      "ingestedAt": "2026-12-13T22:53:27.577Z",
+      "provenance": "edge",
+      "quality": "good",
+      "value": 2.6080765609595833
+    },
+    {
+      "asset": "press-op40",
+      "signal": "oil_temperature",
+      "sourceAt": null,
+      "observedAt": "2026-12-13T22:53:27.838Z",
+      "ingestedAt": "2026-12-13T22:53:27.839Z",
+      "provenance": "edge",
+      "quality": "good",
+      "value": 35.0741622413
+    },
+    {
+      "asset": "compressor-001",
+      "signal": "header_pressure",
+      "sourceAt": null,
+      "observedAt": "2026-12-13T22:53:27.983Z",
+      "ingestedAt": "2026-12-13T22:53:27.984Z",
+      "provenance": "edge",
+      "quality": "good",
+      "value": 8.0293045
+    },
+    {
+      "asset": "pump-coolant",
+      "signal": "elapsed_s",
+      "sourceAt": null,
+      "observedAt": "2026-12-13T22:53:28.423Z",
+      "ingestedAt": "2026-12-13T22:53:28.424Z",
+      "provenance": "edge",
+      "quality": "good",
+      "value": "16"
+    },
+    {
+      "asset": "cnc-op10",
+      "signal": "vibration_x",
+      "sourceAt": null,
+      "observedAt": "2026-12-13T22:53:27.969Z",
+      "ingestedAt": "2026-12-13T22:53:28.577Z",
+      "provenance": "edge",
+      "quality": "good",
+      "value": 2.6638314147936546
+    },
+    {
+      "asset": "press-op40",
+      "signal": "oil_temperature",
+      "sourceAt": null,
+      "observedAt": "2026-12-13T22:53:28.837Z",
+      "ingestedAt": "2026-12-13T22:53:28.838Z",
+      "provenance": "edge",
+      "quality": "good",
+      "value": 34.9862662516
+    },
+    {
+      "asset": "compressor-001",
+      "signal": "header_pressure",
+      "sourceAt": null,
+      "observedAt": "2026-12-13T22:53:28.983Z",
+      "ingestedAt": "2026-12-13T22:53:28.984Z",
+      "provenance": "edge",
+      "quality": "good",
+      "value": 8.161172
+    },
+    {
+      "asset": "pump-coolant",
+      "signal": "elapsed_s",
+      "sourceAt": null,
+      "observedAt": "2026-12-13T22:53:29.421Z",
+      "ingestedAt": "2026-12-13T22:53:29.422Z",
+      "provenance": "edge",
+      "quality": "good",
+      "value": "17"
+    },
+    {
+      "asset": "cnc-op10",
+      "signal": "vibration_x",
+      "sourceAt": null,
+      "observedAt": "2026-12-13T22:53:28.969Z",
+      "ingestedAt": "2026-12-13T22:53:29.577Z",
+      "provenance": "edge",
+      "quality": "good",
+      "value": 2.7673074228757732
+    },
+    {
+      "asset": "press-op40",
+      "signal": "oil_temperature",
+      "sourceAt": null,
+      "observedAt": "2026-12-13T22:53:29.837Z",
+      "ingestedAt": "2026-12-13T22:53:29.838Z",
+      "provenance": "edge",
+      "quality": "good",
+      "value": 34.5303058048
+    },
+    {
+      "asset": "compressor-001",
+      "signal": "header_pressure",
+      "sourceAt": null,
+      "observedAt": "2026-12-13T22:53:29.983Z",
+      "ingestedAt": "2026-12-13T22:53:29.984Z",
+      "provenance": "edge",
+      "quality": "good",
+      "value": 8.102564
+    },
+    {
+      "asset": "pump-coolant",
+      "signal": "elapsed_s",
+      "sourceAt": null,
+      "observedAt": "2026-12-13T22:53:30.423Z",
+      "ingestedAt": "2026-12-13T22:53:30.424Z",
+      "provenance": "edge",
+      "quality": "good",
+      "value": "18"
+    },
+    {
+      "asset": "cnc-op10",
+      "signal": "vibration_x",
+      "sourceAt": null,
+      "observedAt": "2026-12-13T22:53:29.969Z",
+      "ingestedAt": "2026-12-13T22:53:30.584Z",
+      "provenance": "edge",
+      "quality": "good",
+      "value": 2.7481954227195176
+    },
+    {
+      "asset": "press-op40",
+      "signal": "oil_temperature",
+      "sourceAt": null,
+      "observedAt": "2026-12-13T22:53:30.837Z",
+      "ingestedAt": "2026-12-13T22:53:30.838Z",
+      "provenance": "edge",
+      "quality": "good",
+      "value": 35.1181102362
+    },
+    {
+      "asset": "compressor-001",
+      "signal": "header_pressure",
+      "sourceAt": null,
+      "observedAt": "2026-12-13T22:53:30.982Z",
+      "ingestedAt": "2026-12-13T22:53:30.983Z",
+      "provenance": "edge",
+      "quality": "good",
+      "value": 8.131868
+    },
+    {
+      "asset": "pump-coolant",
+      "signal": "elapsed_s",
+      "sourceAt": null,
+      "observedAt": "2026-12-13T22:53:31.422Z",
+      "ingestedAt": "2026-12-13T22:53:31.422Z",
+      "provenance": "edge",
+      "quality": "good",
+      "value": "19"
+    },
+    {
+      "asset": "cnc-op10",
+      "signal": "vibration_x",
+      "sourceAt": null,
+      "observedAt": "2026-12-13T22:53:30.969Z",
+      "ingestedAt": "2026-12-13T22:53:31.584Z",
+      "provenance": "edge",
+      "quality": "good",
+      "value": 2.7522557475840146
+    }
+  ],
+  "transitions": []
+}
