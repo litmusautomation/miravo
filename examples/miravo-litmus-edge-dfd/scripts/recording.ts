@@ -1,0 +1,92 @@
+import { z } from "zod";
+import { type Observation, type Recording, recordingSchema } from "./evidence.ts";
+
+interface Health {
+  startedMs: number;
+  heartbeatMs: number;
+  lastHeartbeatMs: number | null;
+  read: { observedMs: number; good: boolean } | null;
+}
+
+/** Use one observer clock. Supply successful polls or device heartbeats, not last value changes. */
+export function observationQuality(health: Health, nowMs: number): Observation["quality"] {
+  const { startedMs, heartbeatMs, lastHeartbeatMs, read } = health;
+  const latest = Math.max(read?.observedMs ?? startedMs, lastHeartbeatMs ?? startedMs);
+  if (
+    !Number.isSafeInteger(heartbeatMs) ||
+    heartbeatMs <= 0 ||
+    !Number.isFinite(nowMs - latest) ||
+    nowMs < latest
+  ) {
+    throw new Error(
+      "Use a positive heartbeat interval and observation times through the current instant.",
+    );
+  }
+  const timeout = heartbeatMs * 3;
+  if (!read) return nowMs - startedMs >= timeout ? "missing" : "warming";
+  if (!read.good) return "bad";
+  return nowMs - latest >= timeout ? "stale" : "good";
+}
+
+function compare(a: string, b: string) {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function arrival(a: { ingestedAt: string }, b: { ingestedAt: string }) {
+  return (
+    Date.parse(a.ingestedAt) - Date.parse(b.ingestedAt) ||
+    compare(JSON.stringify(a), JSON.stringify(b))
+  );
+}
+
+/** Replay raw arrivals in [from, to) on the ingestion clock, including late and repeated messages. */
+export function replayRecording(
+  source: unknown,
+  expectedClock: Recording["catalog"]["clock"],
+  window?: { from: string; to: string },
+) {
+  const data = recordingSchema.parse(source);
+  const { catalog } = data;
+  if (catalog.clock !== expectedClock)
+    throw new Error("Recording clock mismatch. Keep fixture, accelerated and live runs separate.");
+  if (window) {
+    const instant = z.iso.datetime();
+    const from = Date.parse(instant.parse(window.from));
+    const to = Date.parse(instant.parse(window.to));
+    if (to < from) throw new Error("Set the replay end at or after its start.");
+    const inside = ({ ingestedAt }: { ingestedAt: string }) => {
+      const time = Date.parse(ingestedAt);
+      return time >= from && time < to;
+    };
+    data.observations = data.observations.filter(inside);
+    data.transitions = data.transitions.filter(inside);
+  }
+  catalog.signals.sort(
+    (a, b) => compare(a.path, b.path) || compare(a.asset, b.asset) || compare(a.signal, b.signal),
+  );
+  data.observations.sort(arrival);
+  data.transitions.sort(arrival);
+  const sha256 = new Bun.CryptoHasher("sha256")
+    .update(`${JSON.stringify(data, null, 2)}\n`)
+    .digest("hex");
+  return { data, sha256 };
+}
+
+if (import.meta.main) {
+  const [file, clock, from, to] = Bun.argv.slice(2);
+  if (
+    !file ||
+    (clock !== "fixture" && clock !== "accelerated" && clock !== "live") ||
+    ![4, 6].includes(Bun.argv.length)
+  )
+    throw new Error(
+      "Usage: bun scripts/recording.ts RECORDING.json live|accelerated|fixture [UTC_FROM UTC_TO]",
+    );
+  const { data, sha256 } = replayRecording(
+    await Bun.file(file).json(),
+    clock,
+    from !== undefined && to !== undefined ? { from, to } : undefined,
+  );
+  const { version, runId } = data.catalog;
+  console.log(JSON.stringify({ version, clock, runId, sha256 }));
+}

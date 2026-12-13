@@ -1,0 +1,160 @@
+{
+  "catalog": {
+    "version": 1,
+    "origin": "miravo:acme-detroit",
+    "runId": "473a6e42-d284-41f2-a956-a9f347081361",
+    "startedAt": "2026-01-01T00:00:00.000Z",
+    "clock": "fixture",
+    "signals": [
+      {
+        "asset": "cnc-op10",
+        "signal": "bearing_temp",
+        "displayTag": "DET-L01-OP10",
+        "equipment": "Rough machining center",
+        "path": "AcmePrecision/Detroit/Production/Line-1/cnc-op10/bearing_temp",
+        "unit": "degC",
+        "protocol": "opcua",
+        "route": "ns=1;s=AcmePrecision/Detroit/Production/Line-1/cnc-op10/bearing_temp",
+        "update": "on-change",
+        "heartbeatMs": 5000
+      },
+      {
+        "asset": "press-op40",
+        "signal": "oil_temperature",
+        "displayTag": "DET-L01-OP40",
+        "equipment": "Assembly press",
+        "path": "AcmePrecision/Detroit/Production/Line-1/press-op40/oil_temperature",
+        "unit": "degC",
+        "protocol": "s7",
+        "route": "DB2,LREAL1338",
+        "update": "periodic",
+        "heartbeatMs": 1000
+      },
+      {
+        "asset": "compressor-001",
+        "signal": "header_pressure",
+        "displayTag": "DET-UTL-AC01",
+        "equipment": "Shop air compressor",
+        "path": "AcmePrecision/Detroit/Utilities/Compressed-Air/compressor-001/header_pressure",
+        "unit": "bar",
+        "protocol": "modbus",
+        "route": "H @10 float32",
+        "update": "periodic",
+        "heartbeatMs": 1000
+      },
+      {
+        "asset": "pump-coolant",
+        "signal": "elapsed_s",
+        "displayTag": "DET-UTL-P01",
+        "equipment": "Coolant pump",
+        "path": "AcmePrecision/Detroit/Utilities/Process-Cooling/pump-coolant/elapsed_s",
+        "unit": "s",
+        "protocol": "mqtt",
+        "route": "AcmePrecision/Detroit/Utilities/Process-Cooling/pump-coolant/elapsed_s",
+        "update": "on-change",
+        "heartbeatMs": 1000
+      }
+    ]
+  },
+  "observations": [
+    {
+      "asset": "pump-coolant",
+      "signal": "elapsed_s",
+      "sourceAt": null,
+      "observedAt": "2026-01-01T00:00:00.100Z",
+      "ingestedAt": "2026-01-01T00:00:00.150Z",
+      "provenance": "protocol",
+      "quality": "good",
+      "value": 0
+    },
+    {
+      "asset": "compressor-001",
+      "signal": "header_pressure",
+      "sourceAt": null,
+      "observedAt": "2026-01-01T00:00:00.200Z",
+      "ingestedAt": "2026-01-01T00:00:00.250Z",
+      "provenance": "protocol",
+      "quality": "good",
+      "value": 6.9
+    },
+    {
+      "asset": "cnc-op10",
+      "signal": "bearing_temp",
+      "sourceAt": "2026-01-01T00:00:00.270Z",
+      "observedAt": "2026-01-01T00:00:00.300Z",
+      "ingestedAt": "2026-01-01T00:00:00.350Z",
+      "provenance": "edge",
+      "quality": "good",
+      "value": 42.7
+    },
+    {
+      "asset": "press-op40",
+      "signal": "oil_temperature",
+      "sourceAt": null,
+      "observedAt": "2026-01-01T00:00:00.400Z",
+      "ingestedAt": "2026-01-01T00:00:00.450Z",
+      "provenance": "protocol",
+      "quality": "good",
+      "value": 37.1
+    },
+    {
+      "asset": "compressor-001",
+      "signal": "header_pressure",
+      "sourceAt": null,
+      "observedAt": "2026-01-01T00:00:03.200Z",
+      "ingestedAt": "2026-01-01T00:00:03.250Z",
+      "provenance": "protocol",
+      "quality": "stale",
+      "value": null
+    },
+    {
+      "asset": "compressor-001",
+      "signal": "header_pressure",
+      "sourceAt": null,
+      "observedAt": "2026-01-01T00:00:04.200Z",
+      "ingestedAt": "2026-01-01T00:00:04.250Z",
+      "provenance": "protocol",
+      "quality": "stale",
+      "value": null
+    },
+    {
+      "asset": "compressor-001",
+      "signal": "header_pressure",
+      "sourceAt": null,
+      "observedAt": "2026-01-01T00:00:05.200Z",
+      "ingestedAt": "2026-01-01T00:00:05.250Z",
+      "provenance": "protocol",
+      "quality": "good",
+      "value": 6.9
+    }
+  ],
+  "transitions": [
+    {
+      "eventId": "e-001",
+      "transitionId": "t-002",
+      "asset": "press-op40",
+      "state": "idle",
+      "phase": "close",
+      "occurredAt": "2026-01-01T00:00:03.700Z",
+      "ingestedAt": "2026-01-01T00:00:03.800Z"
+    },
+    {
+      "eventId": "e-001",
+      "transitionId": "t-002",
+      "asset": "press-op40",
+      "state": "idle",
+      "phase": "close",
+      "occurredAt": "2026-01-01T00:00:03.700Z",
+      "ingestedAt": "2026-01-01T00:00:03.800Z"
+    },
+    {
+      "eventId": "e-001",
+      "transitionId": "t-001",
+      "asset": "press-op40",
+      "state": "idle",
+      "phase": "open",
+      "occurredAt": "2026-01-01T00:00:01.700Z",
+      "ingestedAt": "2026-01-01T00:00:05.000Z"
+    }
+  ]
+}
