@@ -46,6 +46,14 @@ test("paired Detroit recordings isolate pressure loss and recovery without expos
         expect(recovered.at(-1)?.step.handedOff).toBe(recovery.resumedAt);
       }
       const day = await Bun.file(join(dir, "day-1.json")).json();
+      const leaks = report.days[0]?.incidents.filter(
+        (incident) => incident.assetId === "compressor-001" && incident.fault === "valve_leak",
+      );
+      expect(day.incidents).toEqual(report.days[0]?.incidents);
+      expect(leaks?.map((entry) => entry.event)).toEqual(
+        report.scenario === "leak" ? ["fault:triggered", "fault:cleared"] : [],
+      );
+      if (report.scenario === "leak") expect(leaks?.[0]?.second).toBe(251);
       expect(day.utilities.kWh.sampled).toBeGreaterThan(1);
       expect(day.utilities.driveMeterKWh).toBeCloseTo(day.utilities.kWh.driveOutput, 4);
       const raw = await Bun.file(join(out, `${report.runId}.json`)).text();

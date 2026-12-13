@@ -101,6 +101,15 @@ async function run(options: Options) {
   let peakHeapBytes = 0;
   let trace: Awaited<ReturnType<typeof makeTrace>> | undefined;
   let second = 0;
+  const incidents: { second: number; assetId: string; event: string; fault?: string }[] = [];
+  engine.bus.on("asset:maintenance", (service) => {
+    incidents.push({ second, event: "maintenance", ...service });
+  });
+  for (const event of ["fault:triggered", "fault:cleared"] as const) {
+    engine.bus.on(event, ({ assetId, fault }) => {
+      incidents.push({ second, event, assetId, fault });
+    });
+  }
   const dir = join(out, "private", scenario ?? "campaign");
   await mkdir(dir, { recursive: true });
   const serials = Bun.file(join(dir, "serials.jsonl")).writer();
@@ -149,6 +158,7 @@ async function run(options: Options) {
       const day = {
         day: Math.ceil(second / daySeconds),
         ...ledger.closeDay(),
+        incidents: incidents.splice(0),
         utilities: utilities.report(),
         peakHeapBytes,
         elapsedWallSeconds: (performance.now() - began) / 1000,
