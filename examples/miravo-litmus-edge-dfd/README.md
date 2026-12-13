@@ -56,11 +56,15 @@ If a port is in use on your host, set `GRAFANA_PORT`, `LE_UI_PORT`, `LE_BROKER_P
 
 **Requirements:** Docker Engine 24+, Docker Compose v2 and about 6 GB of free RAM. Runs on amd64 and arm64 (Apple Silicon).
 
+Run this command from `examples/miravo-litmus-edge-dfd` in a full Miravo checkout. Compose builds Miravo from the repository root so its built-in models match the bundled Edge addresses. The first build takes longer than a restart.
+
 ```bash
 docker compose up
 ```
 
-The demo was verified end to end on **Litmus Edge 4.4.2**. By default, Compose uses the public registry's `latest` tag, which can point to an older release. To run 4.4.2, download the Docker image for your architecture from [Litmus Central Product Downloads](https://portal.litmus.io/downloads). Load the archive and use the image name that `docker load` prints:
+For the standalone **0.17.0** demo, use the entire `examples/miravo-litmus-edge-dfd` directory from the `v0.17.0` release and run `docker compose up` there. That version pins the matching published images. Do not use its Miravo image with this checkout's export.
+
+The original demo was verified end to end on **Litmus Edge 4.4.2**. By default, Compose uses the public registry's `latest` tag, which can point to an older release. To run 4.4.2, download the Docker image for your architecture from [Litmus Central Product Downloads](https://portal.litmus.io/downloads). Load the archive and use the image name that `docker load` prints:
 
 ```bash
 docker load -i <path-to-downloaded-image-archive>
@@ -126,7 +130,18 @@ The plant is [`miravo/acme-detroit/acme-detroit.miravo.yaml`](./miravo/acme-detr
 
 ## How the template was built
 
-`le-setup/le-template.json` is a Litmus Edge template exported from a working Edge, not written by hand:
+The bundled `le-setup/le-template.json` targets a fresh plant. Miravo assigns Modbus registers on startup and keeps allocations during live changes. S7 saves its allocation ledger across restarts. A retained ledger keeps existing offsets and appends new members, so its addresses can differ from the bundled map.
+
+This checkout uses new `detroit-v2-*` volumes for Miravo, Edge and first-boot setup. It leaves earlier volumes intact and reuses the PostgreSQL event store. To keep an existing plant, use its live address map rather than importing this fresh export over it.
+
+To refresh registers and dynamic twin bindings after changing built-in members, run these commands from the demo directory in a checkout with Bun dependencies installed:
+
+```bash
+bun scripts/refresh-registers.ts
+bun test ../../packages/cli/src/lib/le/litmus-demo-addresses.test.ts
+```
+
+The script preserves existing IDs and does not connect to Edge. For a different set of devices or twin models, start with a new export instead:
 
 1. Start a clean Litmus Edge and the plant (`miravo start -t ./miravo/acme-detroit/acme-detroit.miravo.yaml --opcua --modbus --s7`).
 2. `miravo le apply --target <edge> -t ./miravo/acme-detroit/acme-detroit.miravo.yaml`: DeviceHub devices and tags, twin models and twin instances.

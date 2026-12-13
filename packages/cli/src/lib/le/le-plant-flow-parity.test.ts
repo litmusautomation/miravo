@@ -105,6 +105,79 @@ flows:
     }
   });
 
+  test.each([
+    "smart-factory",
+    "water-treatment",
+    "commercial-building",
+    "backup-power",
+    "district-heating",
+    "pharma-cleanroom",
+  ])(
+    "%s exports every numeric member at its live Modbus address without overlaps",
+    async (site) => {
+      const catalog = new ContentCatalog({ cwd: root, miravoHome: join(root, "home") });
+      const templatePath = resolve(
+        import.meta.dir,
+        "../../../../content/templates",
+        site,
+        `${site}.miravo.yaml`,
+      );
+      const plan = async (protocol: "modbus" | "opcua") =>
+        (
+          await buildDesiredStateFromTemplate({
+            templatePath,
+            catalog,
+            sourceHostname: "localhost",
+            protocol,
+          })
+        ).desired.devices;
+      const engine = createEngine({ factoryName: site, persistence: { enabled: false } });
+      try {
+        engine.setTemplateLoader(
+          createRuntimeTemplateLoader(await buildRuntimeTemplateBundleMap(catalog)),
+        );
+        expect((await engine.execute({ type: "loadTemplate", templatePath: site })).success).toBe(
+          true,
+        );
+        const live = buildRegisterMap(engine.graph.snapshot());
+        expect(live.truncated).toBe(false);
+        expect(live.entries.length).toBeGreaterThan(0);
+        const devices = await plan("modbus");
+        const tags = new Map(
+          devices.flatMap((d) => d.tags.map((t) => [`${d.assetId}/${t.tagName}`, t] as const)),
+        );
+        expect(tags.size).toBe(live.entries.length);
+        let end = 0;
+        for (const entry of live.entries) {
+          const tag = tags.get(`${entry.assetId}/${entry.memberName}`);
+          expect(tag?.properties.find((p) => p.Key === "address")?.Value).toBe(
+            String(entry.registerAddress),
+          );
+          expect(entry.registerAddress).toBeGreaterThanOrEqual(end);
+          end = entry.registerAddress + entry.registerCount;
+        }
+        expect(end).toBeLessThanOrEqual(65536);
+        if (site === "smart-factory") {
+          const opc = await plan("opcua");
+          const stations = devices.filter((d) => d.tags.some((t) => t.tagName === "serial_seq"));
+          expect(stations).toHaveLength(6);
+          for (const station of stations) {
+            const ua = opc.find((d) => d.assetId === station.assetId);
+            for (const prefix of ["", "last_"]) {
+              expect(tags.get(`${station.assetId}/${prefix}serial_seq`)?.valueType).toBe("uint32");
+              expect(tags.has(`${station.assetId}/${prefix}serial_id`)).toBe(false);
+              expect(ua?.tags.find((t) => t.tagName === `${prefix}serial_id`)?.valueType).toBe(
+                "string",
+              );
+            }
+          }
+        }
+      } finally {
+        await engine.stop();
+      }
+    },
+  );
+
   test("Modbus registers and S7 offsets equal the live server's, with the lot members exported", async () => {
     const catalog = new ContentCatalog({ cwd: root, miravoHome: join(root, "home") });
     const plan = (protocol: "modbus" | "s7") =>

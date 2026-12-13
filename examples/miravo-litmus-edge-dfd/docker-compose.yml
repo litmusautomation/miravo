@@ -19,7 +19,9 @@ services:
   # Miravo: the plant
   # -------------------------------------------------------------------------
   miravo:
-    image: ${MIRAVO_IMAGE:-ghcr.io/litmusautomation/miravo:${MIRAVO_VERSION:-0.17.0}}
+    image: ${MIRAVO_IMAGE:-miravo-detroit:${MIRAVO_VERSION:-0.17.0}-local}
+    build: ../..
+    pull_policy: ${MIRAVO_PULL_POLICY:-build}
     container_name: miravo
     hostname: miravo
     init: true
@@ -49,10 +51,10 @@ services:
     ports:
       - "${MIRAVO_PORT:-8080}:8080"
     volumes:
-      - acme-miravo-home:/data/miravo
+      - detroit-v2-miravo-home:/data/miravo
       - ./miravo/acme-detroit:/data/miravo/templates/acme-detroit:ro
       - ./miravo/entrypoint.sh:/entrypoint.sh:ro
-      - acme-le-bootstrap:/run/litmus-edge:ro
+      - detroit-v2-le-bootstrap:/run/litmus-edge:ro
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/api/healthz > /dev/null || exit 1"]
       interval: 30s
@@ -98,7 +100,7 @@ services:
     environment:
       ACCEPT_EULA: "Y"
     volumes:
-      - acme-le-data:/var
+      - detroit-v2-le-data:/var
     healthcheck:
       test:
         [
@@ -123,7 +125,7 @@ services:
     container_name: le-setup
     volumes:
       - ./le-setup/le-template.json:/data/le-template.json:ro
-      - acme-le-bootstrap:/data
+      - detroit-v2-le-bootstrap:/data
     environment:
       LE_HOST: litmus-edge
       LE_PORT: "443"
@@ -205,10 +207,9 @@ services:
 networks:
   plant:
 
-# Volume names are versioned with the plant: the earlier two-site demo used
-# le-data and pg-data, whose devices and schema do not fit this plant.
+# The updated export requires a fresh S7 ledger and matching first-boot Edge state.
 volumes:
-  acme-le-data:
-  acme-le-bootstrap:
+  detroit-v2-le-data:
+  detroit-v2-le-bootstrap:
   acme-pg-data:
-  acme-miravo-home:
+  detroit-v2-miravo-home:
