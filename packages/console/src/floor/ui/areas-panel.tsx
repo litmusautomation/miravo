@@ -1,17 +1,9 @@
-import type { StatusPillTone } from "@/components/console-panel";
 import { useEngineStore } from "@/stores/engine-store";
 import type { FloorThing } from "../layouts/layout";
-import type { AssetStatus, Lamp } from "../runtime";
+import type { AssetStatus } from "../runtime";
 import { Section } from "./asset-panel";
-import { isStoppedState, stateLabel } from "./state-tone";
+import { isStoppedState, LAMP_TONE, stateLabel } from "./state-tone";
 import { Kpi, StatusRow } from "./status-kit";
-
-const LAMP_TONE: Readonly<Record<Lamp, StatusPillTone>> = {
-  g: "live",
-  a: "idle",
-  r: "fault",
-  "": "off",
-};
 
 function LevelRow({ name, level }: { readonly name: string; readonly level: number }) {
   return (

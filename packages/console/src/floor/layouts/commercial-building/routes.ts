@@ -1,5 +1,7 @@
+import { BOILER_GAS_IN } from "../../geometry/boiler";
 import type { PipeLayout, PipePost, PipeRoute } from "../../geometry/pipes";
 import { PUMP_RISER_R } from "../../geometry/pump";
+import { GAS_IN, GAS_OUT } from "../../geometry/site-instruments";
 import { branchZ, CHASE_Y, chaseXs, FLOOR_Z, ROOF_Z, SLAB, SUPPLY_Y } from "../../geometry/tower";
 import {
   ahuPort,
@@ -20,12 +22,14 @@ import {
 import type { Vec3 } from "../../kit/types";
 import {
   AHU_PORTS,
+  BOILER_AT,
   BOILER_RETURN_AT,
   BOILER_SUPPLY_AT,
   CHILLER_AT,
   CHILLER_IN,
   CHILLER_OUT,
   ELEC_ROOM,
+  GAS_AT,
   GEN_CONDUIT_Z,
   GEN_GLAND,
   GENSET_AT,
@@ -312,7 +316,34 @@ const cable: PipeRoute[] = [
   },
 ];
 
+const port = ([x, y]: readonly [number, number], [dx, dy, z]: Vec3): Vec3 => [x + dx, y + dy, z];
+const gasIn = port(GAS_AT, GAS_IN);
+const gasOut = port(GAS_AT, GAS_OUT);
+const burner = port(BOILER_AT, BOILER_GAS_IN);
+const burnerX = burner[0] + 10;
+const gasRiserX = HW_RET_LANE_X - 9;
+const gasLaneY = -206;
 const ROUTES: readonly PipeRoute[] = [
+  {
+    id: "gas-in",
+    medium: "gas",
+    r: 1.6,
+    pts: [[gasIn[0] - 8, gasIn[1], 0], [gasIn[0] - 8, gasIn[1], gasIn[2]], gasIn],
+  },
+  {
+    id: "gas-out",
+    medium: "gas",
+    r: 1.6,
+    pts: [
+      gasOut,
+      [gasRiserX, gasOut[1], gasOut[2]],
+      [gasRiserX, gasOut[1], burner[2]],
+      [gasRiserX, gasLaneY, burner[2]],
+      [burnerX, gasLaneY, burner[2]],
+      [burnerX, burner[1], burner[2]],
+      burner,
+    ],
+  },
   ...hotHeaders,
   ...unitDucts,
   ...chw,
@@ -323,6 +354,9 @@ const ROUTES: readonly PipeRoute[] = [
 
 const post = (x: number, y: number, r: number, z: number, base = 0): PipePost => [x, y, r, z, base];
 const POSTS: readonly PipePost[] = [
+  post(12, gasOut[1], 1.6, gasOut[2]),
+  post(76, gasOut[1], 1.6, gasOut[2]),
+  post(140, gasLaneY, 1.6, burner[2]),
   post(180, LANE_Y, 3.5, LANE_Z),
   post(60, LANE_Y, 3.5, LANE_Z),
   post(20, LANE_Y, 3.5, LANE_Z),

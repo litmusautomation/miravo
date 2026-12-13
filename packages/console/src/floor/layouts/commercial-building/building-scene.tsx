@@ -57,6 +57,7 @@ import {
   FLUE_AT,
   FLUE_R,
   FLUE_TOP,
+  GAS_AT,
   GEN_BACK_WALL,
   GEN_PAD,
   GEN_WALL_H,
@@ -82,7 +83,8 @@ const BOILER_BASE_Z = 0;
 const drawControls = (K: Kit, id: string): string =>
   K.slab(METER_PLAN, 0, 37, { tone: "mid" }, 2, 0.4) + K.hmi(id, 7, -8, 8, 14, 29);
 const drawRtu = (K: Kit, id: string): string => rtuSvg(K, id, "downshot");
-const drawBoiler = (K: Kit, id: string): string => boilerSvg(K, id, 7, FLUE_TOP - BOILER_BASE_Z);
+const drawBoiler = (K: Kit, id: string): string =>
+  boilerSvg(K, id, 7, FLUE_TOP - BOILER_BASE_Z, true);
 const drawChwPump = (K: Kit, id: string): string => pumpSvg(K, id, "coolantret", true);
 const drawHwPump = (K: Kit, id: string): string => pumpSvg(K, id, "hotret", true);
 const drawAhu = (K: Kit, id: string): string =>
@@ -236,7 +238,7 @@ function BuildingScene({ ids }: { readonly ids: BuildingIds }) {
           />
         </Placed>
       ))}
-      <Placed to={[-24, -190, 0]}>
+      <Placed to={centre(GAS_AT)}>
         <AssetMarkup id={ids.gas} plan={GAS_PLAN} intro={13} draw={gasMeterSvg} />
       </Placed>
       {slot(4)}

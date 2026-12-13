@@ -29,7 +29,6 @@ const smartFactoryFloor = defineFloor<SmartFactoryIds>({
   caption: "production · utilities",
   mismatch:
     "This floor expects the Smart Factory line (CNC, washer, press, inspection) and its utilities.",
-  statusBasis: "run_command",
 });
 
 export { smartFactoryFloor };

@@ -9,21 +9,28 @@ import { useAssetOperations } from "@/hooks/use-asset-operations";
 import { AdminRoutes, fetchJSON } from "@/lib/api";
 import { formatLargeIntegerCount } from "@/lib/format";
 import { getErrorMessage } from "@/lib/get-error-message";
-import { headlineReadings } from "@/lib/headline-readings";
 import { useModelSchemas } from "@/lib/model-schemas";
 import { queryKeys } from "@/lib/query-keys";
 import { ActionsBody, FaultsBody } from "@/pages/asset-detail-actions";
 import { useEngineStore } from "@/stores/engine-store";
 import type { FloorThing } from "../layouts/layout";
-import { faultControlsOf, qualityFaultsOf, type StatusBasis } from "../runtime/status";
+import type { AssetStatus } from "../runtime/status";
+import { inspectorReadings } from "./inspector-readings";
 import { Meter } from "./meter";
-import { stateLabel, stateTone } from "./state-tone";
+import { LAMP_TONE, stateLabel } from "./state-tone";
 import { PanelError } from "./status-kit";
 import { useMemberHistory } from "./use-member-history";
 
 type LineSummary = NonNullable<EngineStateSnapshot["lines"]>[number];
 
-const METERS = 6;
+function commandDetail(detail: AssetDetail, metered: boolean): AssetDetail {
+  if (!metered) return detail;
+  const methods = { ...detail.methods };
+  delete methods.StartFill;
+  delete methods.StopFill;
+  delete methods.SetOutletValvePosition;
+  return { ...detail, methods };
+}
 
 function Section({
   title,
@@ -110,14 +117,14 @@ function AssetPanel({
   thing,
   assetId,
   line,
-  basis,
+  status,
   back,
   onBack,
 }: {
   readonly thing: FloorThing;
   readonly assetId: string;
   readonly line: LineSummary | undefined;
-  readonly basis: StatusBasis;
+  readonly status: (key: string) => AssetStatus;
   readonly back: string;
   readonly onBack: () => void;
 }) {
@@ -128,29 +135,25 @@ function AssetPanel({
   const detail = detailQuery.data;
   const summary = useEngineStore((s) => s.assets.find((a) => a.id === assetId));
   const models = useEngineStore((s) => s.models);
-  const snapshot = useEngineStore((s) => s.assetDetails);
+  const snapshot = useEngineStore((s) => s.assetDetails.find((a) => a.id === assetId));
   const live = useEngineStore((s) => s.memberValues.get(assetId));
   const model = summary?.model ?? detail?.assetType;
   const schemas = useModelSchemas(model ? [model] : []);
-  const readings = headlineReadings(schemas.data?.[0], METERS);
+  const parameters = detail?.parameters ?? snapshot?.parameters;
+  const readings = inspectorReadings(
+    schemas.data?.[0],
+    snapshot?.display.headline ?? [],
+    parameters?.medium_gas?.value,
+  );
+  const metered = model === "storage-tank" && parameters?.metered?.value === 1;
+  const commands = detail && commandDetail(detail, metered);
   const operations = useAssetOperations(assetId, detail, () => detailQuery.refetch());
 
   const activeFaults = summary?.activeFaults ?? [];
   const availableFaults = models.find((m) => m.name === model)?.faultNames ?? [];
   const station = line?.stations.find((st) => st.id === assetId);
-  const quality = station
-    ? qualityFaultsOf(activeFaults, faultControlsOf(assetId, snapshot, detail?.controls.faults))
-    : [];
-  const tripped = activeFaults.length > quality.length;
+  const [state, lamp, quality] = status(thing.key);
   const memberOf = (member: string) => live?.get(member)?.value ?? detail?.members[member]?.value;
-  const availability = memberOf("availability_state");
-  const state =
-    station?.state ??
-    (basis === "availability" && typeof availability === "string"
-      ? availability
-      : memberOf("run_command") === false
-        ? "stopped"
-        : "running");
   const good = station?.good ?? 0;
   const scrap = station?.scrap ?? 0;
   const readingOf = (member: string): number | undefined => {
@@ -172,10 +175,10 @@ function AssetPanel({
         onBack={onBack}
         pill={
           <div className="flex flex-col items-end gap-1.5">
-            <StatusPill tone={stateTone(state, tripped)}>
-              <PillLabel>{tripped ? "fault" : stateLabel(state)}</PillLabel>
+            <StatusPill tone={LAMP_TONE[lamp]}>
+              <PillLabel>{stateLabel(state)}</PillLabel>
             </StatusPill>
-            {quality.length > 0 ? (
+            {quality?.length ? (
               <StatusPill tone="idle">
                 <PillLabel>quality</PillLabel>
               </StatusPill>
@@ -219,10 +222,16 @@ function AssetPanel({
           />
         </div>
       ) : null}
-      {detail && Object.keys(detail.methods).length > 0 ? (
+      {metered ? (
+        <p className="px-4 pb-4 text-xs text-muted-foreground">
+          This tank uses metered flows. Adjust the equipment that supplies or draws liquid to change
+          its level.
+        </p>
+      ) : null}
+      {commands && Object.keys(commands.methods).length > 0 ? (
         <div className="border-t border-border/50 [&>#commands]:px-4">
           <ActionsBody
-            detail={detail}
+            detail={commands}
             methodArgs={operations.methodArgs}
             setMethodArgs={operations.setMethodArgs}
             onInvoke={operations.invoke}

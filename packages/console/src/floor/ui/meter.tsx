@@ -1,6 +1,13 @@
 import { formatNumber, formatSnakeCase, formatUnit } from "@/lib/format";
-import type { HeadlineReading } from "@/lib/headline-readings";
+import type { InspectorReading } from "./inspector-readings";
 import { HISTORY } from "./use-member-history";
+
+const LABELS = new Map([
+  ["flow_m3h", "Flow"],
+  ["totalized_m3", "Total volume"],
+  ["gas_pressure_mbar", "Gas pressure"],
+  ["gas_temperature_degc", "Gas temperature"],
+]);
 
 const W = 100;
 const H = 22;
@@ -23,16 +30,22 @@ function Meter({
   value,
   series,
 }: {
-  readonly reading: HeadlineReading;
+  readonly reading: InspectorReading;
   readonly value: number | undefined;
   readonly series: readonly number[];
 }) {
-  const { member, unit, min, max } = reading;
-  const fill = value === undefined ? 0 : Math.max(0, Math.min(1, (value - min) / (max - min)));
+  const { member, unit, range } = reading;
+  const [min, max] = range ?? [Math.min(0, ...series), Math.max(0, ...series)];
+  const fill =
+    !range || value === undefined || max <= min
+      ? 0
+      : Math.max(0, Math.min(1, (value - min) / (max - min)));
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-baseline justify-between gap-3">
-        <span className="truncate text-xs text-muted-foreground">{formatSnakeCase(member)}</span>
+        <span className="truncate text-xs text-muted-foreground">
+          {LABELS.get(member) ?? formatSnakeCase(member)}
+        </span>
         <span className="shrink-0 font-mono text-sm font-semibold tabular-nums">
           {value === undefined ? "–" : formatNumber(value)}
           <span className="ml-1 text-[10px] font-medium text-muted-foreground">

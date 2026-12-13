@@ -69,6 +69,14 @@ const composeBuilding: Compose<BuildingIds> = (scene) => {
       case "chw-sup-b":
       case "chw-ret-b":
         return glintSpeed(cold() / 2);
+      case "gas-in":
+      case "gas-out": {
+        const output = feed.param(ids.boiler, "rated_output_kw");
+        const heat =
+          feed.param(ids.boiler, "fuel_heating_value_kwh_m3") *
+          feed.param(ids.boiler, "efficiency");
+        return output > 0 ? glintSpeed((feed.num(ids.gas, "flow_m3h") * heat) / output) : 0;
+      }
       case "gen-cable":
         return glintSpeed(feeder());
       default:

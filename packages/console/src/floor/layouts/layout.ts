@@ -3,7 +3,6 @@ import type { ComponentType } from "react";
 import type { Flow, PipeJoint } from "../geometry/pipes";
 import type { Kit } from "../kit/kit";
 import type { AssetStatus, Compose } from "../runtime";
-import type { StatusBasis } from "../runtime/status";
 
 type LineSummary = NonNullable<EngineStateSnapshot["lines"]>[number];
 type AssetSummary = EngineStateSnapshot["assets"][number];
@@ -53,7 +52,6 @@ interface FloorEntry<Ids> {
   readonly things: (ids: Ids) => readonly FloorThing[];
   readonly caption: string;
   readonly mismatch: string;
-  readonly statusBasis: StatusBasis;
   readonly Overview?: ComponentType<OverviewProps>;
   readonly tab?: string;
 }
