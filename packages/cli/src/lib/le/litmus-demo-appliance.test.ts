@@ -16,11 +16,19 @@ const {
 interface Template {
   analytics2: { Variables: { DBValue?: string; Value?: string }[] };
   stats: { devices: { id: string }[] };
+  dtwin: {
+    instances: {
+      name: string;
+      parameters: { name: string; value: string }[];
+      dynamicAttributes: { name: string; topicExpression: string }[];
+    }[];
+  };
   devicehub: {
     Devs: {
       Registers: { id: string; deviceId: string; tag_name: string; meta: string | object }[];
       Dev: {
         id: string;
+        name: string;
         settings: Record<string, string> | string;
         driverId: string;
         meta_tags: string | object;
@@ -125,6 +133,29 @@ test("rejects missing or unsuitable Compose bindings and malformed or conflictin
       renderApplianceTemplate(source, { DETROIT_HOST: host, DETROIT_POSTGRES_PORT: port }),
     ).toThrow("DETROIT_POSTGRES_PORT");
   }
+});
+
+test("a twin cannot subscribe to a renamed tag even when a sibling still publishes it", () => {
+  const template: Template = JSON.parse(source);
+  const twin = template.dtwin.instances.find((t) => t.name === "acme_detroit_cnc_op10");
+  const parameter = twin?.parameters.find((p) => p.name === "device");
+  const binding = twin?.dynamicAttributes.find((a) => a.name === "spindle_speed_feedback");
+  const device = template.devicehub.Devs.find((d) => d.Dev.name === parameter?.value);
+  const register = device?.Registers.find((r) => r.tag_name === binding?.name);
+  if (!twin || !register || !binding || !parameter)
+    throw new Error("Missing OP10 spindle subscription");
+  const reject = () =>
+    expect(() => renderApplianceTemplate(JSON.stringify(template), { DETROIT_HOST: host })).toThrow(
+      /sanitized/,
+    );
+  register.tag_name += "_typo";
+  reject();
+  register.tag_name = binding.name;
+  parameter.value = "acme_detroit_cnc_op20";
+  reject();
+  parameter.value = twin.name;
+  binding.topicExpression += "_typo";
+  reject();
 });
 
 test("rejects dangling, missing, duplicated or cross-device register bindings", () => {

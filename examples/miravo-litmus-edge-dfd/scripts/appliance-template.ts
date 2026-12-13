@@ -18,8 +18,14 @@ interface Register {
   tag_name: string;
   meta: Fields | string;
 }
+interface TwinInstance {
+  name: string;
+  parameters: { name: string; value: string }[];
+  dynamicAttributes: { name: string; topicExpression: string }[];
+}
 interface Template {
   version: string;
+  dtwin: { instances: TwinInstance[] };
   analytics2: { Variables: { DBValue?: string; Value?: string }[] };
   stats: { devices: { id: string; name: string }[] };
   devicehub: { Devs: { Dev: Device; Registers: Register[] }[] };
@@ -99,6 +105,14 @@ function replaceRoute(raw: Fields | string, original: Fields, replacement: Field
   return typeof raw === "string" ? JSON.stringify(value) : value;
 }
 
+// The shared twins include string states that Modbus cannot expose as registers.
+const modbusStrings = new Set([
+  "health_state",
+  "lifecycle_stage",
+  "active_fault_code",
+  "availability_state",
+]);
+
 function checkRegisters(registers: Register[], owner: string, asset: string, ids: Set<string>) {
   requireSource(Array.isArray(registers) && registers.length > 0);
   const tags = new Set<string>();
@@ -110,6 +124,7 @@ function checkRegisters(registers: Register[], owner: string, asset: string, ids
     ids.add(id);
     tags.add(tag);
   }
+  return tags;
 }
 
 export function renderApplianceTemplate(
@@ -122,6 +137,7 @@ export function renderApplianceTemplate(
   requireSource(
     template?.version === "2.0.0" &&
       Array.isArray(template.devicehub?.Devs) &&
+      Array.isArray(template.dtwin?.instances) &&
       Array.isArray(template.cc?.instances) &&
       Array.isArray(template.stats?.devices) &&
       Array.isArray(template.analytics2?.Variables) &&
@@ -136,6 +152,8 @@ export function renderApplianceTemplate(
   const remaining = new Map(controllers);
   const devices = new Map<string, string>();
   const registerIds = new Set<string>();
+  const twins = new Map(template.dtwin.instances.map((twin) => [twin.name, twin]));
+  requireSource(twins.size === template.dtwin.instances.length);
   for (const { Dev, Registers } of template.devicehub.Devs) {
     requireSource(
       Dev?.stopped === true && typeof Dev.id === "string" && Dev.id.trim() && !devices.has(Dev.id),
@@ -151,7 +169,21 @@ export function renderApplianceTemplate(
         typeof Dev.driverId === "string" &&
         Dev.driverId.toUpperCase() === LE_DRIVER_IDS[protocol],
     );
-    checkRegisters(Registers, Dev.id, asset, registerIds);
+    const tags = checkRegisters(Registers, Dev.id, asset, registerIds);
+    const twin = twins.get(Dev.name);
+    requireSource(
+      twin &&
+        Array.isArray(twin.parameters) &&
+        Array.isArray(twin.dynamicAttributes) &&
+        twin.dynamicAttributes.length > 0,
+    );
+    const parameters = twin.parameters.filter((p) => p.name === "device");
+    requireSource(parameters.length === 1 && parameters[0]?.value === Dev.name);
+    for (const { name, topicExpression } of twin.dynamicAttributes) {
+      requireSource(topicExpression === `devicehub.alias.{device}.${name}`);
+      requireSource(tags.has(name) || (protocol === "modbus" && modbusStrings.has(name)));
+    }
+    twins.delete(Dev.name);
     remaining.delete(asset);
     const alias = `${asset}.det.acme.internal`;
     const port = String(target[protocol]);
@@ -191,7 +223,7 @@ export function renderApplianceTemplate(
   for (const entry of template.stats.devices) {
     requireSource(entry && devices.get(entry.id) === entry.name && devices.delete(entry.id));
   }
-  requireSource(devices.size === 0);
+  requireSource(devices.size === 0 && twins.size === 0);
   const tables = new Set(["downtime_events", "correlation_events"]);
   for (const connector of template.cc.instances) {
     requireSource(connector?.providerId === "postgresql");
