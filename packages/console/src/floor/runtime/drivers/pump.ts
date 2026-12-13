@@ -41,6 +41,7 @@ export function createPumpDriver(
   });
   const byId = new Map(pumps.map((p) => [p.id, p]));
   const flowPu = (id: string): number => {
+    if (!num(id, "running")) return 0;
     const rated = feed.param(id, "rated_flow", 0);
     return rated > 0 ? clamp01(num(id, "flow_rate") / rated) : 0;
   };
@@ -49,7 +50,7 @@ export function createPumpDriver(
     draw(dt, t, enabled) {
       const still = scene.reducedMotion();
       for (const p of pumps) {
-        p.rpm = ease(p.rpm, num(p.id, "speed_feedback"), dt, 0.8, still);
+        p.rpm = num(p.id, "running") ? ease(p.rpm, num(p.id, "speed_feedback"), dt, 0.8, still) : 0;
         if (!still) p.spin += (p.rpm / feed.param(p.id, "rated_rpm", 1500)) * 1.6 * PI2 * dt;
         setAttr(p.el, "d", spinPath(P, "x", p.at, p.r, p.s0, p.s1, p.spin, 8));
         if (!enabled) continue;

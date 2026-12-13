@@ -38,7 +38,7 @@ const composeHeating: Compose<HeatingIds> = (scene) => {
     alertsHigh: (id) => id !== ids.accumulator,
     ready: () => true,
   });
-  const pumpFlow = (id: string) => (feed.num(id, "running") ? pumps.flowPu(id) : 0);
+  const pumpFlow = pumps.flowPu;
   const plant = (): number => pumpFlow(ids.primaryA) + pumpFlow(ids.primaryB);
   const network = (): number => pumpFlow(ids.networkA) + pumpFlow(ids.networkB);
   const through = (boiler: string) => boilerFlowPu(feed, boiler, ids.primaryA);

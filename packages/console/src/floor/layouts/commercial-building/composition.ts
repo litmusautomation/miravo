@@ -45,7 +45,7 @@ const composeBuilding: Compose<BuildingIds> = (scene) => {
     ready: () => true,
   });
   const storeys = [ids.rtu1, ids.rtu2, ids.rtu3];
-  const cold = (): number => (feed.num(ids.chwPump, "running") ? pumps.flowPu(ids.chwPump) : 0);
+  const cold = (): number => pumps.flowPu(ids.chwPump);
   const hot = heatingFlow(feed, storeys, ids.hwPump, pumps.flowPu);
   const feeder = (): number => {
     const rated = feed.param(ids.genset, "rated_power_kva", 500) * 0.8;
