@@ -261,7 +261,8 @@ members:
     generator:
       type: expression
       expression: >-
-        ($prev.qualified_s + elapsed_s - $prev.elapsed_s) * floor(clamp(2 - pow(frequency - $param.rated_frequency_hz, 2), 0, 1))
+        min(max(0, run_seconds - 4), $prev.qualified_s + elapsed_s - $prev.elapsed_s)
+        * floor(clamp(2 - pow(frequency - $param.rated_frequency_hz, 2), 0, 1))
         * floor(clamp(1.0025 - pow(voltage / $param.rated_voltage_v - 1, 2), 0, 1))
 
   ready:
@@ -456,7 +457,7 @@ faults:
     trigger: { lifecycle_stage: degraded, condition: "load_actual > 50", rate_per_hour: 0.54 }
     effects:
       protection_ok: { multiplier: 0, duration_s: 600 }
-      load_actual: { multiplier: 0.85, duration_s: 600 }
+      load_reference: { multiplier: 0.85, duration_s: 600 }
       exhaust_temperature: { offset: 30, duration_s: 600 }
   - name: coolant_leak
     trigger:
@@ -468,7 +469,7 @@ faults:
     effects:
       protection_ok: { multiplier: 0, duration_s: 240 }
       coolant_temperature: { offset: 15, duration_s: 240 }
-      load_actual: { multiplier: 0.9, duration_s: 240 }
+      load_reference: { multiplier: 0.9, duration_s: 240 }
   - name: governor_fault
     trigger:
       {

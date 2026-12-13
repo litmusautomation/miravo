@@ -1,4 +1,8 @@
 import { expect, test } from "bun:test";
+import { createEventBus } from "../../../packages/core/src/event-bus.ts";
+import { FaultEngine } from "../../../packages/core/src/fault-engine.ts";
+import { LifecycleEngine } from "../../../packages/core/src/lifecycle.ts";
+import { Scheduler } from "../../../packages/core/src/scheduler.ts";
 import { bootTemplate, builtinTemplatePath } from "../template-stack.ts";
 
 const ats = "switchgear-001";
@@ -221,6 +225,82 @@ test("unstable grid resets return delay, retransfer breaks before make and hot s
   expect(read("generator-001", "fuel_rate")).toBe(0);
   expect(read("motor-001", "speed_feedback")).toBe(0);
 });
+
+test("reserve replaces a tripped duty set while the utility is still qualifying", async () => {
+  const { runtime, bus, run, set, read } = await boot();
+  set("grid_available", false);
+  run(45);
+  expect(bus("start_reserve")).toBe(0);
+  set("grid_available", true);
+  runtime.triggerFault("generator-001", "governor_fault");
+  run(15);
+  expect(bus("grid_closed")).toBe(0);
+  expect(read("generator-003", "load_actual")).toBeGreaterThan(500);
+  expect(bus("unserved_kw")).toBe(0);
+});
+
+test("standalone load bank applies each derate once even on short steps", async () => {
+  const { runtime, scheduler, read } = await boot();
+  const id = "standalone";
+  runtime.spawn("diesel-generator", 1, { assetName: id });
+  runtime.setMemberValue(id, "run_command", true);
+  runtime.setMemberValue(id, "load_setpoint", 200);
+  scheduler.setTimeMultiplier(0.1);
+  for (let i = 0; i < 100; i++) scheduler.tick();
+  expect(read(id, "load_actual")).toBe(200);
+  for (const [fault, kw] of [
+    ["fuel_filter_clogged", 170],
+    ["coolant_leak", 180],
+  ] as const) {
+    runtime.triggerFault(id, fault);
+    for (let i = 0; i < 30; i++) scheduler.tick();
+    expect(read(id, "load_actual")).toBeCloseTo(kw, 5);
+    runtime.clearFault(id, fault);
+    for (let i = 0; i < 10; i++) scheduler.tick();
+    expect(read(id, "load_actual")).toBe(200);
+  }
+});
+
+for (const step of [0.5, 1, 2, 4]) {
+  test(`at ${step} s steps, sets qualify after cranking and retransfer opens only after the last feeder sample`, async () => {
+    const { graph, runtime, read } = await bootTemplate(builtinTemplatePath("backup-power"), {
+      seed: 11,
+      timeMultiplier: 1,
+    });
+    const scheduler = new Scheduler(
+      { tickIntervalMs: 1000, timeMultiplier: step, maxStepS: step },
+      runtime,
+      graph,
+      new LifecycleEngine(),
+      new FaultEngine(),
+      createEventBus(),
+    );
+    const bus = (member: string) => read(ats, member);
+    scheduler.tick();
+    runtime.setMemberValue(ats, "grid_available", false);
+    for (let t = 0; t < 48; t += step) {
+      scheduler.tick();
+      const seconds = read("generator-001", "run_seconds");
+      expect(read("generator-001", "ready")).toBe(seconds >= 7 ? 1 : 0);
+    }
+    expect(bus("generation_kw")).toBeGreaterThan(1000);
+    runtime.setMemberValue(ats, "grid_available", true);
+    let openSteps = 0;
+    for (let t = 0; t < 48; t += step) {
+      scheduler.tick();
+      expect(bus("island_closed")).toBe(bus("generation_kw") > 0 ? 1 : 0);
+      if (bus("grid_closed")) {
+        expect(bus("island_closed")).toBe(0);
+        expect(openSteps).toBe(1);
+      } else if (!bus("island_closed")) {
+        expect(bus("served_kw")).toBe(0);
+        expect(bus("power_available")).toBe(0);
+        openSteps++;
+      }
+    }
+    expect(bus("grid_closed")).toBe(1);
+  });
+}
 
 test("failed lead start calls reserve; another trip sheds excess until the duty unit recovers", async () => {
   const { runtime, bus, run, read, set } = await boot();

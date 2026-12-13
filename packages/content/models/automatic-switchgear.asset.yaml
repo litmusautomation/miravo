@@ -76,7 +76,11 @@ members:
     access: read
     unit: s
     default: 0
-    generator: { type: expression, expression: "(1 - grid_available) * ($prev.loss_s + step_s)" }
+    generator:
+      type: expression
+      expression: >-
+        max(1 - grid_available, $prev.emergency)
+        * (step_s + (1 - $prev.grid_closed) * $prev.loss_s)
   stable_s:
     kind: variable
     data_type: Double
@@ -109,8 +113,8 @@ members:
     generator:
       type: expression
       expression: >-
-        min(1, $port.ready_a + $port.ready_b + $port.ready_c)
-        * max(min(1, $prev.online_count), $prev.island_closed * (1 - floor(min(1, stable_s / 32))))
+        min(1, max(0 - floor(0 - generation_kw),
+        min(1, $prev.online_count) * ($port.ready_a + $port.ready_b + $port.ready_c)))
   grid_closed:
     kind: variable
     data_type: Double
@@ -121,7 +125,7 @@ members:
       type: expression
       expression: >-
         grid_available * (1 - island_closed) * (1 - $prev.island_closed)
-        * max(1 - $prev.emergency, floor(min(1, stable_s / 33)) * (1 - $prev.island_request))
+        * max(1 - $prev.emergency, floor(min(1, stable_s / 30)) * (1 - $prev.island_request))
   emergency:
     kind: variable
     data_type: Double
