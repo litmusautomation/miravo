@@ -3,7 +3,8 @@ import { pipesSvg } from "../src/floor/geometry/pipes";
 import { kitFor } from "../src/floor/kit/kit";
 import { resolveSmartFactoryIds } from "../src/floor/layouts/smart-factory/assets";
 import { BENCH, P, PIPE_LAYOUT } from "../src/floor/layouts/smart-factory/scene";
-import { assetStatus } from "../src/floor/runtime/status";
+import { createSteps } from "../src/floor/runtime/movers";
+import { assetStatus, faultControlsOf, qualityFaultsOf } from "../src/floor/runtime/status";
 import { FakeFeed } from "./floor-fakes";
 
 describe("asset status", () => {
@@ -35,6 +36,44 @@ describe("asset status", () => {
     expect(assetStatus(feed, "cell-a", "run_command")).toEqual(["starved", "a"]);
     feed.set("cell-a", { state: "running" });
     expect(assetStatus(feed, "cell-a", "run_command")).toEqual(["running", "g"]);
+  });
+
+  test("a scrap or derate fault keeps a station's real state and adds a quality warning; a trip turns it red", () => {
+    feed.set("cutter", { state: "running" });
+    feed.faultList.set("cutter", ["die_wear"]);
+    feed.qualityList.set("cutter", ["die_wear"]);
+    expect(assetStatus(feed, "cutter", "availability")).toEqual(["running", "g", ["die_wear"]]);
+    feed.faultList.set("cutter", ["die_wear", "web_break"]);
+    expect(assetStatus(feed, "cutter", "availability")).toEqual(["fault", "r", ["die_wear"]]);
+  });
+
+  test("only faults whose production effect is scrap or derate count as quality faults", () => {
+    const faults = [
+      { name: "die_wear", productionEffect: { scrap: 0.05 }, effects: {} },
+      { name: "slow_feed", productionEffect: { derate: 0.8 }, effects: {} },
+      { name: "web_break", productionEffect: "stop" as const, effects: {} },
+      { name: "sensor_drift", effects: {} },
+    ];
+    const active = ["die_wear", "slow_feed", "web_break", "sensor_drift", "unknown"];
+    expect(qualityFaultsOf(active, faults)).toEqual(["die_wear", "slow_feed"]);
+  });
+
+  test("a scrap fault is known as quality from the connect snapshot, before the asset detail loads", () => {
+    const controls = {
+      members: [],
+      methods: [],
+      faults: [{ name: "die_wear", productionEffect: { scrap: 0.05 }, effects: {} }],
+    };
+    const known = faultControlsOf("cutter", [{ id: "cutter", controls }], undefined);
+    expect(qualityFaultsOf(["die_wear"], known)).toEqual(["die_wear"]);
+    expect(faultControlsOf("cutter", [], controls.faults)).toBe(controls.faults);
+  });
+
+  test("an asset without station state keeps its alarm for a quality fault", () => {
+    feed.texts.set("coater/availability_state", "running");
+    feed.faultList.set("coater", ["coat_weight_drift"]);
+    feed.qualityList.set("coater", ["coat_weight_drift"]);
+    expect(assetStatus(feed, "coater", "availability")).toEqual(["fault", "r"]);
   });
 });
 
@@ -167,5 +206,33 @@ describe("pipe depth", () => {
 
   test("a return route's flow runs against its drawn direction", () => {
     expect(legacy.flows.filter((fl) => fl.reverse).map((fl) => fl.id)).toEqual(["return"]);
+  });
+});
+
+describe("unit steps", () => {
+  test("the first reading only seeds: a floor opened mid-run sends nothing", () => {
+    const steps = createSteps(3);
+    expect(steps.take("coater", 37)).toBe(0);
+    expect(steps.take("coater", 38)).toBe(1);
+  });
+
+  test("a burst at high sim speed is capped, never piled up", () => {
+    const steps = createSteps(2);
+    steps.take("case", 10);
+    expect(steps.take("case", 19)).toBe(2);
+  });
+
+  test("a kg counter sends one tote per whole batch crossed", () => {
+    const steps = createSteps(2);
+    steps.take("booth", 350, 400);
+    expect(steps.take("booth", 790, 400)).toBe(1);
+    expect(steps.take("booth", 799, 400)).toBe(0);
+  });
+
+  test("a counter that resets (new run) sends nothing", () => {
+    const steps = createSteps(3);
+    steps.take("dock", 40);
+    expect(steps.take("dock", 2)).toBe(0);
+    expect(steps.take("dock", 3)).toBe(1);
   });
 });

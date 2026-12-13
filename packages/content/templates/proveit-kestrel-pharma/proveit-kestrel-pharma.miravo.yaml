@@ -1,0 +1,760 @@
+# PROVEIT KESTREL PHARMA — Hydrogel Patch Plant
+#
+# A rebuild of the Kestrel plant on the ProveIt! 2027 virtual-factory page (28 assets, 7 areas):
+# a hydrogel pain-relief patch plant. Each ProveIt asset is one asset here, named with ProveIt's
+# exact display name under a Miravo-pattern id. Source: https://www.proveitconference.com/page/7352633/virtual-factories (Kestrel).
+#
+# Material flow: a 400 kg batch of gel is weighed (dispensing booth), heated (kettle), mixed under
+# vacuum (two parallel planetary mixers), coated onto film (slot-die coater: one rack of ten rolls
+# per batch), cured 96 h at 30 degC in room B then 48 h at 22 degC in room A, cut into patches
+# (rotary die cutter, 335 a minute), pouched 1:1, cartoned 12 to a carton, cased 10 to a case and
+# counted out at the dock once QA has released the lot. One lot is one gel batch; its id
+# (<prefix>-<6 digits>) follows the material through every machine and room (`flows` below).
+#
+# Balance. One rack is ten rolls of 427.5 m: 427.5 m / 150 mm pitch = 2,850 patches a roll and
+# 28,500 a rack. A rack takes 400 kg of gel over 10 x 427.5 m x 0.3 m = 1,282.5 m2, so the coat
+# weight is 400,000 g / 1,282.5 m2 = 312 g/m2. At 42 m/min the coater winds a rack every
+# 4,275 m / 42 = 6,107 s (cycle 6,100 s). The dispensing booth sets the pace: one 400 kg kit every
+# 110 min, about 8 racks in a 16 h two-shift weekday, 40 a week. The two mixers (2 h a batch)
+# alternate, and gel is rarely waiting at the coater. The cutter eats a rack in 28,500 / 335 =
+# 85 min, so it runs at roughly 80 % of the shifts and the cure rooms never back up. Cartons and
+# cases match the cartoner (12 pouches) and case packer (10 cartons) parameters.
+#
+# Curing keeps going nights and weekends. Both rooms start with staggered-age racks (the stock a
+# running plant holds: about 5.7 racks a day across the week), and the cutter's buffer holds two
+# cured racks, so the cutter runs at boot. Gel that waits more than 4 h at the coater (a coater
+# stop, a fault, a full coater queue) passes its pot life, counted from the end of mixing, and is
+# scrapped. Each machine except the curing rooms and the dock cleans before it starts a lot of another
+# product than its last. A curing room counts cure time only while it runs, its circulation fan has not seized,
+# its heater has not failed and its excursion alarm is off; a lot that sees more than 30 minutes of
+# that is flagged and QA rejects it. A heater element fails about once a year per room and takes four
+# hours to swap, so over a year about one lot in a hundred is flagged.
+#
+# QA. Every lot gets six lab tests (assay, content uniformity, peel adhesion, water content,
+# microbial count, preservative level) after its last case is packed. The dock only ships released
+# lots. The dock's qa_* members follow the queue head; last_decided_lot_id, last_decision_* and
+# last_decision_failed_mask keep the latest decision (bit i set: lab test i + 1 failed).
+#
+# Dispatch. Trailers dock for 45 minutes in every 2 hours and the dock loads 7 cases a minute while
+# a trailer is docked and its door is open, so shipping capacity averages about 2.6 cases a minute
+# against about 2.15 made. Each trailer is one shipment to one of 14 distribution centers
+# (DC-01 to DC-14, weighted, seeded); the dock publishes last_destination and shipped_dc_NN totals.
+#
+# Utilities. Two compressors feed one compressed air system: its header pressure is the receiver
+# integrating their delivered air against the pneumatic machines' draw and the header leak, and
+# both compressors load and unload on it. Ac-01 leads (7.5 / 8.5 bar); ac-02 is the lag unit set
+# 0.3 bar lower (7.2 / 8.2 bar), so it stays unloaded while the lead holds the header. The plant
+# swaps the lead weekly; air-compressor has no duty port, so the swap is not modeled. The packaging
+# machines draw 10 to 25 cfm, so each unit is a 50 cfm machine and the lead loads a fifth to half of
+# the time; a compressor reads `running` while loaded. The process chiller carries the load its
+# bound consumers draw: the mixer jackets' heat and the curing rooms' coils (the air handler is
+# direct expansion and draws no chilled water). Its first stage starts at 1.1 kW (0.015 pu), so the
+# curing rooms' 2 to 4 kW keeps it running off shift; the default 7.5 kW would leave it stopped all
+# night. The chiller's compressor wears in tens of hours, so a preventive service restores it every
+# 40 h of running. The gas boiler heats the hall air handler's coil and the kettle jacket. The
+# boiler follows the kettle's jacket heat (`demand_follow`), at its minimum firing between batches;
+# the air handler has no heat output to add, so the hall's own heating load is not modeled and its
+# coil pipe is declared only. The kettle's water fill draws from the purified water loop (80 L/min
+# for five minutes a batch). Each curing room reads its rack count from its hold stage's units_held, the coater's
+# rack progress restarts on each rack the flow hands on, and the dock counts the cases the dock
+# station ships, none while QA holds a lot.
+#
+# Meters. Every machine publishes electrical power and each sub-meter sums its machines' draw, so
+# the sub-meter's residual covers only lighting, offices and plug loads. The compressors report
+# motor current, not kW, so the utilities sub-meter converts their amps at 400 V.
+#
+# 28 assets · 19 unique models
+
+kind: MiravoTemplate
+version: "1"
+name: "ProveIt Kestrel Pharma"
+description: "Hydrogel pain-relief patch plant (ProveIt! 2027 Kestrel): 400 kg gel batches through mixing, coating, 144 h of curing, die cutting and packing with lot traceability, QA release and plant utilities."
+
+namespace:
+  enterprise: Kestrel
+  site: patch-plant
+
+areas:
+  - name: blending
+    protocol_scope: [mqtt, s7]
+    lines:
+      - name: gel-prep
+        assets:
+          - model: dispensing-booth
+            id: dispensing-booth-01
+            display: { name: Dispensing booth }
+            starting_hours: 2500
+            variation: 0.02
+            parameters: { target_weight_kg: 25, tolerance_kg: 0.25, portions_per_kit: 16 }
+            inputs:
+              cycle_progress: { asset: dispensing-booth-01, member: cycle_progress }
+          - model: process-kettle
+            id: kettle-01
+            display: { name: Kettle }
+            starting_hours: 3200
+            variation: 0.02
+            inputs:
+              heating_medium_supply_temp: { asset: boiler-01, member: supply_temperature }
+              cycle_progress: { asset: kettle-01, member: cycle_progress }
+              cycle_length_s: { asset: kettle-01, member: cycle_length_s }
+              station_state: { asset: kettle-01, member: state }
+          - model: vacuum-planetary-mixer
+            id: planetary-mixer-01
+            display: { name: Planetary mixer 1 }
+            starting_hours: 3600
+            variation: 0.02
+            inputs:
+              chilled_water_supply_temp: { asset: process-chiller-01, member: supply_temp }
+              cycle_progress: { asset: planetary-mixer-01, member: cycle_progress }
+              cycle_length_s: { asset: planetary-mixer-01, member: cycle_length_s }
+          - model: vacuum-planetary-mixer
+            id: planetary-mixer-02
+            display: { name: Planetary mixer 2 }
+            starting_hours: 2100
+            variation: 0.02
+            inputs:
+              chilled_water_supply_temp: { asset: process-chiller-01, member: supply_temp }
+              cycle_progress: { asset: planetary-mixer-02, member: cycle_progress }
+              cycle_length_s: { asset: planetary-mixer-02, member: cycle_length_s }
+  - name: coating
+    protocol_scope: [mqtt, s7]
+    lines:
+      - name: coating-line
+        assets:
+          # 4,275 m of web a rack (10 rolls x 427.5 m) at 42 m/min; 312 g/m2 puts 400 kg of gel on it.
+          - model: slot-die-coater
+            id: slot-die-coater-01
+            display: { name: Slot-die coater }
+            starting_hours: 4100
+            variation: 0.02
+            # 4,275 m at 42 m/min is the flow's 6,100 s coating cycle. The 0.513 mm web (backing, gel and liner)
+            # wound on the 152 mm core makes the 550 mm roll the cutter unwinds.
+            parameters:
+              line_speed_m_min: 42
+              roll_length_m: 427.5
+              coat_weight_g_m2: 312
+              core_diameter_mm: 152
+              web_thickness_mm: 0.513
+            inputs:
+              cycle_progress: { asset: slot-die-coater-01, member: cycle_progress }
+  - name: curing
+    protocol_scope: [mqtt, modbus]
+    lines:
+      - name: curing-rooms
+        assets:
+          - model: curing-room
+            id: curing-room-b-01
+            display: { name: Curing room B }
+            starting_hours: 5200
+            variation: 0.02
+            parameters:
+              setpoint_c: 30
+              room_volume_m3: 260
+              thermal_mass_kj_k: 9000
+              envelope_ua_kw_k: 0.9
+              heater_capacity_kw: 24
+              cooling_capacity_kw: 20
+              chilled_water_mode: 1
+              circulation_fan_kw: 2.2
+              airflow_m3h: 20000
+            inputs:
+              racks_held: { asset: curing-room-b-01, member: units_held }
+              ambient_temp: { asset: air-handler-01, member: zone_temperature }
+              chilled_water_supply_temp: { asset: process-chiller-01, member: supply_temp }
+          - model: curing-room
+            id: curing-room-a-01
+            display: { name: Curing room A }
+            starting_hours: 4700
+            variation: 0.02
+            parameters:
+              setpoint_c: 22
+              room_volume_m3: 200
+              thermal_mass_kj_k: 7000
+              envelope_ua_kw_k: 0.7
+              heater_capacity_kw: 14
+              cooling_capacity_kw: 16
+              chilled_water_mode: 1
+              circulation_fan_kw: 1.8
+              airflow_m3h: 15000
+            inputs:
+              racks_held: { asset: curing-room-a-01, member: units_held }
+              ambient_temp: { asset: air-handler-01, member: zone_temperature }
+              chilled_water_supply_temp: { asset: process-chiller-01, member: supply_temp }
+  - name: packaging
+    protocol_scope: [mqtt, opcua]
+    lines:
+      - name: packing-line
+        assets:
+          - model: rotary-die-cutter
+            id: die-cutter-01
+            display: { name: Rotary die cutter }
+            starting_hours: 3100
+            variation: 0.02
+            # 10 rolls of 427.5 m per rack; a 0.513 mm web wound on the 152 mm core makes a 550 mm roll.
+            parameters: { roll_length_m: 427.5, rolls_per_unit: 10, full_diameter_mm: 550 }
+            inputs:
+              cycle_progress: { asset: die-cutter-01, member: cycle_progress }
+          - model: pouching-machine
+            id: pouching-machine-01
+            display: { name: Pouching machine }
+            starting_hours: 2700
+            variation: 0.02
+          - model: cartoner
+            id: cartoner-01
+            display: { name: Cartoner }
+            starting_hours: 2300
+            variation: 0.02
+            # Patch formats by product id (bit n of a mask = product n): small 7x10 cm = ids 3, 6, 8, 11,
+            # 14, 17; medium 8x12 cm = id 2; extra large 13x18 cm = ids 4, 12, 18; large 10x14 cm = the
+            # rest. Weights: 312 g/m2 coat with 10 % dried off on the cure, 150 g/m2 of backing and liner,
+            # 85 g/m2 foil pouch, 300 g/m2 carton board. The cartoner and the case packer share them.
+            parameters:
+              pouches_per_carton: 12
+              patch_area_cm2: 140
+              small_patch_area_cm2: 70
+              medium_patch_area_cm2: 96
+              extra_large_patch_area_cm2: 234
+              small_product_ids: 149832
+              medium_product_ids: 4
+              extra_large_product_ids: 266256
+              coat_weight_g_m2: 312
+              drying_loss_pct: 10
+              film_g_m2: 150
+              pouch_foil_g_m2: 85
+              carton_board_g_m2: 300
+              carton_board_cm2_per_patch_cm2: 3
+            inputs:
+              product_id: { asset: cartoner-01, member: product_id }
+              cycle_input_units: { asset: cartoner-01, member: cycle_input_units }
+              short_cycles: { asset: cartoner-01, member: short_cycles }
+          - model: case-packer
+            id: case-packer-01
+            display: { name: Case packer }
+            starting_hours: 1900
+            variation: 0.02
+            # The cartoner's patch formats and weights, plus the case: 500 g/m2 corrugated over 0.45 of the
+            # cartons' board area, 6 g of tape and label.
+            parameters:
+              pouches_per_carton: 12
+              cartons_per_case: 10
+              case_board_g_m2: 500
+              case_surface_ratio: 0.45
+              tape_label_g: 6
+              patch_area_cm2: 140
+              small_patch_area_cm2: 70
+              medium_patch_area_cm2: 96
+              extra_large_patch_area_cm2: 234
+              small_product_ids: 149832
+              medium_product_ids: 4
+              extra_large_product_ids: 266256
+              coat_weight_g_m2: 312
+              drying_loss_pct: 10
+              film_g_m2: 150
+              pouch_foil_g_m2: 85
+              carton_board_g_m2: 300
+              carton_board_cm2_per_patch_cm2: 3
+            inputs:
+              supply_air_pressure: { asset: air-system-01, member: header_pressure }
+              product_id: { asset: case-packer-01, member: product_id }
+              cycle_input_units: { asset: case-packer-01, member: cycle_input_units }
+              cycle_input_gap: { asset: case-packer-01, member: cycle_input_gap }
+              short_cycles: { asset: case-packer-01, member: short_cycles }
+  - name: warehouse
+    protocol_scope: [mqtt, opcua]
+    lines:
+      - name: dispatch
+        assets:
+          - model: dock-counter
+            id: dock-counter-01
+            display: { name: Dock case counter }
+            parameters:
+              loading_rate_cpm: 7
+              staged_cases_open: 8532 # the QA-released stock seeded at the dock stage: 36 lots of 237 cases
+            inputs:
+              cases_in: { asset: case-packer-01, member: cases_per_min }
+              cases_shipped: { asset: dock-counter-01, member: good_count }
+              trailer_docked: { asset: dock-counter-01, member: trailer_docked }
+  - name: utility_plant
+    protocol_scope: [mqtt, modbus]
+    lines:
+      - name: compressed-air
+        assets:
+          - model: air-compressor
+            id: air-compressor-01
+            display: { name: Air compressor 1 }
+            starting_hours: 5600
+            variation: 0.02
+            parameters: { rated_cfm: 50 }
+            inputs:
+              header_pressure_in: { asset: air-system-01, member: header_pressure }
+          # Lag unit: loads 0.3 bar below the lead, so it only carries what the lead cannot.
+          - model: air-compressor
+            id: air-compressor-02
+            display: { name: Air compressor 2 }
+            starting_hours: 4800
+            variation: 0.02
+            parameters: { rated_cfm: 50, load_pressure: 7.2, unload_pressure: 8.2 }
+            inputs:
+              header_pressure_in: { asset: air-system-01, member: header_pressure }
+          - model: compressed-air-system
+            id: air-system-01
+            display: { name: Compressed air system }
+            inputs:
+              supply_flow_cfm:
+                - { asset: air-compressor-01, member: discharge_flow }
+                - { asset: air-compressor-02, member: discharge_flow }
+              demand_cfm:
+                - { asset: slot-die-coater-01, member: air_demand_cfm }
+                - { asset: pouching-machine-01, member: air_demand_cfm }
+                - { asset: cartoner-01, member: air_demand_cfm }
+                - { asset: case-packer-01, member: air_demand_cfm }
+      - name: process-cooling
+        assets:
+          - model: industrial-chiller
+            id: process-chiller-01
+            display: { name: Process chiller }
+            starting_hours: 20
+            variation: 0.02
+            maintenance: { interval_hours: 40 }
+            parameters:
+              cooling_capacity_kw: 75
+              supply_temp_setpoint_c: 7
+              stage1_on_load_pu: 0.015
+              stage1_off_load_pu: 0.005
+            inputs:
+              load_demand_kw:
+                - { asset: planetary-mixer-01, member: jacket_cooling_kw }
+                - { asset: planetary-mixer-02, member: jacket_cooling_kw }
+                - { asset: curing-room-b-01, member: cooling_delivered_kw }
+                - { asset: curing-room-a-01, member: cooling_delivered_kw }
+              condenser_entering_temp_c:
+                { asset: weather-station-01, member: dry_bulb_temp, pipe: false }
+      - name: purified-water
+        assets:
+          - model: purified-water-system
+            id: purified-water-01
+            display: { name: Purified water system }
+            starting_hours: 2800
+            variation: 0.02
+            inputs:
+              draw_lpm: { asset: kettle-01, member: water_draw_lpm }
+  - name: building_services
+    lines:
+      - name: hall-hvac
+        protocol_scope: [mqtt, modbus]
+        assets:
+          - model: hvac-rtu
+            id: air-handler-01
+            display: { name: Production hall air handler }
+            starting_hours: 5000
+            variation: 0.02
+            parameters:
+              cooling_capacity_kw: 90
+              rated_airflow_cfm: 20000
+              zone_setpoint_cool_c: 22
+              stage2_setpoint_cool_c: 26
+              outdoor_air_fraction: 0.3
+              return_air_fraction: 0.7
+          - model: hot-water-boiler
+            id: boiler-01
+            display: { name: Heating hot water boiler }
+            starting_hours: 4000
+            variation: 0.02
+            parameters:
+              rated_output_kw: 200
+              supply_temp_setpoint_c: 95
+              min_firing_pct: 20
+              demand_follow: 1
+            inputs:
+              load_a_kw: { asset: kettle-01, member: jacket_heat_kw }
+      - name: metering
+        protocol_scope: [mqtt, modbus]
+        assets:
+          - model: utility-meter
+            id: gas-meter-01
+            display: { name: Natural gas meter }
+            parameters: { medium_gas: 1, residual_kw: 0, residual_m3h: 0 }
+            inputs:
+              load_m3h: { asset: boiler-01, member: fuel_flow }
+          - model: utility-meter
+            id: main-power-meter-01
+            display: { name: Main power meter }
+            parameters: { residual_kw: 8 }
+            inputs:
+              load_kw:
+                - { asset: blending-meter-01, member: power_kw }
+                - { asset: coating-meter-01, member: power_kw }
+                - { asset: packaging-meter-01, member: power_kw }
+                - { asset: building-meter-01, member: power_kw }
+                - { asset: utilities-meter-01, member: power_kw }
+          # Each sub-meter sums its machines' power; its residual is lighting, offices and plug loads.
+          - model: utility-meter
+            id: blending-meter-01
+            display: { name: Blending sub-meter }
+            parameters: { residual_kw: 2 }
+            inputs:
+              load_kw:
+                - { asset: dispensing-booth-01, member: power_kw }
+                - { asset: kettle-01, member: power_kw }
+                - { asset: planetary-mixer-01, member: planetary_power }
+                - { asset: planetary-mixer-01, member: disperser_power }
+                - { asset: planetary-mixer-02, member: planetary_power }
+                - { asset: planetary-mixer-02, member: disperser_power }
+          - model: utility-meter
+            id: coating-meter-01
+            display: { name: Coating sub-meter }
+            parameters: { residual_kw: 2 }
+            inputs:
+              load_kw: { asset: slot-die-coater-01, member: power_kw }
+          - model: utility-meter
+            id: packaging-meter-01
+            display: { name: Packaging sub-meter }
+            parameters: { residual_kw: 3 }
+            inputs:
+              load_kw:
+                - { asset: die-cutter-01, member: drive_power_kw }
+                - { asset: pouching-machine-01, member: power_kw }
+                - { asset: cartoner-01, member: power_kw }
+                - { asset: case-packer-01, member: power_kw }
+          - model: utility-meter
+            id: building-meter-01
+            display: { name: Building services sub-meter }
+            parameters: { residual_kw: 6 }
+            inputs:
+              load_kw:
+                - { asset: curing-room-b-01, member: power_draw }
+                - { asset: curing-room-a-01, member: power_draw }
+                - { asset: air-handler-01, member: power_draw }
+                - { asset: env-monitor-01, member: power_draw }
+                - { asset: dock-counter-01, member: power_kw }
+          - model: utility-meter
+            id: utilities-meter-01
+            display: { name: Utilities sub-meter }
+            parameters: { residual_kw: 2 }
+            inputs:
+              load_kw:
+                - { asset: process-chiller-01, member: power_draw }
+                - { asset: purified-water-01, member: power_kw }
+              load_current_a:
+                - { asset: air-compressor-01, member: motor_current }
+                - { asset: air-compressor-02, member: motor_current }
+      - name: monitoring
+        protocol_scope: [mqtt]
+        assets:
+          # Grade D (ISO 8) packing and blending rooms, watched as one monitored zone.
+          - model: cleanroom-zone
+            id: env-monitor-01
+            display: { name: Environmental monitoring }
+            starting_hours: 3000
+            variation: 0.02
+            parameters:
+              target_ach: 15
+              room_volume_m3: 450
+              pressure_setpoint_pa: 20
+              temp_setpoint_c: 22
+              rh_setpoint_pct: 50
+              dp_alarm_min_pa: 10
+              particle_limit_rest_0_5um: 3520000
+              particle_limit_op_0_5um: 3520000
+              particle_limit_rest_5um: 29300
+              particle_limit_op_5um: 29300
+              particle_rest_0_5um: 150000
+              particle_op_0_5um: 800000
+              particle_ingress_0_5um: 2500000
+              particle_rest_5um: 1000
+              particle_op_5um: 6000
+              particle_ingress_5um: 20000
+            inputs:
+              makeup_air_temp: { asset: air-handler-01, member: supply_air_temp }
+          - model: weather-station
+            id: weather-station-01
+            display: { name: Rooftop weather station }
+
+flows:
+  - name: patch
+    products:
+      - {
+          code: lido4-l,
+          id: 1,
+          name: "Lidocaine 4% Hydrogel Patch, Large 10x14 cm",
+          lot_prefix: LD4L,
+        }
+      - {
+          code: lido4-m,
+          id: 2,
+          name: "Lidocaine 4% Hydrogel Patch, Medium 8x12 cm",
+          lot_prefix: LD4M,
+        }
+      - {
+          code: lido4-s,
+          id: 3,
+          name: "Lidocaine 4% Hydrogel Patch, Small 7x10 cm",
+          lot_prefix: LD4S,
+        }
+      - {
+          code: lido4-xl,
+          id: 4,
+          name: "Lidocaine 4% Back Patch, Extra Large 13x18 cm",
+          lot_prefix: LD4X,
+        }
+      - {
+          code: lidomen-l,
+          id: 5,
+          name: "Lidocaine 4% + Menthol 1% Patch, Large 10x14 cm",
+          lot_prefix: LDML,
+        }
+      - {
+          code: lidomen-s,
+          id: 6,
+          name: "Lidocaine 4% + Menthol 1% Patch, Small 7x10 cm",
+          lot_prefix: LDMS,
+        }
+      - { code: ment5-l, id: 7, name: "Menthol 5% Cooling Patch, Large 10x14 cm", lot_prefix: MN5L }
+      - { code: ment5-s, id: 8, name: "Menthol 5% Cooling Patch, Small 7x10 cm", lot_prefix: MN5S }
+      - {
+          code: mentcam-l,
+          id: 9,
+          name: "Menthol 5% + Camphor 3% Patch, Large 10x14 cm",
+          lot_prefix: MC53L,
+        }
+      - {
+          code: msal10-l,
+          id: 10,
+          name: "Methyl Salicylate 10% + Menthol 3% Patch, Large 10x14 cm",
+          lot_prefix: MS10L,
+        }
+      - {
+          code: msal10-s,
+          id: 11,
+          name: "Methyl Salicylate 10% + Menthol 3% Patch, Small 7x10 cm",
+          lot_prefix: MS10S,
+        }
+      - {
+          code: msal10-xl,
+          id: 12,
+          name: "Methyl Salicylate 10% + Menthol 3% Patch, Extra Large 13x18 cm",
+          lot_prefix: MS10X,
+        }
+      - {
+          code: caps025-l,
+          id: 13,
+          name: "Capsaicin 0.025% Warming Patch, Large 10x14 cm",
+          lot_prefix: CP25L,
+        }
+      - {
+          code: caps025-s,
+          id: 14,
+          name: "Capsaicin 0.025% Warming Patch, Small 7x10 cm",
+          lot_prefix: CP25S,
+        }
+      - {
+          code: caps075-l,
+          id: 15,
+          name: "Capsaicin 0.075% Arthritis Patch, Large 10x14 cm",
+          lot_prefix: CP75L,
+        }
+      - {
+          code: dicl1-l,
+          id: 16,
+          name: "Diclofenac Sodium 1% Pain Relief Patch, Large 10x14 cm",
+          lot_prefix: DC1L,
+        }
+      - {
+          code: dicl1-s,
+          id: 17,
+          name: "Diclofenac Sodium 1% Pain Relief Patch, Small 7x10 cm",
+          lot_prefix: DC1S,
+        }
+      - {
+          code: dicl1-xl,
+          id: 18,
+          name: "Diclofenac Sodium 1% Back Patch, Extra Large 13x18 cm",
+          lot_prefix: DC1X,
+        }
+    # Campaigns of 3 to 5 gel batches per product. clean_min is the clean owed after the entry: each
+    # machine (not the curing rooms or the dock) cleans that long before it starts a lot of another
+    # product (15 min between sizes of one active, 45 min when the active changes, 60 min after the
+    # capsaicin campaigns).
+    schedule:
+      - { product: lido4-l, lots: 5, clean_min: 15 }
+      - { product: lido4-m, lots: 3, clean_min: 15 }
+      - { product: lido4-s, lots: 3, clean_min: 15 }
+      - { product: lido4-xl, lots: 3, clean_min: 45 }
+      - { product: lidomen-l, lots: 4, clean_min: 15 }
+      - { product: lidomen-s, lots: 3, clean_min: 45 }
+      - { product: ment5-l, lots: 5, clean_min: 15 }
+      - { product: ment5-s, lots: 3, clean_min: 15 }
+      - { product: mentcam-l, lots: 3, clean_min: 45 }
+      - { product: msal10-l, lots: 5, clean_min: 15 }
+      - { product: msal10-s, lots: 3, clean_min: 15 }
+      - { product: msal10-xl, lots: 3, clean_min: 45 }
+      - { product: caps025-l, lots: 4, clean_min: 15 }
+      - { product: caps025-s, lots: 3, clean_min: 60 }
+      - { product: caps075-l, lots: 3, clean_min: 60 }
+      - { product: dicl1-l, lots: 4, clean_min: 15 }
+      - { product: dicl1-s, lots: 3, clean_min: 15 }
+      - { product: dicl1-xl, lots: 3, clean_min: 45 }
+    stages:
+      - id: dispense
+        mode: batch
+        stations: [dispensing-booth-01]
+        cycle_s: 6600
+        cycle_cv: 0.03
+        emit: 400
+        unit: kg
+      - id: kettle
+        mode: batch
+        stations: [kettle-01]
+        from: [dispense]
+        buffer: { capacity: 800, seed: { lots: 1, units_per_lot: 400 } }
+        cycle_s: 4200
+        take: 400
+        emit: 400
+        unit: kg
+      - id: mix
+        mode: batch
+        stations: [planetary-mixer-01, planetary-mixer-02]
+        from: [kettle]
+        buffer: { capacity: 800, seed: { lots: 1, units_per_lot: 400 } }
+        cycle_s: 7000
+        take: 400
+        emit: 400
+        unit: kg
+      - id: coat
+        mode: batch
+        stations: [slot-die-coater-01]
+        from: [mix]
+        buffer: { capacity: 400, expiry_s: 14400, seed: { lots: 1, units_per_lot: 400 } }
+        cycle_s: 6100
+        take: 400
+        emit: 1
+        unit: rack
+      - id: cure-b
+        mode: hold
+        stations: [curing-room-b-01]
+        from: [coat]
+        buffer: { capacity: 4 }
+        dwell_s: 345600
+        capacity: 48
+        control: { faults: [circulation_fan_seizure, heater_failure], member: excursion_alarm }
+        seed: { lots: 23, units_per_lot: 1 }
+        unit: rack
+      - id: cure-a
+        mode: hold
+        stations: [curing-room-a-01]
+        from: [cure-b]
+        buffer: { capacity: 4 }
+        dwell_s: 172800
+        capacity: 40
+        control: { faults: [circulation_fan_seizure, heater_failure], member: excursion_alarm }
+        seed: { lots: 11, units_per_lot: 1 }
+        unit: rack
+      - id: cut
+        mode: rate
+        stations: [die-cutter-01]
+        from: [cure-a]
+        buffer: { capacity: 2, seed: { lots: 2, units_per_lot: 1 } }
+        rate_per_min: 335
+        take: 1
+        emit: 28500
+        scrap_rate: 0.002
+        unit: patch
+      - id: pouch
+        mode: rate
+        stations: [pouching-machine-01]
+        from: [cut]
+        buffer: { capacity: 2400 }
+        rate_per_min: 340
+        scrap_rate: 0.005
+        unit: pouch
+      - id: carton
+        mode: batch
+        stations: [cartoner-01]
+        from: [pouch]
+        buffer: { capacity: 240 }
+        cycle_s: 2
+        take: 12
+        emit: 1
+        scrap_rate: 0.001
+        unit: carton
+      - id: case
+        mode: batch
+        stations: [case-packer-01]
+        from: [carton]
+        buffer: { capacity: 60 }
+        cycle_s: 20
+        take: 10
+        emit: 1
+        scrap_rate: 0.001
+        unit: case
+      - id: dock
+        mode: rate
+        stations: [dock-counter-01]
+        from: [case]
+        # QA-released warehouse stock at boot: 36 lots of 237 cases (about three days of output).
+        buffer: { capacity: 10000, seed: { lots: 36, units_per_lot: 237 } }
+        rate_per_min: 7
+        trailer:
+          dock_s: 2700
+          swap_s: 4500
+          door_s: 45
+          destinations:
+            - { id: DC-01, weight: 14 }
+            - { id: DC-02, weight: 12 }
+            - { id: DC-03, weight: 11 }
+            - { id: DC-04, weight: 10 }
+            - { id: DC-05, weight: 9 }
+            - { id: DC-06, weight: 8 }
+            - { id: DC-07, weight: 8 }
+            - { id: DC-08, weight: 7 }
+            - { id: DC-09, weight: 6 }
+            - { id: DC-10, weight: 5 }
+            - { id: DC-11, weight: 4 }
+            - { id: DC-12, weight: 3 }
+            - { id: DC-13, weight: 2 }
+            - { id: DC-14, weight: 1 }
+        unit: case
+        release: { after_stage: case, tests: 6, fail_rate: 0.004, review_s: 86400 }
+
+# Pipework the simulation does not bind. Bound ports draw their own pipes: the process chiller to
+# both curing rooms, the purified water loop to the kettle and the air header to the case packer. The
+# rest is declared here.
+pipes:
+  - { from: air-compressor-01, to: air-system-01, medium: air }
+  - { from: air-compressor-02, to: air-system-01, medium: air }
+  - { from: air-system-01, to: slot-die-coater-01, medium: air }
+  - { from: air-system-01, to: pouching-machine-01, medium: air }
+  - { from: air-system-01, to: cartoner-01, medium: air }
+  - { from: process-chiller-01, to: planetary-mixer-01, medium: coolant }
+  - { from: process-chiller-01, to: planetary-mixer-02, medium: coolant }
+  - { from: boiler-01, to: kettle-01, medium: heat }
+  - { from: boiler-01, to: air-handler-01, medium: heat }
+  - { from: gas-meter-01, to: boiler-01, medium: fuel }
+
+shifts:
+  start: mon 06:00
+  timezone_offset_h: 0
+  pattern:
+    - days: [mon, tue, wed, thu, fri]
+      start: "06:00"
+      end: "14:00"
+      breaks:
+        - { start: "09:00", minutes: 15 }
+        - { start: "11:30", minutes: 30 }
+    - days: [mon, tue, wed, thu, fri]
+      start: "14:00"
+      end: "22:00"
+      breaks:
+        - { start: "17:00", minutes: 15 }
+        - { start: "19:30", minutes: 30 }
+
+settings:
+  seed: 20270214
+  tick_interval_ms: 1000
+  time_multiplier: 1
+
+protocols:
+  mqtt: { embedded: true, port: 1883 }
+  opcua: { port: 4840 }
+  modbus: { port: 1502 }
+  s7: { port: 1102 }

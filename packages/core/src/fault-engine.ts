@@ -279,8 +279,8 @@ class FaultEngine {
 
   /**
    * Manual triggers activate immediately unless gradual is requested. An immediate trigger
-   * promotes a running precursor; a gradual trigger leaves its timer unchanged.
-   * No-op if the fault is already active or in recovery.
+   * promotes a running precursor and restarts a fault that is still recovering; a gradual trigger
+   * leaves its timer unchanged. No-op if the fault is already active (or, gradual, recovering).
    */
   triggerFault(asset: AssetNode, fault: Fault, bus: EventBus, gradual = false): FaultTriggerResult {
     if (gradual && !fault.precursor) {
@@ -291,8 +291,8 @@ class FaultEngine {
     }
     if (asset.activeFaults.has(fault.name)) return "unchanged";
     const states = this.#getOrCreateStates(asset.id);
-    if (states.get(fault.name)?.precursor === false) return "unchanged";
     if (gradual) {
+      if (states.get(fault.name)?.precursor === false) return "unchanged";
       if (states.get(fault.name)?.precursor) return "precursor_running";
       states.set(fault.name, createPrecursorState());
       return "precursor_started";

@@ -1,0 +1,689 @@
+schema_version: "2"
+model:
+  name: case-packer
+  namespace: com.miravo.industrial.packaging
+  description: "Case packer. Erects shipping cases, loads a set number of cartons into each, seals the case with tape, weighs it, and prints and applies its label. Air-operated grippers and erector: low shop air raises grip misses, which jam the erector. Exposes the PLC signals of a case packer: case rate, case weight and rejects, tape roll use, label print quality and the air supply it runs on. Based on intermittent case packers with servo pick-and-place and a pressure-sensitive label applicator (Marchesini, Bosch class)."
+
+display:
+  headline: [cases_per_min, case_weight_kg, tape_remaining_pct]
+
+parameters:
+  cartons_per_case:
+    type: int
+    default: 10
+    min: 1
+    max: 60
+  pouches_per_carton:
+    type: int
+    default: 12
+    min: 1
+    max: 60
+  # Finished-goods geometry. A format is the patch area of a product; product_id picks it through the
+  # bitmasks below (bit n set = product id n; the large format is every other product, and every product id
+  # above 52, which a mask cannot hold).
+  patch_area_cm2: { type: float, default: 140, min: 10, max: 1000 }
+  small_patch_area_cm2: { type: float, default: 70, min: 10, max: 1000 }
+  medium_patch_area_cm2: { type: float, default: 96, min: 10, max: 1000 }
+  extra_large_patch_area_cm2: { type: float, default: 234, min: 10, max: 1000 }
+  small_product_ids: { type: int, default: 0, min: 0, max: 9007199254740991 }
+  medium_product_ids: { type: int, default: 0, min: 0, max: 9007199254740991 }
+  extra_large_product_ids: { type: int, default: 0, min: 0, max: 9007199254740991 }
+  # Coat weight laid down wet, the share the cure dries off, and the backing film plus release liner.
+  coat_weight_g_m2: { type: float, default: 312, min: 50, max: 3000 }
+  drying_loss_pct: { type: float, default: 10, min: 0, max: 60 }
+  film_g_m2: { type: float, default: 150, min: 0, max: 1000 }
+  # Foil laminate of the pouch, both faces over the patch plus a 1.35x seal margin.
+  pouch_foil_g_m2: { type: float, default: 85, min: 0, max: 500 }
+  # Carton board: area per patch area, at its basis weight.
+  carton_board_g_m2: { type: float, default: 300, min: 50, max: 1000 }
+  carton_board_cm2_per_patch_cm2: { type: float, default: 3, min: 1, max: 10 }
+  # Corrugated case: its surface as a share of the cartons' board area, at its basis weight, plus tape and label.
+  case_board_g_m2: { type: float, default: 500, min: 100, max: 2000 }
+  case_surface_ratio: { type: float, default: 0.45, min: 0.1, max: 2 }
+  tape_label_g: { type: float, default: 6, min: 0, max: 100, unit: g }
+
+inputs:
+  product_id:
+    default: 0
+    unit: count
+    description: "Product id of the lot being cased. In a plant flow bind it to this case packer's own product_id; the product's format sets the case target. Unbound (0) the case packer packs the large format."
+  cycle_input_units:
+    default: -1
+    unit: count
+    description: "Cartons the current case takes. In a plant flow bind it to this case packer's own cycle_input_units: fewer than cartons_per_case is the lot's short last case. Unbound (-1) every case is full."
+  cycle_input_gap:
+    default: 0
+    unit: count
+    description: "Cartons short of full in the current case's cartons: 0.5 when the lot's last carton holds 6 of 12 pouches, on the case that takes that carton. In a plant flow bind it to this case packer's own cycle_input_gap. Unbound (0) every carton is full."
+  short_cycles:
+    default: -1
+    unit: count
+    description: "Cases completed short of cartons_per_case. In a plant flow bind it to this case packer's own short_cycles: the flow counts each short case when its cycle completes. Unbound (-1) no case is short and the total stays 0."
+  supply_air_pressure:
+    default: 6.5
+    unit: bar
+    flow: in
+    medium: air
+    description: "Shop air header pressure feeding the gripper and erector valves. Bind it per template to a compressor header_pressure; unbound it holds a healthy 6.5 bar header."
+
+methods:
+  Start:
+    description: "Start the case packer."
+    runtime:
+      type: set-members
+      writes:
+        - member: run_command
+          value: true
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the start request is accepted."
+  Stop:
+    description: "Stop the case packer."
+    runtime:
+      type: set-members
+      writes:
+        - member: run_command
+          value: false
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the stop request is accepted."
+  ResetFault:
+    description: "Reset the active case packer fault after the erector is cleared."
+    runtime:
+      type: clear-faults
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the reset request is accepted."
+  Maintain:
+    description: "Service the case packer: replace gripper seals and erector parts, restore the lifecycle to the healthy stage and clear faults."
+    runtime:
+      type: reset-lifecycle
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the maintenance request is accepted."
+  SetRate:
+    description: "Set the case rate reference."
+    input_arguments:
+      cases_per_min:
+        data_type: Double
+        unit: count
+        description: "Requested case rate."
+    runtime:
+      type: set-members
+      writes:
+        - member: rate_setpoint
+          argument: cases_per_min
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the rate request is accepted."
+
+members:
+  # Identity and nameplate
+  serial_number:
+    kind: property
+    data_type: String
+    access: read
+    default: "SN-0000"
+
+  model_number:
+    kind: property
+    data_type: String
+    access: read
+    default: "CP-10"
+
+  manufacturer:
+    kind: property
+    data_type: String
+    access: read
+    default: "Miravo Industrial"
+
+  # Commands and setpoints
+  run_command:
+    kind: variable
+    data_type: Boolean
+    access: readwrite
+    default: true
+
+  rate_setpoint:
+    kind: variable
+    data_type: Double
+    access: readwrite
+    unit: count
+    eu_range: [0, 30]
+    default: 2.79167
+
+  # Case rate follows the reference through a slew limiter: servo axes accelerate slower than the cutter.
+  cases_per_min:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: count
+    eu_range: [0, 30]
+    generator:
+      type: slew-rate-limiter
+      rate_up: 0.2
+      rate_down: 0.4
+      initial_value: 2.79167
+      min: 0
+      max: 30
+      input:
+        generator:
+          type: gate
+          enabled_member: run_command
+          disabled_value: 0
+          input:
+            member: rate_setpoint
+
+  # Cartons packed per minute: cases a minute times the cartons each case holds.
+  cartons_packed_per_min:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: count
+    eu_range: [0, 1800]
+    generator:
+      type: expression
+      expression: "cases_per_min * $param.cartons_per_case"
+      min: 0
+      max: 1800
+
+  running:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: threshold
+      member: cases_per_min
+      operator: ">"
+      threshold: 0.05
+    default: false
+
+  # Shop air at the machine, read straight from the supply port.
+  air_supply_bar:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: bar
+    eu_range: [0, 10]
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: 1.0
+          input:
+            port: supply_air_pressure
+      min: 0
+      max: 10
+    observation_effects:
+      - type: quantize
+        bits: 12
+
+  # Grip misses: 0.3 % at a healthy 6.5 bar, plus 4 % per bar the air falls below 6 bar.
+  misgrip_pct:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 30]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: expression
+          expression: "clamp(0.3 + 4 * max(0, 6 - air_supply_bar), 0, 30)"
+          min: 0
+          max: 30
+    observation_effects:
+      - type: quantize
+        bits: 12
+
+  # Which format the lot being packed is: 1 for the small, medium and extra large product sets, all 0 for large.
+  is_small:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: expression
+      expression: "floor($param.small_product_ids / pow(2, $port.product_id)) - 2 * floor($param.small_product_ids / pow(2, $port.product_id + 1))"
+  is_medium:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: expression
+      expression: "floor($param.medium_product_ids / pow(2, $port.product_id)) - 2 * floor($param.medium_product_ids / pow(2, $port.product_id + 1))"
+  is_extra_large:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: expression
+      expression: "floor($param.extra_large_product_ids / pow(2, $port.product_id)) - 2 * floor($param.extra_large_product_ids / pow(2, $port.product_id + 1))"
+  format_patch_area_cm2:
+    kind: variable
+    data_type: Double
+    access: read
+    eu_range: [0, 1000]
+    generator:
+      type: expression
+      expression: "is_small * $param.small_patch_area_cm2 + is_medium * $param.medium_patch_area_cm2 + is_extra_large * $param.extra_large_patch_area_cm2 + (1 - is_small - is_medium - is_extra_large) * $param.patch_area_cm2"
+  # One finished pouch: the patch (dried gel, backing and liner over its area) in its foil pouch.
+  pouch_weight_g:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: g
+    eu_range: [0, 600]
+    generator:
+      type: expression
+      expression: "format_patch_area_cm2 / 10000 * ($param.coat_weight_g_m2 * (1 - $param.drying_loss_pct / 100) + $param.film_g_m2 + 2 * 1.35 * $param.pouch_foil_g_m2)"
+  # Board of one empty carton.
+  carton_tare_g:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: g
+    eu_range: [0, 1000]
+    generator:
+      type: expression
+      expression: "$param.carton_board_g_m2 * $param.carton_board_cm2_per_patch_cm2 * format_patch_area_cm2 / 10000"
+  packed_carton_weight_g:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: g
+    eu_range: [0, 35000]
+    generator:
+      type: expression
+      expression: "$param.pouches_per_carton * pouch_weight_g + carton_tare_g"
+  # Empty case: corrugated board over the cartons' surface, tape and label. A case is full size even when
+  # its last cartons are few.
+  case_tare_kg:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kg
+    eu_range: [0, 250]
+    generator:
+      type: expression
+      expression: "($param.case_board_g_m2 * $param.case_surface_ratio * $param.cartons_per_case * $param.carton_board_cm2_per_patch_cm2 * format_patch_area_cm2 / 10000 + $param.tape_label_g) / 1000"
+  cartons_in_case:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: count
+    eu_range: [0, 60]
+    generator:
+      type: expression
+      expression: "clamp(1000 * $port.cycle_input_units + 1, 0, 1) * max($port.cycle_input_units, 0) + (1 - clamp(1000 * $port.cycle_input_units + 1, 0, 1)) * $param.cartons_per_case"
+  partial_gap:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: count
+    eu_range: [0, 60]
+    generator:
+      type: expression
+      expression: "clamp(1000 * cartons_in_case, 0, 1) * ($param.cartons_per_case - cartons_in_case)"
+  # The lot's short last case: fewer cartons than a full case. It is checked against its own count and
+  # counted apart, so it is never read as a light full case.
+  partial_pack:
+    kind: variable
+    data_type: Boolean
+    access: read
+    default: false
+    binding: { type: threshold, member: partial_gap, operator: ">", threshold: 0.5 }
+  # Pouches the carton content lacks against full cartons: the gap in cartons times the pouches of one.
+  missing_pouches:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: count
+    eu_range: [0, 60]
+    generator:
+      type: expression
+      expression: "clamp(1000 * cartons_in_case, 0, 1) * max($port.cycle_input_gap, 0) * $param.pouches_per_carton"
+  # The case has its full cartons count but a short carton in it holds fewer pouches than a full pack. Kept apart from partial_pack, which is the carton count.
+  underfilled_carton:
+    kind: variable
+    data_type: Boolean
+    access: read
+    default: false
+    binding: { type: threshold, member: missing_pouches, operator: ">", threshold: 0.5 }
+  partial_packs_total:
+    kind: variable
+    data_type: UInt32
+    access: read
+    unit: count
+    eu_range: [0, 4294967295]
+    default: 0
+    generator:
+      type: expression
+      expression: "max($port.short_cycles, 0)"
+      min: 0
+      max: 4294967295
+  # Weight a case of the cartons in it must show: their cartons, less the pouches a short carton lacks, and the empty case.
+  expected_case_weight_kg:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kg
+    eu_range: [0, 2500]
+    generator:
+      type: expression
+      expression: "clamp(1000 * cartons_in_case, 0, 1) * (cartons_in_case * packed_carton_weight_g / 1000 - missing_pouches * pouch_weight_g / 1000 + case_tare_kg)"
+
+  # Case weight: its cartons and the case by format, with a small fill variation.
+  case_weight_kg:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kg
+    eu_range: [0, 2500]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: weighted-sum
+          bias: 0
+          terms:
+            - weight: 1.0
+              input:
+                member: expected_case_weight_kg
+            - weight: 1.0
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 0
+                  tau: 40
+                  sigma: 0.006
+                  initial_value: 0
+                  min: -0.02
+                  max: 0.02
+          min: 0
+          max: 2500
+    observation_effects:
+      - type: white_noise
+        strength: 0.0002
+        scale: 5
+      - type: quantize
+        resolution: 0.001
+
+  # Weight rejects: 0.2 % floor, rising with the square of the weight error against the case's own expected weight (a missing carton is 120 g or more).
+  weigh_reject_pct:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 25]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: expression
+          expression: "clamp(0.2 + 50 * pow(case_weight_kg - expected_case_weight_kg, 2), 0, 25)"
+          min: 0
+          max: 25
+    observation_effects:
+      - type: quantize
+        bits: 12
+
+  # Case tape: about 0.9 m of tape per case on a 100 m roll (wraps when the roll is changed).
+  tape_used_pct:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 100]
+    generator:
+      type: integrator
+      initial_value: 40
+      gain: 0.015
+      bias_rate: 0
+      min: 0
+      max: 100
+      wrap: true
+      wrap_at: 100
+      input:
+        member: cases_per_min
+    observation_effects:
+      - type: quantize
+        bits: 12
+
+  tape_remaining_pct:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 100]
+    generator:
+      type: expression
+      expression: "100 - tape_used_pct"
+      min: 0
+      max: 100
+    observation_effects:
+      - type: quantize
+        bits: 12
+
+  # Label applicator print quality: percent of labels that scan on the case.
+  label_print_quality_pct:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 100]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: weighted-sum
+          bias: 99.6
+          terms:
+            - weight: 1.0
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 0
+                  tau: 60
+                  sigma: 0.1
+                  initial_value: 0
+                  min: -0.4
+                  max: 0.4
+          min: 0
+          max: 100
+    observation_effects:
+      - type: quantize
+        bits: 12
+
+  runtime_hours:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: h
+    eu_range: [0, 200000]
+    generator:
+      type: integrator
+      initial_value: 0
+      gain: 0.00027778
+      bias_rate: 0
+      min: 0
+      max: 200000
+      wrap: false
+      input:
+        member: running
+
+  # Electrical input: 0.4 kW of controls, 0.6 kW of label printer and tape head while packing, and the servo axes
+  # and conveyors in proportion to case rate (2 kW at about 2.8 cases a minute).
+  power_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 10]
+    generator:
+      type: expression
+      expression: "0.4 + 0.6 * clamp(cases_per_min, 0, 1) + 2 * cases_per_min / 2.8"
+      min: 0
+      max: 10
+    observation_effects:
+      - type: white_noise
+        strength: 0.003
+        scale: 5
+      - type: quantize
+        bits: 14
+
+  # Free air the case erector, grippers and tape head draw: 1.5 cfm of valve leakage and bleed while powered,
+  # 5 cfm more at the rated 2.8 cases a minute. A compressed air system reads it as demand.
+  air_demand_cfm:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: cfm
+    eu_range: [0, 50]
+    generator:
+      type: expression
+      expression: "1.5 + 5 * cases_per_min / 2.8"
+      min: 0
+      max: 50
+    observation_effects:
+      - type: white_noise
+        strength: 0.003
+        scale: 20
+      - type: quantize
+        bits: 14
+
+  # State bindings
+  fault_active:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: fault-active
+    default: false
+
+  fault_count:
+    kind: variable
+    data_type: UInt16
+    access: read
+    unit: count
+    binding:
+      type: fault-count
+    default: 0
+
+  active_fault_code:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [none, label_applicator_jam, tape_out, case_erector_jam, erector_drive_failure]
+    binding:
+      type: active-fault-code
+      fallback: none
+    default: "none"
+
+  lifecycle_stage:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [healthy, early_wear, degraded, advanced_wear, critical]
+    binding:
+      type: lifecycle-stage
+    default: "healthy"
+
+  health_state:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [healthy, early_wear, degraded, advanced_wear, critical, faulted]
+    binding:
+      type: health-state
+    default: "healthy"
+
+lifecycle:
+  running_member: running
+  hours_member: runtime_hours
+  stages:
+    - name: healthy
+      duration_hours: [3000, 4000]
+      effects: {}
+    - name: early_wear
+      duration_hours: [800, 1200]
+      effects:
+        misgrip_pct: { offset: 0.2 }
+    - name: degraded
+      duration_hours: [400, 600]
+      effects:
+        misgrip_pct: { offset: 0.8 }
+        label_print_quality_pct: { multiplier: 0.998 }
+    - name: advanced_wear
+      duration_hours: [150, 250]
+      effects:
+        misgrip_pct: { offset: 2 }
+        label_print_quality_pct: { multiplier: 0.995 }
+    - name: critical
+      duration_hours: [150, 250]
+      effects:
+        misgrip_pct: { offset: 4 }
+        label_print_quality_pct: { multiplier: 0.99 }
+
+faults:
+  # The label head jams: no labels are applied for two and a half minutes.
+  - name: label_applicator_jam
+    production_effect: stop
+    trigger:
+      condition: "cases_per_min > 0.5 AND power_kw > 1.5"
+      rate_per_hour: 0.3
+    effects:
+      cases_per_min: { multiplier: 0, onset_s: 5, duration_s: 150 }
+      label_print_quality_pct: { multiplier: 0, onset_s: 5, duration_s: 150 }
+
+  # The tape roll runs out: the packer stops for four minutes while the roll is changed.
+  - name: tape_out
+    production_effect: stop
+    trigger:
+      condition: "cases_per_min > 0.5 AND power_kw > 1.5"
+      rate_per_hour: 0.5
+    effects:
+      cases_per_min: { multiplier: 0, onset_s: 2, duration_s: 240 }
+
+  # Low air makes the erector grippers miss a case blank: the erector jams and the packer stops for two minutes.
+  - name: case_erector_jam
+    production_effect: stop
+    trigger:
+      condition: "misgrip_pct > 6 AND cases_per_min > 0.5 AND power_kw > 1.5"
+      rate_per_hour: 1
+    effects:
+      cases_per_min: { multiplier: 0, onset_s: 3, duration_s: 120 }
+
+  # Terminal failure: a case packer left in critical loses its erector drive. Stays stopped
+  # (no duration_s) until ResetFault / Maintain / inject --clear.
+  - name: erector_drive_failure
+    production_effect: stop
+    trigger:
+      lifecycle_stage: critical
+      rate_per_hour: 0.05
+    precursor:
+      duration_s: 900
+      effects:
+        misgrip_pct: { offset: 3 }
+    effects:
+      cases_per_min: { multiplier: 0, onset_s: 10 }
+      misgrip_pct: { offset: 10, onset_s: 10 }

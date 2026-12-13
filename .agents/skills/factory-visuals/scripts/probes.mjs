@@ -32,7 +32,7 @@ export async function facts(templateId) {
   return { problems: [], speed: state.config?.timeMultiplier ?? 1, assets };
 }
 
-/** The floor mounted, drew every engine asset of the template, and shows no notice. */
+/** The floor mounted, drew every engine asset of the template, drives every gauge, and shows no notice. */
 export function ready(assetIds) {
   const problems = [];
   const svg = document.querySelector(".floor-svg");
@@ -50,6 +50,10 @@ export function ready(assetIds) {
   for (const id of assetIds)
     if (!svg.querySelector(`[data-alarm="${id}"]`))
       problems.push(`Engine asset ${id} has no [data-alarm] halo.`);
+  for (const el of svg.querySelectorAll("[data-unwired]"))
+    problems.push(
+      `Gauge ${el.dataset.needle ?? `bar ${el.dataset.bar}`} has no rule driving it: it rests at 0.`,
+    );
   return { problems, drawn: [...drawn] };
 }
 

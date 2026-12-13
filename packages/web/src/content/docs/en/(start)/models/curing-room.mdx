@@ -1,0 +1,100 @@
+---
+title: "Curing room"
+description: "Test air temperature, heater failure and door openings in a walk-in curing room."
+icon: Thermometer
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+The curing room holds racks of coated rolls at a set air temperature, 30 °C by default. A heater and a chilled-water cooling coil, both under PI control, hold the setpoint against heat loss to the hall. A circulation fan keeps the racks evenly warm. Cure heat from the racks adds to the cooling load, one for one with the racks held.
+
+The model exposes the controller signals of a walk-in room: supply and return air temperatures, heater and cooling valve outputs, the fan status and the temperature spread across the racks.
+
+## Model test
+
+Ask your agent to run the test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Start an empty factory, spawn a curing room and trigger a heater failure on it. Show me the room temperature, the heater output and whether the excursion alarm comes on.
+```
+
+</div>
+
+To run the test yourself, [install Miravo](/docs#install-miravo-yourself) and run these commands in a terminal when the simulator is stopped.
+
+```bash
+miravo start -t none -d
+miravo spawn curing-room --id curing-001
+miravo inject curing-001 heater_failure
+```
+
+In the Console, open [**Assets**](/docs/console/assets) and select `curing-001`. To clear the fault, add `--clear` to the `miravo inject` command.
+
+## Readings and states
+
+| Value | Unit |
+| --- | --- |
+| Run command, running, fan running, door open and excursion alarm states | Boolean |
+| Setpoint, room temperature, air temperature, supply air and return air temperatures | °C |
+| Temperature deviation and temperature spread across the racks | K |
+| Relative humidity | % |
+| Heater command, cooling valve and fan speed | % |
+| Heater output and cooling delivered | kW |
+| Envelope loss, door heat, cure heat and fan heat | kW |
+| Racks occupied | Count |
+| Door open count and excursion count | Count |
+| Power draw and energy total | kW, kWh |
+| Lifecycle stage, health and availability | States |
+| Fault flag, count and code | Boolean, count, text |
+
+The excursion alarm uses an alarm band of 2 K by default.
+
+## Failure modes
+
+- Heater failure. Can occur while the heater command is above 5 %. The heater output drops to zero two minutes after the fault starts and stays off for four hours, the time to swap the element. It occurs about once a year per room. Output ramps back over five minutes after the fault clears.
+- Door left open. Can occur while the room runs. The door reads open for 40 minutes and hall air enters the room.
+- Room sensor drift. Can occur at any time. The room temperature reads 1.5 K high from 15 minutes after the fault starts, for one hour. The alarm stays clear.
+- Circulation fan seizure. Can occur in the critical stage. The fan speed drops to zero 30 seconds after the fault starts, and the racks are no longer held evenly.
+
+## Wear and maintenance
+
+Wear advances while the room runs. The fan slows and the heater loses output as the room ages.
+
+| Stage | Duration (h) | Main effects |
+| --- | --- | --- |
+| Healthy | 7,000 to 11,000 | None |
+| Early wear | 1,500 to 2,500 | Fan speed ×0.98 |
+| Degraded | 1,000 to 1,800 | Fan speed ×0.95, heater output ×0.97 |
+| Advanced wear | 400 to 800 | Fan speed ×0.9, heater output ×0.93 |
+| Critical | 200 to 600 | Fan speed ×0.8, heater output ×0.9 |
+
+Use `ResetFault` to clear active faults.
+
+## Connections and settings
+
+Bind three inputs to the rest of your plant.
+
+- Ambient temperature: the hall air. Bind it to the hall air handler return or to a [weather station](/docs/models/weather-station). Unbound, it holds 22 °C.
+- Chilled water supply temperature: the chiller. Unbound, it holds 7 °C.
+- Racks held: the units held by the curing hold this room serves. Unbound, the room reports its default of 12 racks.
+
+Set `chilled_water_mode` to 1 when a central chiller makes the cooling, as in Kestrel. The room's power draw then keeps the heater and the fan, and the compressor electricity of the coil load is charged once, to the chiller that reads the room's `cooling_delivered_kw`. At the default 0 the room carries its own compressor at the coefficient of performance. Set the temperature setpoint, the room volume, the thermal mass, the envelope loss, the heater and cooling capacities, the airflow and the alarm band on the model. Use `SetTemperatureSetpoint` to change the setpoint. `Start` runs the fan and temperature control. `Stop` ends them, and the room drifts toward the hall temperature.
+
+## Related pages
+
+<Cards>
+  <Card title="Models" href="/docs/models">
+    Find another piece of equipment for your plant.
+  </Card>
+  <Card title="Tags" href="/docs/console/tags">
+    Find the address your client needs to read.
+  </Card>
+  <Card title="Inspect the model" href="/docs/cli/reference#miravo-models-inspect">
+    Look up exact tag names, defaults and faults with `miravo models inspect curing-room`.
+  </Card>
+  <Card title="Custom models" href="/docs/core/custom-content">
+    Copy this model into a template and adapt its behavior.
+  </Card>
+</Cards>

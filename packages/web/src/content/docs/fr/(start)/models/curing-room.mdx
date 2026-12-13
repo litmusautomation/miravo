@@ -1,0 +1,100 @@
+---
+title: "Chambre de polymérisation"
+description: "Testez la température d'air, la panne de chauffage et les ouvertures de porte dans une chambre de polymérisation accessible."
+icon: Thermometer
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+La chambre de polymérisation maintient des racks de bobines enduites à une température d'air fixe, 30 °C par défaut. Un chauffage et une batterie froide alimentée en eau glacée, tous deux régulés en PI, tiennent la consigne face aux pertes de chaleur vers le hall. Un ventilateur de recyclage répartit la chaleur entre les racks. La chaleur de polymérisation des racks s'ajoute à la charge de refroidissement, un pour un avec le nombre de racks présents.
+
+Le modèle expose les signaux de régulation d'une chambre accessible : températures d'air de soufflage et de reprise, sorties du chauffage et de la vanne de refroidissement, état du ventilateur et écart de température entre les racks.
+
+## Test du modèle
+
+Demandez à votre agent de lancer le test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance une usine vide, ajoute une chambre de polymérisation et déclenche une panne de chauffage. Montre-moi la température de la chambre, la puissance du chauffage et si l'alarme d'écart se déclenche.
+```
+
+</div>
+
+Pour faire le test vous-même, [installez Miravo](/fr/docs#installer-miravo-vous-même) et lancez ces commandes dans un terminal quand le simulateur est à l'arrêt.
+
+```bash
+miravo start -t none -d
+miravo spawn curing-room --id curing-001
+miravo inject curing-001 heater_failure
+```
+
+Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `curing-001`. Pour annuler le défaut, ajoutez `--clear` à la commande `miravo inject`.
+
+## Mesures et états
+
+| Valeur | Unité |
+| --- | --- |
+| États de marche, ventilateur en marche, porte ouverte et alarme d'écart | Booléen |
+| Consigne, température de la chambre, air de soufflage et air de reprise | °C |
+| Écart de température et écart entre les racks | K |
+| Humidité relative | % |
+| Commande du chauffage, vanne de refroidissement et vitesse du ventilateur | % |
+| Puissance du chauffage et puissance de refroidissement fournie | kW |
+| Pertes d'enveloppe, chaleur de porte, chaleur de polymérisation et chaleur du ventilateur | kW |
+| Racks présents | Nombre |
+| Nombre d'ouvertures de porte et nombre d'écarts | Nombre |
+| Puissance absorbée et énergie consommée | kW, kWh |
+| Étape d'usure, santé et disponibilité | États |
+| Indicateur, nombre et code de défaut | Booléen, nombre, texte |
+
+L'alarme d'écart utilise une bande d'alarme de 2 K par défaut.
+
+## Modes de panne
+
+- Panne de chauffage. Peut survenir quand la commande du chauffage dépasse 5 %. La puissance du chauffage tombe à zéro deux minutes après le début du défaut et reste nulle pendant quatre heures, le temps de remplacer l'élément. Elle survient environ une fois par an et par chambre. Elle remonte progressivement sur cinq minutes après l'effacement du défaut.
+- Porte laissée ouverte. Peut survenir pendant que la chambre tourne. La porte reste ouverte pendant 40 minutes et l'air du hall entre dans la chambre.
+- Dérive de la sonde de la chambre. Peut survenir à tout moment. La température de la chambre affiche 1,5 K de trop, à partir de 15 minutes après le début du défaut, pendant une heure. L'alarme reste inactive.
+- Grippage du ventilateur de recyclage. Peut survenir à l'étape critique. La vitesse du ventilateur tombe à zéro 30 secondes après le début du défaut, et les racks ne sont plus tenus à une température uniforme.
+
+## Usure et maintenance
+
+L'usure progresse pendant que la chambre tourne. Le ventilateur ralentit et le chauffage perd de sa puissance à mesure que la chambre vieillit.
+
+| Étape | Durée (h) | Effets principaux |
+| --- | --- | --- |
+| Saine | 7 000 à 11 000 | Aucun |
+| Usure précoce | 1 500 à 2 500 | Vitesse du ventilateur ×0,98 |
+| Dégradée | 1 000 à 1 800 | Vitesse du ventilateur ×0,95, puissance du chauffage ×0,97 |
+| Usure avancée | 400 à 800 | Vitesse du ventilateur ×0,9, puissance du chauffage ×0,93 |
+| Critique | 200 à 600 | Vitesse du ventilateur ×0,8, puissance du chauffage ×0,9 |
+
+Utilisez `ResetFault` pour effacer les défauts actifs.
+
+## Raccordements et réglages
+
+Reliez trois entrées au reste de votre usine.
+
+- Température ambiante : l'air du hall. Reliez-la au retour de la centrale de traitement d'air du hall ou à une [station météo](/fr/docs/models/weather-station). Sans liaison, elle reste à 22 °C.
+- Température d'alimentation de l'eau glacée : le groupe froid. Sans liaison, elle reste à 7 °C.
+- Racks présents : le nombre d'unités tenues par le palier de polymérisation que cette chambre dessert. Sans liaison, la chambre affiche son nombre par défaut, soit 12 racks.
+
+Réglez `chilled_water_mode` à 1 quand un groupe froid central produit le froid, comme dans Kestrel. La puissance absorbée de la chambre ne comprend alors que le chauffage et le ventilateur : l'électricité du compresseur pour la charge de la batterie est comptée une seule fois, sur le groupe froid qui lit le `cooling_delivered_kw` de la chambre. À la valeur par défaut 0, la chambre porte son propre compresseur au coefficient de performance. Réglez sur le modèle la consigne de température, le volume de la chambre, l'inertie thermique, les pertes d'enveloppe, les puissances du chauffage et du refroidissement, le débit d'air et la bande d'alarme. Utilisez `SetTemperatureSetpoint` pour changer la consigne. `Start` lance le ventilateur et la régulation de température. `Stop` les arrête, et la chambre dérive vers la température du hall.
+
+## Pages liées
+
+<Cards>
+  <Card title="Modèles" href="/fr/docs/models">
+    Choisissez un autre équipement pour votre usine.
+  </Card>
+  <Card title="Tags" href="/fr/docs/console/tags">
+    Trouvez l'adresse que votre client doit lire.
+  </Card>
+  <Card title="Inspecter le modèle" href="/fr/docs/cli/reference#miravo-models-inspect">
+    Vérifiez les noms exacts des tags, les valeurs par défaut et les défauts avec `miravo models inspect curing-room`.
+  </Card>
+  <Card title="Modèles personnalisés" href="/fr/docs/core/custom-content">
+    Copiez ce modèle dans un template et adaptez son comportement.
+  </Card>
+</Cards>

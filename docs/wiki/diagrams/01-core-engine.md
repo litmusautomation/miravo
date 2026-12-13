@@ -10,11 +10,11 @@ flowchart TD
     RT --> PERSIST["State Persistence - validate/load/save structural snapshot"]
     RT --> BOOT["Asset bootstrap\n(asset:created -> reconcile clean live members;\nno faults, no observation artifacts)"]
     BOOT --> AG
-    SCH --> PORTS["Input ports: snapshot of previous substep\n(cross-asset bindings, defaults when unbound)"]
+    SCH --> PORTS["Input ports: snapshot of previous substep\n(single or summed sources, default if none readable)"]
     PORTS --> LC["Lifecycle Engine"]
     LC --> FE["Fault Engine"]
     FE --> EVAL["Passive seed + per-member pipeline\n(declaration order: generate/bind → lifecycle → fault → process map → observation → write)"]
-    EVAL --> LINE["Line Runtime per substep: committed WIP/buffers → event resolution → commit"]
+    EVAL --> LINE["Line Runtime per substep: serial lines and opt-in plant flows → resolve events → commit"]
     RT --> INITIAL["Runtime station initialization: queue complete initial snapshot"]
     INITIAL --> DELTA
     LINE --> WMV["writeMemberValue - enforce actual value + detect changes"]
@@ -97,7 +97,7 @@ flowchart TD
     CB -->|Yes| QUAR["Quarantine asset"]
     CB -->|No| ITER
 
-    ITER -->|All done| LINE["Read committed buffers/stations; resolve completions and calendar boundaries; gate run_command; write injected members"]
+    ITER -->|All done| LINE["Resolve line and plant-flow events; gate run_command; write production and stage-specific members"]
     LINE --> MORE{"More substeps?"}
     MORE -->|Yes| STEP
     MORE -->|No| MERGE["Compare final values/quality against the previous tick's published state\nOne change per member; includes between-tick writes (inject, commands), even if reverted; omit in-tick reverts"]

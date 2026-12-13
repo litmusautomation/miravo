@@ -213,11 +213,12 @@ export async function executeCommand(
       scheduler.reconcileAsset(command.assetId);
       persistence?.save();
       let message = `Triggered fault "${command.fault}" on asset "${command.assetId}".`;
-      if (command.gradual) {
+      if (outcome === "unchanged") {
+        const state = command.gradual ? "already active or recovering" : "already active";
+        message = `Fault "${command.fault}" on asset "${command.assetId}" is ${state}; unchanged.`;
+      } else if (command.gradual) {
         if (outcome === "precursor_running") {
           message = `Precursor for fault "${command.fault}" on asset "${command.assetId}" is already running; unchanged.`;
-        } else if (outcome === "unchanged") {
-          message = `Fault "${command.fault}" on asset "${command.assetId}" is already active or recovering; unchanged.`;
         } else {
           const seconds = fault.precursor?.duration_s ?? 0;
           const speed = scheduler.getTimeMultiplier();

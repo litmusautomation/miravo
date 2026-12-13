@@ -4493,12 +4493,33 @@
                     "asset",
                     "member"
                   ]
+                },
+                "sources": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "asset": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "member": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "asset",
+                      "member"
+                    ]
+                  }
                 }
               },
               "required": [
                 "value",
                 "default",
-                "binding"
+                "binding",
+                "sources"
               ]
             }
           },
@@ -13985,12 +14006,33 @@
                               "asset",
                               "member"
                             ]
+                          },
+                          "sources": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "asset": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "member": {
+                                  "type": "string",
+                                  "minLength": 1
+                                }
+                              },
+                              "required": [
+                                "asset",
+                                "member"
+                              ]
+                            }
                           }
                         },
                         "required": [
                           "value",
                           "default",
-                          "binding"
+                          "binding",
+                          "sources"
                         ]
                       }
                     },

@@ -1,10 +1,11 @@
 import type {
   AssetDisplay,
   InputBinding,
+  InputBindings,
   InputPortDefinition,
   ResolvedInputBinding,
 } from "@miravo/shared";
-import { MiravoError } from "@miravo/shared";
+import { bindingList, MiravoError } from "@miravo/shared";
 
 interface ModelDisplay {
   readonly headline?: readonly string[] | undefined;
@@ -29,6 +30,7 @@ export function bindingMediumIssue(
   modelName: string,
   definition: InputPortDefinition | undefined,
   binding: InputBinding,
+  target: string = port,
 ): BindingIssue | undefined {
   if (binding.pipe === false && binding.medium !== undefined) {
     return {
@@ -40,7 +42,7 @@ export function bindingMediumIssue(
     if (binding.medium === undefined && definition.medium === undefined) {
       return {
         message: `physical input "${port}" (flow: ${definition.flow}) has no medium.`,
-        fix: `Set inputs.${port}.medium in the template binding, or set medium on input "${port}" in model "${modelName}".`,
+        fix: `Set inputs.${target}.medium in the template binding, or set medium on input "${port}" in model "${modelName}".`,
       };
     }
   }
@@ -50,37 +52,38 @@ export function bindingMediumIssue(
 /**
  * Attach each binding's physical direction and medium. The medium of a binding beats the medium
  * of the model input it fills. A binding with `pipe: false` is data only: no flow, no medium.
- * Ports the model does not declare are left as written. A physical port with no medium, or
- * `pipe: false` with a medium, throws: the snapshot never reports a flow without a medium.
+ * Every port resolves to a list (a single binding is a list of one). Ports the model does not
+ * declare are left as written. A physical port with no medium, or `pipe: false` with a medium,
+ * throws: the snapshot never reports a flow without a medium.
  */
 export function resolveBindings(
   modelName: string,
   ports: Readonly<Record<string, InputPortDefinition>> | undefined,
-  bindings: Readonly<Record<string, InputBinding>> | undefined,
-): Readonly<Record<string, ResolvedInputBinding>> | undefined {
+  bindings: Readonly<Record<string, InputBindings>> | undefined,
+): Readonly<Record<string, readonly ResolvedInputBinding[]>> | undefined {
   if (bindings === undefined) return undefined;
-  const resolved: Record<string, ResolvedInputBinding> = {};
-  for (const [port, binding] of Object.entries(bindings)) {
+  const resolved: Record<string, readonly ResolvedInputBinding[]> = {};
+  for (const [port, written] of Object.entries(bindings)) {
     const definition = ports?.[port];
-    const issue = bindingMediumIssue(port, modelName, definition, binding);
-    if (issue !== undefined) {
-      throw new MiravoError(
-        `Input "${port}" of model "${modelName}": ${issue.message}`,
-        issue.fix,
-        `resolveBindings("${modelName}")`,
-      );
-    }
-    if (binding.pipe === false) {
-      resolved[port] = { asset: binding.asset, member: binding.member };
-      continue;
-    }
-    const medium = binding.medium ?? definition?.medium;
-    resolved[port] = {
-      asset: binding.asset,
-      member: binding.member,
-      ...(definition?.flow !== undefined ? { flow: definition.flow } : {}),
-      ...(medium !== undefined ? { medium } : {}),
-    };
+    resolved[port] = bindingList(written).map((binding, index) => {
+      const target = Array.isArray(written) ? `${port}[${index}]` : port;
+      const issue = bindingMediumIssue(port, modelName, definition, binding, target);
+      if (issue !== undefined) {
+        throw new MiravoError(
+          `Input "${port}" of model "${modelName}": ${issue.message}`,
+          issue.fix,
+          `resolveBindings("${modelName}")`,
+        );
+      }
+      if (binding.pipe === false) return { asset: binding.asset, member: binding.member };
+      const medium = binding.medium ?? definition?.medium;
+      return {
+        asset: binding.asset,
+        member: binding.member,
+        ...(definition?.flow !== undefined ? { flow: definition.flow } : {}),
+        ...(medium !== undefined ? { medium } : {}),
+      };
+    });
   }
   return resolved;
 }

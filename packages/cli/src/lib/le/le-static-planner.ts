@@ -43,7 +43,7 @@ import { toLeAliasName } from "./le-names.ts";
 import { buildS7Tags } from "./le-s7-tags.ts";
 import { toModelSchema } from "./le-static-model-schema.ts";
 import { MODBUS_VALUE_TYPE, OPCUA_VALUE_TYPE } from "./le-value-types.ts";
-import { isStationModel, isTemplateStation, productionModel } from "./production-model.ts";
+import { assetModel, twinModel } from "./production-model.ts";
 
 interface StaticPlannerFilters {
   readonly area?: string | undefined;
@@ -172,9 +172,10 @@ export async function buildDesiredStateFromTemplate(
           const browsePath = `${buildUNSBasePath(template, area.name, line.name)}/${written.get(assetId) ?? assetId}`;
 
           const members = new Map(
-            Object.entries(
-              (isTemplateStation(template, assetId) ? productionModel(model) : model).members,
-            ).map(([name, def]) => [name, { dataType: def.data_type }]),
+            Object.entries(assetModel(template, model, assetId).members).map(([name, def]) => [
+              name,
+              { dataType: def.data_type },
+            ]),
           );
           if (scope === undefined || scope.includes("modbus"))
             modbusAssets.push({ assetId, members });
@@ -268,7 +269,7 @@ export async function buildDesiredStateFromTemplate(
       properties: buildLeDeviceHubDeviceProperties(asset.protocol, host, endpointPort),
       tags: buildTagsForAsset({
         asset: { ...asset, browsePath },
-        model: isTemplateStation(template, asset.assetId) ? productionModel(model) : model,
+        model: assetModel(template, model, asset.assetId),
         modbusAddressByMember,
         s7LayoutByMember,
         liveTagsByMember: liveAsset?.tagsByMember,
@@ -295,10 +296,7 @@ export async function buildDesiredStateFromTemplate(
     models.push({
       name: modelName.toUpperCase(),
       leDtJson: JSON.parse(
-        buildLeDtJsonFromSchema(
-          toModelSchema(isStationModel(template, modelName) ? productionModel(model) : model),
-          template,
-        ),
+        buildLeDtJsonFromSchema(toModelSchema(twinModel(template, model, modelName)), template),
       ) as unknown,
     });
   }

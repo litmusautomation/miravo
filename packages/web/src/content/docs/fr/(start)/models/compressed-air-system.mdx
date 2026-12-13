@@ -1,0 +1,74 @@
+---
+title: "Système d'air comprimé"
+description: "Testez la pression du collecteur, le point de rosée et le débit de fuite d'un collecteur d'air comprimé partagé."
+icon: Wind
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Le système d'air comprimé est le collecteur et le réservoir partagés que les compresseurs alimentent et où puisent les équipements pneumatiques. La pression du collecteur est le volume du réservoir qui intègre l'air fourni par les compresseurs face à la consommation des équipements, à la fuite du collecteur et à la purge. Elle monte pendant qu'un compresseur est en charge et baisse quand seuls les équipements consomment. Le réservoir se trouve en amont des filtres et du sécheur frigorifique : sa pression est donc celle du collecteur plus leur perte de charge.
+
+## Test du modèle
+
+Demandez à votre agent de lancer le test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance une usine vide, ajoute un système d'air comprimé et déclenche une fuite de collecteur. Montre-moi le débit de fuite, la demande totale et ce que fait la pression du collecteur pendant les cinq minutes suivantes.
+```
+
+</div>
+
+Pour faire le test vous-même, [installez Miravo](/fr/docs#installer-miravo-vous-même) et lancez ces commandes dans un terminal quand le simulateur est à l'arrêt.
+
+```bash
+miravo start -t none -d
+miravo spawn compressed-air-system --id air-001
+miravo inject air-001 header_leak
+```
+
+Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `air-001`. Pour annuler le défaut, ajoutez `--clear` à la commande `miravo inject`. Sans compresseur relié, le collecteur se vide sous la fuite. Reliez des compresseurs pour le voir tenir.
+
+## Mesures et états
+
+| Valeur | Unité |
+| --- | --- |
+| Pression du collecteur et pression du réservoir | bar |
+| Perte de charge des filtres et du sécheur | bar |
+| Point de rosée sous pression | °C |
+| Débit fourni, demande des équipements, débit de fuite, débit de purge et demande totale | cfm |
+| Indicateur, nombre et code de défaut, santé | Booléen, nombre, texte, état |
+
+Le collecteur démarre à 8,3 bar. Un cfm d'air libre représente 0,02832 m³ par minute à 1,013 bar, répartis sur le volume du réservoir. La fuite croît avec la pression du collecteur et vaut 6 cfm à 8 bar par défaut. La perte de charge des filtres est de 0,12 bar, plus 0,25 bar au débit nominal, en croissant avec son carré. Le sécheur tient un point de rosée de 3 °C avec une lente dérive.
+
+## Modes de panne
+
+- Panne du sécheur. Peut survenir pendant que le système transporte de l'air. Le point de rosée monte de 18 °C en 10 minutes et reste haut pendant deux heures.
+- Fuite du collecteur. Peut survenir pendant que le système transporte de l'air. Le débit de fuite augmente de 25 cfm pendant une heure : les compresseurs chargent davantage et le collecteur s'affaisse entre leurs cycles.
+- Purge du réservoir bloquée. Peut survenir pendant que le système transporte de l'air. La purge laisse échapper 8 cfm de plus pendant 90 minutes.
+
+Le système ne s'use pas.
+
+## Raccordements et réglages
+
+Reliez `supply_flow_cfm` au débit de refoulement de chaque compresseur et `demand_cfm` à la demande d'air de chaque équipement. Chacune est une entrée sommatrice. Reliez ensuite la pression du collecteur à `header_pressure_in` de chaque compresseur et à la pression d'air d'alimentation des équipements pneumatiques. Un compresseur réglé 0,3 bar plus bas que le principal reste alors déchargé tant que celui-ci tient le collecteur.
+
+Réglez sur le modèle le volume du réservoir, la fuite, le débit nominal des filtres et le point de rosée du sécheur. Les valeurs par défaut sont 3 000 L, 6 cfm, 250 cfm et 3 °C. `ResetFault` annule le défaut actif.
+
+## Pages liées
+
+<Cards>
+  <Card title="Modèles" href="/fr/docs/models">
+    Choisissez un autre équipement pour votre usine.
+  </Card>
+  <Card title="Tags" href="/fr/docs/console/tags">
+    Trouvez l'adresse que votre client doit lire.
+  </Card>
+  <Card title="Inspecter le modèle" href="/fr/docs/cli/reference#miravo-models-inspect">
+    Vérifiez les noms exacts des tags, les valeurs par défaut et les défauts avec `miravo models inspect compressed-air-system`.
+  </Card>
+  <Card title="Modèles personnalisés" href="/fr/docs/core/custom-content">
+    Copiez ce modèle dans un template et adaptez son comportement.
+  </Card>
+</Cards>

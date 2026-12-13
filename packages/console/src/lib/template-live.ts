@@ -1,6 +1,7 @@
-import type { ModelSchema } from "@miravo/shared";
-import { stateLabel, stateTone } from "@/floor/ui/state-tone";
+import type { AssetDetailSnapshot, ModelSchema } from "@miravo/shared";
+import { isStoppedState, stateLabel, stateTone } from "@/floor/ui/state-tone";
 import type { AssetSummary, LineSummary } from "@/stores/engine-store";
+import { formatAssetName, formatSlugOrSegmentDisplay } from "./format";
 import { headlineReadings } from "./headline-readings";
 
 type MemberValues = ReadonlyMap<
@@ -11,12 +12,15 @@ type Tone = ReturnType<typeof stateTone>;
 
 interface LiveRow {
   readonly id: string;
+  readonly name: string;
+  readonly stopped: boolean;
   readonly tone: Tone;
   readonly state: string;
   readonly reading: string | null;
 }
 
 interface LiveArea {
+  readonly id: string;
   readonly name: string;
   readonly rows: readonly LiveRow[];
 }
@@ -36,6 +40,7 @@ interface TemplateLiveInput {
   readonly assets: readonly Pick<AssetSummary, "id" | "model" | "browsePath" | "activeFaults">[];
   readonly lines: readonly LineSummary[];
   readonly memberValues: MemberValues;
+  readonly names?: ReadonlyMap<string, string>;
   readonly schemas: ReadonlyMap<string, ModelSchema>;
 }
 
@@ -46,8 +51,28 @@ function formatReading(value: number, unit: string): string {
   return `${value.toFixed(digits)} ${unit}`;
 }
 
-function areaOf(browsePath: readonly string[]): string {
-  return browsePath.length >= 3 ? (browsePath.at(-3) ?? OTHER) : OTHER;
+/** The raw area id of an asset (assets group by it), or undefined outside any area. */
+function areaOf(browsePath: readonly string[]): string | undefined {
+  return browsePath.length >= 3 ? browsePath.at(-3) : undefined;
+}
+
+/**
+ * The store's member map only holds members that changed since the snapshot, so a value that has
+ * held steady (a compressor parked at `stopped`) is only in the snapshot's asset details.
+ */
+function withSnapshotValues(
+  memberValues: MemberValues,
+  details: readonly Pick<AssetDetailSnapshot, "id" | "members">[],
+): MemberValues {
+  const merged = new Map<string, Map<string, { readonly value: number | string | boolean }>>();
+  for (const d of details)
+    merged.set(d.id, new Map(d.members.map((m) => [m.name, { value: m.value }])));
+  for (const [id, members] of memberValues) {
+    const target = merged.get(id) ?? new Map();
+    for (const [name, v] of members) target.set(name, v);
+    merged.set(id, target);
+  }
+  return merged;
 }
 
 function summarizeTemplateLive(input: TemplateLiveInput): TemplateLive {
@@ -59,7 +84,7 @@ function summarizeTemplateLive(input: TemplateLiveInput): TemplateLive {
   );
   const mine = input.assets.filter((a) => ids.has(a.id));
 
-  const areas = new Map<string, LiveRow[]>();
+  const areas = new Map<string | undefined, LiveRow[]>();
   for (const asset of mine) {
     const members = input.memberValues.get(asset.id);
     const faulted = asset.activeFaults.length > 0;
@@ -74,6 +99,8 @@ function summarizeTemplateLive(input: TemplateLiveInput): TemplateLive {
     const raw = headline ? members?.get(headline.member)?.value : undefined;
     const row: LiveRow = {
       id: asset.id,
+      name: input.names?.get(asset.id) ?? formatAssetName(asset.browsePath.at(-1) ?? asset.id),
+      stopped: isStoppedState(state),
       tone: stateTone(state, faulted || state === "faulted"),
       state: stateLabel(state),
       reading: headline && typeof raw === "number" ? formatReading(raw, headline.unit) : null,
@@ -85,27 +112,40 @@ function summarizeTemplateLive(input: TemplateLiveInput): TemplateLive {
   const rows = [...areas.values()].flat();
   const faulted = rows.filter((r) => r.tone === "fault").length;
   const lines = input.lines.filter((l) => l.stations.some((s) => stations.has(s.id)));
+  const stopped = rows.filter((r) => r.stopped).length;
+  const shipped = lines.reduce((n, l) => n + (l.stations.at(-1)?.good ?? 0), 0);
   let kpis: LiveKpi[];
-  if (lines.length > 0) {
-    const good = lines.reduce((n, l) => n + (l.stations.at(-1)?.good ?? 0), 0);
+  if (lines.some((l) => l.stations.some((s) => input.memberValues.get(s.id)?.has("lot_id")))) {
+    kpis = [
+      { label: "Shipped", value: String(shipped) },
+      { label: "Stopped", value: String(stopped) },
+      { label: "Faulted", value: String(faulted) },
+    ];
+  } else if (lines.length > 0) {
     const scrap = lines.reduce((n, l) => n + l.stations.reduce((s, st) => s + st.scrap, 0), 0);
     kpis = [
-      { label: "Shipped", value: String(good) },
+      { label: "Shipped", value: String(shipped) },
       {
         label: "Yield",
-        value: good + scrap > 0 ? `${((good / (good + scrap)) * 100).toFixed(1)}%` : "–",
+        value: shipped + scrap > 0 ? `${((shipped / (shipped + scrap)) * 100).toFixed(1)}%` : "–",
       },
       { label: "Faulted", value: String(faulted) },
     ];
   } else {
-    const stopped = rows.filter((r) => r.state === "stopped").length;
     kpis = [
       { label: "Online", value: String(rows.length - faulted - stopped) },
       { label: "Stopped", value: String(stopped) },
       { label: "Faulted", value: String(faulted) },
     ];
   }
-  return { kpis, areas: [...areas].map(([name, r]) => ({ name, rows: r })) };
+  return {
+    kpis,
+    areas: [...areas].map(([id, r]) => ({
+      id: id ?? "",
+      name: id === undefined ? OTHER : formatSlugOrSegmentDisplay(id),
+      rows: r,
+    })),
+  };
 }
 
-export { summarizeTemplateLive };
+export { summarizeTemplateLive, withSnapshotValues };

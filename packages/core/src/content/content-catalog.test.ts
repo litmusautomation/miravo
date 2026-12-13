@@ -153,6 +153,7 @@ describe("ContentCatalog", () => {
       "commercial-building",
       "district-heating",
       "pharma-cleanroom",
+      "proveit-kestrel-pharma",
       "smart-factory",
       "water-treatment",
     ]);

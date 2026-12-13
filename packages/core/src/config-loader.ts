@@ -24,9 +24,7 @@ import { Glob } from "bun";
 import { parse as parseYaml } from "yaml";
 import { modelReferenceLines, parseConfigText } from "./config-parse.ts";
 import { compileModel, ModelCompilationError } from "./model-compiler.ts";
-import { validateTemplateInputs } from "./template-inputs.ts";
-import { validateTemplateLifecycle } from "./template-lifecycle.ts";
-import { validateTemplateParameters } from "./template-parameters.ts";
+import { validateTemplateModels } from "./template-validation.ts";
 
 async function loadAndValidate<T>(
   path: string,
@@ -463,9 +461,7 @@ async function validateFullTemplate(
     }
   }
 
-  issues.push(...validateTemplateParameters(template, parsedModels, absTemplatePath));
-  issues.push(...validateTemplateInputs(template, parsedModels, absTemplatePath));
-  issues.push(...validateTemplateLifecycle(template, parsedModels, absTemplatePath));
+  issues.push(...validateTemplateModels(template, parsedModels, absTemplatePath));
 
   return {
     valid: issues.filter((i) => i.severity === "error").length === 0,

@@ -47,6 +47,7 @@ export interface SchedulerRuntime {
   readonly lines?: {
     step(dt: number, end: number, delta: MemberChanged[]): void;
     isStation(id: string): boolean;
+    stationRuns(id: string, state: unknown): boolean;
   };
   getAssets(): ReadonlyMap<string, AssetNode>;
   hasAsset(assetId: string): boolean;

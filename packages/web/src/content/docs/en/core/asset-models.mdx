@@ -102,9 +102,9 @@ members:
 
 - A port name follows the identifier rules and cannot match a member or parameter name.
 - A bound port reads the source member's process value (before observation effects) from the previous scheduler substep. Results do not depend on asset order. A cycle between assets is valid and adds one substep of lag.
-- An unbound port reads `default`. So does a port whose source asset or member is gone, for example after `miravo remove`. On the first substep a bound port reads the source's initial value, so delays and lags start from the real signal.
+- A port can take one binding or a list of 2 to 64 bindings. A list sums the readable sources and skips missing or non-numeric values. If no source is readable, or the port is unbound, it reads `default`. On the first substep a bound port reads the sources' initial values.
 - `miravo spawn` leaves every port unbound. Bindings come from the template (see [Templates](/docs/core/templates#wire-assets-together)).
-- `miravo models inspect <id>` lists the ports. The asset detail API (`GET /api/assets/{id}`) returns each port's binding and current value.
+- `miravo models inspect <id>` lists the ports. The asset detail API (`GET /api/assets/{id}`) returns each port's current value, its first configured source as `binding` (`null` if unbound), and all configured sources as `sources` (an empty list if unbound).
 
 <h3 id="describe-drawing">Display settings</h3>
 
@@ -189,7 +189,7 @@ Lifecycle and fault timing run on simulated time. `lifecycle.running_member` can
 
 ### Station production effects
 
-A fault can set `production_effect` to `stop`, `{ derate: 0.5 }` (a factor in (0, 1]), or `{ scrap: 0.3 }` (an addition in [0, 1]). A lifecycle stage can set `scrap_rate_add >= 0`. These affect production only for assets configured as [line stations](/docs/core/production-lines).
+A fault can set `production_effect` to `stop`, `{ derate: 0.5 }` (a factor in (0, 1]), or `{ scrap: 0.3 }` (an addition in [0, 1]). A lifecycle stage can set `scrap_rate_add >= 0`. These affect production only for assets configured as [line or plant-flow stations](/docs/core/production-lines).
 
 Miravo appends the station members to each station instance, not to the shared model. Do not declare those member names in your model.
 

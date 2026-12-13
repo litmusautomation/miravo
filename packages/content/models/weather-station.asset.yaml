@@ -1,0 +1,487 @@
+schema_version: "2"
+model:
+  name: weather-station
+  namespace: com.miravo.industrial.weather
+  description: "Rooftop weather station. Outdoor dry bulb, relative humidity, dew point, wet bulb, barometric pressure, wind speed and direction, solar irradiance and rain, following diurnal and seasonal profiles from the simulated clock around a climate mean. Other templates read its members as inputs (for example the hall air handler's outdoor air or the curing room's ambient). A passive instrument: no wear and no fault modes."
+
+display:
+  headline: [dry_bulb_temp, solar_irradiance_w_m2, wind_speed_ms]
+
+parameters:
+  # Annual mean dry bulb of the site's climate.
+  mean_temp_c:
+    type: float
+    default: 12
+    min: -30
+    max: 40
+    unit: degC
+  # Half the day-to-night swing in dry bulb.
+  daily_swing_c:
+    type: float
+    default: 6
+    min: 0
+    max: 20
+    unit: degC
+  # Half the summer-to-winter swing in dry bulb. The seasonal cycle peaks at a quarter of the year after boot.
+  seasonal_swing_c:
+    type: float
+    default: 10
+    min: 0
+    max: 25
+    unit: degC
+  mean_relative_humidity_pct:
+    type: float
+    default: 70
+    min: 20
+    max: 100
+    unit: "%"
+  mean_pressure_mbar:
+    type: float
+    default: 1013
+    min: 900
+    max: 1100
+    unit: mbar
+  mean_wind_ms:
+    type: float
+    default: 3.5
+    min: 0
+    max: 25
+    unit: m/s
+  # Clear-sky noon irradiance at the site's latitude. Scaled by the cloud factor.
+  solar_peak_w_m2:
+    type: float
+    default: 850
+    min: 0
+    max: 1400
+
+inputs: {}
+
+members:
+  serial_number: { kind: property, data_type: String, access: read, default: "SN-0000" }
+
+  model_number: { kind: property, data_type: String, access: read, default: "WX-R5" }
+
+  manufacturer: { kind: property, data_type: String, access: read, default: "Miravo Industrial" }
+
+  # --- Profiles from the simulated clock ---
+  # Annual cycle: 0 at boot, +1 a quarter year later, -1 at three quarters.
+  seasonal_shape:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [-1, 1]
+    generator:
+      type: sine
+      center: 0
+      amplitude: 1
+      period: 31536000
+
+  # Day shape, -1 at 03:00 and +1 at 15:00, repeating every 24 h.
+  diurnal_shape:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [-1, 1]
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: 1
+          input:
+            generator:
+              type: timetable
+              repeat: true
+              interpolation: linear
+              points:
+                - { time: 0, value: -0.7071 }
+                - { time: 3600, value: -0.866 }
+                - { time: 7200, value: -0.9659 }
+                - { time: 10800, value: -1.0 }
+                - { time: 14400, value: -0.9659 }
+                - { time: 18000, value: -0.866 }
+                - { time: 21600, value: -0.7071 }
+                - { time: 25200, value: -0.5 }
+                - { time: 28800, value: -0.2588 }
+                - { time: 32400, value: 0.0 }
+                - { time: 36000, value: 0.2588 }
+                - { time: 39600, value: 0.5 }
+                - { time: 43200, value: 0.7071 }
+                - { time: 46800, value: 0.866 }
+                - { time: 50400, value: 0.9659 }
+                - { time: 54000, value: 1.0 }
+                - { time: 57600, value: 0.9659 }
+                - { time: 61200, value: 0.866 }
+                - { time: 64800, value: 0.7071 }
+                - { time: 68400, value: 0.5 }
+                - { time: 72000, value: 0.2588 }
+                - { time: 75600, value: 0.0 }
+                - { time: 79200, value: -0.2588 }
+                - { time: 82800, value: -0.5 }
+                - { time: 86400, value: -0.7071 }
+        - weight: 1
+          input:
+            generator:
+              type: mean-reverting-noise
+              mean: 0
+              tau: 5400
+              sigma: 0.03
+              initial_value: 0
+              min: -0.08
+              max: 0.08
+      min: -1
+      max: 1
+
+  # Clear-sky irradiance shape: zero at night, about 0.98 at solar noon (12:00). The noise term is
+  # atmospheric haze, a transmission loss of up to 5 %, so it never lifts the night value above zero.
+  clear_sky_shape:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: weighted-sum
+      bias: 0
+      terms:
+        - weight: 1
+          input:
+            generator:
+              type: timetable
+              repeat: true
+              interpolation: linear
+              points:
+                - { time: 0, value: 0.0 }
+                - { time: 3600, value: 0.0 }
+                - { time: 7200, value: 0.0 }
+                - { time: 10800, value: 0.0 }
+                - { time: 14400, value: 0.0 }
+                - { time: 18000, value: 0.0 }
+                - { time: 21600, value: 0.0 }
+                - { time: 25200, value: 0.2588 }
+                - { time: 28800, value: 0.5 }
+                - { time: 32400, value: 0.7071 }
+                - { time: 36000, value: 0.866 }
+                - { time: 39600, value: 0.9659 }
+                - { time: 43200, value: 1.0 }
+                - { time: 46800, value: 0.9659 }
+                - { time: 50400, value: 0.866 }
+                - { time: 54000, value: 0.7071 }
+                - { time: 57600, value: 0.5 }
+                - { time: 61200, value: 0.2588 }
+                - { time: 64800, value: 0.0 }
+                - { time: 68400, value: 0.0 }
+                - { time: 72000, value: 0.0 }
+                - { time: 75600, value: 0.0 }
+                - { time: 79200, value: 0.0 }
+                - { time: 82800, value: 0.0 }
+                - { time: 86400, value: 0.0 }
+        - weight: 1
+          input:
+            generator:
+              type: mean-reverting-noise
+              mean: -0.02
+              tau: 1800
+              sigma: 0.01
+              initial_value: -0.02
+              min: -0.05
+              max: 0
+      min: 0
+      max: 1
+
+  weather_noise_c:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [-5, 5]
+    generator:
+      type: mean-reverting-noise
+      mean: 0
+      tau: 10800
+      sigma: 0.4
+      initial_value: 0
+      min: -3
+      max: 3
+
+  # --- Air ---
+  # The shielded air sensor lags the true air temperature by about two minutes.
+  dry_bulb_temp:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [-80, 90]
+    default: 12
+    generator:
+      type: first-order-lag
+      tau: 120
+      initial_value: "$param.mean_temp_c"
+      gain: 1
+      bias: 0
+      input:
+        generator:
+          type: expression
+          expression: "$param.mean_temp_c + $param.seasonal_swing_c * seasonal_shape + $param.daily_swing_c * diurnal_shape + weather_noise_c"
+          min: -80
+          max: 90
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+        scale: 90
+      - type: quantize
+        bits: 14
+
+  # Humidity runs higher when cool: about 0.8 points per degree below the mean.
+  relative_humidity:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [20, 100]
+    default: 70
+    generator:
+      type: expression
+      expression: "clamp($param.mean_relative_humidity_pct - 0.8 * (dry_bulb_temp - $param.mean_temp_c) + 3 * weather_noise_c, 20, 100)"
+      min: 20
+      max: 100
+    observation_effects:
+      - type: white_noise
+        strength: 0.003
+      - type: quantize
+        resolution: 0.1
+
+  # Dew point by the rule of thumb (dew point is 1 degC below dry bulb per 5 points of RH missing), good
+  # to about 1 degC above 50 % RH.
+  dew_point_c:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [-100, 90]
+    generator:
+      type: expression
+      expression: "dry_bulb_temp - (100 - relative_humidity) / 5"
+      min: -100
+      max: 90
+    observation_effects:
+      - type: quantize
+        resolution: 0.1
+
+  # Wet bulb between the dew point and the dry bulb: 60 % of the way down the depression from dry bulb.
+  wet_bulb_c:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [-100, 90]
+    generator:
+      type: expression
+      expression: "dry_bulb_temp - 0.6 * (dry_bulb_temp - dew_point_c)"
+      min: -100
+      max: 90
+    observation_effects:
+      - type: quantize
+        resolution: 0.1
+
+  # Weather systems move the pressure slowly, a few mbar over days.
+  pressure_noise_mbar:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: mbar
+    eu_range: [-30, 30]
+    generator:
+      type: mean-reverting-noise
+      mean: 0
+      tau: 21600
+      sigma: 0.3
+      initial_value: 0
+      min: -15
+      max: 15
+
+  barometric_pressure_mbar:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: mbar
+    eu_range: [850, 1150]
+    generator:
+      type: expression
+      expression: "$param.mean_pressure_mbar + pressure_noise_mbar"
+      min: 850
+      max: 1150
+    observation_effects:
+      - type: quantize
+        resolution: 0.1
+
+  # --- Wind ---
+  wind_speed_ms:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: m/s
+    eu_range: [0, 40]
+    default: 3.5
+    generator:
+      type: mean-reverting-noise
+      mean: "$param.mean_wind_ms"
+      tau: 900
+      sigma: 0.8
+      min: 0
+      max: 40
+    observation_effects:
+      - type: quantize
+        resolution: 0.1
+
+  # A bounded random walk: the direction drifts a few degrees per minute.
+  wind_direction_deg:
+    kind: variable
+    data_type: Double
+    access: read
+    eu_range: [0, 360]
+    default: 270
+    generator:
+      type: random-walk
+      min: 0
+      max: 360
+      step: 2
+    observation_effects:
+      - type: quantize
+        resolution: 1
+
+  # --- Sun and rain ---
+  # Cloud cover reduces the clear sky: 1 in clear weather, down to 0.2 under thick cloud.
+  cloud_factor:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: mean-reverting-noise
+      mean: 0.75
+      tau: 1800
+      sigma: 0.1
+      initial_value: 0.75
+      min: 0.2
+      max: 1
+
+  solar_irradiance_w_m2:
+    kind: variable
+    data_type: Double
+    access: read
+    eu_range: [0, 1400]
+    default: 0
+    generator:
+      type: expression
+      expression: "clear_sky_shape * $param.solar_peak_w_m2 * cloud_factor"
+      min: 0
+      max: 1400
+    observation_effects:
+      - type: white_noise
+        strength: 0.005
+        scale: 1400
+      - type: quantize
+        resolution: 1
+
+  # Rain comes in events of about 40 minutes, about 15 % of the time.
+  rain_tag:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: impulse
+      baseline: 0
+      amplitude: 1
+      rate_per_hour: 0.15
+      duration_s: 2400
+
+  rain_active:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding: { type: threshold, member: rain_tag, operator: ">", threshold: 0.5 }
+    default: false
+
+  # Rain intensity while raining: about 2 mm/h, from light drizzle to 15 mm/h.
+  rain_intensity_mm_h:
+    kind: variable
+    data_type: Double
+    access: read
+    eu_range: [0, 50]
+    generator:
+      type: mean-reverting-noise
+      mean: 2
+      tau: 600
+      sigma: 0.5
+      initial_value: 2
+      min: 0.2
+      max: 15
+
+  rain_rate_mm_h:
+    kind: variable
+    data_type: Double
+    access: read
+    eu_range: [0, 50]
+    generator:
+      type: expression
+      expression: "rain_tag * rain_intensity_mm_h"
+      min: 0
+      max: 50
+    observation_effects:
+      - type: quantize
+        resolution: 0.1
+
+  rain_total_mm:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: mm
+    eu_range: [0, 1000000]
+    generator:
+      type: integrator
+      initial_value: 0
+      gain: 0.00027778
+      bias_rate: 0
+      min: 0
+      max: 1000000
+      wrap: false
+      wrap_at: null
+      input:
+        member: rain_rate_mm_h
+
+  # --- Status ---
+  fault_active:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding: { type: fault-active }
+    default: false
+
+  fault_count:
+    kind: variable
+    data_type: UInt16
+    access: read
+    unit: count
+    binding: { type: fault-count }
+    default: 0
+
+  active_fault_code:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [none]
+    binding: { type: active-fault-code, fallback: none }
+    default: none
+
+  health_state:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [normal, faulted]
+    binding: { type: health-state }
+    default: normal

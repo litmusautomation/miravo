@@ -1,5 +1,14 @@
-import type { MemberDataType, MemberDefinition } from "@miravo/shared";
+import type { MemberDefinition, PlantStage } from "@miravo/shared";
 import { MiravoError } from "@miravo/shared";
+import {
+  destinationMembers,
+  HOLD_MEMBERS,
+  LOT_MEMBERS,
+  RELEASE_MEMBERS,
+  TRAILER_MEMBERS,
+} from "./lot-members.ts";
+import { definition } from "./member-definition.ts";
+import { CYCLE_MEMBERS } from "./plant-flow-progress.ts";
 
 export const STATES = [
   "running",
@@ -11,9 +20,6 @@ export const STATES = [
   "off_shift",
 ] as const;
 export type StationState = (typeof STATES)[number];
-function definition(dataType: MemberDataType): MemberDefinition {
-  return { kind: "variable", dataType, access: "read", unit: undefined, euRange: undefined };
-}
 export const PRODUCTION_MEMBERS: ReadonlyMap<string, MemberDefinition> = new Map<
   string,
   MemberDefinition
@@ -30,15 +36,52 @@ export const PRODUCTION_MEMBERS: ReadonlyMap<string, MemberDefinition> = new Map
   ["run_id", definition("String")],
 ]);
 
+function inject(
+  defs: ReadonlyMap<string, MemberDefinition>,
+  injected: readonly ReadonlyMap<string, MemberDefinition>[],
+): ReadonlyMap<string, MemberDefinition> {
+  for (const group of injected)
+    for (const name of group.keys()) {
+      if (defs.has(name))
+        throw new MiravoError(
+          `Station model already declares '${name}'.`,
+          `Remove '${name}' from the model; production members are injected by the line layer.`,
+        );
+    }
+  return new Map([...defs, ...injected.flatMap((group) => [...group])]);
+}
+
 export function stationMemberDefs(
   defs: ReadonlyMap<string, MemberDefinition>,
 ): ReadonlyMap<string, MemberDefinition> {
-  for (const name of PRODUCTION_MEMBERS.keys()) {
-    if (defs.has(name))
-      throw new MiravoError(
-        `Station model already declares '${name}'.`,
-        `Remove '${name}' from the model; production members are injected by the line layer.`,
-      );
-  }
-  return new Map([...defs, ...PRODUCTION_MEMBERS]);
+  return inject(defs, [PRODUCTION_MEMBERS]);
+}
+
+/** Member groups a plant-flow stage publishes: production, lot, hold rooms, release stages. */
+function plantMemberGroups(stage: PlantStage): readonly ReadonlyMap<string, MemberDefinition>[] {
+  return [
+    PRODUCTION_MEMBERS,
+    LOT_MEMBERS,
+    ...(stage.mode === "hold" ? [HOLD_MEMBERS] : [CYCLE_MEMBERS]),
+    ...(stage.release ? [RELEASE_MEMBERS] : []),
+    ...(stage.mode === "rate" && stage.trailer
+      ? [
+          TRAILER_MEMBERS,
+          ...(stage.trailer.destinations
+            ? [destinationMembers(stage.trailer.destinations.map((d) => d.id))]
+            : []),
+        ]
+      : []),
+  ];
+}
+
+export function plantStationMemberDefs(
+  defs: ReadonlyMap<string, MemberDefinition>,
+  stage: PlantStage,
+): ReadonlyMap<string, MemberDefinition> {
+  return inject(defs, plantMemberGroups(stage));
+}
+
+export function plantMemberNames(stage: PlantStage): ReadonlySet<string> {
+  return new Set(plantMemberGroups(stage).flatMap((group) => [...group.keys()]));
 }

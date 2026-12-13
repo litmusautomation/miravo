@@ -1,6 +1,6 @@
 ---
 title: Lignes de production
-description: Flux de matière en série, états des stations, signaux de production et données d'entrée du TRS pour les assets d'une ligne de template.
+description: Flux de matière en série, flux d'usine avec lots, états des stations, signaux de production et données d'entrée du TRS pour les assets d'une ligne de template.
 ---
 
 import { Card, Cards } from "fumadocs-ui/components/card";
@@ -17,7 +17,7 @@ Construis une ligne d'usinage avec une broche CNC suivie d'un convoyeur de lavag
 
 </div>
 
-Pour définir la ligne vous-même, utilisez un bloc `flow`. Les pièces passent une à une par une suite fixe de stations, d'une source illimitée à la sortie. Le flux suit les pièces terminées et le rebut. Le routage, la jonction, les nomenclatures et la consommation de composants sont hors de son périmètre. Chaque station référence l'`id` explicite et unique d'une affectation de la même ligne. Cette affectation doit avoir `count: 1`. Les autres assets restent indépendants du flux de pièces.
+Pour définir la ligne vous-même, utilisez un bloc `flow`. Les pièces passent une à une par une suite fixe de stations, d'une source illimitée à la sortie. Le flux suit les pièces terminées et le rebut. Le routage, la jonction, les nomenclatures et la consommation de composants sont hors de son périmètre ; pour le routage et les lots, utilisez un [flux d'usine](#flux-dusine). Chaque station référence l'`id` explicite et unique d'une affectation de la même ligne. Cette affectation doit avoir `count: 1`. Les autres assets restent indépendants du flux de pièces.
 
 ```yaml
 areas:
@@ -121,6 +121,125 @@ MQTT et OPC UA publient tous les membres injectés. Modbus ajoute les membres nu
 Une station chargée à l'exécution publie un instantané initial complet, avec compteurs et chronomètres à zéro, dans le delta du tick suivant. Écrire Start sur une station arrêtée est corrigé dans le `run_command` réel et dans le delta publié.
 
 Pour retirer une ligne, déchargez son template avec `miravo unload <template>` ou depuis la Console. `miravo remove` refuse de retirer une station isolée. Un chargement à l'exécution vérifie d'abord les collisions d'ids explicites et les conflits de membres injectés, et un chargement échoué est annulé sans réserver d'ids de station. Recharger une ligne ne change pas le `run_id` des autres lignes. Les exports Litmus Edge utilisent les mêmes noms générés que le runtime : les ids explicites n'avancent pas les compteurs de préfixe.
+
+## Flux d'usine
+
+Un flux d'usine fait circuler des lots de matière dans des machines réparties entre zones et lignes. Il est facultatif : un template sans liste `flows` au niveau racine se comporte comme avant, et ses stations de ligne publient exactement les membres ci-dessus. Utilisez un flux pour des machines en parallèle, des séparations, des fusions, des attentes temporisées comme une salle de cure, et la libération par le laboratoire. Les jonctions en série, les nomenclatures et les enregistrements ERP sont hors de son périmètre.
+
+Un flux liste des `products`, un `schedule` et des `stages`. Un stage nomme ses `stations` : des `id` d'affectation explicites avec `count: 1`. Une station appartient à un seul stage d'un seul flux et à aucun `flow` de ligne. Plusieurs stations d'un même stage `batch` forment un pool parallèle qui partage un seul buffer d'entrée. Un stage `rate` n'a qu'une seule station : modélisez des lignes `rate` parallèles par des stages frères avec le même `from`. Le moteur choisit un stage pour chaque transfert, et non pour tout le lot. Les stages se joignent par `from` : le graphe peut se séparer et fusionner, jamais boucler. Un seul stage, la source, n'a pas de `from`. Il crée les lots, ne peut pas être un `hold` et n'accepte ni `buffer` ni filtre `products`. Les codes de produit et les noms de flux sont uniques, une campagne (`lots` dans `schedule`) et un amorçage contiennent au plus 10000 lots, et `miravo validate` et `miravo lint` exécutent les mêmes contrôles de flux que `miravo start`.
+
+```yaml
+flows:
+  - name: patch
+    products:
+      - { code: pain, id: 1, name: Pain patch, lot_prefix: PN }
+    schedule:
+      - { product: pain, lots: 4, clean_min: 30 }
+    stages:
+      - { id: coat, mode: batch, stations: [coater-001], unit: roll, cycle_s: 1800, emit: 1 }
+      - id: cure
+        mode: hold
+        stations: [cure-a-001]
+        from: [coat]
+        unit: roll
+        dwell_s: 172800
+        capacity: 12
+        buffer: { capacity: 12 }
+        seed: { lots: 4, units_per_lot: 2 }
+      - id: cut
+        mode: rate
+        stations: [cutter-001]
+        from: [cure]
+        unit: patch
+        rate_per_min: 335
+        take: 1
+        emit: 4000
+        buffer: { capacity: 20, expiry_s: 604800 }
+        scrap_rate: 0.01
+      - id: pouch
+        mode: batch
+        stations: [pouch-001, pouch-002]
+        from: [cut]
+        unit: pouch
+        cycle_s: 1
+        take: 3
+        emit: 3
+        buffer: { capacity: 4000 }
+        release: { after_stage: cut, tests: 6, fail_rate: 0.01, review_s: 14400 }
+```
+
+### Stages et modes
+
+Chaque stage fixe `unit` (l'unité de sortie, comme `roll`, `patch` ou `pouch`), `take` et `emit` (1 par défaut) : un cycle consomme `take` unités d'entrée d'un seul lot et produit `emit` unités de sortie. Un stage autre que la source exige un `buffer` avec une `capacity` positive, en unités d'entrée. Son `scrap_rate` (0 par défaut) s'ajoute au rebut du cycle de vie et des pannes, comme sur une station de ligne. Un `hold` ne rebute rien : il n'accepte pas de `scrap_rate`.
+
+| Mode | Comportement |
+| --- | --- |
+| `batch` | Exige `cycle_s` et `cycle_cv` (0,02 par défaut). Une station libre prend `take` unités du lot en tête et ne mélange jamais deux lots dans un cycle. Après `cycle_s` x (1 + abs(N(0, `cycle_cv`))), elle émet `emit` x prises / `take` unités du même lot, arrondies au supérieur pour un conditionnement partiel. Un run de tête de moins de `take` unités est pris en entier dès que plus rien en amont ne détient le lot. La source démarre un nouveau lot à chaque cycle avec `emit` unités. |
+| `rate` | Exige `rate_per_min` en unités de sortie. En marche, une station émet à ce débit et consomme l'entrée au débit x `take` / `emit`. La sortie compte des unités entières. Le run d'un lot se termine avant le suivant, et la sortie d'un lot vaut l'entrée x `emit` / `take`, arrondie. La source démarre un lot de `emit` unités. |
+| `hold` | Exige `dwell_s` et `capacity`, et prend exactement une station : la salle. Un lot entre tant que les unités détenues plus le lot tiennent dans `capacity`. Un lot trop grand peut entrer dans une salle vide. Chaque lot sort au plus tôt à son heure d'entrée plus `dwell_s` de cure qualifiante, strictement premier entré, premier sorti, dès qu'un stage suivant a de la place. Un `hold` ignore les équipes et les pauses, et le nettoyage ne le touche pas. Ajoutez `control` pour ne compter que le temps où la salle est maîtrisée (voir [Maîtrise de la cure](#maîtrise-de-la-cure)). |
+| `rate` avec `trailer` | Un quai de chargement. Le stage ne consomme que lorsqu'une remorque est à quai et sa porte ouverte (voir [Quais de chargement](#quais-de-chargement)). |
+
+### Lots, FIFO et routage
+
+Chaque cycle de la source démarre un nouveau lot du produit que nomme le `schedule`. Une entrée du planning produit `lots` lots, puis passe à la suivante, et la rotation recommence. L'identifiant du lot est `<lot_prefix>-<lot_seq>`, avec `lot_seq` sur six chiffres, compté par flux à partir de 1 (`PN-000001`). Le lot garde son produit et son identifiant dans tous les stages.
+
+Un buffer contient des runs de lots en FIFO. Le même lot qui arrive deux fois de suite rejoint un seul run. Pour chaque transfert, le moteur choisit un stage aval dont le filtre `products` admet le produit et dont le buffer accepte la sortie. Si plusieurs conviennent, il prend celui qui a le plus de place libre, ou le premier déclaré en cas d'égalité. Un stage `rate` achemine chaque unité séparément : un lot peut donc se répartir entre plusieurs stages frères. Si aucun stage n'a de place, la station est `blocked` et garde sa sortie. Un consommateur qui attend la suite de son lot accepte un morceau au-delà de la capacité, afin qu'un buffer proche de `take` ne bloque pas le stage précédent. Le dernier stage sort sa production du flux. Quand des lots s'entrelacent dans le buffer d'un stage `rate`, une station qui a épuisé son run prend le lot en tête de buffer au lieu d'attendre la suite de son propre lot, et sa sortie pour le premier lot reste exactement la part arrondie de son entrée. Une machine à l'arrêt ne retient que les lots de son propre buffer : un stage frère poursuit avec les autres lots.
+
+`buffer.expiry_s` met au rebut la matière qui a attendu plus longtemps que cette durée, par exemple un gel avec une durée de vie en pot. L'attente se compte depuis la fin du cycle producteur, et non depuis l'arrivée dans le buffer : une sortie bloquée derrière un buffer plein se périme donc sur la même horloge, et elle est mise au rebut à temps même quand la station productrice est hors équipe. Un batch qui se termine à la fin de l'équipe est prêt dès cet instant. Même à l'arrêt, une station enregistre la production acquise et clôt le travail terminé s'il ne reste rien à transférer. Elle ne retarde donc pas le contrôle qualité. Pour démarrer un nouveau cycle ou transférer sa sortie, la station doit pouvoir tourner. Les runs sur lesquels une station puise sont exemptés. Les unités expirées comptent une seule fois, dans le `scrap_count` de la première station du stage consommateur, en unités de sortie ; le producteur les compte comme produites.
+
+La validation suit les produits. Un stage ne doit router que les produits qui peuvent l'atteindre : une source qui sépare les produits A et B vers des machines dédiées A seul et B seul est donc valide. Un produit qu'aucun stage suivant n'admet, ou qui atteint un stage `release` en contournant son `after_stage`, échoue avec une correction. Il en va de même d'un flux dont un `hold` à `control` que le lot peut traverser n'est ni `after_stage` ni en amont de celui-ci (voir [Libération par le laboratoire](#libération-par-le-laboratoire)).
+
+### Libération par le laboratoire
+
+`release` sur un stage le fait attendre le contrôle qualité. Quand `after_stage` termine la dernière sortie d'un lot et qu'aucun stage antérieur ne le détient, ses essais de laboratoire démarrent. Après `review_s`, le lot est libéré, ou rejeté si l'un des `tests` échoue ou si une salle `hold` a signalé le lot pour un écart de cure. Chaque essai échoue avec la probabilité `fail_rate`, tirée dans le flux aléatoire initialisé. Le stage ne consomme que des runs libérés en tête de son buffer. Tant que la tête attend une décision, ses stations sont `starved` avec `stop_reason: qa_hold`. Le contrôle qualité incrémente `lots_rejected` une fois par lot rejeté. Le stage retire les runs rejetés en tête du buffer sans les consommer ni les transférer. Le buffer d'un stage `release` est un entrepôt de quarantaine : il accepte toujours la sortie finie du stage précédent, qui ne se bloque donc jamais pendant la revue d'un lot. Sa `capacity` est la taille prévue, pas une limite. Le contrôle qualité décide chaque lot une seule fois par stage `release`, à la fin de sa revue. Tout `hold` à `control` qui traite un produit atteignant le stage `release` doit être `after_stage` lui-même ou se trouver en amont. Le signalement de cure est ainsi définitif au début des essais. Le stock amorcé en aval de `after_stage` démarre libéré pour ce stage `release` et ne subit pas ses essais. La validation rejette les autres chemins par lesquels le stock amorcé contournerait les essais.
+
+### Maîtrise de la cure
+
+`control: { faults: [...], member: <alarme>, max_excursion_s: 1800 }` sur un stage `hold` fait de la durée un temps qualifiant. Un lot ne cumule de la cure que tant que la salle fonctionne (ni arrêtée par une panne, ni `run_command` à false), qu'aucune des `faults` listées n'est active sur l'actif de la salle et que le `member` d'alarme de l'actif (true, ou supérieur à 0,5, tant que la salle est hors de sa plage) est inactif. Listez les pannes qui rompent la maîtrise d'emblée et nommez l'alarme pour le reste : une panne ne coûte du temps de cure que si elle sort vraiment la salle de sa plage. La durée de séjour reste séparée : `oldest_lot_age_h` continue de compter alors que `oldest_lot_cured_h` s'arrête, et le lot sort plus tard du temps perdu. Les pannes et le membre d'alarme doivent exister sur le modèle de la salle, et le membre doit être Boolean ou numérique : un nom mal orthographié échoue au chargement avec la liste des noms valides. Un membre illisible à l'exécution compte comme hors maîtrise. Un lot qui subit une perte de maîtrise ininterrompue plus longue que `max_excursion_s` (30 minutes par défaut) est signalé, et le contrôle qualité le rejette à la libération avec `last_decision_reason: cure_excursion`. Sans `control`, chaque seconde compte et rien n'est signalé.
+
+### Quais de chargement
+
+`trailer: { dock_s, swap_s, door_s, destinations }` sur un stage `rate` modélise un quai de chargement. Une remorque reste à quai `dock_s`, puis le quai attend `swap_s` la suivante, en boucle depuis le démarrage du flux (une remorque est à quai au démarrage). Le stage ne consomme que de `door_s` après l'accostage jusqu'à `door_s` avant le départ de la remorque ; hors de cette fenêtre il est `idle` avec `stop_reason: no_trailer`, et les blocages du contrôle qualité s'y appliquent encore. Un quai de chargement termine le flux : aucun stage ne peut prendre sa sortie. Dimensionnez `rate_per_min` pour que débit x (`dock_s` - 2 x `door_s`) / (`dock_s` + `swap_s`) dépasse la moyenne amont.
+
+Chaque remorque est une expédition. Avec `destinations: [{ id, weight }]`, le stage tire une destination par remorque selon le poids, dans le flux aléatoire initialisé. Les caisses chargées comptent pour cette destination : les totaux par destination somment toujours à `good_count`. Les caisses ne partent que porte ouverte : une caisse produite juste avant la fermeture de la porte attend la remorque suivante et compte pour celle-ci.
+
+### Planning et nettoyage
+
+`clean_min` fixe la durée de nettoyage due la prochaine fois qu'une station passe de ce produit à un autre. Un changement d'entrée du planning ne déclenche pas à lui seul un nettoyage. Chaque lot porte le `clean_min` de sa propre entrée. Une station `batch` ou `rate`, source comprise, qui s'apprête à démarrer un lot dont le produit diffère du dernier lot qu'elle a démarré passe d'abord en `down_planned` avec `stop_reason: sanitation` pendant le `clean_min` que portait ce dernier lot, et le nettoyage ne bloque que ce démarrage. Une station nettoie quand le nouveau produit l'atteint : les machines d'une ligne nettoient donc l'une après l'autre, et des produits entrelacés à une jonction font simplement nettoyer la station plus souvent. Une station qui n'a démarré aucun lot depuis le démarrage se compare au premier lot amorcé de son propre buffer, et ne nettoie pour son premier lot que si elle en a un et que son produit diffère. Les salles `hold` et les quais de chargement ne nettoient jamais.
+
+### Amorçage et réinitialisation
+
+`buffer.seed` place `lots` lots de `units_per_lot` unités dans le buffer d'un stage au démarrage, pour que les machines en aval tournent dès la première minute. `seed` sur un `hold` place ses lots avec des âges répartis uniformément sur [0, `dwell_s`), mesurés depuis le temps simulé courant. Les lots amorcés reçoivent les premiers numéros de séquence, en commençant par l'aval et par le stock le plus ancien dans chaque salle. Ils prennent les premiers produits admissibles du planning sans déplacer le planning réel. Le stock amorcé en aval du `after_stage` d'un stage `release` démarre libéré pour ce stage. En tête de son buffer, `qa_status` vaut `released` et `lots_released` n'augmente pas. Le stock amorcé dans `after_stage` ou en amont doit passer les essais. Servez-vous-en pour démarrer une usine avec du stock d'entrepôt libéré par le contrôle qualité. Un amorçage doit tenir dans son buffer ou sa salle. Une réinitialisation, un rechargement ou une restauration amorce de nouveau et démarre un nouveau `run_id` avec des compteurs à zéro.
+
+### Membres du flux et TRS
+
+Les stations d'un flux publient les membres de production, dans les unités de sortie du stage : `good_count` et `scrap_count` comptent des unités de sortie, et `ideal_cycle_time` vaut `cycle_s / emit` en `batch`, `60 / rate_per_min` en `rate` et `dwell_s` en `hold`. Les équipes, les pauses, les arrêts manuels (`run_command` à false) et le `production_effect` des pannes suivent les mêmes règles que sur une station de ligne, et les [formules du TRS](#référence-trs) s'appliquent sans changement, avec des comptes en unités de sortie.
+
+Membres de lot, sur chaque station d'un flux. Les chaînes sont vides et les nombres valent 0 tant que la station ne détient aucun lot. Modbus ignore les chaînes : chaque identifiant a donc un jumeau numérique.
+
+| Membre | Type | Signification |
+| --- | --- | --- |
+| `lot_id` | String | Lot en cours, ou en tête d'un `hold` |
+| `lot_seq` | UInt32 | Jumeau numérique de `lot_id` |
+| `product_code` | String | Produit de ce lot |
+| `product_id` | UInt16 | Jumeau numérique de `product_code` |
+| `lot_count` | UInt32 | Unités de sortie que cette station a émises pour le lot qu'elle traite, cumulées sur tous ses cycles. Chaque lot garde son propre total. Dans un `hold`, c'est la quantité du lot en tête, en unités de sortie |
+| `last_lot_id` | String | Dernier lot clos par la station : plus de travail, de run ni de stock de salle de ce lot ici et rien en amont, même sans unité bonne. Un lot encore ouvert entre deux cycles n'est pas encore le dernier |
+| `last_lot_count` | UInt32 | Unités de sortie émises par la station pour `last_lot_id`, lot entier |
+
+Les stations `hold` ajoutent `lots_held` (UInt32), `units_held`, `oldest_lot_age_h` (heures de séjour réelles dans la salle), `oldest_lot_cured_h` (heures de cure qualifiante), `next_release_h` et `cure_excursion_s` (Double), `cure_in_control` (Boolean) et `lots_flagged` (UInt32, runs signalés encore présents dans la salle). `cure_excursion_s` indique la durée de la perte de maîtrise en cours, sans interruption, pour le run en tête.
+
+Les stages avec `release` ajoutent deux groupes. Les membres de tête de file décrivent le lot en tête du buffer du stage : `qa_lot_id`, `qa_status` (String : `none`, `awaiting`, `pending`, `released`, `rejected`), `qa_status_code` (UInt16 : none 0, pending 1, released 2, rejected 3, awaiting 4, le jumeau Modbus), `lab_tests_total` (UInt16, nombre configuré d'essais s'il y a un lot en tête) et `lab_tests_passed` (UInt16, 0 jusqu'à la décision sur le lot en tête). `awaiting` signifie que le stage qui produit le lot le travaille encore ; `pending` que ses essais de laboratoire sont en revue. Les membres de dernière décision persistent jusqu'à la décision suivante, quel que soit le lot : `last_decided_lot_id`, `last_decision_status` (String), `last_decision_code` (UInt16, mêmes codes), `last_decision_reason` (`none` avant la première décision, puis `passed`, `test_failed` ou `cure_excursion` ; un échec aux essais est prioritaire), `last_decision_time` (Double, secondes simulées) et `last_decision_failed_mask` (UInt32). Le masque porte un bit par essai : le bit i (valeur 2^i) est à 1 quand l'essai i + 1 a échoué, donc 0 signifie que tous ont réussi. `lots_released` et `lots_rejected` (UInt32) comptent les décisions.
+
+Un stage de quai ajoute `trailer_docked` et `loading_open` (UInt16, 1 ou 0) et `shipment_seq` (UInt32, remorques accostées jusqu'ici). Avec des destinations, il ajoute `last_destination` (String), `last_destination_id` (UInt16, base 1) et un UInt32 `shipped_<id>` par destination, l'id en minuscules avec les caractères non alphanumériques remplacés par `_` (`DC-01` devient `shipped_dc_01`). Un modèle ne doit déclarer aucun de ces noms.
+
+Les entrées d'un template peuvent lier ces membres. Une entrée peut lire `good_count`, `lot_count`, `units_held` et les autres membres injectés de tout actif listé dans les `stations` d'un stage, y compris le sien : le `racks_held` d'une salle de cure lie le `units_held` de son maintien, le `cycle_progress` d'une enduiseuse lie son propre `cycle_progress` et le `cases_shipped` d'un compteur de quai lie le `good_count` du poste de quai. Les chaînes comme `lot_id` ne peuvent pas être liées, car les ports d'entrée lisent des nombres.
+
+Les stations `batch` et `rate` publient aussi le cycle qu'elles exécutent, pour qu'un modèle de machine en tire ses phases. `cycle_progress` (Double, de 0 à 1) est la part écoulée d'un cycle `batch`, figée tant que la station est arrêtée ou en pause et égale à 1 tant que sa sortie attend de la place en aval. Sur une station `rate`, c'est la part des `take` unités d'entrée courantes consommées (sur une source, du lot). `cycle_length_s` (Double) est la durée du cycle en secondes à la dérive de cadence et à la variation de cycle actuelles. `cycle_input_units` (Double) est l'entrée qu'un cycle `batch` a prise : moins de `take` pour le dernier colisage partiel d'un lot, et 0 sur une station `rate`. `cycle_input_gap` (Double) est l'entrée qu'un cycle `batch` a prise et qui était elle-même moins qu'un colisage plein : non nul seulement sur le cycle qui consomme en entier un colisage court d'une étape `batch` amont (6 poches sur 12 dans un carton valent 0,5 carton), pour qu'un modèle pèse le contenu réel du carton. L'écart voyage avec la matière et n'est consommé qu'une fois, quelle que soit la route du colisage court. `short_cycles` (UInt32) compte les cycles `batch` terminés avec moins de `take` unités d'entrée parce que le lot était épuisé, à la fin de chaque cycle et quelle que soit la décision qualité ultérieure ; il vaut 0 sur une station `rate` et sur la source, dont les cycles ne sont jamais courts. Les quatre premiers valent 0 tant que la station n'a aucun travail. Les stations `hold` n'en publient aucune. Liez-les à une entrée de modèle par une auto-liaison, comme le font le poste de dispensation, la cuve, les malaxeurs, la découpeuse, la cartonneuse et l'encaisseuse de Kestrel (`cycle_progress: { asset: kettle-01, member: cycle_progress }`). Un modèle ne doit déclarer aucun de ces noms.
+
+Le planificateur Litmus Edge utilise les mêmes définitions de membres injectés que le moteur. L'export des tags inclut les membres de chaque station, selon le protocole. Un modèle de jumeau numérique réunit les membres injectés de toutes ses stations.
+
+Les lots et les compteurs ne sont pas persistés. `miravo status --json` liste un flux avec ses stations et un buffer par stage qui a un buffer d'entrée.
 
 ## Référence TRS
 

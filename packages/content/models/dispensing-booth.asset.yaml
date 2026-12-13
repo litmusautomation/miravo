@@ -1,0 +1,340 @@
+schema_version: "2"
+model:
+  name: dispensing-booth
+  namespace: com.miravo.pharma.dispensing
+  description: "Downflow booth for weighing and kitting powder ingredients."
+
+display:
+  headline: [downflow_velocity, booth_differential_pressure, scale_net_weight]
+
+parameters:
+  design_velocity_mps: { type: float, default: 0.45, min: 0.2, max: 0.8, unit: m/s }
+  design_filter_dp_pa: { type: float, default: 250, min: 100, max: 500, unit: Pa }
+  target_weight_kg: { type: float, default: 20, min: 1, max: 80, unit: kg }
+  tolerance_kg: { type: float, default: 0.2, min: 0.01, max: 2, unit: kg }
+  tare_weight_kg: { type: float, default: 2, min: 0, max: 20, unit: kg }
+  face_area_m2: { type: float, default: 4.3, min: 1, max: 20 }
+  # A kit is portions_per_kit portions of target_weight_kg, weighed one after another.
+  portions_per_kit: { type: int, default: 4, min: 1, max: 100 }
+  # Kit time when the booth runs on its own clock, with no line cycle bound to cycle_progress.
+  cycle_s: { type: float, default: 480, min: 60, max: 86400, unit: s }
+
+inputs:
+  cycle_progress:
+    default: -1
+    unit: pu
+    description: "Share of the current kit weighed, 0 to 1. In a plant flow bind it to this booth's own cycle_progress, so the portions follow the lot's cycle. Unbound (-1) the booth uses its own clock over cycle_s."
+
+methods:
+  Start:
+    description: "Start the downflow fan and weighing cycle."
+    runtime:
+      type: set-members
+      writes:
+        - { member: run_command, value: true }
+    output_arguments:
+      accepted: { data_type: Boolean, description: "True when accepted." }
+  Stop:
+    description: "Stop the fan and weighing cycle."
+    runtime:
+      type: set-members
+      writes:
+        - { member: run_command, value: false }
+    output_arguments:
+      accepted: { data_type: Boolean, description: "True when accepted." }
+  ResetFault:
+    description: "Clear active faults."
+    runtime: { type: clear-faults }
+    output_arguments:
+      accepted: { data_type: Boolean, description: "True when accepted." }
+  Maintain:
+    description: "Replace filters and reset wear."
+    runtime: { type: reset-lifecycle }
+    output_arguments:
+      accepted: { data_type: Boolean, description: "True when accepted." }
+
+members:
+  run_command:
+    kind: variable
+    data_type: Boolean
+    access: readwrite
+    default: true
+  fan_reference:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: m/s
+    eu_range: [0, 1]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: expression
+          expression: "$param.design_velocity_mps"
+  downflow_velocity:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: m/s
+    eu_range: [0, 1]
+    default: 0.45
+    generator:
+      type: slew-rate-limiter
+      rate_up: 0.03
+      rate_down: 0.02
+      initial_value: 0.45
+      input: { member: fan_reference }
+    observation_effects:
+      - { type: white_noise, strength: 0.002 }
+      - { type: quantize, bits: 14 }
+  running:
+    kind: variable
+    data_type: Boolean
+    access: read
+    default: true
+    binding: { type: threshold, member: downflow_velocity, operator: ">", threshold: 0.05 }
+  booth_differential_pressure:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: Pa
+    eu_range: [-50, 10]
+    generator:
+      type: expression
+      expression: "-15 * downflow_velocity / $param.design_velocity_mps"
+    observation_effects:
+      - { type: white_noise, strength: 0.002 }
+      - { type: quantize, bits: 14 }
+      - { type: deadband, absolute: 0.1 }
+  hepa_filter_dp:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: Pa
+    eu_range: [0, 2500]
+    generator:
+      type: expression
+      expression: "$param.design_filter_dp_pa * downflow_velocity / $param.design_velocity_mps"
+    observation_effects:
+      - { type: white_noise, strength: 0.002, scale: 400 }
+      - { type: quantize, bits: 14 }
+      - { type: deadband, absolute: 0.5 }
+  # Fallback clock: the share of cycle_s elapsed. Unused while cycle_progress is bound.
+  kit_clock:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: integrator
+      initial_value: 0
+      gain: "1 / $param.cycle_s"
+      bias_rate: 0
+      min: 0
+      max: 1
+      wrap: true
+      wrap_at: 1
+      input:
+        generator:
+          type: gate
+          enabled_member: run_command
+          disabled_value: 0
+          input:
+            generator: { type: expression, expression: "1" }
+  # Share of the kit weighed: the line's cycle when bound (-1 = unbound), else the booth's own clock.
+  kit_position:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: expression
+      expression: "clamp(1000 * $port.cycle_progress + 1, 0, 1) * max($port.cycle_progress, 0) + (1 - clamp(1000 * $port.cycle_progress + 1, 0, 1)) * kit_clock"
+  # A portion counts once it is weighed and accepted, at 87.5 % of its slot, so the kit's last portion
+  # shows (full count, 100 %) before the line hands the kit over and the cycle position resets.
+  portions_done:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: count
+    eu_range: [0, 100]
+    generator:
+      type: expression
+      expression: "min(floor(kit_position * $param.portions_per_kit + 0.125), $param.portions_per_kit)"
+  # Where the scale is within the current portion: it fills to target over the first 62.5 % of the portion,
+  # holds to 87.5 % and tares at the end.
+  portion_fraction:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: expression
+      expression: "kit_position * $param.portions_per_kit - floor(kit_position * $param.portions_per_kit)"
+  weighing_fraction:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: expression
+          expression: "clamp(portion_fraction / 0.625, 0, 1) * (1 - clamp((portion_fraction - 0.875) * 120, 0, 1))"
+  scale_net_weight:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kg
+    eu_range: [0, 100]
+    generator:
+      type: expression
+      expression: "$param.target_weight_kg * weighing_fraction"
+    observation_effects:
+      - { type: white_noise, strength: 0.0001 }
+      - { type: quantize, bits: 16 }
+  scale_gross_weight:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kg
+    eu_range: [0, 120]
+    generator:
+      type: expression
+      expression: "scale_net_weight + $param.tare_weight_kg"
+    observation_effects:
+      - { type: quantize, bits: 16 }
+  tolerance_margin:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kg
+    eu_range: [-100, 10]
+    generator:
+      type: expression
+      expression: "$param.tolerance_kg - max(scale_net_weight - $param.target_weight_kg, $param.target_weight_kg - scale_net_weight)"
+  within_tolerance:
+    kind: variable
+    data_type: Boolean
+    access: read
+    default: false
+    binding: { type: threshold, member: tolerance_margin, operator: ">", threshold: 0 }
+  # Share of the kit's portions already weighed, in percent.
+  kit_progress:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 100]
+    generator:
+      type: expression
+      expression: "100 * portions_done / $param.portions_per_kit"
+  occupied:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding: { type: threshold, member: downflow_velocity, operator: ">", threshold: 0.05 }
+    default: true
+  lighting_on:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding: { type: threshold, member: downflow_velocity, operator: ">", threshold: 0.05 }
+    default: true
+  powder_exposure:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: expression
+      expression: "0.02 + 0.8 * clamp(1 - downflow_velocity / $param.design_velocity_mps, 0, 1)"
+  # Electrical input: the downflow fan moves face area x velocity of air against the HEPA and pre-filter
+  # pressure drop (150 Pa on top of the HEPA) at 55 % efficiency, plus 0.15 kW of controls and 0.3 kW of
+  # booth lighting while the fan runs. A stopped booth keeps only its controls.
+  power_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 100]
+    generator:
+      type: expression
+      expression: "downflow_velocity * $param.face_area_m2 * (hepa_filter_dp + 150) / 550 + 0.15 + 0.3 * clamp(downflow_velocity / 0.05, 0, 1)"
+      min: 0
+      max: 100
+    observation_effects:
+      - { type: white_noise, strength: 0.003, scale: 5 }
+      - { type: quantize, bits: 14 }
+
+  fault_active:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding: { type: fault-active }
+    default: false
+  health_state:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [healthy, early_wear, degraded, advanced_wear, critical, faulted]
+    binding: { type: health-state }
+    default: healthy
+  lifecycle_stage:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [healthy, early_wear, degraded, advanced_wear, critical]
+    binding: { type: lifecycle-stage }
+    default: healthy
+
+faults:
+  - name: powder_exposure_excursion
+    trigger: { condition: "downflow_velocity > 0.1", rate_per_hour: 0.01 }
+    effects:
+      powder_exposure: { offset: 0.5, duration_s: 300 }
+  - name: filter_loading
+    trigger: { lifecycle_stage: degraded, condition: "downflow_velocity > 0.1", rate_per_hour: 0.2 }
+    precursor:
+      duration_s: 600
+      effects:
+        hepa_filter_dp: { multiplier: 1.1 }
+    effects:
+      hepa_filter_dp: { multiplier: 1.5, duration_s: 1800 }
+      downflow_velocity: { multiplier: 0.8, duration_s: 1800 }
+  - name: fan_failure
+    production_effect: stop
+    trigger: { lifecycle_stage: critical, rate_per_hour: 0.1 }
+    precursor:
+      duration_s: 300
+      effects:
+        hepa_filter_dp: { multiplier: 1.2 }
+    effects:
+      downflow_velocity: { multiplier: 0 }
+
+lifecycle:
+  running_member: running
+  stages:
+    - { name: healthy, duration_hours: [5000, 9000], effects: {} }
+    - name: early_wear
+      duration_hours: [1500, 2500]
+      effects: { hepa_filter_dp: { multiplier: 1.1 } }
+    - name: degraded
+      duration_hours: [700, 1500]
+      effects: { hepa_filter_dp: { multiplier: 1.25 } }
+    - name: advanced_wear
+      duration_hours: [300, 700]
+      effects: { hepa_filter_dp: { multiplier: 1.5 } }
+    - name: critical
+      duration_hours: [200, 500]
+      effects: { hepa_filter_dp: { multiplier: 1.8 } }

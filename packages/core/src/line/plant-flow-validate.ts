@@ -1,0 +1,115 @@
+import type {
+  AssetModel,
+  MemberDataType,
+  MemberDefinition,
+  MiravoTemplate,
+  PlantStage,
+  ValidationIssue,
+} from "@miravo/shared";
+import { MiravoError, NUMERIC_DATA_TYPES } from "@miravo/shared";
+import { plantStationMemberDefs, stationMemberDefs } from "./members.ts";
+import { validateFlow } from "./plant-flow-build.ts";
+
+/** What the checks need of a station's model: its fault names and its members. */
+interface StationModelView {
+  readonly name: string;
+  readonly faults: ReadonlySet<string>;
+  readonly defs: ReadonlyMap<string, MemberDefinition>;
+}
+
+/** Cure control must name faults and an alarm the bound room model really has. */
+export function checkCureControl(stage: PlantStage, model: StationModelView): void {
+  if (stage.mode !== "hold" || !stage.control) return;
+  const where = `cure control of hold '${stage.id}' (model '${model.name}')`;
+  for (const name of stage.control.faults)
+    if (!model.faults.has(name))
+      throw new MiravoError(
+        `${where} watches fault '${name}', which the model does not define.`,
+        `Use one of: ${[...model.faults].join(", ") || "(the model has no faults)"}.`,
+      );
+  const member = stage.control.member;
+  if (member === undefined) return;
+  const type: MemberDataType | undefined = model.defs.get(member)?.dataType;
+  if (type === undefined)
+    throw new MiravoError(
+      `${where} watches member '${member}', which the model does not define.`,
+      "Name a Boolean or numeric alarm member of the room's model.",
+    );
+  if (type !== "Boolean" && !NUMERIC_DATA_TYPES.has(type))
+    throw new MiravoError(
+      `${where} watches member '${member}', a ${type}, which cannot read as an alarm.`,
+      "Name a Boolean or numeric alarm member of the room's model.",
+    );
+}
+
+function viewOf(model: AssetModel): StationModelView {
+  return {
+    name: model.model.name,
+    faults: new Set((model.faults ?? []).map((f) => f.name)),
+    defs: new Map(
+      Object.entries(model.members).map(([name, member]) => [
+        name,
+        {
+          kind: member.kind,
+          dataType: member.data_type,
+          access: member.access,
+          unit: member.unit,
+          euRange: undefined,
+        },
+      ]),
+    ),
+  };
+}
+
+function asIssue(error: unknown): ValidationIssue {
+  if (error instanceof MiravoError)
+    return { severity: "error", message: error.message, fix: error.fix };
+  throw error;
+}
+
+/**
+ * The checks a plant flow gets at startup, run on the parsed models: routes and release order,
+ * seeds that fit, cure control that names real faults and alarms, and station models that do not
+ * already declare a member the engine injects.
+ */
+export function validateTemplateFlows(
+  template: MiravoTemplate,
+  models: ReadonlyMap<string, AssetModel>,
+  templatePath: string,
+): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  const modelOf = new Map<string, string>();
+  for (const area of template.areas)
+    for (const line of area.lines)
+      for (const asset of line.assets) if (asset.id) modelOf.set(asset.id, asset.model);
+  const check = (run: () => void): void => {
+    try {
+      run();
+    } catch (error) {
+      const issue = asIssue(error);
+      issues.push({ ...issue, message: `Template "${templatePath}": ${issue.message}` });
+    }
+  };
+  const stationModel = (id: string): StationModelView | undefined => {
+    const model = models.get(modelOf.get(id) ?? "");
+    return model && viewOf(model);
+  };
+  for (const flow of template.flows ?? []) {
+    check(() => validateFlow(flow));
+    for (const stage of flow.stages)
+      for (const id of stage.stations) {
+        const model = stationModel(id);
+        if (!model) continue;
+        if (stage.mode === "hold" && id === stage.stations[0])
+          check(() => checkCureControl(stage, model));
+        check(() => plantStationMemberDefs(model.defs, stage));
+      }
+  }
+  for (const area of template.areas)
+    for (const line of area.lines)
+      for (const station of line.flow?.stations ?? []) {
+        const model = stationModel(station.asset);
+        if (model) check(() => stationMemberDefs(model.defs));
+      }
+  return issues;
+}

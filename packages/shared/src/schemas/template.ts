@@ -12,6 +12,7 @@ import {
 } from "../constants.ts";
 import { LifecycleMaintenanceSchema } from "./asset-model.ts";
 import { MediumSchema } from "./floor-enums.ts";
+import { checkPlantFlowStations, PlantFlowSchema } from "./plant-flow.ts";
 import { SparkplugTemplateProtocolConfigSchema } from "./sparkplug.ts";
 
 const UNS_PATH_IDENTIFIER_MESSAGE =
@@ -39,6 +40,20 @@ const InputBindingSchema = z
   })
   .strict();
 
+/**
+ * One binding, or 2-64 bindings whose numeric values the port sums each substep (a main meter
+ * reading its sub-meters).
+ */
+const InputBindingsSchema = z.union([
+  InputBindingSchema,
+  z.array(InputBindingSchema).min(2).max(64),
+]);
+
+/** The bindings of one port as a list: a single binding is a list of one. */
+function bindingList<T>(bindings: T | readonly T[]): readonly T[] {
+  return Array.isArray(bindings) ? bindings : [bindings as T];
+}
+
 /** Physical connection the simulation does not bind: a pipe between two explicit asset ids. */
 const PipeSchema = z
   .object({
@@ -59,11 +74,11 @@ const AssetAssignmentSchema = z
     /** Runtime parameter overrides. Numeric-only because generator math is numeric. */
     parameters: z.record(z.string(), z.number()).optional(),
     /**
-     * Cross-asset input bindings: model input port -> source asset member. With count > 1
-     * every spawned asset gets the same binding.
+     * Cross-asset input bindings: model input port -> source asset member, or a list of them
+     * that the port sums. With count > 1 every spawned asset gets the same bindings.
      */
     inputs: z
-      .record(z.string().regex(IDENTIFIER_REGEX, UNS_PATH_IDENTIFIER_MESSAGE), InputBindingSchema)
+      .record(z.string().regex(IDENTIFIER_REGEX, UNS_PATH_IDENTIFIER_MESSAGE), InputBindingsSchema)
       .optional(),
     /**
      * How the console shows these assets: `name` is the label people read (needs an explicit
@@ -377,6 +392,8 @@ const MiravoTemplateSchema = z
     pipes: z.array(PipeSchema).optional(),
     protocols: ProtocolsConfigSchema.optional(),
     shifts: ShiftsSchema.optional(),
+    /** Material flows across areas and lines, with lots (opt-in; line `flow` stays as it is). */
+    flows: z.array(PlantFlowSchema).optional(),
     settings: SettingsSchema.optional(),
   })
   .strict()
@@ -454,6 +471,7 @@ const MiravoTemplateSchema = z
       }
       pipeKeys.add(key);
     });
+    checkPlantFlowStations(template, ids, stations, ctx);
     for (const rule of template.shifts?.changeovers ?? []) {
       if (!stations.has(rule.station))
         ctx.addIssue({
@@ -506,8 +524,10 @@ function resolveTemplateLimits(template: {
 export {
   AreaSchema,
   AssetAssignmentSchema,
+  bindingList,
   FlatNamespaceSchema,
   InputBindingSchema,
+  InputBindingsSchema,
   ISA95NamespaceSchema,
   LineSchema,
   MiravoTemplateSchema,

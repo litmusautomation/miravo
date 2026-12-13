@@ -79,6 +79,10 @@ inputs:
   duty_compressor_stage:
     default: 0
     description: "compressor_stage of the duty chiller this unit backs up. Only read when standby_unit is 1: while the duty compressor stage is 0 (stopped, tripped, faulted) the standby takes the full load; at 1 or more it idles. Unbound, a standby unit carries the load like a duty unit."
+  load_demand_kw:
+    default: -1
+    unit: kW
+    description: "Cooling the consumers on this unit's loop draw (kW). Bind it per template to each consumer's cooling duty; the unit sums a list of bindings and carries that load as a share of its cooling_capacity_kw. Unbound (-1) it carries the base_load_pu demand of the loop (load_factor with its swing and wander)."
   condenser_entering_temp_c:
     default: 35
     unit: degC
@@ -631,8 +635,8 @@ members:
     default: "stopped"
 
   # --- Cooling load and regulation (declared last; read one tick late) ---
-  # Load this unit carries, as a fraction of rated capacity: the loop demand
-  # (base_load_pu, declared last) times the N+1 share. A duty unit takes it all;
+  # Load this unit carries, as a fraction of rated capacity: the loop demand (the bound
+  # load_demand_kw, or base_load_pu, declared last, when unbound) times the N+1 share. A duty unit takes it all;
   # a standby unit takes none while the duty compressor stage is >= 1.
   cooling_load_pu:
     kind: variable
@@ -643,7 +647,7 @@ members:
     default: 0.5
     generator:
       type: expression
-      expression: "$prev.base_load_pu * (1 - $param.standby_unit * min(1, $port.duty_compressor_stage))"
+      expression: "(clamp($port.load_demand_kw + 1, 0, 1) * max($port.load_demand_kw, 0) / $param.cooling_capacity_kw + (1 - clamp($port.load_demand_kw + 1, 0, 1)) * $prev.base_load_pu) * (1 - $param.standby_unit * min(1, $port.duty_compressor_stage))"
       min: 0
       max: 2
 

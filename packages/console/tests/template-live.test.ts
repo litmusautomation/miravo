@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { ModelSchema } from "@miravo/shared";
-import { summarizeTemplateLive } from "../src/lib/template-live";
+import { summarizeTemplateLive, withSnapshotValues } from "../src/lib/template-live";
 
 const pump = {
   name: "pump",
@@ -52,13 +52,13 @@ describe("summarizeTemplateLive", () => {
     ]);
     expect(live.areas.map((a) => [a.name, a.rows.map((r) => [r.id, r.state, r.reading])])).toEqual([
       [
-        "transfer",
+        "Transfer",
         [
           ["p1", "running", "773 rpm"],
           ["p2", "stopped", null],
         ],
       ],
-      ["utilities", [["p3", "fault", null]]],
+      ["Utilities", [["p3", "fault", null]]],
     ]);
   });
 
@@ -90,6 +90,44 @@ describe("summarizeTemplateLive", () => {
     ]);
   });
 
+  test("a plant flow line shows shipped, stopped and faulted, with no yield across its unlike units", () => {
+    const live = summarizeTemplateLive({
+      assetIds: ["cutter", "dock"],
+      assets: [asset("cutter"), asset("dock")],
+      lines: [
+        {
+          line: "patch",
+          stations: [
+            { id: "cutter", state: "running", good: 900, scrap: 57 },
+            { id: "dock", state: "off_shift", good: 237, scrap: 0 },
+          ],
+          buffers: [],
+        },
+      ],
+      memberValues: values({ cutter: { lot_id: "KP-000001" }, dock: { lot_id: "" } }),
+      schemas,
+    });
+    expect(live.kpis).toEqual([
+      { label: "Shipped", value: "237" },
+      { label: "Stopped", value: "1" },
+      { label: "Faulted", value: "0" },
+    ]);
+  });
+
+  test("areas whose ids format to the same title stay separate", () => {
+    const live = summarizeTemplateLive({
+      assetIds: ["p1", "p2"],
+      assets: [asset("p1", [], "building-services"), asset("p2", [], "building_services")],
+      lines: [],
+      memberValues: values({}),
+      schemas,
+    });
+    expect(live.areas.map((a) => [a.name, a.rows.map((r) => r.id)])).toEqual([
+      ["Building Services", ["p1"]],
+      ["Building Services", ["p2"]],
+    ]);
+  });
+
   test("availability_state wins over run_command, and a fault wins over both", () => {
     const live = summarizeTemplateLive({
       assetIds: ["p1", "p2"],
@@ -102,5 +140,70 @@ describe("summarizeTemplateLive", () => {
       schemas,
     });
     expect(live.areas[0]?.rows.map((r) => r.state)).toEqual(["filling", "fault"]);
+  });
+
+  test("a flow-line station stopped by a command counts as stopped, not online", () => {
+    const live = summarizeTemplateLive({
+      assetIds: ["a", "b"],
+      assets: [asset("a"), asset("b")],
+      lines: [],
+      memberValues: values({ a: { availability_state: "down_planned" }, b: { run_command: 1 } }),
+      schemas,
+    });
+    expect(live.kpis.slice(0, 2)).toEqual([
+      { label: "Online", value: "1" },
+      { label: "Stopped", value: "1" },
+    ]);
+  });
+
+  test("rows are named by the display name, else the asset's own segment without the template prefix", () => {
+    const live = summarizeTemplateLive({
+      assetIds: ["kestrel-pump-001", "kestrel-pump-002"],
+      assets: [
+        {
+          ...asset("kestrel-pump-001"),
+          browsePath: ["acme", "plant", "transfer", "line-1", "pump-001"],
+        },
+        {
+          ...asset("kestrel-pump-002"),
+          browsePath: ["acme", "plant", "transfer", "line-1", "pump-002"],
+        },
+      ],
+      lines: [],
+      memberValues: values({}),
+      names: new Map([["kestrel-pump-002", "Feed pump"]]),
+      schemas,
+    });
+    expect(live.areas[0]?.rows.map((r) => r.name)).toEqual(["Pump 001", "Feed pump"]);
+  });
+});
+
+describe("withSnapshotValues", () => {
+  test("keeps snapshot values the tick deltas never touched, and lets deltas win", () => {
+    const merged = withSnapshotValues(values({ p1: { run_command: 1 } }), [
+      {
+        id: "p1",
+        members: [
+          {
+            name: "availability_state",
+            value: "stopped",
+            quality: "good",
+            unit: null,
+            kind: "variable",
+            dataType: "String",
+          },
+          {
+            name: "run_command",
+            value: 0,
+            quality: "good",
+            unit: null,
+            kind: "variable",
+            dataType: "Boolean",
+          },
+        ],
+      },
+    ]);
+    expect(merged.get("p1")?.get("availability_state")?.value).toBe("stopped");
+    expect(merged.get("p1")?.get("run_command")?.value).toBe(1);
   });
 });

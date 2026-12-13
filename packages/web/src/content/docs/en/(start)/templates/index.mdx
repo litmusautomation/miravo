@@ -1,6 +1,6 @@
 ---
 title: "Templates"
-description: "Ask your agent to start one of six built-in plants, from a machining line to a pharma cleanroom."
+description: "Ask your agent to start one of seven built-in plants, from a machining line to a pharma patch plant."
 icon: Factory
 ---
 
@@ -38,6 +38,9 @@ To start a template yourself, run `miravo start -t <name>` with a name from the 
   <Card title="Pharma Cleanroom" href="/docs/templates/pharma-cleanroom">
     Test alarms for room pressure and particle counts when a door stays open.
   </Card>
+  <Card title="ProveIt Kestrel Pharma" href="/docs/templates/proveit-kestrel-pharma">
+    Follow a gel batch from coating through curing and QA release to the dock.
+  </Card>
 </Cards>
 
 ## Template comparison
@@ -50,6 +53,7 @@ To start a template yourself, run `miravo start -t <name>` with a name from the 
 | `backup-power` | 11 | Start a standby generator |
 | `district-heating` | 12 | Boiler fault at two substations |
 | `pharma-cleanroom` | 12 | Grade B pressure alarm |
+| `proveit-kestrel-pharma` | 28 | Coater stop past the 4 h pot life |
 
 <Callout>
   `smart-factory` is the default. To switch without restarting, use **Unload** on

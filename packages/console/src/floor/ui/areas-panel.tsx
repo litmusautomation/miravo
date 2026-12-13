@@ -3,7 +3,7 @@ import { useEngineStore } from "@/stores/engine-store";
 import type { FloorThing } from "../layouts/layout";
 import type { AssetStatus, Lamp } from "../runtime";
 import { Section } from "./asset-panel";
-import { stateLabel } from "./state-tone";
+import { isStoppedState, stateLabel } from "./state-tone";
 import { Kpi, StatusRow } from "./status-kit";
 
 const LAMP_TONE: Readonly<Record<Lamp, StatusPillTone>> = {
@@ -42,7 +42,7 @@ function AreasPanel({
   const memberValues = useEngineStore((s) => s.memberValues);
   const rows = things.map((t) => ({ thing: t, status: status(t.key) }));
   const faulted = rows.filter((r) => r.status[1] === "r").length;
-  const stopped = rows.filter((r) => r.status[0] === "stopped").length;
+  const stopped = rows.filter((r) => r.status[1] !== "r" && isStoppedState(r.status[0])).length;
   const online = rows.length - faulted - stopped;
   const levels = things.flatMap((t) => {
     const v = memberValues.get(t.assetId)?.get("level_percent")?.value;
@@ -71,12 +71,16 @@ function AreasPanel({
           <ul className="-mx-2 flex flex-col">
             {rows
               .filter((r) => (r.thing.area ?? "") === area)
-              .map(({ thing, status: [label, lamp] }) => (
+              .map(({ thing, status: [label, lamp, quality] }) => (
                 <StatusRow
                   key={thing.key}
                   tone={LAMP_TONE[lamp]}
                   name={thing.name}
-                  note={stateLabel(label)}
+                  note={
+                    quality
+                      ? `${stateLabel(label)} · ${quality.map(stateLabel).join(", ")}`
+                      : stateLabel(label)
+                  }
                   onSelect={() => onSelect(thing.key)}
                 />
               ))}

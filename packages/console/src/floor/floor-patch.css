@@ -1,0 +1,221 @@
+/* Kestrel patch plant: hall floor, product, web and lot colours. */
+.floor-scene .sf-pipe[data-medium="gel"],
+.floor-scene .sf-glint[data-medium="gel"] {
+  --m: color-mix(in srgb, var(--chart-1) 45%, #c9c2ad);
+}
+.floor-scene .sf-pipe[data-medium="gas"],
+.floor-scene .sf-glint[data-medium="gas"] {
+  --m: var(--chart-1);
+}
+.floor-scene .pf-clean .iso-top {
+  fill: #151a1d;
+}
+.floor-scene .pf-room .iso-top {
+  fill: #12171a;
+}
+.floor-scene .pf-gown {
+  --anatomy-paper: #687176;
+  --anatomy-top: #8d969b;
+  --anatomy-shade-0: #5c6569;
+  --anatomy-shade-1: #687176;
+  --anatomy-shade-2: #737c81;
+  --anatomy-shade-3: #7e878c;
+  --anatomy-hi: #c3cbd0;
+}
+.floor-scene .pf-hood {
+  --anatomy-paper: #355062;
+  --anatomy-top: #4a6f8a;
+  --anatomy-shade-0: #2e4657;
+  --anatomy-shade-1: #355062;
+  --anatomy-shade-2: #3c5a6e;
+  --anatomy-shade-3: #43647a;
+}
+.floor-scene .pf-film,
+.floor-scene .pf-wound,
+.floor-scene .pf-liner {
+  --anatomy-paper: #5c584e;
+  --anatomy-top: #8a8576;
+  --anatomy-shade-0: #4f4c43;
+  --anatomy-shade-1: #5c584e;
+  --anatomy-shade-2: #696459;
+  --anatomy-shade-3: #767164;
+  --anatomy-hi: #b9b3a1;
+}
+.floor-scene .pf-liner {
+  --anatomy-paper: #47525b;
+  --anatomy-top: #6c7a86;
+  --anatomy-shade-0: #3e4850;
+  --anatomy-shade-1: #47525b;
+  --anatomy-shade-2: #505d66;
+  --anatomy-shade-3: #596771;
+}
+.floor-scene .pf-tote {
+  --anatomy-paper: #283944;
+  --anatomy-top: #3d5566;
+  --anatomy-shade-0: #22313b;
+  --anatomy-shade-1: #283944;
+  --anatomy-shade-2: #2e414e;
+  --anatomy-shade-3: #344a58;
+}
+.floor-scene .pf-case,
+.floor-scene .pf-carton,
+.floor-scene .pf-blank {
+  --anatomy-paper: #5a4a36;
+  --anatomy-top: #8a7356;
+  --anatomy-shade-0: #4d3f2e;
+  --anatomy-shade-1: #5a4a36;
+  --anatomy-shade-2: #67553e;
+  --anatomy-shade-3: #746046;
+  --anatomy-hi: #b49a77;
+}
+.floor-scene .pf-carton {
+  --anatomy-paper: #61686c;
+  --anatomy-top: #9aa1a6;
+  --anatomy-shade-1: #61686c;
+  --anatomy-shade-2: #6c7478;
+  --anatomy-shade-3: #788084;
+}
+.floor-scene [data-s="jam"] .pf-blank {
+  --anatomy-top: var(--warning);
+}
+.floor-scene .pf-trailer {
+  --anatomy-paper: #282e33;
+  --anatomy-top: #3a4146;
+  --anatomy-shade-0: #22282c;
+  --anatomy-shade-1: #282e33;
+  --anatomy-shade-2: #2e353a;
+  --anatomy-shade-3: #343c41;
+}
+.floor-scene .pf-glass {
+  opacity: 0.6;
+}
+.floor-scene .pf-sight {
+  fill: none;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke: color-mix(in srgb, var(--chart-3) 70%, #9fb1ba);
+}
+.floor-scene .pf-sight[data-medium="gel"] {
+  stroke: color-mix(in srgb, var(--chart-1) 50%, #c9c2ad);
+}
+.floor-scene .pf-downflow {
+  fill: none;
+  stroke: color-mix(in srgb, var(--info) 60%, #9fb1ba);
+  stroke-width: 0.45;
+  opacity: 0.7;
+}
+.floor-scene .pf-dust {
+  fill: #d8d2c0;
+}
+.floor-scene .pf-film-web {
+  fill: #6f6a5c;
+  opacity: 0.9;
+}
+.floor-scene .pf-coat-web {
+  fill: color-mix(in srgb, var(--chart-1) 35%, #8c8573);
+}
+.floor-scene .pf-web-marks {
+  fill: none;
+  stroke: #2a2b27;
+  stroke-width: 0.35;
+}
+.floor-scene .pf-streak {
+  fill: none;
+  stroke: #1d1c18;
+  stroke-width: 0.9;
+}
+.floor-scene .pf-heater {
+  fill: var(--chart-2);
+  opacity: 0;
+  filter: drop-shadow(0 0 1px var(--chart-2));
+}
+.floor-scene .pf-cable {
+  fill: none;
+  stroke: #8d969c;
+  stroke-width: 0.6;
+  stroke-linejoin: round;
+}
+.floor-scene .pf-door {
+  fill: #2b3237;
+  stroke: #56626a;
+  stroke-width: 0.4;
+}
+.floor-scene .pf-tag:not([data-fam]) {
+  display: none;
+}
+.floor-scene .pf-tag[data-fam="0"] {
+  --anatomy-top: var(--chart-3);
+}
+.floor-scene .pf-tag[data-fam="1"] {
+  --anatomy-top: color-mix(in srgb, var(--chart-3) 50%, var(--chart-4));
+}
+.floor-scene .pf-tag[data-fam="2"] {
+  --anatomy-top: var(--chart-4);
+}
+.floor-scene .pf-tag[data-fam="3"] {
+  --anatomy-top: var(--chart-5);
+}
+.floor-scene .pf-tag[data-fam="4"] {
+  --anatomy-top: var(--chart-1);
+}
+.floor-scene .pf-tag[data-fam="5"] {
+  --anatomy-top: color-mix(in srgb, var(--chart-1) 45%, var(--chart-5));
+}
+.floor-scene .pf-jaw[data-s="hot"] {
+  --anatomy-top: var(--warning);
+}
+.floor-scene [data-printer][data-s="fault"] {
+  filter: drop-shadow(0 0 1.5px var(--destructive));
+}
+.floor-scene .pf-chip {
+  fill: #c9c2ad;
+}
+.floor-scene .pf-led {
+  fill: #2b241a;
+}
+.floor-scene .pf-led[data-on] {
+  fill: var(--chart-2);
+  filter: drop-shadow(0 0 1px var(--chart-2));
+}
+.floor-scene .pf-uv {
+  fill: none;
+  stroke: color-mix(in srgb, var(--chart-5) 70%, #ffffff);
+  stroke-width: 1.2;
+  filter: drop-shadow(0 0 1.2px var(--chart-5));
+}
+.floor-scene [data-ro][data-s="foul"] {
+  --anatomy-top: #6b5f3e;
+  --anatomy-shade-3: #574d33;
+}
+.floor-scene .pf-rain {
+  fill: color-mix(in srgb, var(--info) 60%, #ffffff);
+}
+.floor-scene .pf-qa[data-s="pending"],
+.floor-scene .pf-qa[data-s="awaiting"] {
+  --anatomy-top: var(--warning);
+  filter: drop-shadow(0 0 1.5px var(--warning));
+}
+.floor-scene .pf-qa[data-s="released"] {
+  --anatomy-top: var(--success);
+  filter: drop-shadow(0 0 1.5px var(--success));
+}
+.floor-scene .pf-qa[data-s="rejected"] {
+  --anatomy-top: var(--destructive);
+  filter: drop-shadow(0 0 1.5px var(--destructive));
+}
+.floor-scene .pf-curtain {
+  fill: #20262a;
+  stroke: #3d464c;
+  stroke-width: 0.3;
+}
+.floor-scene .pf-docklight {
+  fill: #2b2a22;
+}
+.floor-scene .pf-docklight[data-on] {
+  fill: #e8dcae;
+  filter: drop-shadow(0 0 2px #e8dcae);
+}
+.floor-scene .pf-stream {
+  fill: #c9c2ad;
+  opacity: 0.85;
+}

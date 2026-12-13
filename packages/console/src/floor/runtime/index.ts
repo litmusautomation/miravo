@@ -1,4 +1,4 @@
-import { $$, assetAt as hitTest, RUNTIME_NODE } from "./dom";
+import { $$, assetAt as hitTest, RUNTIME_NODE, setAttr } from "./dom";
 import { createIntro } from "./intro";
 import type { FloorScene } from "./scene";
 import type { AssetStatus } from "./status";
@@ -76,6 +76,7 @@ export function createFloorRuntime<Ids>(
     const sdt = paused ? 0 : dt;
     clock += sdt;
     pausedFor = paused ? pausedFor + dt : 0;
+    setAttr(svg, "data-frozen", paused ? "" : null);
     if (!intro.done() || pausedFor < PAUSE_SETTLE_S)
       parts.draw({ dt, sdt, t: clock, still: scene.reducedMotion(), introDone: intro.done() });
     view.step(dt);

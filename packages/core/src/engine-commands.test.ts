@@ -575,6 +575,20 @@ describe("engine.execute() — triggerFault / clearFault", () => {
     expect(result.data).toEqual({ fault: "cavitation", durationSeconds: 180, timeMultiplier: 10 });
   });
 
+  test("a second immediate trigger of an active fault says it changed nothing", async () => {
+    const engine = createTestEngine();
+    const trigger = { type: "triggerFault", assetId: "pump-001", fault: "cavitation" } as const;
+
+    const first = await engine.execute(trigger);
+    const second = await engine.execute(trigger);
+
+    expect(first.message).toBe('Triggered fault "cavitation" on asset "pump-001".');
+    expect(second.success).toBe(true);
+    expect(second.message).toBe(
+      'Fault "cavitation" on asset "pump-001" is already active; unchanged.',
+    );
+  });
+
   test("fails for nonexistent fault", async () => {
     const engine = createTestEngine();
 

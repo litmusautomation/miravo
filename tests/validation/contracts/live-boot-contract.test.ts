@@ -220,6 +220,133 @@ const LIVE_BOOT_CASES: readonly LiveBootCase[] = [
       expect(getNumber(graph, assetId, "differential_pressure_bar")).toBeGreaterThan(1);
     },
   },
+  {
+    name: "rotary-die-cutter",
+    path: modelPath("rotary-die-cutter"),
+    assertBootState(graph, assetId) {
+      expect(getBoolean(graph, assetId, "running")).toBe(true);
+      expect(getNumber(graph, assetId, "web_speed")).toBeGreaterThan(49);
+      expect(getNumber(graph, assetId, "cuts_per_min")).toBeGreaterThan(330);
+      expect(getNumber(graph, assetId, "unwind_diameter_mm")).toBeGreaterThan(800);
+    },
+  },
+  {
+    name: "pouching-machine",
+    path: modelPath("pouching-machine"),
+    assertBootState(graph, assetId) {
+      expect(getBoolean(graph, assetId, "running")).toBe(true);
+      expect(getNumber(graph, assetId, "pouches_per_min")).toBeGreaterThan(330);
+      expect(getNumber(graph, assetId, "seal_jaw_1_temp")).toBeGreaterThan(175);
+    },
+  },
+  {
+    name: "cartoner",
+    path: modelPath("cartoner"),
+    assertBootState(graph, assetId) {
+      expect(getBoolean(graph, assetId, "running")).toBe(true);
+      expect(getNumber(graph, assetId, "cartons_per_min")).toBeGreaterThan(27);
+      expect(getNumber(graph, assetId, "carton_weight_g")).toBeGreaterThan(40);
+    },
+  },
+  {
+    name: "case-packer",
+    path: modelPath("case-packer"),
+    assertBootState(graph, assetId) {
+      expect(getBoolean(graph, assetId, "running")).toBe(true);
+      expect(getNumber(graph, assetId, "cases_per_min")).toBeGreaterThan(2.7);
+      expect(getNumber(graph, assetId, "air_supply_bar")).toBeGreaterThan(6);
+    },
+  },
+  {
+    name: "dispensing-booth",
+    path: modelPath("dispensing-booth"),
+    assertBootState(graph, assetId) {
+      expect(getBoolean(graph, assetId, "running")).toBe(true);
+      expect(getNumber(graph, assetId, "downflow_velocity")).toBeGreaterThan(0.4);
+    },
+  },
+  {
+    name: "process-kettle",
+    path: modelPath("process-kettle"),
+    assertBootState(graph, assetId) {
+      expect(getBoolean(graph, assetId, "running")).toBe(true);
+      expect(getNumber(graph, assetId, "agitator_speed")).toBeGreaterThan(70);
+    },
+  },
+  {
+    name: "vacuum-planetary-mixer",
+    path: modelPath("vacuum-planetary-mixer"),
+    assertBootState(graph, assetId) {
+      expect(getBoolean(graph, assetId, "running")).toBe(true);
+      expect(getNumber(graph, assetId, "planetary_speed")).toBeGreaterThan(40);
+    },
+  },
+  {
+    name: "slot-die-coater",
+    path: modelPath("slot-die-coater"),
+    assertBootState(graph, assetId) {
+      expect(getBoolean(graph, assetId, "running")).toBe(true);
+      expect(getNumber(graph, assetId, "line_speed")).toBeGreaterThan(19);
+    },
+  },
+  {
+    name: "curing-room",
+    path: modelPath("curing-room"),
+    assertBootState(graph, assetId) {
+      expect(getBoolean(graph, assetId, "running")).toBe(true);
+      expect(getString(graph, assetId, "availability_state")).toBe("running");
+      expect(getNumber(graph, assetId, "room_temperature")).toBeGreaterThan(29);
+      expect(getNumber(graph, assetId, "heater_command_pct")).toBeGreaterThan(5);
+      expect(getBoolean(graph, assetId, "circulation_fan_running")).toBe(true);
+    },
+  },
+  {
+    name: "purified-water-system",
+    path: modelPath("purified-water-system"),
+    assertBootState(graph, assetId) {
+      expect(getBoolean(graph, assetId, "running")).toBe(true);
+      expect(getString(graph, assetId, "availability_state")).toBe("running");
+      expect(getNumber(graph, assetId, "loop_velocity_ms")).toBeGreaterThan(1);
+      expect(getNumber(graph, assetId, "conductivity_uscm")).toBeLessThan(1.3);
+      expect(getNumber(graph, assetId, "toc_ppb")).toBeLessThan(500);
+    },
+  },
+  {
+    name: "utility-meter",
+    path: modelPath("utility-meter"),
+    assertBootState(graph, assetId) {
+      expect(getNumber(graph, assetId, "power_kw")).toBeGreaterThan(10);
+      expect(getNumber(graph, assetId, "power_factor")).toBeGreaterThan(0.8);
+    },
+  },
+  {
+    name: "weather-station",
+    path: modelPath("weather-station"),
+    assertBootState(graph, assetId) {
+      expect(getNumber(graph, assetId, "barometric_pressure_mbar")).toBeGreaterThan(1000);
+      expect(getNumber(graph, assetId, "wind_speed_ms")).toBeGreaterThan(0);
+      expect(getNumber(graph, assetId, "relative_humidity")).toBeGreaterThan(20);
+    },
+  },
+  {
+    name: "dock-counter",
+    path: modelPath("dock-counter"),
+    assertBootState(graph, assetId) {
+      expect(getBoolean(graph, assetId, "trailer_present")).toBe(true);
+      expect(getBoolean(graph, assetId, "door_open")).toBe(true);
+      expect(getBoolean(graph, assetId, "dock_light_on")).toBe(true);
+    },
+  },
+  {
+    name: "compressed-air-system",
+    path: modelPath("compressed-air-system"),
+    assertBootState(graph, assetId) {
+      expect(getNumber(graph, assetId, "header_pressure")).toBeGreaterThan(8);
+      expect(getNumber(graph, assetId, "header_pressure")).toBeLessThan(8.5);
+      expect(getNumber(graph, assetId, "dew_point_degc")).toBeLessThan(5);
+      expect(getString(graph, assetId, "health_state")).toBe("normal");
+    },
+  },
 ];
 
 const STANDBY_BOOT_CASES: readonly LiveBootCase[] = [

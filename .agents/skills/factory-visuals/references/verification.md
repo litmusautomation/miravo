@@ -19,7 +19,7 @@ Prints one JSON report per probe and exits 1 if any reports a problem. `all` is 
 
 | Probe | Proves | Typical cause of a failure |
 |---|---|---|
-| `ready` | every engine asset of the template has a `[data-asset]` group and an alarm halo; no notice instead of the floor | resolver returned null, an asset left out of the scene, a machine drawn with `Markup` instead of `AssetMarkup` |
+| `ready` | every engine asset of the template has a `[data-asset]` group and an alarm halo; every gauge has a rule driving it (no `[data-unwired]` needle or bar); no notice instead of the floor | resolver returned null, an asset left out of the scene, a machine drawn with `Markup` instead of `AssetMarkup`, a dial or HMI bar drawn with no driver behind it |
 | `origin` | no displayed empty path or unplaced particle (they stretch bounds); lists suspects near a layer origin | particle created visible before its first placement; effect path rendered with `d=""` outside `.floor-scene` rules |
 | `fly` | fly-to lands each asset centred and unclipped | wrong `plan`, stray geometry inflating bounds, bbox not mapped through a shifted group |
 | `overflow` | no sideways page scroll with nothing and with each asset selected | long names or values in the inspector, grid tracks without `minmax(0,1fr)` |

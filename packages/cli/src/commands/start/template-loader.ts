@@ -7,10 +7,7 @@ import {
   loadTemplate as loadTemplateAsync,
   parseAssetModelText,
   parseTemplateText,
-  stationMemberDefs,
-  validateTemplateInputs,
-  validateTemplateLifecycle,
-  validateTemplateParameters,
+  validateTemplateModels,
 } from "@miravo/core";
 import type {
   AssetModel,
@@ -192,13 +189,6 @@ export function createRuntimeTemplateLoader(
       const allAssetIds: string[] = [];
       assertNoAssetClashes(template, written, runtime);
       runtime.lines.validate(template);
-      for (const area of template.areas)
-        for (const line of area.lines)
-          for (const station of line.flow?.stations ?? []) {
-            const assignment = line.assets.find((a) => a.id === station.asset);
-            const model = assignment && runtime.getModel(assignment.model);
-            if (model) stationMemberDefs(model.memberDefs);
-          }
       runtime.lines.configure(template);
 
       runtime.setTemplateRandomFaults(templateId, template.settings?.random_faults ?? true);
@@ -437,11 +427,9 @@ function assertTemplateAssignments(
     const { path, content } = loadModelSync(name, modelRoots);
     models.set(name, parseAssetModelText(content, path, { maxMembersPerModel }));
   }
-  const errors = [
-    ...validateTemplateParameters(template, models, templatePath),
-    ...validateTemplateInputs(template, models, templatePath),
-    ...validateTemplateLifecycle(template, models, templatePath),
-  ].filter((issue) => issue.severity === "error");
+  const errors = validateTemplateModels(template, models, templatePath).filter(
+    (issue) => issue.severity === "error",
+  );
   const [first] = errors;
   if (first)
     throw new MiravoError(first.message, first.fix ?? "Fix the template and load it again.");

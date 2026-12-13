@@ -1,0 +1,96 @@
+---
+title: "Enduiseuse à filière fente"
+description: "Testez le grammage, la tension de bande et le bobinage sur une ligne d'enduction à filière fente."
+icon: Layers
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+L'enduiseuse applique un revêtement à travers une filière fente à la vitesse de ligne, contrecolle la bande et la bobine. Elle mesure le grammage, la tension de bande et la position du bord. Elle compte aussi l'avancement des bobines et des racks. L'avancement des racks se met en pause quand la ligne est à l'arrêt.
+
+## Test du modèle
+
+Demandez à votre agent de lancer le test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance une usine vide, ajoute une enduiseuse à filière fente et déclenche une rupture de bande. Montre-moi la vitesse de ligne, la durée d'arrêt de la ligne et ce que fait l'avancement de la bobine pendant l'arrêt.
+```
+
+</div>
+
+Pour faire le test vous-même, [installez Miravo](/fr/docs#installer-miravo-vous-même) et lancez ces commandes dans un terminal quand le simulateur est à l'arrêt.
+
+```bash
+miravo start -t none -d
+miravo spawn slot-die-coater --id coater-001
+miravo inject coater-001 web_break
+```
+
+Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `coater-001`. Pour annuler le défaut, ajoutez `--clear` à la commande `miravo inject`.
+
+## Mesures et états
+
+| Valeur | Unité |
+| --- | --- |
+| Commande et état de marche | Booléen |
+| Consigne et vitesse de ligne | m/min |
+| Tension de dévidage et tension de bobinage | N |
+| Consigne et grammage mesuré | g/m² |
+| Sortie de régulation du grammage | % |
+| Entrefer de la filière | mm |
+| Vitesse de la pompe de gel | tr/min |
+| Pression de la pompe de gel et pression du rouleau de contrecollage | bar |
+| Température de la bande | °C |
+| Position du bord | mm |
+| Avancement de la bobine et diamètre de la bobine | pu, mm |
+| Avancement du rack | % |
+| Puissance électrique | kW |
+| Demande d'air | cfm |
+| Étape d'usure, santé et disponibilité | États |
+| Indicateur, nombre et code de défaut | Booléen, nombre, texte |
+
+## Modes de panne
+
+- Strie de filière. Peut survenir pendant que la ligne tourne. La variation du grammage augmente de 6 points pendant 15 minutes.
+- Rupture de bande. Peut survenir pendant que la ligne tourne. La vitesse de ligne tombe à zéro pendant cinq minutes.
+- Dérive de tension. Peut survenir à l'étape dégradée, pendant que la ligne tourne. La tension de dévidage augmente de 30 % et le bord se déplace de 2 mm pendant 30 minutes. Le bord bouge avant que la tension ne monte.
+- Panne d'entraînement. Peut survenir à l'étape critique. La vitesse de ligne tombe à zéro.
+
+## Usure et maintenance
+
+L'usure progresse uniquement pendant que la ligne tourne. Le grammage mesuré affiche des valeurs trop hautes à mesure que la ligne vieillit.
+
+| Étape | Durée (h) | Effet sur le grammage mesuré |
+| --- | --- | --- |
+| Saine | 5 000 à 9 000 | Aucun |
+| Usure précoce | 1 500 à 2 500 | Décalage de +1 |
+| Dégradée | 700 à 1 500 | Décalage de +2 |
+| Usure avancée | 300 à 700 | Décalage de +4 |
+| Critique | 200 à 500 | Décalage de +6 |
+
+`Maintain` entretient la ligne et remet l'usure à zéro.
+
+## Raccordements et réglages
+
+Dans un flux d'usine, liez `cycle_progress` au `cycle_progress` de l'enduiseuse elle-même. La position du rack et de la bobine suit alors le cycle d'enduction du flux, quelle que soit la vitesse de bande affichée : elle repart à chaque cycle et reste à 99,9 % tant qu'un rack terminé attend le poste suivant. Réglez le `cycle_s` du flux sur dix bobines de bande à la vitesse de ligne, pour que le bobinage corresponde au cycle (Kestrel : 4 275 m à 42 m/min font 6 100 s). Sans `cycle_progress`, liez le compteur de racks au nombre de racks transmis par le flux : chaque marche de ce compteur termine le rack en cours et l'avancement reste à 99,9 % jusqu'à ce que le flux transmette le rack. Sans aucune liaison, l'avancement suit la distance de bande enroulée et repart à 0 à 100 %. Réglez sur le modèle la vitesse de ligne, le grammage, la tension de bande, la longueur de bobine, le diamètre du mandrin, l'épaisseur de la bande et l'entrefer de la filière. Les valeurs par défaut sont 20 m/min, 100 g/m², 100 N, une bobine de 1 000 m, un mandrin de 150 mm, une bande de 0,15 mm et un entrefer de 0,5 mm. L'entraînement de la bande absorbe 8 kW à la vitesse de ligne par défaut (`drive_power_kw`), et la mesure couvre toute la plage de 1 à 60 kW.
+
+Utilisez `Start` et `Stop` pour lancer et arrêter la ligne. `SetSpeed` règle la consigne de vitesse. `ResetFault` efface les défauts actifs.
+
+## Pages liées
+
+<Cards>
+  <Card title="Modèles" href="/fr/docs/models">
+    Choisissez un autre équipement pour votre usine.
+  </Card>
+  <Card title="Tags" href="/fr/docs/console/tags">
+    Trouvez l'adresse que votre client doit lire.
+  </Card>
+  <Card title="Inspecter le modèle" href="/fr/docs/cli/reference#miravo-models-inspect">
+    Vérifiez les noms exacts des tags, les valeurs par défaut et les défauts avec `miravo models inspect slot-die-coater`.
+  </Card>
+  <Card title="Modèles personnalisés" href="/fr/docs/core/custom-content">
+    Copiez ce modèle dans un template et adaptez son comportement.
+  </Card>
+</Cards>

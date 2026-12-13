@@ -8,6 +8,12 @@
 .floor-scene .sf-alarm[data-on] {
   animation: floor-alarm 1200ms var(--ease) infinite;
 }
+.floor-scene [data-frozen] .sf-alarm[data-on],
+.floor-scene [data-frozen] .sf-lamp[data-on],
+.floor-scene [data-frozen] .iso-line[data-flow],
+.floor-scene [data-frozen] .iso-dots circle[data-pulse] {
+  animation-play-state: paused;
+}
 @keyframes floor-alarm {
   0%,
   100% {
@@ -19,6 +25,9 @@
 }
 .floor-scene .sf-lamp[data-c="r"][data-on] {
   animation: floor-blink 900ms steps(1, end) infinite;
+}
+.floor-scene .sf-lamp[data-q][data-on] {
+  animation: floor-blink 1800ms steps(1, end) infinite;
 }
 @keyframes floor-blink {
   50% {

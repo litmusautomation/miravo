@@ -1,0 +1,96 @@
+---
+title: "Slot-die coater"
+description: "Test coat weight, web tension and roll winding on a slot-die coating line."
+icon: Layers
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+The coater applies a coating through a slot die at line speed, laminates the web and winds it onto rolls. It reports the measured coat weight, the web tension and the edge position. It also counts roll progress and rack progress, and the rack progress pauses while the line is stopped.
+
+## Model test
+
+Ask your agent to run the test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Start an empty factory, spawn a slot-die coater and trigger a web break on it. Show me the line speed, how long the line stays stopped and what roll progress does during the stop.
+```
+
+</div>
+
+To run the test yourself, [install Miravo](/docs#install-miravo-yourself) and run these commands in a terminal when the simulator is stopped.
+
+```bash
+miravo start -t none -d
+miravo spawn slot-die-coater --id coater-001
+miravo inject coater-001 web_break
+```
+
+In the Console, open [**Assets**](/docs/console/assets) and select `coater-001`. To clear the fault, add `--clear` to the `miravo inject` command.
+
+## Readings and states
+
+| Value | Unit |
+| --- | --- |
+| Run command and running state | Boolean |
+| Speed reference and line speed | m/min |
+| Unwind tension and rewind tension | N |
+| Coat weight setpoint and measured coat weight | g/m² |
+| Coat weight control output | % |
+| Die gap | mm |
+| Gel pump speed | rpm |
+| Gel pump pressure and laminator nip pressure | bar |
+| Web temperature | °C |
+| Edge position | mm |
+| Roll fraction and roll diameter | pu, mm |
+| Rack progress | % |
+| Electrical power | kW |
+| Air demand | cfm |
+| Lifecycle stage, health and availability | States |
+| Fault flag, count and code | Boolean, count, text |
+
+## Failure modes
+
+- Die streak. Can occur while the line runs. The coat weight variation rises by 6 points for 15 minutes.
+- Web break. Can occur while the line runs. The line speed drops to zero for five minutes.
+- Tension drift. Can occur in the degraded stage while the line runs. Unwind tension rises by 30 % and the edge position moves by 2 mm for 30 minutes. The edge moves before tension rises.
+- Drive failure. Can occur in the critical stage. The line speed drops to zero.
+
+## Wear and maintenance
+
+Wear advances only while the line runs. The measured coat weight reads high as the line ages.
+
+| Stage | Duration (h) | Effect on measured coat weight |
+| --- | --- | --- |
+| Healthy | 5,000 to 9,000 | None |
+| Early wear | 1,500 to 2,500 | Offset by +1 |
+| Degraded | 700 to 1,500 | Offset by +2 |
+| Advanced wear | 300 to 700 | Offset by +4 |
+| Critical | 200 to 500 | Offset by +6 |
+
+`Maintain` services the line and resets wear.
+
+## Connections and settings
+
+In a plant flow, bind `cycle_progress` to the coater's own `cycle_progress`. The rack and roll position then follow the flow's coating cycle, whatever the web speed reads: they restart with each cycle and hold at 99.9 % while a finished rack waits for the next stage. Set the flow's `cycle_s` to ten rolls of web at the line speed, so the winding fits the cycle (Kestrel: 4,275 m at 42 m/min is 6,100 s). Without `cycle_progress`, bind the rack count to the plant flow's count of racks handed on: each step of it ends the rack in progress, and the progress holds at 99.9 % until the flow hands the rack on. With neither bound, the progress follows the web distance wound and wraps at 100 %. Set the line speed, the coat weight, the web tension, the roll length, the core diameter, the web thickness and the die gap on the model. The defaults are 20 m/min, 100 g/m², 100 N, a 1,000 m roll, a 150 mm core, a 0.15 mm web and a 0.5 mm die gap. The web drive train draws 8 kW at line speed by default (`drive_power_kw`), and the reading holds the full 1 to 60 kW range.
+
+Use `Start` and `Stop` to run the line. Use `SetSpeed` to change the speed reference. `ResetFault` clears active faults.
+
+## Related pages
+
+<Cards>
+  <Card title="Models" href="/docs/models">
+    Find another piece of equipment for your plant.
+  </Card>
+  <Card title="Tags" href="/docs/console/tags">
+    Find the address your client needs to read.
+  </Card>
+  <Card title="Inspect the model" href="/docs/cli/reference#miravo-models-inspect">
+    Look up exact tag names, defaults and faults with `miravo models inspect slot-die-coater`.
+  </Card>
+  <Card title="Custom models" href="/docs/core/custom-content">
+    Copy this model into a template and adapt its behavior.
+  </Card>
+</Cards>

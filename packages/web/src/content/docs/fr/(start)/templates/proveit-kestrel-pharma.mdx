@@ -1,0 +1,250 @@
+---
+title: "ProveIt Kestrel Pharma"
+description: "Faites tourner une usine de patchs hydrogel, du lot de gel jusqu'au quai. Les numéros de lot suivent la matière, le durcissement dure 144 heures et le contrôle qualité libère chaque lot avant expédition."
+icon: Pill
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Kestrel est un modèle de 28 assets d'une usine de patchs hydrogel antidouleur. Il reprend l'usine Kestrel de la page [ProveIt! 2027 virtual factories](https://www.proveitconference.com/page/7352633/virtual-factories). Les lots de gel sont pesés, mélangés, enduits sur un film, durcis pendant six jours, découpés en patchs, mis en pochette, conditionnés en cartons puis en caisses. Le quai n'expédie un lot qu'après sa libération par le contrôle qualité.
+
+Chaque lot correspond à un lot de gel de 400 kg. Son identifiant, comme `LD4L-000001`, reste le même à chaque poste traversé, y compris les deux salles de durcissement et le quai.
+
+## Démarrer l'usine
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance le template proveit-kestrel-pharma et ouvre son atelier en direct. Dis-moi quels lots sont bloqués au contrôle qualité et combien de caisses ont été expédiées.
+```
+
+</div>
+
+Pour lancer l'usine vous-même, exécutez :
+
+```bash
+miravo start --template proveit-kestrel-pharma
+```
+
+Si Miravo tourne déjà, cherchez `proveit-kestrel-pharma` dans **Template Catalog** de la Console et sélectionnez **Launch**.
+
+La découpeuse part de rouleaux déjà durcis et coupe environ 335 patchs par minute dans la première minute. La production suit les équipes de semaine décrites plus bas, dans la section Équipes.
+
+## Atelier en direct
+
+<Figure caption="Lots de gel, salles de maturation, ligne de conditionnement et utilités du site dans la Console.">
+  <img
+    alt="Atelier ProveIt Kestrel Pharma dans la Console Miravo"
+    className="w-full rounded-[var(--miravo-radius-stadium-sm)]"
+    src="/floors/proveit-kestrel-pharma.webp"
+  />
+</Figure>
+
+Sur **Factory**, sélectionnez **Open floor** sur la carte du template. L'atelier suit la matière de la préparation jusqu'au quai.
+
+## Zones et assets
+
+Le template garde les 28 assets de ProveIt sous leurs noms d'affichage ProveIt. Le tableau associe chaque identifiant ProveIt à son identifiant Miravo et à son modèle.
+
+| Identifiant ProveIt | Nom ProveIt | Identifiant Miravo | Modèle | Zone |
+| --- | --- | --- | --- | --- |
+| `disp` | Dispensing booth | `dispensing-booth-01` | `dispensing-booth` | Blending |
+| `kettle` | Kettle | `kettle-01` | `process-kettle` | Blending |
+| `mix1` | Planetary mixer 1 | `planetary-mixer-01` | `vacuum-planetary-mixer` | Blending |
+| `mix2` | Planetary mixer 2 | `planetary-mixer-02` | `vacuum-planetary-mixer` | Blending |
+| `coater` | Slot-die coater | `slot-die-coater-01` | `slot-die-coater` | Coating |
+| `curB` | Curing room B | `curing-room-b-01` | `curing-room` | Curing |
+| `curA` | Curing room A | `curing-room-a-01` | `curing-room` | Curing |
+| `cut` | Rotary die cutter | `die-cutter-01` | `rotary-die-cutter` | Packaging |
+| `pouch` | Pouching machine | `pouching-machine-01` | `pouching-machine` | Packaging |
+| `ctn` | Cartoner | `cartoner-01` | `cartoner` | Packaging |
+| `case` | Case packer | `case-packer-01` | `case-packer` | Packaging |
+| `dock` | Dock case counter | `dock-counter-01` | `dock-counter` | Warehouse |
+| `ac1` | Air compressor 1 | `air-compressor-01` | `air-compressor` | Utility plant |
+| `ac2` | Air compressor 2 | `air-compressor-02` | `air-compressor` | Utility plant |
+| `airsys` | Compressed air system | `air-system-01` | `compressed-air-system` | Utility plant |
+| `chill` | Process chiller | `process-chiller-01` | `industrial-chiller` | Utility plant |
+| `pw` | Purified water system | `purified-water-01` | `purified-water-system` | Utility plant |
+| `ahu` | Production hall air handler | `air-handler-01` | `hvac-rtu` | Building services |
+| `blr` | Heating hot water boiler | `boiler-01` | `hot-water-boiler` | Building services |
+| `gasm` | Natural gas meter | `gas-meter-01` | `utility-meter` | Building services |
+| `pmain` | Main power meter | `main-power-meter-01` | `utility-meter` | Building services |
+| `mbld` | Blending sub-meter | `blending-meter-01` | `utility-meter` | Building services |
+| `mcot` | Coating sub-meter | `coating-meter-01` | `utility-meter` | Building services |
+| `mpkg` | Packaging sub-meter | `packaging-meter-01` | `utility-meter` | Building services |
+| `mbldg` | Building services sub-meter | `building-meter-01` | `utility-meter` | Building services |
+| `mutl` | Utilities sub-meter | `utilities-meter-01` | `utility-meter` | Building services |
+| `ems` | Environmental monitoring | `env-monitor-01` | `cleanroom-zone` | Building services |
+| `wx` | Rooftop weather station | `weather-station-01` | `weather-station` | Building services |
+
+Les salles de préparation et de conditionnement partagent une même zone surveillée. La supervision environnementale les suit comme un espace de grade D (ISO 8), avec une consigne de pression de 20 Pa et 15 renouvellements d'air par heure.
+
+## Le flux des patchs
+
+Le flux `patch` compte onze étapes dans l'ordre. La source crée les lots. Chaque étape suivante les reçoit dans une file d'entrée, dans l'ordre d'arrivée.
+
+| Étape | Machine | Mode | Cadence | Remarques |
+| --- | --- | --- | --- | --- |
+| `dispense` | Dispensing booth | Batch | 110 min par kit de 400 kg | Lance chaque lot. |
+| `kettle` | Kettle | Batch | 70 min par batch | Remplissage en eau purifiée à 80 L/min pendant cinq minutes. |
+| `mix` | Planetary mixers 1 et 2 | Batch | 117 min par batch | Deux postes partagent une même file. |
+| `coat` | Slot-die coater | Batch | 102 min par rack | Un rack est composé de dix rouleaux, soit 28 500 patchs. |
+| `cure-b` | Curing room B | Maintien | 96 h | 30 °C. Contient jusqu'à 48 racks. |
+| `cure-a` | Curing room A | Maintien | 48 h | 22 °C. Contient jusqu'à 40 racks. |
+| `cut` | Rotary die cutter | Cadence | 335 patchs/min | Taux de rebut 0,2 %. |
+| `pouch` | Pouching machine | Cadence | 340 pochettes/min | Taux de rebut 0,5 %. |
+| `carton` | Cartoner | Batch | 12 pochettes par carton | Taux de rebut 0,1 %. |
+| `case` | Case packer | Batch | 10 cartons par caisse | Taux de rebut 0,1 %. |
+| `dock` | Dock case counter | Cadence | 7 caisses/min pendant le chargement | N'expédie que les lots libérés, tant qu'une remorque est à quai et sa porte ouverte. |
+
+Un rack porte 400 kg de gel sur 4 275 m de film : dix bobines de 427,5 m, enroulées à 42 m/min sur un mandrin de 152 mm jusqu'à la bobine de 550 mm que la découpeuse déroule. L'enduiseuse enroule un rack toutes les 102 minutes, et la découpeuse met environ 85 minutes à en découper un. Les racks attendent au moins 96 heures dans la salle B, puis au moins 48 heures dans la salle A. Dans chaque salle, ils sortent dans l'ordre d'arrivée. Le durcissement continue pendant les équipes et les pauses. Une salle ne compte le temps de durcissement que tant que les conditions du contrôle de cure sont remplies (voir [Maîtrise du durcissement](#maîtrise-du-durcissement)).
+
+### Identifiants de lot et stock initial
+
+Un identifiant de lot se compose du préfixe du produit, d'un tiret et d'un numéro de séquence à six chiffres. La séquence s'incrémente pour tout le flux, si bien qu'un lot garde son numéro de la préparation au quai. L'usine démarre avec du stock : 23 racks dans la salle B, 11 dans la salle A, deux racks durcis en attente devant la découpeuse, et un batch dans chacune des files de la préparation, du mélangeur et de l'enduiseuse. Ces lots initiaux prennent les premiers numéros, du plus ancien au plus récent.
+
+### Durée de vie du gel
+
+Le gel qui attend plus de quatre heures après la fin du mélange expire. L'horloge démarre quand le mélangeur termine le batch : un batch retenu dans le mélangeur derrière une file d'enduiseuse pleine se périme donc sur la même horloge qu'un batch qui attend dans la file. L'enduiseuse le met au rebut et ne l'enduit jamais. Son `scrap_count` augmente du batch perdu, une seule fois.
+
+### Maîtrise du durcissement
+
+Chaque salle ne compte le temps de durcissement que tant qu'elle fonctionne, que son ventilateur de circulation n'est pas grippé (`circulation_fan_seizure`), que son chauffage n'est pas en panne (`heater_failure`) et que son `excursion_alarm` est inactive. L'alarme s'active quand la salle s'écarte de plus de 2 K de sa consigne pendant environ 10 minutes. Tant que l'un de ces cas se produit, les lots présents cessent de cumuler du temps de durcissement et restent plus longtemps dans la salle, du temps perdu. L'alarme surveille la température. La salle publie `relative_humidity`, mais elle n'arrête pas le compteur de cure. Une porte ouverte ne compte que si elle sort la salle de sa plage.
+
+Un élément chauffant tombe en panne environ une fois par an et par salle et demande quatre heures de remplacement : sur une année, environ un lot sur cent est signalé, et un mois n'en compte généralement aucun. Une salle continue de réguler tant que son lot attend que l'étape suivante le prenne. `oldest_lot_age_h` garde l'âge réel et `oldest_lot_cured_h` indique le temps de durcissement. Un lot qui subit une perte de maîtrise ininterrompue qui dépasse `max_excursion_s` (30 minutes) est signalé, compté dans `lots_flagged`, et le contrôle qualité le rejette à la libération même si ses analyses réussissent.
+
+### Libération qualité
+
+Quand la dernière caisse d'un lot est conditionnée, six analyses de laboratoire démarrent : dosage, uniformité de teneur, adhérence au pelage, teneur en eau, charge microbienne et teneur en conservateur. Chaque analyse échoue dans 0,4 % des cas. La revue dure 24 heures, et le contrôle qualité décide chaque lot une seule fois, à la fin de la revue. Le contrôle qualité rejette tout lot qui échoue à une analyse ou qu'une salle de durcissement a signalé. Ses caisses peuvent entrer dans la file du quai, mais ne sont jamais chargées. Cette file accepte toujours les caisses terminées : sa capacité de 10 000 caisses est une taille prévue, pas une limite. Pendant la fenêtre de chargement, un lot en attente de décision en tête de file fait passer le quai à `starved` avec `stop_reason: qa_hold`. L'entrepôt démarre avec 36 lots déjà libérés de 237 caisses (8 532 caisses). Le chargement peut commencer dès la première remorque. Ces lots ne sont pas réanalysés et ne font pas augmenter `lots_released`.
+
+### Expédition
+
+Une remorque reste à quai 45 minutes toutes les 2 heures, à partir du démarrage. Le quai charge 7 caisses par minute de 45 secondes après l'accostage jusqu'à 45 secondes avant le départ de la remorque : il n'expédie rien en dehors de cette fenêtre. Hors chargement, si le quai peut autrement tourner, il signale `idle` avec `stop_reason: no_trailer`. La capacité moyenne d'expédition est ainsi d'environ 2,54 caisses par minute pendant la production planifiée, pour environ 2,15 produites. Chaque remorque est une expédition vers l'un des 14 centres de distribution, `DC-01` à `DC-14`, tiré selon un poids à partir de la graine. La page ProveIt donne le nombre ; Miravo simule les poids et les routes. `last_destination` nomme le centre de la remorque courante, et `shipped_dc_01` à `shipped_dc_14` comptent les caisses envoyées à chacun. Leur somme égale `good_count`. Une caisse produite juste avant la fermeture de la porte attend la remorque suivante et compte pour celle-ci.
+
+### Ratios de conditionnement
+
+Douze pochettes font un carton et dix cartons font une caisse. Une caisse contient donc 120 patchs avant rebut. Un lot donne 238 caisses avant rebut, dont une dernière caisse incomplète. Le dernier carton ou la dernière caisse d'un lot peut être incomplet. La cartonneuse et l'encaisseuse le signalent (`partial_pack`, `partial_packs_total`) et le contrôlent contre son propre compte : un carton court n'est donc jamais pris pour un carton plein trop léger. Pour chaque lot, les bons patchs sortis de la découpeuse égalent les bonnes pochettes plus le rebut au pochage.
+
+Les cibles des contrôles pondéraux suivent le format du produit. La cartonneuse et l'encaisseuse prennent la surface du patch d'après la taille du produit (petit 7 x 10 cm, moyen 8 x 12, grand 10 x 14, très grand 13 x 18) et y ajoutent le gel séché (dépôt de 312 g/m² dont 10 % sèchent à la cure), 150 g/m² de film support et de liner, la pochette en aluminium (85 g/m²) et le carton (300 g/m²). Un carton de 12 pochettes du grand format pèse 123,5 g et une caisse de 10 cartons 1,336 kg ; le carton très grand format pèse environ 207 g. Les poids sont des paramètres du template sur les deux machines. Les 28 500 patchs d'un rack supposent un patch par pas de 150 mm : les petits formats laissent donc plus de chutes. Un rack du grand format met environ 112 kg de gel séché dans les patchs, sur les 360 kg restant après la cure.
+
+### Produits et campagnes
+
+L'usine fabrique 18 produits. Le planning les enchaîne dans l'ordre, en campagnes de trois à cinq lots. Une machine qui n'est ni une salle de durcissement ni le quai se nettoie avant de démarrer un lot dont le produit diffère du dernier lot qu'elle a démarré, pendant la durée indiquée dans la dernière colonne pour le dernier lot démarré par cette machine. Le nettoyage ne bloque que ce démarrage : une machine se nettoie quand le nouveau produit l'atteint, et les machines de la ligne se nettoient l'une après l'autre. Après le démarrage, une machine compare son premier lot au premier lot initial de sa propre file ; une machine sans stock initial ne se nettoie pas pour son premier lot. Les salles de durcissement continuent de durcir et le quai manipule des caisses scellées : ni l'un ni l'autre ne se nettoie. Un passage complet du planning compte 63 lots.
+
+| Code | Produit | Préfixe de lot | Lots | Nettoyage après (min) |
+| --- | --- | --- | --- | --- |
+| `lido4-l` | Lidocaine 4% Hydrogel Patch, Large 10x14 cm | `LD4L` | 5 | 15 |
+| `lido4-m` | Lidocaine 4% Hydrogel Patch, Medium 8x12 cm | `LD4M` | 3 | 15 |
+| `lido4-s` | Lidocaine 4% Hydrogel Patch, Small 7x10 cm | `LD4S` | 3 | 15 |
+| `lido4-xl` | Lidocaine 4% Back Patch, Extra Large 13x18 cm | `LD4X` | 3 | 45 |
+| `lidomen-l` | Lidocaine 4% + Menthol 1% Patch, Large 10x14 cm | `LDML` | 4 | 15 |
+| `lidomen-s` | Lidocaine 4% + Menthol 1% Patch, Small 7x10 cm | `LDMS` | 3 | 45 |
+| `ment5-l` | Menthol 5% Cooling Patch, Large 10x14 cm | `MN5L` | 5 | 15 |
+| `ment5-s` | Menthol 5% Cooling Patch, Small 7x10 cm | `MN5S` | 3 | 15 |
+| `mentcam-l` | Menthol 5% + Camphor 3% Patch, Large 10x14 cm | `MC53L` | 3 | 45 |
+| `msal10-l` | Methyl Salicylate 10% + Menthol 3% Patch, Large 10x14 cm | `MS10L` | 5 | 15 |
+| `msal10-s` | Methyl Salicylate 10% + Menthol 3% Patch, Small 7x10 cm | `MS10S` | 3 | 15 |
+| `msal10-xl` | Methyl Salicylate 10% + Menthol 3% Patch, Extra Large 13x18 cm | `MS10X` | 3 | 45 |
+| `caps025-l` | Capsaicin 0.025% Warming Patch, Large 10x14 cm | `CP25L` | 4 | 15 |
+| `caps025-s` | Capsaicin 0.025% Warming Patch, Small 7x10 cm | `CP25S` | 3 | 60 |
+| `caps075-l` | Capsaicin 0.075% Arthritis Patch, Large 10x14 cm | `CP75L` | 3 | 60 |
+| `dicl1-l` | Diclofenac Sodium 1% Pain Relief Patch, Large 10x14 cm | `DC1L` | 4 | 15 |
+| `dicl1-s` | Diclofenac Sodium 1% Pain Relief Patch, Small 7x10 cm | `DC1S` | 3 | 15 |
+| `dicl1-xl` | Diclofenac Sodium 1% Back Patch, Extra Large 13x18 cm | `DC1X` | 3 | 45 |
+
+## Utilités et comptage
+
+L'air comprimé est fourni par deux compresseurs. Le compresseur 01 est le compresseur principal. Il charge à 7,5 bar et décharge à 8,5 bar. Le compresseur 02 est le compresseur d'appoint, réglé 0,3 bar plus bas. Le système d'air comprimé intègre l'air que fournissent les deux compresseurs face à la consommation de l'enduiseuse, de la pocheteuse, de la cartonneuse et de la caisseuse, ainsi qu'aux fuites et purges. Sa `header_pressure` alimente la caisseuse. Ses défauts sont `dryer_failure`, `header_leak` et `receiver_drain_stuck`.
+
+Le refroidisseur de procédé a une puissance de 75 kW. Il assure le refroidissement des deux chemises de malaxeurs et des deux salles de durcissement. Les salles de durcissement fonctionnent en mode eau glacée : leur propre puissance est celle du chauffage et du ventilateur, et l'électricité de réfrigération n'est comptée qu'une fois, au groupe froid. La centrale de traitement d'air de la salle utilise une détente directe, elle ne consomme donc pas d'eau glacée. Le compresseur du refroidisseur s'use en quelques dizaines d'heures, si bien que le template prévoit une révision toutes les 40 heures de fonctionnement.
+
+Le système d'eau purifiée alimente la cuve. Le remplissage de la cuve prélève 80 L/min pendant les cinq premières minutes de la recette, réparties sur le batch réel : chaque batch soutire donc environ 400 L (le débit est échantillonné et bruité, et suit l'échelle de temps).
+
+La chaudière à gaz a une puissance de 200 kW et suit la chaleur de la chemise de la cuve. Entre deux batches, elle fonctionne à son minimum de 20 %. Sa consigne de température de départ est de 95 °C. Son débit de gaz porte la chaleur nominale à 92 % de rendement et 10 kWh/m³ : environ 21,7 m³/h à pleine allure et 4,3 m³/h au minimum. Le compteur de gaz lit ce débit.
+
+La centrale de traitement d'air de la salle refroidit l'atelier de production à 22 °C, avec un second étage de refroidissement à 26 °C.
+
+Chaque sous-compteur additionne la puissance des machines qu'il couvre. Son résiduel couvre l'éclairage, les bureaux et les prises.
+
+| Compteur | Additionne | Résiduel |
+| --- | --- | --- |
+| Compteur principal | Les cinq sous-compteurs ci-dessous | 8 kW |
+| Sous-compteur Blending | Dispensing booth, cuve, les deux malaxeurs | 2 kW |
+| Sous-compteur Coating | Slot-die coater | 2 kW |
+| Sous-compteur Packaging | Entraînement de la découpeuse, pocheteuse, cartonneuse, caisseuse | 3 kW |
+| Sous-compteur Building services | Les deux salles de durcissement, la centrale de traitement d'air, la supervision environnementale, le compteur de quai | 6 kW |
+| Sous-compteur Utilities | Refroidisseur de procédé, système d'eau purifiée, les deux compresseurs | 2 kW |
+
+Les compresseurs publient le courant moteur, pas la puissance. Le sous-compteur Utilities convertit le courant de chaque compresseur en kW, sous 400 V et avec un facteur de puissance de 0,9. Après un arrêt, le compteur principal égale ses cinq sous-compteurs plus son résiduel, à 1 % près, une fois l'usine stabilisée. Le compteur de gaz naturel donne le débit de combustible de la chaudière en m³/h et ne publie aucune valeur électrique.
+
+## Équipes
+
+L'usine tourne du lundi au vendredi, en deux équipes : 06:00 à 14:00 et 14:00 à 22:00. Chaque équipe a une pause de 15 minutes et une pause de 30 minutes. La semaine commence le lundi à 06:00. La production s'arrête hors équipes, mais le durcissement continue.
+
+## Protocoles par zone
+
+Chaque asset publie en MQTT. La plupart des zones publient aussi sur un protocole d'atelier, et le template limite les tags de chaque ligne aux protocoles indiqués ici.
+
+| Zone | Lignes | Protocoles |
+| --- | --- | --- |
+| Blending | `gel-prep` | MQTT, S7 |
+| Coating | `coating-line` | MQTT, S7 |
+| Curing | `curing-rooms` | MQTT, Modbus TCP |
+| Packaging | `packing-line` | MQTT, OPC UA |
+| Warehouse | `dispatch` | MQTT, OPC UA |
+| Utility plant | `compressed-air`, `process-cooling`, `purified-water` | MQTT, Modbus TCP |
+| Building services | `hall-hvac`, `metering` | MQTT, Modbus TCP |
+| Building services | `monitoring` | MQTT |
+
+Le template déclare MQTT sur le port 1883, OPC UA sur 4840, Modbus TCP sur 1502 et S7 sur 1102. Si un port est occupé, démarrez avec `--auto-ports`.
+
+## Lancer et surveiller
+
+Les topics MQTT suivent l'espace de noms, la zone, la ligne, l'asset puis le membre. Par exemple, pour lire les racks présents dans la salle B, abonnez-vous à :
+
+```text
+Kestrel/patch-plant/curing/curing-rooms/curing-room-b-01/units_held
+```
+
+Retrouvez les autres tags dans [**Tags**](/fr/docs/console/tags). Ces membres sont les plus utiles à suivre :
+
+- Sur la découpeuse, `state_label` affiche `running` dès le démarrage, et `cuts_per_min` reste proche de 335.
+- Chaque poste du flux publie `lot_id`, `lot_seq`, `product_code`, `product_id` et `lot_count`. Ils valent vide ou 0 quand le poste ne tient aucun lot.
+- Sur chaque salle de durcissement, `units_held` compte les racks. `lots_held`, `oldest_lot_age_h`, `oldest_lot_cured_h` et `next_release_h` indiquent depuis combien de temps le lot le plus ancien est dans la salle, combien de temps de durcissement il a cumulé et quand il peut sortir. `cure_in_control` et `lots_flagged` montrent la maîtrise du durcissement.
+- Sur le quai, `qa_status` décrit le lot en tête de file : `none`, `awaiting` (encore en conditionnement), `pending` (en revue), `released` ou `rejected`. `last_decided_lot_id`, `last_decision_status`, `last_decision_reason`, `last_decision_time` et `last_decision_failed_mask` gardent la dernière décision après la sortie de son lot de la file ; le bit i du masque est à 1 quand l'analyse i + 1 a échoué. `lots_released` et `lots_rejected` comptent les lots tranchés. `good_count` compte les caisses expédiées, et `trailer_docked`, `loading_open`, `last_destination` et les totaux `shipped_dc_NN` montrent l'expédition.
+- Chaque poste du flux publie aussi `last_lot_id` et `last_lot_count`, le dernier lot terminé et sa production totale.
+- Sur l'enduiseuse, `scrap_count` augmente quand le gel dépasse sa durée de vie.
+- Sur `air-system-01`, `header_pressure` affiche la pression du collecteur. Le compresseur 02 reste déchargé tant que le compresseur 01 tient le collecteur.
+
+Pour voir un lot échouer au contrôle qualité ou expirer, demandez à votre agent de modifier l'usine et surveillez ces membres. Pour injecter un défaut, utilisez [miravo inject](/fr/docs/cli/reference#miravo-inject), par exemple `miravo inject air-system-01 header_leak`.
+
+## Approximations
+
+- **Chauffage de la salle.** La centrale de traitement d'air n'a pas de sortie de chaleur, donc la charge de chauffage de la salle n'est pas modélisée. La chaudière n'alimente que la chemise de la cuve. Le serpentin de la centrale est déclaré comme simple tuyauterie.
+- **Température extérieure.** La centrale de traitement d'air et la chaudière n'ont pas d'entrée pour elle. Le condenseur du refroidisseur lit la température sèche de la station météo.
+- **Puissance des compresseurs.** La puissance des compresseurs vient du courant moteur, comme décrit plus haut. Le courant du modèle de compresseur est trop bas : le sous-compteur Utilities affiche environ 8 kW de moins que la consommation réelle à pleine charge.
+- **Permutation du compresseur principal.** Le compresseur principal est permuté chaque semaine. Le template ne modélise pas cette permutation : le compresseur 01 reste donc toujours principal. Au démarrage, le compresseur 02 apparaît chargé pendant le premier tick.
+- **Cadence des étapes.** Le flux fixe la cadence de chaque étape à partir de ses temps de cycle et de ses débits. Les 16 pesées du poste, le remplissage de la cuve, les phases des malaxeurs, le bobinage de l'enduiseuse et les dix fins de bobine par rack de la découpeuse suivent `cycle_progress`. La cartonneuse et l'encaisseuse utilisent `cycle_input_units` pour peser les colis incomplets et `short_cycles` pour les compter. L'encaisseuse lit aussi `cycle_input_gap` pour tenir compte des pochettes manquantes dans un carton incomplet.
+- **Commandes de cadence.** Le flux fixe la production de la découpeuse, de la machine de pochage, de la cartonneuse et de l'encaisseuse à partir des cadences et des temps de cycle du template. `SetSpeed` et `SetRate` changent ce que la machine affiche (sa vitesse de bande ou sa cadence, et ce qui en découle), mais pas le produit que fabrique le flux.
+- **Caisses en préparation.** Les caisses en préparation du compteur de quai sont une estimation à partir de la cadence de l'encaisseuse et des caisses comptées à la sortie ; elles ne suivent pas la file de la qualité.
+- **Enregistrements.** Les données de lot n'existent que dans la simulation. Il n'y a pas d'enregistrements ERP ni MES.
+
+## Pages liées
+
+<Cards>
+  <Card title="Production lines" href="/fr/docs/core/production-lines">
+    Lisez les états des postes, les champs de lot et l'OEE à partir des compteurs d'un flux.
+  </Card>
+  <Card title="Système d'air comprimé" href="/fr/docs/models/compressed-air-system">
+    Trouvez la pression du collecteur, le point de rosée et les tags de défaut du système d'air.
+  </Card>
+  <Card title="Salle de durcissement" href="/fr/docs/models/curing-room">
+    Trouvez les nombres de racks, les températures et les tags de défaut des salles de durcissement.
+  </Card>
+  <Card title="Protocoles de connexion" href="/fr/docs/protocols">
+    Trouvez l'endpoint et vérifiez que votre client lit les valeurs en direct.
+  </Card>
+  <Card title="Litmus Edge" href="/fr/docs/integrations/litmus-edge">
+    Connectez l'usine, modélisez ses lots dans leur contexte et analysez les blocages qualité en périphérie.
+  </Card>
+</Cards>

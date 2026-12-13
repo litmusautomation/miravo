@@ -27,8 +27,8 @@ const composeBackup: Compose<BackupIds> = (scene) => {
   const drivers = [gens, tanks, chillers, pumps, compressors, fans];
   const lamps = createLamps(scene, (id) => lampOf(feed, id, "availability"));
   const gauges = createGauges(scene, {
-    needle: (name) => compressors.needle(name) ?? chillers.needle(name) ?? 0,
-    bar: (id) => drivers.reduce<number | undefined>((v, d) => v ?? d.bar(id), undefined) ?? 0,
+    needle: (name) => compressors.needle(name) ?? chillers.needle(name),
+    bar: (id) => drivers.reduce<number | undefined>((v, d) => v ?? d.bar(id), undefined),
     alertsHigh: () => true,
     ready: () => true,
   });

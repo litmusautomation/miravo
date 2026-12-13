@@ -37,6 +37,7 @@ const AssetDetailSchema: z.ZodType<AssetDetail> = z.object({
       default: z.number(),
       unit: z.string().optional(),
       binding: z.object({ asset: z.string().min(1), member: z.string().min(1) }).nullable(),
+      sources: z.array(z.object({ asset: z.string().min(1), member: z.string().min(1) })),
     }),
   ),
   members: z.record(

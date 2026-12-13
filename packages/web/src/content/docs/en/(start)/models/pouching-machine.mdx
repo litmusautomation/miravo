@@ -1,0 +1,96 @@
+---
+title: "Pouching machine"
+description: "Test seal jaw temperature, film splices and code printing on a foil pouching line."
+icon: Package
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+The pouching machine wraps each patch in foil film and heat-seals it between two jaws. It prints a code on each pouch and verifies the code. The model exposes the signals of a pouch line, including seal jaw temperatures against their setpoint, seal pressure, film tension and reject counts.
+
+At boot the machine runs at about 335 pouches a minute with the jaws at their 180 °C setpoint.
+
+## Model test
+
+Ask your agent to run the test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Start an empty factory, spawn a pouching machine and trigger a film splice on it. Show me the pouch rate, the film tension and how long the machine stays stopped.
+```
+
+</div>
+
+To run the test yourself, [install Miravo](/docs#install-miravo-yourself) and run these commands in a terminal when the simulator is stopped.
+
+```bash
+miravo start -t none -d
+miravo spawn pouching-machine --id pouch-001
+miravo inject pouch-001 film_splice
+```
+
+In the Console, open [**Assets**](/docs/console/assets) and select `pouch-001`. To clear the fault, add `--clear` to the `miravo inject` command.
+
+## Readings and states
+
+| Value | Unit |
+| --- | --- |
+| Run command and running state | Boolean |
+| Pouch rate setpoint and pouches per minute | Count per minute |
+| Seal setpoint, seal jaw 1 and seal jaw 2 temperatures | °C |
+| Seal dwell | s |
+| Seal pressure | bar |
+| Seal reject, code reject and code print quality | % |
+| Film tension | N |
+| Film used | m |
+| Film roll diameter | mm |
+| Runtime | h |
+| Electrical power | kW |
+| Air demand | cfm |
+| Lifecycle stage, health and availability | States |
+| Fault flag, count and code | Boolean, count, text |
+
+## Failure modes
+
+- Jaw heater drift. Can occur in the degraded stage. After a five-minute delay, seal jaw 1 reads 14 °C lower. Reset the fault to recover.
+- Film splice. Can occur while the machine runs faster than 5 pouches a minute. The machine stops for two minutes after a five-second delay, and the film tension spikes by 60 %.
+- Printer fault. Can occur while the machine runs faster than 5 pouches a minute. Code print quality halves for five minutes after a 30-second delay.
+- Seal bar burnout. Can occur in the critical stage. The machine stops after 10 seconds, and both seal jaws drop by 60 °C after 30 seconds. The fault has no end time.
+
+## Wear and maintenance
+
+Wear advances with runtime hours. The seal pressure falls and jaw 2 cools as the seal elements age.
+
+| Stage | Duration (h) | Main effects |
+| --- | --- | --- |
+| Healthy | 3,000 to 4,000 | None |
+| Early wear | 800 to 1,200 | Seal pressure ×0.99 |
+| Degraded | 400 to 600 | Seal pressure ×0.96, seal jaw 2 −1 °C |
+| Advanced wear | 150 to 250 | Seal pressure ×0.92, seal jaw 2 −2 °C |
+| Critical | 150 to 250 | Seal pressure ×0.88, seal jaw 2 −4 °C |
+
+`Maintain` replaces the seal elements, restores the healthy stage and clears faults.
+
+## Connections and settings
+
+The model has no inputs. The seal jaws heat with a 90 s time constant. The jaw heaters stay on when the machine stops, so it draws about 1.6 kW stopped and 4.6 kW at 335 pouches a minute. Set the pouch rate, the seal setpoint and the seal dwell on the model. The defaults are 335 pouches a minute, 180 °C and 0.45 s. The rate can be set from 0 to 600 pouches a minute, the seal setpoint from 100 to 260 °C, and the seal dwell from 0.1 to 2 s.
+
+Use `Start` and `Stop` to run the machine. `SetRate` and `SetSealSetpoint` change the setpoints. `ResetFault` clears the fault after the printer and film are checked.
+
+## Related pages
+
+<Cards>
+  <Card title="Models" href="/docs/models">
+    Find another piece of equipment for your plant.
+  </Card>
+  <Card title="Tags" href="/docs/console/tags">
+    Find the address your client needs to read.
+  </Card>
+  <Card title="Inspect the model" href="/docs/cli/reference#miravo-models-inspect">
+    Look up exact tag names, defaults and faults with `miravo models inspect pouching-machine`.
+  </Card>
+  <Card title="Custom models" href="/docs/core/custom-content">
+    Copy this model into a template and adapt its behavior.
+  </Card>
+</Cards>

@@ -18,7 +18,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AdminRoutes, fetchJSON } from "@/lib/api";
 import { BLUEPRINT_PRIMARY_CARD_SHELL } from "@/lib/blueprint-card-classes";
-import { formatSlugOrSegmentDisplay } from "@/lib/format";
+import { formatCount, formatSlugOrSegmentDisplay } from "@/lib/format";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { useModelSchemas } from "@/lib/model-schemas";
 import { queryKeys } from "@/lib/query-keys";
@@ -219,13 +219,13 @@ function TemplateInspectSheet({
                     <div className="flex flex-col gap-2 pb-1 pt-0.5">
                       <div className="flex flex-wrap items-center gap-2">
                         <Badge variant="outline" className="font-mono text-xs">
-                          {detail.topology.length} areas
+                          {formatCount(detail.topology.length, "area")}
                         </Badge>
                         <Badge variant="outline" className="font-mono text-xs">
-                          {detail.assetCount} assets
+                          {formatCount(detail.assetCount, "asset")}
                         </Badge>
                         <Badge variant="outline" className="font-mono text-xs">
-                          {detail.models.length} models
+                          {formatCount(detail.models.length, "model")}
                         </Badge>
                         {tagTotal !== null && (
                           <Badge variant="outline" className="font-mono text-xs">
@@ -380,10 +380,10 @@ function CollapsibleArea({
         </span>
         <div className="ml-auto flex items-center gap-1.5">
           <Badge variant="secondary" className="text-xs">
-            {assetCount} assets
+            {formatCount(assetCount, "asset")}
           </Badge>
           <Badge variant="secondary" className="text-xs">
-            {area.lines.length} lines
+            {formatCount(area.lines.length, "line")}
           </Badge>
           <ChevronDownIcon
             className={`size-3 text-muted-foreground transition-transform ${expanded ? "rotate-180" : ""}`}
@@ -424,13 +424,17 @@ function LineBox({
         <span title={line.name}>{formatSlugOrSegmentDisplay(line.name)}</span>
         <LayoutGridIcon className="ml-auto size-3.5 text-muted-foreground" />
         <span className="text-muted-foreground">
-          {line.assets.reduce((s, t) => s + t.count, 0)} assets
+          {formatCount(
+            line.assets.reduce((s, t) => s + t.count, 0),
+            "asset",
+          )}
         </span>
       </div>
       <div className="flex flex-col gap-1.5">
-        {line.assets.map((assignment) => (
+        {line.assets.map((assignment, index) => (
           <AssetAssignmentRow
-            key={`${assignment.model}-${assignment.count}`}
+            // biome-ignore lint/suspicious/noArrayIndexKey: a line can list the same model and count twice
+            key={`${assignment.model}-${assignment.count}-${index}`}
             assignment={assignment}
           />
         ))}

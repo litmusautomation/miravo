@@ -1,0 +1,73 @@
+---
+title: "Weather station"
+description: "Simulate outdoor temperature, humidity, sun, wind and rain for models that read them."
+icon: CloudSun
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+The rooftop weather station reports outdoor conditions. Its values follow daily and seasonal profiles from the simulated clock, around a climate mean. It reports dry bulb temperature, relative humidity, dew point, wet bulb temperature, barometric pressure, wind speed and direction, solar irradiance and rain.
+
+Other models read these values as inputs. For example, a curing room can read the weather station for its ambient temperature. The weather station is a passive instrument. It does not wear and has no fault modes.
+
+## Model test
+
+Ask your agent to run the test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Start an empty factory, spawn a weather station and show me the dry bulb temperature over one simulated day, when the solar irradiance peaks and how many hours of rain fall over a month.
+```
+
+</div>
+
+To run the test yourself, [install Miravo](/docs#install-miravo-yourself) and run these commands in a terminal when the simulator is stopped.
+
+```bash
+miravo start -t none -d
+miravo spawn weather-station --id weather-001
+```
+
+In the Console, open [**Assets**](/docs/console/assets) and select `weather-001`. The weather station has no fault to inject.
+
+## Readings and states
+
+| Value | Unit |
+| --- | --- |
+| Dry bulb, wet bulb and dew point temperatures | °C |
+| Relative humidity and cloud factor | %, pu |
+| Barometric pressure | mbar |
+| Wind speed | m/s |
+| Wind direction | ° |
+| Solar irradiance | W/m² |
+| Rain rate and rain intensity | mm/h |
+| Rain total | mm |
+| Rain active | Boolean |
+
+Dry bulb is coldest near 03:00 and warmest near 15:00, with a daily swing of 6 K either side of the mean. The seasonal swing adds 10 K at the quarter year and takes 10 K away at three quarters. There is no sun at night, and the noon peak stays below the 850 W/m² clear-sky maximum. Rain falls about one hour in ten over a month, at 0.2 to 15 mm/h.
+
+## Failure modes
+
+This model has no failure modes. It is a passive instrument.
+
+## Connections and settings
+
+The model has no inputs. Set the mean temperature, the daily and seasonal swings, the mean relative humidity, the mean pressure, the mean wind speed and the peak solar irradiance on the model. The defaults are a 12 °C mean, a 6 K daily swing, a 10 K seasonal swing, 70 % relative humidity, 1013 mbar, 3.5 m/s and 850 W/m².
+
+## Related pages
+
+<Cards>
+  <Card title="Models" href="/docs/models">
+    Find another piece of equipment for your plant.
+  </Card>
+  <Card title="Tags" href="/docs/console/tags">
+    Find the address your client needs to read.
+  </Card>
+  <Card title="Inspect the model" href="/docs/cli/reference#miravo-models-inspect">
+    Look up exact tag names, defaults and faults with `miravo models inspect weather-station`.
+  </Card>
+  <Card title="Custom models" href="/docs/core/custom-content">
+    Copy this model into a template and adapt its behavior.
+  </Card>
+</Cards>

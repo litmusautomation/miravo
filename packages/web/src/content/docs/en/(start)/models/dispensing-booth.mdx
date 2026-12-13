@@ -1,0 +1,92 @@
+---
+title: "Dispensing booth"
+description: "Test downflow, HEPA filter loading and kit weighing in a powder dispensing booth."
+icon: Scale
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+The booth is a downflow enclosure for weighing and kitting powder ingredients. The fan sets the downflow velocity. The HEPA filter pressure drop and the booth differential pressure follow from it. A scale weighs a kit as a run of equal portions, each against a target weight and a tolerance.
+
+## Model test
+
+Ask your agent to run the test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Start an empty factory, spawn a dispensing booth and trigger filter loading on it. Show me the downflow velocity, the filter pressure drop and when the kit weight stops falling within tolerance.
+```
+
+</div>
+
+To run the test yourself, [install Miravo](/docs#install-miravo-yourself) and run these commands in a terminal when the simulator is stopped.
+
+```bash
+miravo start -t none -d
+miravo spawn dispensing-booth --id booth-001
+miravo inject booth-001 filter_loading
+```
+
+In the Console, open [**Assets**](/docs/console/assets) and select `booth-001`. To clear the fault, add `--clear` to the `miravo inject` command.
+
+## Readings and states
+
+| Value | Unit |
+| --- | --- |
+| Run command, running, occupied, lighting and within-tolerance states | Boolean |
+| Fan reference and downflow velocity | m/s |
+| Booth differential pressure and HEPA filter pressure drop | Pa |
+| Kit clock, kit position and portion fraction | pu |
+| Portions done | Count |
+| Weighing fraction and kit progress | pu, % |
+| Scale net weight, scale gross weight and tolerance margin | kg |
+| Powder exposure | pu |
+| Electrical power | kW |
+| Lifecycle stage, health and availability | States |
+| Fault flag, count and code | Boolean, count, text |
+
+A kit is `portions_per_kit` portions of the target weight. In a plant flow, bind the `cycle_progress` input to the booth's own `cycle_progress` and the kit follows the cycle the flow runs: the portions are spread evenly over it, so a kit of 400 kg at 25 kg a portion is 16 weighings across the whole dispense cycle, however long that cycle runs. A portion counts once it is weighed and accepted, so the kit's last portion shows (the full count and 100 %) for the final stretch of the cycle, before the line hands the kit over. A stop pauses the kit and the weighing resumes. Unbound, the booth runs its own clock over `cycle_s` (480 s by default), which pauses while the booth is stopped.
+
+## Failure modes
+
+- Powder exposure excursion. Can occur while the fan runs. Powder exposure rises by 0.5 for five minutes.
+- Filter loading. Can occur in the degraded stage while the fan runs. The HEPA filter pressure drop rises by 50 % and the downflow velocity falls by 20 % for 30 minutes.
+- Fan failure. Can occur in the critical stage. The downflow velocity drops to zero.
+
+## Wear and maintenance
+
+Wear advances only while the booth runs. The booth passes through five lifecycle stages.
+
+| Stage | Duration (h) | Effect on the HEPA filter pressure drop |
+| --- | --- | --- |
+| Healthy | 5,000 to 9,000 | None |
+| Early wear | 1,500 to 2,500 | Multiplied by 1.1 |
+| Degraded | 700 to 1,500 | Multiplied by 1.25 |
+| Advanced wear | 300 to 700 | Multiplied by 1.5 |
+| Critical | 200 to 500 | Multiplied by 1.8 |
+
+`Maintain` replaces the filters and resets wear.
+
+## Connections and settings
+
+Bind `cycle_progress` to the booth's own `cycle_progress` in a plant flow. Unbound, it reads -1 and the booth uses its own clock. Set the target weight, the tolerance, the tare weight and the portions per kit on the model. The defaults are a 20 kg target, a 0.2 kg tolerance, a 2 kg tare and four portions per kit. The downflow design velocity defaults to 0.45 m/s. The booth face area (4.3 m²) sets the airflow, and so the fan power: about 1.9 kW running and 0.15 kW with the fan stopped.
+
+Use `Start` and `Stop` to run the fan and the weighing cycle. `ResetFault` clears active faults.
+
+## Related pages
+
+<Cards>
+  <Card title="Models" href="/docs/models">
+    Find another piece of equipment for your plant.
+  </Card>
+  <Card title="Tags" href="/docs/console/tags">
+    Find the address your client needs to read.
+  </Card>
+  <Card title="Inspect the model" href="/docs/cli/reference#miravo-models-inspect">
+    Look up exact tag names, defaults and faults with `miravo models inspect dispensing-booth`.
+  </Card>
+  <Card title="Custom models" href="/docs/core/custom-content">
+    Copy this model into a template and adapt its behavior.
+  </Card>
+</Cards>

@@ -175,7 +175,8 @@ export function pauseDeviceSocket(
   // Aedes uses readable-mode reads, which socket.pause() does not suspend.
   edge.pause();
   for (const id of stack.graph.getNodes().keys()) {
-    stack.runtime.writeMember(id, "label", "a".repeat(65_536));
+    // Larger than the loopback socket buffers of a host that sizes them well above 64 KiB.
+    stack.runtime.writeMember(id, "label", "a".repeat(1_048_576));
     stack.runtime.writeMember(id, "count", 1);
   }
   const resume = edge.resume;

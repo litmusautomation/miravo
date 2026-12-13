@@ -60,7 +60,7 @@ In the Console, open [**Assets**](/docs/console/assets) and select `boiler-001`.
 
 ## Connections and settings
 
-The model defaults to 500 kW and an 80 °C supply setpoint. For demand following, feed in the customers' heat loads and network return temperature. With equally rated boilers, configure the lead to fire first and the lag boilers to pick up load above the capacity ahead of them.
+The model defaults to 500 kW and an 80 °C supply setpoint. The fuel flow carries the rated heat: rated output times the firing rate, divided by the efficiency and the fuel's heating value (10 kWh/m³ by default). A 200 kW boiler at 90 % efficiency burns 22.2 m³/h at full fire and 4.4 m³/h at a 20 % minimum, and the total is the flow integrated; it counts up to a billion cubic metres. The flow range covers the widest allowed combination: 5,000 kW at 0.5 efficiency and 8 kWh/m³ burns 1,250 m³/h. For demand following, feed in the customers' heat loads and network return temperature. With equally rated boilers, configure the lead to fire first and the lag boilers to pick up load above the capacity ahead of them.
 
 ## Related pages
 

@@ -1,8 +1,19 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
+import { resolve } from "node:path";
 import type { AssetModel, InputBinding } from "@miravo/shared";
 import { MiravoError } from "@miravo/shared";
+import { createEngine } from "./engine.ts";
 import { Scheduler } from "./scheduler.ts";
 import { createCoreStack } from "./test-fixtures.ts";
+import { createTmpFileUtils } from "./test-tmp-utils.ts";
+
+const { tmpDir, cleanupTmpDir } = createTmpFileUtils(
+  resolve(import.meta.dir, ".tmp-test-input-ports"),
+);
+
+afterEach(async () => {
+  await cleanupTmpDir();
+});
 
 const SOURCE_MODEL: AssetModel = {
   schema_version: "2",
@@ -163,6 +174,83 @@ describe("cross-asset input ports", () => {
     expect(s.errors).toEqual([]);
   });
 
+  test("an array binding reads the sum of its sources, one substep late, and follows a source leaving", () => {
+    const s = createStack();
+    for (const name of ["a", "b", "c"]) s.stack.runtime.spawn("source", 1, { assetName: name });
+    s.stack.runtime.spawn("reader", 1, {
+      assetName: "rd",
+      inputBindings: {
+        feed: [
+          { asset: "a", member: "level" },
+          { asset: "b", member: "level" },
+          { asset: "c", member: "level" },
+        ],
+      },
+    });
+
+    expect(trace(s, "rd", "echo", 4)).toEqual([0, 3, 6, 9]);
+    s.stack.runtime.remove("b");
+    expect(trace(s, "rd", "echo", 2)).toEqual([8, 10]);
+    expect(s.errors).toEqual([]);
+  });
+
+  test("asset detail lists every source of a summing port and keeps the first as its binding", () => {
+    const engine = createEngine({ factoryName: "sum-detail", persistence: { enabled: false } });
+    for (const model of [SOURCE_MODEL, READER_MODEL]) engine.runtime.registerModel(model);
+    for (const name of ["a", "b", "c"]) engine.runtime.spawn("source", 1, { assetName: name });
+    engine.runtime.spawn("reader", 1, {
+      assetName: "rd",
+      inputBindings: {
+        feed: [
+          { asset: "a", member: "level" },
+          { asset: "b", member: "level" },
+          { asset: "c", member: "level" },
+        ],
+      },
+    });
+    engine.runtime.spawn("reader", 1, {
+      assetName: "single",
+      inputBindings: { feed: { asset: "a", member: "level" } },
+    });
+    engine.runtime.spawn("reader", 1, { assetName: "none" });
+    const feed = (id: string) => engine.getAssetDetail(id)?.inputs["feed"];
+    expect(feed("rd")?.binding).toEqual({ asset: "a", member: "level" });
+    expect(feed("rd")?.sources).toEqual([
+      { asset: "a", member: "level" },
+      { asset: "b", member: "level" },
+      { asset: "c", member: "level" },
+    ]);
+    expect(feed("single")?.sources).toEqual([{ asset: "a", member: "level" }]);
+    expect(feed("none")?.binding).toBeNull();
+    expect(feed("none")?.sources).toEqual([]);
+  });
+
+  test("an array binding skips a missing source and reads the default when none is readable", () => {
+    const s = createStack();
+    s.stack.runtime.spawn("source", 1, { assetName: "a" });
+    s.stack.runtime.spawn("reader", 1, {
+      assetName: "partial",
+      inputBindings: {
+        feed: [
+          { asset: "a", member: "level" },
+          { asset: "ghost", member: "level" },
+        ],
+      },
+    });
+    s.stack.runtime.spawn("reader", 1, {
+      assetName: "none",
+      inputBindings: {
+        feed: [
+          { asset: "ghost", member: "level" },
+          { asset: "a", member: "nope" },
+        ],
+      },
+    });
+
+    expect(trace(s, "partial", "echo", 3)).toEqual([0, 1, 2]);
+    expect(s.read("none", "echo")).toBe(-1);
+  });
+
   test("a binding to a missing member or asset reads the default", () => {
     const s = createStack();
     s.stack.runtime.spawn("source", 1, { assetName: "src" });
@@ -256,5 +344,38 @@ describe("cross-asset input ports", () => {
     });
 
     expect(trace(s, "rd", "echo", 3)).toEqual([0, 1, 2]);
+  });
+
+  test("a summing port's bindings survive a persisted-state round trip", async () => {
+    const sources = [
+      { asset: "a", member: "level" },
+      { asset: "b", member: "level" },
+      { asset: "c", member: "level" },
+    ];
+    const options = {
+      factoryName: "sum-restore",
+      persistence: { enabled: true, stateDir: tmpDir },
+    };
+    const first = createEngine(options);
+    for (const model of [SOURCE_MODEL, READER_MODEL]) first.runtime.registerModel(model);
+    for (const name of ["a", "b", "c"]) first.runtime.spawn("source", 1, { assetName: name });
+    first.runtime.spawn("reader", 1, { assetName: "rd", inputBindings: { feed: sources } });
+    await first.start();
+    await first.stop();
+
+    const saved = JSON.parse(await Bun.file(`${tmpDir}/sum-restore.json`).text()) as {
+      assets: { id: string; inputBindings?: unknown }[];
+    };
+    expect(saved.assets.find((a) => a.id === "rd")?.inputBindings).toEqual({ feed: sources });
+
+    const second = createEngine(options);
+    for (const model of [SOURCE_MODEL, READER_MODEL]) second.runtime.registerModel(model);
+    await second.start();
+    const restored = second.runtime.getAsset("rd")?.inputBindings?.["feed"];
+    const inputs = second.getAssetDetails().find((d) => d.id === "rd")?.inputs;
+    await second.stop();
+
+    expect(restored).toEqual(sources);
+    expect(inputs).toEqual(sources.map((s) => ({ port: "feed", ...s })));
   });
 });

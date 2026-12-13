@@ -1,0 +1,96 @@
+---
+title: "Vacuum planetary mixer"
+description: "Test torque, vacuum and jacket temperature in a planetary mixer for viscous batches."
+icon: Blend
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+The mixer blends viscous batches with a planetary action and a high-speed disperser. It pulls vacuum to remove air from the batch. A jacket fed with chilled water holds the product temperature. The hold clock keeps running while a finished batch waits during a stop.
+
+## Model test
+
+Ask your agent to run the test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Start an empty factory, spawn a vacuum planetary mixer and trigger a vacuum leak on it. Show me the vacuum pressure against its setpoint and how the planetary torque changes over the batch.
+```
+
+</div>
+
+To run the test yourself, [install Miravo](/docs#install-miravo-yourself) and run these commands in a terminal when the simulator is stopped.
+
+```bash
+miravo start -t none -d
+miravo spawn vacuum-planetary-mixer --id mixer-001
+miravo inject mixer-001 vacuum_leak
+```
+
+In the Console, open [**Assets**](/docs/console/assets) and select `mixer-001`. To clear the fault, add `--clear` to the `miravo inject` command.
+
+## Readings and states
+
+| Value | Unit |
+| --- | --- |
+| Run command and running state | Boolean |
+| Planetary reference and planetary speed | rpm |
+| Disperser reference and disperser speed | rpm |
+| Planetary torque and disperser torque | pu |
+| Planetary power and disperser power | kW |
+| Batch weight | kg |
+| Batch fraction and viscosity proxy | pu |
+| Vacuum target and vacuum pressure | bar |
+| Jacket target and jacket temperature | °C |
+| Product target and product temperature | °C |
+| Cycle clock and cycle position | pu |
+| Cycle span, cycle time and hold time | s |
+| Batch phase | Number from 0 to 6 |
+| Jacket cooling | kW |
+| Lifecycle stage, health and availability | States |
+| Fault flag, count and code | Boolean, count, text |
+
+## Failure modes
+
+- Vacuum leak. Can occur while the planetary drive runs. Vacuum pressure rises by 0.4 bar for 30 minutes, so the batch loses vacuum.
+- Gearbox wear. Can occur in the degraded stage while the planetary drive runs. Planetary torque rises by 30 % for 30 minutes.
+- Disperser bearing fault. Can occur in the advanced wear stage while the disperser runs above 10 rpm. Disperser torque rises by 40 % for 30 minutes.
+- Gearbox failure. Can occur in the critical stage. The planetary speed drops to zero.
+
+## Wear and maintenance
+
+Wear advances only while the mixer runs. The planetary torque rises as the gearbox ages.
+
+| Stage | Duration (h) | Effect on planetary torque |
+| --- | --- | --- |
+| Healthy | 5,000 to 9,000 | None |
+| Early wear | 1,500 to 2,500 | Multiplied by 1.05 |
+| Degraded | 700 to 1,500 | Multiplied by 1.1 |
+| Advanced wear | 300 to 700 | Multiplied by 1.2 |
+| Critical | 200 to 500 | Multiplied by 1.3 |
+
+`Maintain` services the drives and resets wear.
+
+## Connections and settings
+
+Bind the chilled water supply temperature to the chiller. Unbound, it holds 7 °C. In a plant flow, bind `cycle_progress` and `cycle_length_s` to the mixer's own members of the same names. The recipe (charge to 300 s, planetary mix, disperse, deaerate, hold, transfer in a 3,900 s frame) is then stretched over the batch the flow runs, so charge, dispersion and vacuum fall at the same share of every batch. The batch stays in the vessel until it is handed on, and `hold_seconds` keeps counting the pot life of a finished batch that waits. Unbound, the mixer runs its own clock over `cycle_s` (3,900 s). The jacket cooling is 90 % of the shaft power; a chiller can read it as cooling load. Set the batch weight, the planetary and disperser speeds, the jacket setpoint and the vacuum setpoint on the model. The defaults are a 400 kg batch, 45 rpm planetary speed, 1,000 rpm disperser speed, a 25 °C jacket setpoint and a 0.15 bar vacuum setpoint.
+
+Use `Start` and `Stop` to run the mixer. `ResetFault` clears active faults.
+
+## Related pages
+
+<Cards>
+  <Card title="Models" href="/docs/models">
+    Find another piece of equipment for your plant.
+  </Card>
+  <Card title="Tags" href="/docs/console/tags">
+    Find the address your client needs to read.
+  </Card>
+  <Card title="Inspect the model" href="/docs/cli/reference#miravo-models-inspect">
+    Look up exact tag names, defaults and faults with `miravo models inspect vacuum-planetary-mixer`.
+  </Card>
+  <Card title="Custom models" href="/docs/core/custom-content">
+    Copy this model into a template and adapt its behavior.
+  </Card>
+</Cards>

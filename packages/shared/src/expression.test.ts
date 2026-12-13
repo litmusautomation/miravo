@@ -80,6 +80,12 @@ describe("expression parser: references and functions", () => {
     expect(run("2 * sqrt($port.feed / $param.p)")).toBe(10);
   });
 
+  test("floor rounds towards minus infinity, so x - floor(x) is a sawtooth", () => {
+    expect(run("floor(2.7)")).toBe(2);
+    expect(run("floor(0 - 0.2)")).toBe(-1);
+    expect(run("7.25 - floor(7.25)")).toBeCloseTo(0.25, 9);
+  });
+
   test("a bare name that matches a function name is a member when not called", () => {
     expect(parseExpression("min")).toEqual({ kind: "member", name: "min" });
   });
@@ -124,6 +130,7 @@ describe("expression parser: rejection with actionable errors", () => {
   test("wrong arity names the function", () => {
     fails("min(1)", "min() called with 1 argument");
     fails("max(1)", "max() called with 1 argument");
+    fails("floor(1, 2)", "floor() called with 2 arguments");
     fails("clamp(1, 2)", "clamp() called with 2 arguments");
     fails("clamp(1, 2, 3, 4)", "clamp() called with 4 arguments");
     fails("sqrt(1, 2)", "sqrt() called with 2 arguments");

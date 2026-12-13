@@ -43,7 +43,10 @@ export function evaluateAsset(
       node.memberDefs.get("run_command")?.dataType === "Boolean"
     ) {
       if (memberOverrides.get("run_command") !== false)
-        memberOverrides.set("run_command", node.members.get("state_label")?.value === "running");
+        memberOverrides.set(
+          "run_command",
+          runtime.lines.stationRuns(assetId, node.members.get("state_label")?.value),
+        );
     }
 
     let tickParameters = numericParamsCache.get(node.parameters);

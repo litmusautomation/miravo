@@ -1,0 +1,76 @@
+---
+title: "Compteur d'utilités"
+description: "Testez les mesures d'un sous-compteur électrique ou gaz, y compris la puissance appelée et la charge résiduelle."
+icon: Gauge
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Le compteur d'utilités est un compteur de facturation ou un sous-compteur d'électricité ou de gaz naturel. Réglez le paramètre `medium_gas` pour choisir le fluide : `0` mesure l'électricité et c'est la valeur par défaut, `1` mesure le gaz.
+
+La charge comptée est la somme des consommateurs reliés au compteur, plus une charge résiduelle. Le résiduel couvre la veille du compteur, l'éclairage et les charges non comptées, avec un bruit ajouté proportionnel au résiduel : un compteur sans résiduel n'en ajoute pas. Les membres `residual_load_noise_pu` (électricité) et `residual_flow_noise_pu` (gaz) donnent des écarts relatifs, et non des kW ou des m³/h. Le compteur est un instrument passif. Il ne s'use pas et n'a pas de mode de panne.
+
+## Test du modèle
+
+Demandez à votre agent de lancer le test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance une usine vide, ajoute un compteur d'utilités, raccorde-lui une charge de 100 kW et montre-moi la puissance, l'énergie après une heure et la façon dont la puissance appelée suit un saut de charge.
+```
+
+</div>
+
+Pour faire le test vous-même, [installez Miravo](/fr/docs#installer-miravo-vous-même) et lancez ces commandes dans un terminal quand le simulateur est à l'arrêt.
+
+```bash
+miravo start -t none -d
+miravo spawn utility-meter --id meter-001
+```
+
+Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `meter-001`. Le compteur n'a pas de défaut à déclencher.
+
+## Mesures et états
+
+| Valeur | Unité |
+| --- | --- |
+| Puissance active et puissance appelée | kW |
+| Énergie | kWh |
+| Facteur de puissance | pu |
+| Fréquence | Hz |
+| Tensions par phase L1, L2 et L3 | V |
+| Courants par phase L1, L2 et L3 | A |
+| Débit de gaz | m³/h |
+| Volume gaz totalisé | m³ |
+| Pression d'alimentation du gaz | mbar |
+| Température d'alimentation du gaz | °C |
+
+Sur un compteur de gaz, toutes les voies électriques affichent zéro, y compris la puissance appelée, la tension et la fréquence.
+
+## Modes de panne
+
+Ce modèle n'a pas de mode de panne. C'est un instrument passif.
+
+## Raccordements et réglages
+
+Reliez un ou plusieurs consommateurs à l'entrée `load_kw` pour un compteur électrique, ou à `load_m3h` pour un compteur de gaz. Le compteur additionne les liaisons. Sans liaison, chaque entrée reste à zéro. Un consommateur qui mesure des ampères au lieu de kW, comme le courant moteur d'un compresseur, se relie à `load_current_a` ; le compteur électrique le convertit en puissance à sa tension nominale et à son facteur de puissance de base.
+
+Réglez sur le modèle la charge résiduelle, la tension et la fréquence nominales, le facteur de puissance de base, ainsi que la pression et la température nominales du gaz. La puissance appelée est la puissance lissée par un filtre du premier ordre de constante de temps 15 minutes. Elle atteint 63 % d'un échelon soutenu après 15 minutes, ce qui n'est pas une moyenne sur une fenêtre de 15 minutes. `voltage_wander_v` et `frequency_wander_hz` donnent les écarts par rapport aux valeurs nominales réglées. Une usine en 480 V et 60 Hz lit des valeurs proches de 480 V et de 60 Hz. Les valeurs par défaut sont 15 kW de résiduel, 400 V, 50 Hz, un facteur de puissance de 0,9, 21 mbar et 15 °C. Pour un compteur de gaz, le résiduel vaut 2 m³/h.
+
+## Pages liées
+
+<Cards>
+  <Card title="Modèles" href="/fr/docs/models">
+    Choisissez un autre équipement pour votre usine.
+  </Card>
+  <Card title="Tags" href="/fr/docs/console/tags">
+    Trouvez l'adresse que votre client doit lire.
+  </Card>
+  <Card title="Inspecter le modèle" href="/fr/docs/cli/reference#miravo-models-inspect">
+    Vérifiez les noms exacts des tags, les valeurs par défaut et les défauts avec `miravo models inspect utility-meter`.
+  </Card>
+  <Card title="Modèles personnalisés" href="/fr/docs/core/custom-content">
+    Copiez ce modèle dans un template et adaptez son comportement.
+  </Card>
+</Cards>

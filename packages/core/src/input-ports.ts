@@ -14,16 +14,15 @@ export function resolveInputPorts(
   const nodes = runtime.getAssets();
   const ports = new Map<string, number>();
   for (const [name, definition] of Object.entries(inputs)) {
-    const binding = node.inputBindings?.[name];
-    const source = binding ? nodes.get(binding.asset) : undefined;
-    const value = binding
-      ? (source?.previousProcessValues.get(binding.member) ??
-        source?.members.get(binding.member)?.value)
-      : undefined;
-    ports.set(
-      name,
-      typeof value === "number" && Number.isFinite(value) ? value : definition.default,
-    );
+    let sum: number | undefined;
+    for (const binding of node.inputBindings?.[name] ?? []) {
+      const source = nodes.get(binding.asset);
+      const value =
+        source?.previousProcessValues.get(binding.member) ??
+        source?.members.get(binding.member)?.value;
+      if (typeof value === "number" && Number.isFinite(value)) sum = (sum ?? 0) + value;
+    }
+    ports.set(name, sum ?? definition.default);
   }
   return ports;
 }

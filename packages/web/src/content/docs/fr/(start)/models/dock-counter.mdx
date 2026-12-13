@@ -1,0 +1,77 @@
+---
+title: "Compteur de quai"
+description: "Testez les comptages de caisses, les lectures du scanner et l'état de la porte de quai."
+icon: Truck
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Le compteur de quai compte chaque caisse chargée depuis une porte de quai sur une remorque. Une remorque se présente pendant 45 minutes toutes les 2 heures. La porte s'ouvre en environ 15 secondes quand la remorque se présente, et le voyant de quai est à pleine intensité tant que la remorque est là. Le voyant passe à 20 % en réglage nuit quand la remorque repart.
+
+Les caisses viennent d'une zone de préparation alimentée par l'encaisseuse amont. Un scanner de codes-barres lit chaque caisse avec un taux de lecture et compte les lectures ratées. Le compteur ne s'use pas. Son seul défaut est une rafale de non-lectures du scanner.
+
+## Test du modèle
+
+Demandez à votre agent de lancer le test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance une usine vide, ajoute un compteur de quai et montre-moi à quel moment la remorque se présente, combien de caisses sont comptées pendant la première heure et combien de lectures ratées le scanner signale.
+```
+
+</div>
+
+Pour faire le test vous-même, [installez Miravo](/fr/docs#installer-miravo-vous-même) et lancez ces commandes dans un terminal quand le simulateur est à l'arrêt.
+
+```bash
+miravo start -t none -d
+miravo spawn dock-counter --id dock-001
+```
+
+Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `dock-001`. Pour injecter le défaut, lancez `miravo inject dock-001 scanner_no_read_burst`. Ajoutez `--clear` pour l'effacer.
+
+## Mesures et états
+
+| Valeur | Unité |
+| --- | --- |
+| États : remorque présente, porte ouverte et voyant allumé | Booléen |
+| Présence de la remorque, calendrier intégré de la remorque et charge du chargeur | pu |
+| Position de la porte et niveau du voyant de quai | % |
+| Caisses entrantes et caisses sorties | Comptage par minute |
+| Caisses en préparation | Nombre |
+| Caisses comptées | Nombre |
+| Cadence des caisses lues et nombre de lectures ratées | Comptage par minute, nombre |
+| Taux de lecture du scanner (`scan_read_rate_pu`) | pu |
+| Puissance électrique | kW |
+
+Le scanner lit environ 98,5 % des caisses au premier passage et reste à moins de 0,5 % de sa cible. Les caisses en préparation sont une estimation : le stock d'ouverture plus les caisses entrées à la cadence de l'encaisseuse, moins les caisses que la cellule photoélectrique a comptées à la porte. Le nombre suit les départs réels, non le débit lissé, mais pas la file propre de l'usine : les caisses d'un lot que la qualité rejette n'en sont jamais retirées, et les entrées sont la cadence de l'encaisseuse, non ses cycles. Seul un chargeur sans liaison la lit.
+
+## Modes de panne
+
+- Rafale de non-lectures du scanner. Peut survenir tant que le chargeur déplace des caisses (charge du chargeur supérieure à 2 %). Après un délai de cinq secondes, le taux de lecture tombe au cinquième de son niveau pendant cinq minutes : la plupart des caisses passent sans être lues et le compteur de lectures ratées grimpe. La cellule photoélectrique compte toujours chaque caisse.
+
+## Raccordements et réglages
+
+Reliez `cases_in` à la cadence de caisses de l'encaisseuse. Sans liaison, l'entrée reste à zéro caisse par minute. Reliez `cases_shipped` au nombre de caisses expédiées par l'usine (le compte de bonnes pièces du poste de quai). Avec cette liaison, la cadence de sortie suit la hausse du compteur d'expédition. `cases_counted` cumule les hausses réelles. `no_read_count` leur applique la proportion de lectures ratées. Aucun des deux ne compte les caisses en attente du contrôle qualité. La cadence, la charge du chargeur et l'éligibilité de la panne du scanner tombent à zéro dans les 20 secondes qui suivent la dernière caisse, aussi longtemps que la cadence lissée traînerait. Sans liaison, le chargeur expédie les caisses en préparation par la porte ouverte.
+
+Reliez `trailer_docked` au `trailer_docked` du poste de quai et la porte suit le cycle de remorques de l'usine, qui décide aussi du moment des expéditions. Sans liaison, la porte suit le calendrier intégré : une remorque 45 minutes toutes les 2 heures.
+
+Réglez `loading_rate_cpm` et le taux nominal `read_rate_pu` sur le modèle. Lisez le taux de lecture courant dans `scan_read_rate_pu`. Les valeurs par défaut sont 40 caisses par minute et un taux de lecture de 0,985. La cadence de chargement se règle de 1 à 500 caisses par minute. `staged_cases_open` fixe les caisses en préparation au démarrage (20 par défaut).
+
+## Pages liées
+
+<Cards>
+  <Card title="Modèles" href="/fr/docs/models">
+    Choisissez un autre équipement pour votre usine.
+  </Card>
+  <Card title="Tags" href="/fr/docs/console/tags">
+    Trouvez l'adresse que votre client doit lire.
+  </Card>
+  <Card title="Inspecter le modèle" href="/fr/docs/cli/reference#miravo-models-inspect">
+    Vérifiez les noms exacts des tags, les valeurs par défaut et les défauts avec `miravo models inspect dock-counter`.
+  </Card>
+  <Card title="Modèles personnalisés" href="/fr/docs/core/custom-content">
+    Copiez ce modèle dans un template et adaptez son comportement.
+  </Card>
+</Cards>

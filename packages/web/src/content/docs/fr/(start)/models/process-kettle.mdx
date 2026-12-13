@@ -1,0 +1,97 @@
+---
+title: "Cuve de procédé chauffée"
+description: "Testez le chauffage par lots, le courant d'agitateur et les défauts de vanne de chemise dans une cuve chauffée à double enveloppe."
+icon: FlaskConical
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+La cuve chauffe un lot dans une enveloppe et le mélange avec un agitateur. De l'eau chaude ou de la vapeur chauffe l'enveloppe. La vanne de l'enveloppe règle la chaleur qui atteint le lot. Un lot passe par plusieurs phases. L'arrêt de la cuve conserve la charge et la phase en cours.
+
+## Test du modèle
+
+Demandez à votre agent de lancer le test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance une usine vide, ajoute une cuve de procédé et déclenche le blocage de la vanne de chauffage. Montre-moi la vanne de l'enveloppe, la température du produit et le temps nécessaire pour atteindre la cible de 80 degrés.
+```
+
+</div>
+
+Pour faire le test vous-même, [installez Miravo](/fr/docs#installer-miravo-vous-même) et lancez ces commandes dans un terminal quand le simulateur est à l'arrêt.
+
+```bash
+miravo start -t none -d
+miravo spawn process-kettle --id kettle-001
+miravo inject kettle-001 heating_valve_stuck
+```
+
+Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `kettle-001`. Pour annuler le défaut, ajoutez `--clear` à la commande `miravo inject`.
+
+## Mesures et états
+
+| Valeur | Unité |
+| --- | --- |
+| Commande et état de marche | Booléen |
+| Consigne et vitesse de l'agitateur | tr/min |
+| Courant de l'agitateur | A |
+| Fraction de remplissage et volume rempli | pu, L |
+| Niveau | % |
+| Poids de la cuve | kg |
+| Vanne de l'enveloppe | % |
+| Consigne et température de l'enveloppe | °C |
+| Température du produit | °C |
+| Horloge et position du cycle | pu |
+| Durée du cycle | s |
+| Phase du lot | Nombre de 0 à 6 |
+| Puissance électrique et chaleur de l'enveloppe | kW |
+| Soutirage d'eau | L/min |
+| Étape d'usure, santé et disponibilité | États |
+| Indicateur, nombre et code de défaut | Booléen, nombre, texte |
+
+## Modes de panne
+
+- Vanne de chauffage bloquée. Peut survenir pendant que l'agitateur tourne. La sortie de la vanne de l'enveloppe tombe à zéro pendant 30 minutes, et le lot cesse de chauffer.
+- Usure du joint d'agitateur. Peut survenir à l'étape dégradée, pendant que l'agitateur tourne. Le courant de l'agitateur augmente de 30 % pendant 30 minutes.
+- Panne de l'agitateur. Peut survenir à l'étape critique. La vitesse de l'agitateur tombe à zéro.
+
+## Usure et maintenance
+
+L'usure progresse uniquement pendant que la cuve fonctionne. Le courant de l'agitateur augmente avec l'âge de la cuve.
+
+| Étape | Durée (h) | Effet sur le courant de l'agitateur |
+| --- | --- | --- |
+| Saine | 5 000 à 9 000 | Aucun |
+| Usure précoce | 1 500 à 2 500 | Multiplié par 1,05 |
+| Dégradée | 700 à 1 500 | Multiplié par 1,1 |
+| Usure avancée | 300 à 700 | Multiplié par 1,2 |
+| Critique | 200 à 500 | Multiplié par 1,3 |
+
+`Maintain` entretient l'agitateur et remet l'usure à zéro.
+
+## Raccordements et réglages
+
+La chaleur de l'enveloppe est la conductance de l'enveloppe (2,5 kW/K par défaut, réglable sur le modèle) multipliée par l'écart entre l'enveloppe et le produit. Une chaudière peut la lire comme sa charge thermique. La cuve se remplit pendant les 300 premières secondes d'une recette de 4 200 s (remplissage, chauffe jusqu'à 1 800 s, maintien, refroidissement, vidange, rinçage), étirée sur le lot réel. Le soutirage d'eau est le volume du lot réparti sur ce remplissage, soit 80 L/min sur un cycle de 4 200 s, et il s'arrête quand le lot est en pause : `water_draw_lpm` demande donc le volume du lot sur un remplissage. L'intégrale des mesures échantillonnées peut différer de ce volume. Un système d'eau purifiée peut utiliser cette mesure comme demande. La puissance électrique comprend la commande, le moteur de l'agitateur et la pompe de l'enveloppe.
+
+Reliez la température d'alimentation du fluide de chauffe à l'alimentation en eau chaude ou en vapeur. Sans liaison, elle reste à 95 °C. Dans un flux d'usine, liez `cycle_progress` et `cycle_length_s` aux membres du même nom de la cuve elle-même, et `station_state` à son propre `state`. Les phases du lot suivent alors le cycle que le flux exécute. Sans liaison, la cuve utilise sa propre horloge sur `cycle_s` (4 200 s). Réglez sur le modèle la capacité, le volume de lot, la température cible et la vitesse de l'agitateur. La température cible se règle de 40 à 95 °C, et l'agitateur de 20 à 200 tr/min.
+
+Utilisez `Start` et `Stop` pour lancer et arrêter la séquence du lot. `ResetFault` efface les défauts actifs.
+
+## Pages liées
+
+<Cards>
+  <Card title="Modèles" href="/fr/docs/models">
+    Choisissez un autre équipement pour votre usine.
+  </Card>
+  <Card title="Tags" href="/fr/docs/console/tags">
+    Trouvez l'adresse que votre client doit lire.
+  </Card>
+  <Card title="Inspecter le modèle" href="/fr/docs/cli/reference#miravo-models-inspect">
+    Vérifiez les noms exacts des tags, les valeurs par défaut et les défauts avec `miravo models inspect process-kettle`.
+  </Card>
+  <Card title="Modèles personnalisés" href="/fr/docs/core/custom-content">
+    Copiez ce modèle dans un template et adaptez son comportement.
+  </Card>
+</Cards>

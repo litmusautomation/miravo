@@ -238,6 +238,100 @@ const MODEL_CASES: readonly StoppedModelCase[] = [
       runtime.setMemberValue(assetId, "run_command", false);
     },
   },
+  {
+    name: "rotary-die-cutter",
+    path: modelPath("rotary-die-cutter"),
+    stopAnchors: ["run_command", "speed_setpoint"],
+    settleTicks: 60,
+    setStopped(runtime, assetId) {
+      runtime.setMemberValue(assetId, "speed_setpoint", 0);
+      runtime.setMemberValue(assetId, "run_command", false);
+    },
+  },
+  {
+    name: "pouching-machine",
+    path: modelPath("pouching-machine"),
+    stopAnchors: ["run_command", "rate_setpoint"],
+    settleTicks: 60,
+    setStopped(runtime, assetId) {
+      runtime.setMemberValue(assetId, "rate_setpoint", 0);
+      runtime.setMemberValue(assetId, "run_command", false);
+    },
+  },
+  {
+    name: "cartoner",
+    path: modelPath("cartoner"),
+    stopAnchors: ["run_command", "rate_setpoint"],
+    settleTicks: 60,
+    setStopped(runtime, assetId) {
+      runtime.setMemberValue(assetId, "rate_setpoint", 0);
+      runtime.setMemberValue(assetId, "run_command", false);
+    },
+  },
+  {
+    name: "case-packer",
+    path: modelPath("case-packer"),
+    stopAnchors: ["run_command", "rate_setpoint"],
+    settleTicks: 60,
+    setStopped(runtime, assetId) {
+      runtime.setMemberValue(assetId, "rate_setpoint", 0);
+      runtime.setMemberValue(assetId, "run_command", false);
+    },
+  },
+  {
+    name: "dispensing-booth",
+    path: modelPath("dispensing-booth"),
+    stopAnchors: ["run_command"],
+    settleTicks: 80,
+    setStopped(runtime, assetId) {
+      runtime.setMemberValue(assetId, "run_command", false);
+    },
+  },
+  {
+    name: "process-kettle",
+    path: modelPath("process-kettle"),
+    stopAnchors: ["run_command"],
+    settleTicks: 120,
+    setStopped(runtime, assetId) {
+      runtime.setMemberValue(assetId, "run_command", false);
+    },
+  },
+  {
+    name: "vacuum-planetary-mixer",
+    path: modelPath("vacuum-planetary-mixer"),
+    stopAnchors: ["run_command"],
+    settleTicks: 120,
+    setStopped(runtime, assetId) {
+      runtime.setMemberValue(assetId, "run_command", false);
+    },
+  },
+  {
+    name: "slot-die-coater",
+    path: modelPath("slot-die-coater"),
+    stopAnchors: ["run_command"],
+    settleTicks: 120,
+    setStopped(runtime, assetId) {
+      runtime.setMemberValue(assetId, "run_command", false);
+    },
+  },
+  {
+    name: "curing-room",
+    path: modelPath("curing-room"),
+    stopAnchors: ["run_command"],
+    settleTicks: 80,
+    setStopped(runtime, assetId) {
+      runtime.setMemberValue(assetId, "run_command", false);
+    },
+  },
+  {
+    name: "purified-water-system",
+    path: modelPath("purified-water-system"),
+    stopAnchors: ["run_command"],
+    settleTicks: 80,
+    setStopped(runtime, assetId) {
+      runtime.setMemberValue(assetId, "run_command", false);
+    },
+  },
 ];
 
 async function createModelStack(path: string, seed = SEED): Promise<SimStack> {

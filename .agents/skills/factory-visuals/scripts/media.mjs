@@ -31,6 +31,7 @@ const IDS = process.argv.slice(2).length
       "backup-power",
       "district-heating",
       "pharma-cleanroom",
+      "proveit-kestrel-pharma",
     ];
 mkdirSync(OUT, { recursive: true });
 

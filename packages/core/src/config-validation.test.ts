@@ -603,3 +603,77 @@ areas:
     );
   });
 });
+
+describe("plant-flow checks run at validate, as they do at start", () => {
+  const MACHINE = `
+schema_version: "2"
+model:
+  name: machine
+members:
+  alarm:
+    kind: variable
+    data_type: Boolean
+    access: read
+faults:
+  - name: seized
+    trigger: { rate_per_hour: 0 }
+    effects: {}
+    production_effect: stop
+`;
+  const flowTemplate = (hold: string, extraModel = "") =>
+    `kind: MiravoTemplate
+version: "1"
+name: flow-validate
+areas:
+  - name: area
+    lines:
+      - name: line
+        assets:
+          - { model: machine, id: src1 }
+          - { model: machine, id: room1 }
+flows:
+  - name: plant
+    products: [{ code: A, id: 1, name: Alpha, lot_prefix: AL }]
+    schedule: [{ product: A, lots: 1 }]
+    stages:
+      - { id: src, mode: batch, stations: [src1], cycle_s: 10, emit: 10, unit: kg }
+      - { id: room, mode: hold, stations: [room1], from: [src], buffer: { capacity: 100 }, dwell_s: 60, capacity: 100, unit: kg${hold} }
+${extraModel}`;
+
+  test("accepts a cure control that names a real fault and alarm", async () => {
+    await writeTmpFile("machine.asset.yaml", MACHINE);
+    const path = await writeTmpFile(
+      "flow.miravo.yaml",
+      flowTemplate(", control: { faults: [seized], member: alarm }"),
+    );
+    const result = await validateFullTemplate(path, [tmpDir]);
+    expect(result.issues).toEqual([]);
+  });
+
+  test("rejects a cure control fault the room model lacks, with the faults to use", async () => {
+    await writeTmpFile("machine.asset.yaml", MACHINE);
+    const path = await writeTmpFile(
+      "flow.miravo.yaml",
+      flowTemplate(", control: { faults: [seezed] }"),
+    );
+    await expectTemplateError(path, "watches fault 'seezed'");
+    const result = await validateFullTemplate(path, [tmpDir]);
+    expect(result.issues.find((i) => i.message.includes("seezed"))?.fix).toContain("seized");
+  });
+
+  test("rejects a seed larger than the hold and a model that declares an injected member", async () => {
+    await writeTmpFile(
+      "machine.asset.yaml",
+      `${MACHINE}  - name: unused\n    trigger: { rate_per_hour: 0 }\n    effects: {}\n`.replace(
+        "members:",
+        "members:\n  lot_id:\n    kind: variable\n    data_type: String\n    access: read",
+      ),
+    );
+    const path = await writeTmpFile(
+      "flow.miravo.yaml",
+      flowTemplate(", seed: { lots: 5, units_per_lot: 100 }"),
+    );
+    await expectTemplateError(path, "seed of hold 'room' exceeds its capacity");
+    await expectTemplateError(path, "already declares 'lot_id'");
+  });
+});

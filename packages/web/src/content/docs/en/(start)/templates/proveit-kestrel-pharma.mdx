@@ -1,0 +1,250 @@
+---
+title: "ProveIt Kestrel Pharma"
+description: "Run a hydrogel patch plant from gel batch to dock. Lot IDs follow the material, curing takes 144 hours, and QA releases each lot before it ships."
+icon: Pill
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Kestrel is a 28-asset model of a hydrogel pain-relief patch plant. It rebuilds the Kestrel plant on the [ProveIt! 2027 virtual factories](https://www.proveitconference.com/page/7352633/virtual-factories) page. Gel batches are weighed, mixed, coated onto film, cured for six days, cut into patches, pouched, cartoned and cased. The dock ships a lot only after QA releases it.
+
+Each lot is one 400 kg gel batch. Its ID, such as `LD4L-000001`, stays the same at every station the batch passes through, including both curing rooms and the dock.
+
+## Start the plant
+
+<div className="miravo-prompt-blocks">
+
+```text
+Start the proveit-kestrel-pharma template and open its live floor. Tell me which lots are held at QA and how many cases have shipped.
+```
+
+</div>
+
+To start the plant yourself, run:
+
+```bash
+miravo start --template proveit-kestrel-pharma
+```
+
+If Miravo is already running, find `proveit-kestrel-pharma` in the Console **Template Catalog** and select **Launch**.
+
+The cutter starts from pre-cured rolls and runs at about 335 patches a minute within the first minute. Production follows the weekday shifts described under [Shifts](#shifts).
+
+## On the floor
+
+<Figure caption="Gel batches, curing rooms, the packing line and the plant utilities in the Console.">
+  <img
+    alt="ProveIt Kestrel Pharma floor in the Miravo Console"
+    className="w-full rounded-[var(--miravo-radius-stadium-sm)]"
+    src="/floors/proveit-kestrel-pharma.webp"
+  />
+</Figure>
+
+On **Factory**, select **Open floor** on the template's card. The floor follows the material from blending to the dock.
+
+## Areas and assets
+
+The template keeps all 28 ProveIt assets under ProveIt's display names. The table maps each ProveIt ID to its Miravo ID and model.
+
+| ProveIt ID | ProveIt name | Miravo ID | Model | Area |
+| --- | --- | --- | --- | --- |
+| `disp` | Dispensing booth | `dispensing-booth-01` | `dispensing-booth` | Blending |
+| `kettle` | Kettle | `kettle-01` | `process-kettle` | Blending |
+| `mix1` | Planetary mixer 1 | `planetary-mixer-01` | `vacuum-planetary-mixer` | Blending |
+| `mix2` | Planetary mixer 2 | `planetary-mixer-02` | `vacuum-planetary-mixer` | Blending |
+| `coater` | Slot-die coater | `slot-die-coater-01` | `slot-die-coater` | Coating |
+| `curB` | Curing room B | `curing-room-b-01` | `curing-room` | Curing |
+| `curA` | Curing room A | `curing-room-a-01` | `curing-room` | Curing |
+| `cut` | Rotary die cutter | `die-cutter-01` | `rotary-die-cutter` | Packaging |
+| `pouch` | Pouching machine | `pouching-machine-01` | `pouching-machine` | Packaging |
+| `ctn` | Cartoner | `cartoner-01` | `cartoner` | Packaging |
+| `case` | Case packer | `case-packer-01` | `case-packer` | Packaging |
+| `dock` | Dock case counter | `dock-counter-01` | `dock-counter` | Warehouse |
+| `ac1` | Air compressor 1 | `air-compressor-01` | `air-compressor` | Utility plant |
+| `ac2` | Air compressor 2 | `air-compressor-02` | `air-compressor` | Utility plant |
+| `airsys` | Compressed air system | `air-system-01` | `compressed-air-system` | Utility plant |
+| `chill` | Process chiller | `process-chiller-01` | `industrial-chiller` | Utility plant |
+| `pw` | Purified water system | `purified-water-01` | `purified-water-system` | Utility plant |
+| `ahu` | Production hall air handler | `air-handler-01` | `hvac-rtu` | Building services |
+| `blr` | Heating hot water boiler | `boiler-01` | `hot-water-boiler` | Building services |
+| `gasm` | Natural gas meter | `gas-meter-01` | `utility-meter` | Building services |
+| `pmain` | Main power meter | `main-power-meter-01` | `utility-meter` | Building services |
+| `mbld` | Blending sub-meter | `blending-meter-01` | `utility-meter` | Building services |
+| `mcot` | Coating sub-meter | `coating-meter-01` | `utility-meter` | Building services |
+| `mpkg` | Packaging sub-meter | `packaging-meter-01` | `utility-meter` | Building services |
+| `mbldg` | Building services sub-meter | `building-meter-01` | `utility-meter` | Building services |
+| `mutl` | Utilities sub-meter | `utilities-meter-01` | `utility-meter` | Building services |
+| `ems` | Environmental monitoring | `env-monitor-01` | `cleanroom-zone` | Building services |
+| `wx` | Rooftop weather station | `weather-station-01` | `weather-station` | Building services |
+
+The blending and packaging rooms share one monitored zone. Environmental monitoring watches them as a Grade D (ISO 8) space with a 20 Pa pressure target and 15 air changes an hour.
+
+## The patch flow
+
+The `patch` flow runs eleven stages in order. The source creates lots. Each later stage receives them in a first-in, first-out buffer.
+
+| Stage | Machine | Mode | Timing | Notes |
+| --- | --- | --- | --- | --- |
+| `dispense` | Dispensing booth | Batch | 110 min per 400 kg kit | Starts each lot. |
+| `kettle` | Kettle | Batch | 70 min per batch | Fills from purified water at 80 L/min for five minutes. |
+| `mix` | Planetary mixers 1 and 2 | Batch | 117 min per batch | Two stations share one buffer. |
+| `coat` | Slot-die coater | Batch | 102 min per rack | One rack is ten rolls, 28,500 patches. |
+| `cure-b` | Curing room B | Hold | 96 h | 30 °C. Holds up to 48 racks. |
+| `cure-a` | Curing room A | Hold | 48 h | 22 °C. Holds up to 40 racks. |
+| `cut` | Rotary die cutter | Rate | 335 patches/min | Scrap rate 0.2 %. |
+| `pouch` | Pouching machine | Rate | 340 pouches/min | Scrap rate 0.5 %. |
+| `carton` | Cartoner | Batch | 12 pouches per carton | Scrap rate 0.1 %. |
+| `case` | Case packer | Batch | 10 cartons per case | Scrap rate 0.1 %. |
+| `dock` | Dock case counter | Rate | 7 cases/min while loading | Ships released lots only, while a trailer is docked and its door is open. |
+
+A rack holds 400 kg of gel on 4,275 m of film: ten rolls of 427.5 m, wound at 42 m/min onto a 152 mm core to the 550 mm roll the cutter unwinds. The coater winds one rack every 102 minutes, and the cutter takes about 85 minutes to cut one. Curing racks wait in room B for at least 96 hours, then in room A for at least 48 hours. Racks leave each room in the order they arrived. Curing continues through shifts and breaks. A room counts cure time only while its cure controls allow it (see [Cure control](#cure-control)).
+
+### Lot IDs and stock
+
+A lot ID is the product's prefix, a dash, and a six-digit sequence number. The sequence counts up across the whole flow, so a lot keeps its number from the kettle to the dock. The plant starts with stock. Room B holds 23 racks, room A holds 11, two cured racks wait ahead of the cutter, and one batch sits in each of the kettle, mixer and coater buffers. These seeded lots take the first numbers, oldest first.
+
+### Pot life
+
+Gel that waits more than four hours after mixing ends expires. The clock starts when the mixer finishes the batch, so a batch held in the mixer behind a full coater queue spoils on the same clock as one waiting in the buffer. The coater scraps it and never coats it. Its `scrap_count` rises by the lost batch, once.
+
+### Cure control
+
+Each room counts cure time only while it runs, its circulation fan has not seized (`circulation_fan_seizure`), its heater has not failed (`heater_failure`) and its `excursion_alarm` is off. The alarm asserts when the room has been more than 2 K from its setpoint for about 10 minutes. While any of these holds, the lots inside stop accruing cure time and stay in the room longer by the time lost. The alarm watches temperature. The room reports `relative_humidity`, but it does not stop the cure clock. An open door does not count unless it pushes the room out of its band.
+
+A heater element fails about once a year per room and takes four hours to swap, so over a year about one lot in a hundred is flagged; a month usually has none. A room keeps conditioning while its lot waits for the next stage to take it. `oldest_lot_age_h` keeps the wall-clock age and `oldest_lot_cured_h` shows the cure time. A lot that sees an uninterrupted loss of control longer than `max_excursion_s` (30 minutes) is flagged, counted in `lots_flagged`, and QA rejects it at release even if its lab tests pass.
+
+### QA release
+
+When the last case of a lot is packed, six lab tests start: assay, content uniformity, peel adhesion, water content, microbial count and preservative level. Each test fails 0.4 % of the time. The review takes 24 hours, and QA decides each lot once, when the review ends. QA rejects a lot that fails any test or was flagged in a curing room. Its cases can enter the dock buffer but never load onto a trailer. That buffer always accepts finished cases: its 10,000-case capacity is the planned size, not a limit. During the loading window, an undecided lot at the head of the buffer makes the dock report `starved` with `stop_reason: qa_hold`. The warehouse starts with 36 already released lots of 237 cases (8,532 cases), so loading starts with the first trailer. Those lots are not retested and do not increment `lots_released`.
+
+### Dispatch
+
+A trailer is docked for 45 minutes in every 2 hours, starting at boot. The dock loads 7 cases a minute from 45 seconds after docking until 45 seconds before the trailer leaves, so it ships nothing outside that window. Outside the window, a dock that is otherwise free to run reports `idle` with `stop_reason: no_trailer`. That gives an average shipping capacity of about 2.54 cases a minute during scheduled production, against about 2.15 made. Each trailer is one shipment to one of 14 distribution centers, `DC-01` to `DC-14`, drawn by weight from the seed. The ProveIt page gives the count; Miravo simulates the weights and the routes. `last_destination` names the current trailer's center, and `shipped_dc_01` to `shipped_dc_14` count the cases sent to each. Their sum equals `good_count`. A case made in the last moment before the door closes waits for the next trailer and counts toward that one.
+
+### Pack ratios
+
+Twelve pouches make a carton and ten cartons make a case, so one case holds 120 patches before scrap. A lot yields 238 cases before scrap, including the last partial case. The last carton or case of a lot can be partial. The cartoner and the case packer flag it (`partial_pack`, `partial_packs_total`) and check it against its own count, so a short carton is never read as a light full one. For each lot, good patches from the cutter equal good pouches plus scrap at the pouching machine.
+
+The checkweigher targets follow the product's format. The cartoner and the case packer take the patch area from the product's size (small 7 x 10 cm, medium 8 x 12, large 10 x 14, extra large 13 x 18) and add the dried gel (312 g/m² coat, 10 % dried off in the cure), 150 g/m² of backing and liner, the foil pouch (85 g/m²) and the carton board (300 g/m²). A large-format carton of 12 pouches weighs 123.5 g and a case of 10 cartons 1.336 kg; the extra large carton is about 207 g. The weights are template parameters on both machines. The 28,500 patches of a rack assume one patch per 150 mm pitch, so smaller formats leave more trim: a large-format rack puts about 112 kg of dried gel into patches, of the 360 kg left after the cure.
+
+### Products and campaigns
+
+The plant makes 18 products. The schedule runs them in order as campaigns of three to five lots each. A machine that is not a curing room or the dock cleans before it starts a lot whose product differs from the last lot it started, for the time shown in the last column for the last lot it started. The clean blocks that start and nothing else, so a machine cleans when the new product reaches it, and machines along the line clean one after another. After boot a machine compares its first lot with the first seeded lot in its own buffer, and a machine with no seeded stock does not clean for its first lot. Curing rooms keep curing and the dock handles sealed cases, so neither cleans. One full pass of the schedule makes 63 lots.
+
+| Code | Product | Lot prefix | Lots | Sanitation after (min) |
+| --- | --- | --- | --- | --- |
+| `lido4-l` | Lidocaine 4% Hydrogel Patch, Large 10x14 cm | `LD4L` | 5 | 15 |
+| `lido4-m` | Lidocaine 4% Hydrogel Patch, Medium 8x12 cm | `LD4M` | 3 | 15 |
+| `lido4-s` | Lidocaine 4% Hydrogel Patch, Small 7x10 cm | `LD4S` | 3 | 15 |
+| `lido4-xl` | Lidocaine 4% Back Patch, Extra Large 13x18 cm | `LD4X` | 3 | 45 |
+| `lidomen-l` | Lidocaine 4% + Menthol 1% Patch, Large 10x14 cm | `LDML` | 4 | 15 |
+| `lidomen-s` | Lidocaine 4% + Menthol 1% Patch, Small 7x10 cm | `LDMS` | 3 | 45 |
+| `ment5-l` | Menthol 5% Cooling Patch, Large 10x14 cm | `MN5L` | 5 | 15 |
+| `ment5-s` | Menthol 5% Cooling Patch, Small 7x10 cm | `MN5S` | 3 | 15 |
+| `mentcam-l` | Menthol 5% + Camphor 3% Patch, Large 10x14 cm | `MC53L` | 3 | 45 |
+| `msal10-l` | Methyl Salicylate 10% + Menthol 3% Patch, Large 10x14 cm | `MS10L` | 5 | 15 |
+| `msal10-s` | Methyl Salicylate 10% + Menthol 3% Patch, Small 7x10 cm | `MS10S` | 3 | 15 |
+| `msal10-xl` | Methyl Salicylate 10% + Menthol 3% Patch, Extra Large 13x18 cm | `MS10X` | 3 | 45 |
+| `caps025-l` | Capsaicin 0.025% Warming Patch, Large 10x14 cm | `CP25L` | 4 | 15 |
+| `caps025-s` | Capsaicin 0.025% Warming Patch, Small 7x10 cm | `CP25S` | 3 | 60 |
+| `caps075-l` | Capsaicin 0.075% Arthritis Patch, Large 10x14 cm | `CP75L` | 3 | 60 |
+| `dicl1-l` | Diclofenac Sodium 1% Pain Relief Patch, Large 10x14 cm | `DC1L` | 4 | 15 |
+| `dicl1-s` | Diclofenac Sodium 1% Pain Relief Patch, Small 7x10 cm | `DC1S` | 3 | 15 |
+| `dicl1-xl` | Diclofenac Sodium 1% Back Patch, Extra Large 13x18 cm | `DC1X` | 3 | 45 |
+
+## Utilities and metering
+
+Air compressor 01 leads the compressed air system. It loads at 7.5 bar and unloads at 8.5 bar. Air compressor 02 is the lag unit, set 0.3 bar lower. The air system integrates the air both compressors deliver against the draw of the coater, pouching machine, cartoner and case packer, plus leak and drain. Its `header_pressure` feeds the case packer. Its faults are `dryer_failure`, `header_leak` and `receiver_drain_stuck`.
+
+The process chiller has 75 kW of capacity. It carries the cooling that the two mixer jackets and the two curing rooms draw. The curing rooms run in chilled-water mode: their own power is the heater and the fan, and the refrigeration electricity is counted once, at the chiller. The hall air handler uses direct expansion, so it draws no chilled water. The chiller's compressor wears in tens of hours, so the template schedules a service every 40 running hours.
+
+The purified water system supplies the kettle. The kettle's fill draws 80 L/min for the first five minutes of the recipe, spread over the real batch, so each batch draws about 400 L (the flow is sampled and noisy, and follows the time scale).
+
+The gas boiler rates 200 kW and follows the kettle's jacket heat. Between batches it fires at its 20 % minimum. Its supply temperature setpoint is 95 °C. Its gas flow carries the rated heat at 92 % efficiency and 10 kWh/m³: about 21.7 m³/h at full fire and 4.3 m³/h at the minimum. The gas meter reads that flow.
+
+The hall air handler cools the production hall to 22 °C, with a second cooling stage at 26 °C.
+
+Each sub-meter sums the power of the machines it covers. Its residual covers lighting, offices and plug loads.
+
+| Meter | Sums | Residual |
+| --- | --- | --- |
+| Main power meter | The five sub-meters below | 8 kW |
+| Blending sub-meter | Dispensing booth, kettle, both mixers | 2 kW |
+| Coating sub-meter | Slot-die coater | 2 kW |
+| Packaging sub-meter | Die cutter drive, pouching machine, cartoner, case packer | 3 kW |
+| Building services sub-meter | Both curing rooms, air handler, environmental monitoring, dock counter | 6 kW |
+| Utilities sub-meter | Process chiller, purified water system, both compressors | 2 kW |
+
+The compressors report motor current, not power. The utilities sub-meter converts each compressor's current to kW at 400 V and a 0.9 power factor. The main power meter matches its five sub-meters plus its own residual within 1 % once the plant settles after a stop. The natural gas meter reads the boiler's fuel flow in m³/h and publishes no electrical values.
+
+## Shifts
+
+The plant runs Monday to Friday, on two shifts: 06:00 to 14:00 and 14:00 to 22:00. Each shift has a 15-minute and a 30-minute break. The week starts Monday at 06:00. Production stops outside the shifts, but curing keeps running.
+
+## Protocols by area
+
+Every asset publishes over MQTT. Most areas also publish over one shop protocol, and the template scopes each line's tags to the protocols listed here.
+
+| Area | Lines | Protocols |
+| --- | --- | --- |
+| Blending | `gel-prep` | MQTT, S7 |
+| Coating | `coating-line` | MQTT, S7 |
+| Curing | `curing-rooms` | MQTT, Modbus TCP |
+| Packaging | `packing-line` | MQTT, OPC UA |
+| Warehouse | `dispatch` | MQTT, OPC UA |
+| Utility plant | `compressed-air`, `process-cooling`, `purified-water` | MQTT, Modbus TCP |
+| Building services | `hall-hvac`, `metering` | MQTT, Modbus TCP |
+| Building services | `monitoring` | MQTT |
+
+The template declares MQTT on port 1883, OPC UA on 4840, Modbus TCP on 1502 and S7 on 1102. If a port is busy, start with `--auto-ports`.
+
+## Run and watch
+
+MQTT topics follow the namespace, area, line, asset and member. For example, to read the units held in room B, subscribe to:
+
+```text
+Kestrel/patch-plant/curing/curing-rooms/curing-room-b-01/units_held
+```
+
+Look up other tags in [**Tags**](/docs/console/tags). These members are the most useful to watch:
+
+- On the cutter, `state_label` reads `running` from boot, and `cuts_per_min` stays near 335.
+- Every flow station publishes `lot_id`, `lot_seq`, `product_code`, `product_id` and `lot_count`. They read empty or 0 while the station holds no lot.
+- On each curing room, `units_held` counts racks. `lots_held`, `oldest_lot_age_h`, `oldest_lot_cured_h` and `next_release_h` show how long the oldest lot has been in the room, how much cure time it has and when it can leave. `cure_in_control` and `lots_flagged` show the cure control.
+- On the dock, `qa_status` describes the lot at the head of the queue: `none`, `awaiting` (still being packed), `pending` (under review), `released` or `rejected`. `last_decided_lot_id`, `last_decision_status`, `last_decision_reason`, `last_decision_time` and `last_decision_failed_mask` keep the latest decision after its lot leaves the queue; bit i of the mask is set when lab test i + 1 failed. `lots_released` and `lots_rejected` count decided lots. `good_count` counts cases shipped, and `trailer_docked`, `loading_open`, `last_destination` and the `shipped_dc_NN` totals show the dispatch.
+- Every flow station also publishes `last_lot_id` and `last_lot_count`, the lot it finished last and its whole-lot output.
+- On the coater, `scrap_count` rises when gel passes its pot life.
+- On `air-system-01`, `header_pressure` shows the header. Air compressor 02 stays unloaded while compressor 01 holds the header.
+
+To see a lot fail QA or expire, ask your agent to change the plant and watch these members. To inject a fault, use [miravo inject](/docs/cli/reference#miravo-inject), for example `miravo inject air-system-01 header_leak`.
+
+## Approximations
+
+- **Hall heating.** The air handler has no heat output, so the hall's own heating load is not modeled. The boiler feeds only the kettle jacket. Its air handler coil is declared as a pipe.
+- **Outdoor temperature.** The air handler and the boiler have no input for it. The chiller's condenser reads the weather station's dry-bulb temperature.
+- **Compressor power.** Compressor power comes from motor current, as described above. The compressor model's current reads low, so the utilities sub-meter reads about 8 kW under the real draw at full load.
+- **Lead swap.** The plant swaps the lead compressor each week. The template does not model the swap, so compressor 01 always leads. At boot, compressor 02 shows loaded for the first tick.
+- **Stage timing.** The flow sets each stage's pace from its cycle times and rates. The booth's 16 weighings, kettle fill, mixer phases, coater winding and cutter's ten roll ends per rack use the flow's `cycle_progress`. The cartoner and case packer use `cycle_input_units` to weigh partial packs and `short_cycles` to count them. The case packer also uses `cycle_input_gap` to account for missing pouches in a short carton.
+- **Rate controls.** The flow sets the die cutter's, pouching machine's, cartoner's and case packer's output from the template's stage rates and cycle times. `SetSpeed` and `SetRate` change what the machine reports (its web speed or rate, and what follows from them) but not the product the flow makes.
+- **Dock staging.** The dock counter's staged cases are an estimate from the case packer's rate and the cases counted out; they do not follow the QA queue.
+- **Records.** Lot data lives in the simulation only. There are no ERP or MES records.
+
+## Related pages
+
+<Cards>
+  <Card title="Production lines" href="/docs/core/production-lines">
+    Read station states, lot fields and OEE from a flow's counts.
+  </Card>
+  <Card title="Compressed air system" href="/docs/models/compressed-air-system">
+    Find the header pressure, dew point and fault tags for the air system.
+  </Card>
+  <Card title="Curing room" href="/docs/models/curing-room">
+    Find the rack counts, temperatures and fault tags for the curing rooms.
+  </Card>
+  <Card title="Protocol connections" href="/docs/protocols">
+    Find the endpoint and check that your client reads live values.
+  </Card>
+  <Card title="Litmus Edge" href="/docs/integrations/litmus-edge">
+    Connect the plant, model its lots in context and analyze QA holds at the edge.
+  </Card>
+</Cards>

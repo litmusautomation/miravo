@@ -1,10 +1,12 @@
 import type { ModelSchema } from "@miravo/shared";
+import { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
 import { floorHref, hasFloor } from "@/floor/layouts/registry";
 import { Section } from "@/floor/ui/asset-panel";
 import { Kpi, StatusRow } from "@/floor/ui/status-kit";
-import { summarizeTemplateLive } from "@/lib/template-live";
+import { formatCount } from "@/lib/format";
+import { summarizeTemplateLive, withSnapshotValues } from "@/lib/template-live";
 import { useEngineStore } from "@/stores/engine-store";
 
 function TemplateLiveTab({
@@ -18,10 +20,30 @@ function TemplateLiveTab({
 }) {
   const navigate = useNavigate();
   const floor = hasFloor(templateId);
-  const { assets, lines, memberValues } = useEngineStore(
-    useShallow((s) => ({ assets: s.assets, lines: s.lines, memberValues: s.memberValues })),
+  const { assets, lines, memberValues, assetDetails } = useEngineStore(
+    useShallow((s) => ({
+      assets: s.assets,
+      lines: s.lines,
+      memberValues: s.memberValues,
+      assetDetails: s.assetDetails,
+    })),
   );
-  const live = summarizeTemplateLive({ assetIds, assets, lines, memberValues, schemas });
+  const names = useMemo(
+    () => new Map(assetDetails.filter((d) => d.name !== d.id).map((d) => [d.id, d.name])),
+    [assetDetails],
+  );
+  const values = useMemo(
+    () => withSnapshotValues(memberValues, assetDetails),
+    [memberValues, assetDetails],
+  );
+  const live = summarizeTemplateLive({
+    assetIds,
+    assets,
+    lines,
+    memberValues: values,
+    names,
+    schemas,
+  });
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
@@ -31,13 +53,13 @@ function TemplateLiveTab({
         ))}
       </div>
       {live.areas.map((area) => (
-        <Section key={area.name} title={area.name} note={`${area.rows.length} assets`}>
+        <Section key={area.id} title={area.name} note={formatCount(area.rows.length, "asset")}>
           <ul className="-mx-2 flex flex-col">
             {area.rows.map((r) => (
               <StatusRow
                 key={r.id}
                 tone={r.tone}
-                name={r.id}
+                name={r.name}
                 note={r.reading ? `${r.state} · ${r.reading}` : r.state}
                 onSelect={() =>
                   void navigate(

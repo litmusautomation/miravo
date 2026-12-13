@@ -1,0 +1,101 @@
+---
+title: "Encaisseuse"
+description: "Testez la cadence des caisses, les ratés de préhension et la perte d'air d'atelier sur une encaisseuse."
+icon: PackageOpen
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+L'encaisseuse monte les caisses d'expédition, y range un nombre fixe de cartons, scelle la caisse avec du ruban adhésif, la pèse et applique une étiquette. Ses pinces et son monteur fonctionnent à l'air d'atelier. Un air d'atelier trop faible augmente les ratés de préhension, et ces ratés peuvent bloquer le monteur.
+
+Au démarrage, elle range 10 cartons par caisse à environ 2,79 caisses par minute.
+
+## Test du modèle
+
+Demandez à votre agent de lancer le test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance une usine vide, ajoute une encaisseuse et déclenche une fin de ruban. Montre-moi la cadence des caisses, le ruban restant et la durée d'arrêt de l'encaisseuse avant sa reprise.
+```
+
+</div>
+
+Pour faire le test vous-même, [installez Miravo](/fr/docs#installer-miravo-vous-même) et lancez ces commandes dans un terminal quand le simulateur est à l'arrêt.
+
+```bash
+miravo start -t none -d
+miravo spawn case-packer --id case-001
+miravo inject case-001 tape_out
+```
+
+Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `case-001`. Pour annuler le défaut, ajoutez `--clear` à la commande `miravo inject`.
+
+## Mesures et états
+
+| Valeur | Unité |
+| --- | --- |
+| Commande et état de marche | Booléen |
+| Consigne de cadence, caisses par minute et cartons rangés par minute | Comptage par minute |
+| Pression de l'air d'atelier | bar |
+| Raté de préhension | % |
+| Poids de la caisse, poids attendu et caisse vide | kg |
+| Poids d'un carton rangé | g |
+| Cartons dans la caisse | Nombre |
+| Colisage partiel | Booléen |
+| Total des colisages partiels | Nombre |
+| Rebuts de pesée | % |
+| Ruban utilisé et ruban restant | % |
+| Qualité d'impression de l'étiquette | % |
+| Durée de fonctionnement | h |
+| Puissance électrique | kW |
+| Demande d'air | cfm |
+| Étape d'usure, santé et disponibilité | États |
+| Indicateur, nombre et code de défaut | Booléen, nombre, texte |
+
+À 4 bar d'air d'atelier, les ratés de préhension atteignent environ 8 %.
+
+## Modes de panne
+
+- Blocage de l'applicateur d'étiquettes. Peut survenir quand l'encaisseuse tourne à plus de 0,5 caisse par minute. Elle s'arrête pendant 2,5 minutes après un délai de cinq secondes, et la qualité d'impression de l'étiquette tombe à zéro pendant l'arrêt.
+- Fin de ruban. Peut survenir quand l'encaisseuse tourne à plus de 0,5 caisse par minute. Elle s'arrête pendant quatre minutes après un délai de deux secondes.
+- Blocage du monteur. Peut survenir quand le raté de préhension dépasse 6 % pendant que l'encaisseuse tourne à plus de 0,5 caisse par minute. Elle s'arrête pendant deux minutes après un délai de trois secondes.
+- Panne de l'entraînement du monteur. Peut survenir à l'étape critique. L'encaisseuse s'arrête après 10 secondes et le raté de préhension augmente de 10 points.
+
+## Usure et maintenance
+
+L'usure progresse avec les heures de fonctionnement. Les ratés de préhension augmentent et la qualité d'étiquette baisse à mesure que les pinces vieillissent.
+
+| Étape | Durée (h) | Effets principaux |
+| --- | --- | --- |
+| Saine | 3 000 à 4 000 | Aucun |
+| Usure précoce | 800 à 1 200 | Raté de préhension +0,2 % |
+| Dégradée | 400 à 600 | Raté de préhension +0,8 %, qualité d'impression ×0,998 |
+| Usure avancée | 150 à 250 | Raté de préhension +2 %, qualité d'impression ×0,995 |
+| Critique | 150 à 250 | Raté de préhension +4 %, qualité d'impression ×0,99 |
+
+`Maintain` remplace les joints des pinces et les pièces du monteur, rétablit l'étape saine et efface les défauts.
+
+## Raccordements et réglages
+
+Reliez la pression d'air d'alimentation à la pression du collecteur d'un système d'air comprimé ou d'un compresseur. Sans liaison, elle reste sur un collecteur sain de 6,5 bar. La machine absorbe environ 0,4 kW à l'arrêt et 3 kW à la cadence de caisses par défaut. Dans un flux d'usine, liez `product_id`, `cycle_input_units`, `cycle_input_gap` et `short_cycles` aux membres du même nom de l'encaisseuse elle-même. La cible de la caisse est calculée comme celle de la cartonneuse : les cartons du format du produit plus la caisse vide (carton ondulé sur la surface des cartons, ruban et étiquette). Une dernière caisse courte est pesée contre ses propres cartons dans une caisse de taille pleine et signalée comme colisage partiel, compté d'après le décompte par cycle du flux des caisses courtes (rejetées comprises). Le flux porte aussi le dernier carton court du lot jusqu'à la caisse qui le prend : `cycle_input_gap` est le nombre de cartons manquants (0,5 pour un carton de six poches sur 12), et le poids attendu de la caisse baisse de ces poches, même si la caisse contient le nombre plein de cartons. Cette caisse active `underfilled_carton`, à part de `partial_pack`, qui porte sur le nombre de cartons. Réglez sur le modèle le nombre de cartons par caisse, la géométrie des cartons et des poches (les mêmes paramètres que la cartonneuse, identifiants de produit jusqu'à 52 dans les masques de format) et le carton de la caisse. Les valeurs par défaut sont 10 cartons par caisse et 12 poches par carton, soit une caisse de 1,336 kg du grand format.
+
+Utilisez `Start` et `Stop` pour lancer et arrêter l'encaisseuse. `SetRate` règle la cadence des caisses. `ResetFault` efface le défaut une fois le monteur dégagé.
+
+## Pages liées
+
+<Cards>
+  <Card title="Modèles" href="/fr/docs/models">
+    Choisissez un autre équipement pour votre usine.
+  </Card>
+  <Card title="Tags" href="/fr/docs/console/tags">
+    Trouvez l'adresse que votre client doit lire.
+  </Card>
+  <Card title="Inspecter le modèle" href="/fr/docs/cli/reference#miravo-models-inspect">
+    Vérifiez les noms exacts des tags, les valeurs par défaut et les défauts avec `miravo models inspect case-packer`.
+  </Card>
+  <Card title="Modèles personnalisés" href="/fr/docs/core/custom-content">
+    Copiez ce modèle dans un template et adaptez son comportement.
+  </Card>
+</Cards>

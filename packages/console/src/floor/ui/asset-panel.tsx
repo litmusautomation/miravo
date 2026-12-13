@@ -8,15 +8,17 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { useAssetOperations } from "@/hooks/use-asset-operations";
 import { AdminRoutes, fetchJSON } from "@/lib/api";
 import { formatLargeIntegerCount } from "@/lib/format";
+import { getErrorMessage } from "@/lib/get-error-message";
 import { headlineReadings } from "@/lib/headline-readings";
 import { useModelSchemas } from "@/lib/model-schemas";
 import { queryKeys } from "@/lib/query-keys";
 import { ActionsBody, FaultsBody } from "@/pages/asset-detail-actions";
 import { useEngineStore } from "@/stores/engine-store";
 import type { FloorThing } from "../layouts/layout";
-import type { StatusBasis } from "../runtime/status";
+import { faultControlsOf, qualityFaultsOf, type StatusBasis } from "../runtime/status";
 import { Meter } from "./meter";
 import { stateLabel, stateTone } from "./state-tone";
+import { PanelError } from "./status-kit";
 import { useMemberHistory } from "./use-member-history";
 
 type LineSummary = NonNullable<EngineStateSnapshot["lines"]>[number];
@@ -49,11 +51,13 @@ function PanelHeader({
   name,
   sub,
   pill,
+  back,
   onBack,
 }: {
   readonly name: string;
   readonly sub: string;
   readonly pill: ReactNode;
+  readonly back: string;
   readonly onBack: () => void;
 }) {
   return (
@@ -65,12 +69,16 @@ function PanelHeader({
         onClick={onBack}
       >
         <ChevronLeftIcon className="size-3.5" aria-hidden />
-        Line
+        {back}
       </Button>
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1">
-          <h2 className="truncate font-heading text-lg font-medium tracking-tight">{name}</h2>
-          <span className="truncate font-mono text-[11px] text-muted-foreground">{sub}</span>
+          <h2 className="font-heading text-lg font-medium tracking-tight [overflow-wrap:anywhere]">
+            {name}
+          </h2>
+          <span className="font-mono text-[11px] text-muted-foreground [overflow-wrap:anywhere]">
+            {sub}
+          </span>
         </div>
         {pill}
       </div>
@@ -87,17 +95,30 @@ function Stat({ label, value }: { readonly label: string; readonly value: string
   );
 }
 
+/**
+ * The Production section's note: the buffer the station feeds, or "end of line" for the line's last
+ * station. A station of a parallel pool shares its pool's buffer, listed under the pool's first
+ * station, so it gets no note rather than a false end of line.
+ */
+function productionNote(line: LineSummary | undefined, assetId: string): string | undefined {
+  const buffer = line?.buffers.find((b) => b.after === assetId);
+  if (buffer) return `buffer ${buffer.level}/${buffer.capacity}`;
+  return line?.stations.at(-1)?.id === assetId ? "end of line" : undefined;
+}
+
 function AssetPanel({
   thing,
   assetId,
   line,
   basis,
+  back,
   onBack,
 }: {
   readonly thing: FloorThing;
   readonly assetId: string;
   readonly line: LineSummary | undefined;
   readonly basis: StatusBasis;
+  readonly back: string;
   readonly onBack: () => void;
 }) {
   const detailQuery = useQuery({
@@ -107,6 +128,7 @@ function AssetPanel({
   const detail = detailQuery.data;
   const summary = useEngineStore((s) => s.assets.find((a) => a.id === assetId));
   const models = useEngineStore((s) => s.models);
+  const snapshot = useEngineStore((s) => s.assetDetails);
   const live = useEngineStore((s) => s.memberValues.get(assetId));
   const model = summary?.model ?? detail?.assetType;
   const schemas = useModelSchemas(model ? [model] : []);
@@ -116,19 +138,23 @@ function AssetPanel({
   const activeFaults = summary?.activeFaults ?? [];
   const availableFaults = models.find((m) => m.name === model)?.faultNames ?? [];
   const station = line?.stations.find((st) => st.id === assetId);
-  const buffer = line?.buffers.find((b) => b.after === assetId);
-  const availability = live?.get("availability_state")?.value;
+  const quality = station
+    ? qualityFaultsOf(activeFaults, faultControlsOf(assetId, snapshot, detail?.controls.faults))
+    : [];
+  const tripped = activeFaults.length > quality.length;
+  const memberOf = (member: string) => live?.get(member)?.value ?? detail?.members[member]?.value;
+  const availability = memberOf("availability_state");
   const state =
     station?.state ??
     (basis === "availability" && typeof availability === "string"
       ? availability
-      : live?.get("run_command")?.value === false
+      : memberOf("run_command") === false
         ? "stopped"
         : "running");
   const good = station?.good ?? 0;
   const scrap = station?.scrap ?? 0;
   const readingOf = (member: string): number | undefined => {
-    const v = live?.get(member)?.value ?? detail?.members[member]?.value;
+    const v = memberOf(member);
     return typeof v === "number" ? v : undefined;
   };
   const history = useMemberHistory(
@@ -142,18 +168,23 @@ function AssetPanel({
       <PanelHeader
         name={thing.name}
         sub={`${assetId} · ${model ?? "…"}`}
+        back={back}
         onBack={onBack}
         pill={
-          <StatusPill tone={stateTone(state, activeFaults.length > 0)}>
-            <PillLabel>{activeFaults.length > 0 ? "fault" : stateLabel(state)}</PillLabel>
-          </StatusPill>
+          <div className="flex flex-col items-end gap-1.5">
+            <StatusPill tone={stateTone(state, tripped)}>
+              <PillLabel>{tripped ? "fault" : stateLabel(state)}</PillLabel>
+            </StatusPill>
+            {quality.length > 0 ? (
+              <StatusPill tone="idle">
+                <PillLabel>quality</PillLabel>
+              </StatusPill>
+            ) : null}
+          </div>
         }
       />
       {station ? (
-        <Section
-          title="Production"
-          note={buffer ? `buffer ${buffer.level}/${buffer.capacity}` : "end of line"}
-        >
+        <Section title="Production" note={productionNote(line, assetId)}>
           <div className="grid grid-cols-3 gap-3">
             <Stat label="Good" value={formatLargeIntegerCount(good)} />
             <Stat label="Scrap" value={formatLargeIntegerCount(scrap)} />
@@ -177,6 +208,16 @@ function AssetPanel({
             ))}
           </div>
         </Section>
+      ) : null}
+      {detailQuery.isError && !detail ? (
+        <div className="border-t border-border/50">
+          <PanelError
+            title="Couldn't load commands"
+            message={getErrorMessage(detailQuery.error, "The asset details request failed.")}
+            onRetry={() => void detailQuery.refetch()}
+            isRetrying={detailQuery.isFetching}
+          />
+        </div>
       ) : null}
       {detail && Object.keys(detail.methods).length > 0 ? (
         <div className="border-t border-border/50 [&>#commands]:px-4">
@@ -211,4 +252,4 @@ function AssetPanel({
   );
 }
 
-export { AssetPanel, Section };
+export { AssetPanel, productionNote, Section };

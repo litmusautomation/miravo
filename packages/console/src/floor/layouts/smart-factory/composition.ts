@@ -14,7 +14,13 @@ import { createMachineFx } from "@/floor/runtime/machine-fx";
 import { createPackingRender } from "@/floor/runtime/packing-render";
 import { createPressRender } from "@/floor/runtime/press-render";
 import { createRobotRender } from "@/floor/runtime/robot-render";
-import { type AssetStatus, assetStatus, type Lamp, lampOf } from "@/floor/runtime/status";
+import {
+  type AssetStatus,
+  assetStatus,
+  type Lamp,
+  lampOf,
+  qualityWarning,
+} from "@/floor/runtime/status";
 import type { SmartFactoryIds } from "./assets";
 import { ROBOTS } from "./scene";
 
@@ -55,9 +61,8 @@ const composeSmartFactory: Compose<SmartFactoryIds> = (scene) => {
     ["frl", () => num(ids.press, "clamp_pressure", num(ids.comp, "header_pressure")) / 10],
   ]);
   const gauges = createGauges(scene, {
-    needle: (name) =>
-      compressors.needle(name) ?? chillers.needle(name) ?? needles.get(name)?.() ?? 0,
-    bar: (id) => pumps.bar(id) ?? compressors.bar(id) ?? chillers.bar(id) ?? bars.get(id)?.() ?? 0,
+    needle: (name) => compressors.needle(name) ?? chillers.needle(name) ?? needles.get(name)?.(),
+    bar: (id) => pumps.bar(id) ?? compressors.bar(id) ?? chillers.bar(id) ?? bars.get(id)?.(),
     alertsHigh: (id) => id !== ids.test,
     ready: () => !!feed.station(ids.cnc),
   });
@@ -72,7 +77,7 @@ const composeSmartFactory: Compose<SmartFactoryIds> = (scene) => {
     stations.has(id) && !feed.station(id) && !feed.faults(id).length
       ? ""
       : lampOf(feed, id, "run_command");
-  const lamps = createLamps(scene, lamp);
+  const lamps = createLamps(scene, lamp, (id) => qualityWarning(feed, id, "run_command"));
   const machine = createMachineFx(scene);
   const data = createMachineData(scene);
   const beltsRender = createBeltsRender(scene, sim.belts);

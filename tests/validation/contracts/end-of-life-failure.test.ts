@@ -76,6 +76,66 @@ const CASES: readonly Case[] = [
     stoppedMembers: ["fan_speed_pct", "fan_running"],
     runningMember: "fan_speed_pct",
   },
+  {
+    model: "rotary-die-cutter",
+    fault: "die_cylinder_seizure",
+    stoppedMembers: ["web_speed"],
+    runningMember: "web_speed",
+  },
+  {
+    model: "pouching-machine",
+    fault: "seal_bar_burnout",
+    stoppedMembers: ["pouches_per_min"],
+    runningMember: "pouches_per_min",
+  },
+  {
+    model: "cartoner",
+    fault: "cam_drive_failure",
+    stoppedMembers: ["cartons_per_min"],
+    runningMember: "cartons_per_min",
+  },
+  {
+    model: "case-packer",
+    fault: "erector_drive_failure",
+    stoppedMembers: ["cases_per_min"],
+    runningMember: "cases_per_min",
+  },
+  {
+    model: "dispensing-booth",
+    fault: "fan_failure",
+    stoppedMembers: ["running"],
+    runningMember: "running",
+  },
+  {
+    model: "process-kettle",
+    fault: "agitator_failure",
+    stoppedMembers: ["running"],
+    runningMember: "running",
+  },
+  {
+    model: "vacuum-planetary-mixer",
+    fault: "gearbox_failure",
+    stoppedMembers: ["running"],
+    runningMember: "running",
+  },
+  {
+    model: "slot-die-coater",
+    fault: "drive_failure",
+    stoppedMembers: ["running"],
+    runningMember: "running",
+  },
+  {
+    model: "curing-room",
+    fault: "circulation_fan_seizure",
+    stoppedMembers: ["circulation_fan_speed"],
+    runningMember: "circulation_fan_speed",
+  },
+  {
+    model: "purified-water-system",
+    fault: "loop_pump_seizure",
+    stoppedMembers: ["loop_flow_m3h"],
+    runningMember: "loop_flow_m3h",
+  },
 ];
 
 async function boot(name: string, seed: number) {

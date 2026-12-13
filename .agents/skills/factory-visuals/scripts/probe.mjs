@@ -97,7 +97,7 @@ async function freeze(page, seconds, opts) {
   await command(page, { type: "pause" });
   const still = await page.addStyleTag({
     content:
-      ".floor-scene .sf-alarm[data-on], .floor-scene .animate-pulse { animation-play-state: paused !important; }",
+      ".floor-scene .sf-alarm[data-on], .floor-scene .sf-lamp[data-on], .floor-scene .animate-pulse { animation-play-state: paused !important; }",
   });
   try {
     await page.waitForTimeout(2500);

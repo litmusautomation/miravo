@@ -14,7 +14,7 @@ flowchart TD
     RUNTIME --> INST["AssetNode: id, browsePath, forked RNG, generators, memberDefs, methodDefs"]
 
     INST --> SCHED["Scheduler.tick at tickIntervalMs"]
-    SCHED --> PORTS["Per substep, before any asset runs:\nresolve input ports from the previous\ncompleted substep (cross-asset snapshot)"]
+    SCHED --> PORTS["Per substep, before any asset runs:\nresolve single or summed input bindings\nfrom the previous completed substep"]
     PORTS --> TICK["Per asset per simulated substep:\nlifecycle → faults → passive seed →\nfor each gen/binding member:\nraw → lifecycle fx → fault fx →\nprocess map → observation → clamp → write"]
     TICK --> WMV["writeMemberValue: skip-on-unchanged\n(no alloc when value+quality stable)"]
     WMV -->|"Changed"| AG["AssetGraph: node.members.set(name, MemberValue)"]

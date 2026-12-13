@@ -7,6 +7,10 @@ import {
 import { heatingThings, resolveHeatingIds } from "../src/floor/layouts/district-heating/assets";
 import type { FloorThing, Resolution, ResolveInput } from "../src/floor/layouts/layout";
 import { pharmaThings, resolvePharmaIds } from "../src/floor/layouts/pharma-cleanroom/assets";
+import {
+  kestrelThings,
+  resolveKestrelIds,
+} from "../src/floor/layouts/proveit-kestrel-pharma/assets";
 import { resolveWaterIds, waterThings } from "../src/floor/layouts/water-treatment/assets";
 
 interface TemplateFile {
@@ -64,6 +68,12 @@ const FLOORS = [
     template: "commercial-building",
     resolve: resolveBuildingIds,
     things: async () => bind(resolveBuildingIds(await load("commercial-building")), buildingThings),
+  },
+  {
+    template: "proveit-kestrel-pharma",
+    resolve: resolveKestrelIds,
+    things: async () =>
+      bind(resolveKestrelIds(await load("proveit-kestrel-pharma")), kestrelThings),
   },
 ];
 

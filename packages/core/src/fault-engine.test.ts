@@ -413,6 +413,40 @@ describe("FaultEngine", () => {
     expect(asset.activeFaults.has("cavitation")).toBe(false);
   });
 
+  test("manual triggerFault during the fault's own recovery activates it again", () => {
+    const model = compileModel(
+      createPumpModel({
+        members: FAULT_MODEL_INPUT.members,
+        faults: [
+          {
+            name: "leak",
+            trigger: { rate_per_hour: 0, condition: "vibration > 100" },
+            effects: { vibration: { offset: 4, duration_s: 50, recovery_s: 10 } },
+          },
+        ],
+      }),
+    );
+    const fault = model.faults?.[0];
+    if (!fault) throw new Error("Expected leak fault in fixture model.");
+    const { engine, rng, bus, asset } = createFaultStack(1);
+    const triggered: string[] = [];
+    bus.on("fault:triggered", (evt) => triggered.push(evt.fault));
+
+    engine.triggerFault(asset, fault, bus);
+    engine.clearFault(asset, "leak", bus);
+    engine.evaluateFaults(asset, model, rng, bus, 2);
+    expect(asset.activeFaults.has("leak")).toBe(false);
+
+    expect(engine.triggerFault(asset, fault, bus)).toBe("triggered");
+    expect(asset.activeFaults.has("leak")).toBe(true);
+    expect(triggered).toEqual(["leak", "leak"]);
+
+    engine.evaluateFaults(asset, model, rng, bus, 1);
+    expect(asset.activeFaults.has("leak")).toBe(true);
+    expect(engine.applyFaultEffects(1, "vibration", asset, model)).toBe(5);
+    expect(engine.clearFault(asset, "leak", bus)).toBe(true);
+  });
+
   test("manual triggerFault preserves duration_s for full N ticks", () => {
     const { engine, rng, bus, asset } = createFaultStack(1.0);
     const fault = FAULT_MODEL.faults?.[0];

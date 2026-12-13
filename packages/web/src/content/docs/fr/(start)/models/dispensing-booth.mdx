@@ -1,0 +1,92 @@
+---
+title: "Poste de pesée et de dispensation"
+description: "Testez le débit d'air descendant, le colmatage du filtre HEPA et la pesée des kits dans un poste de dispensation de poudres."
+icon: Scale
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Le poste est une enceinte à flux descendant pour peser et préparer des kits d'ingrédients en poudre. Le ventilateur fixe la vitesse de l'air descendant. La perte de charge du filtre HEPA et la pression différentielle du poste en découlent. Une balance pèse un kit en une suite de portions égales, chacune par rapport à un poids cible et à une tolérance.
+
+## Test du modèle
+
+Demandez à votre agent de lancer le test.
+
+<div className="miravo-prompt-blocks">
+
+```text
+Lance une usine vide, ajoute un poste de dispensation et déclenche un colmatage du filtre sur ce poste. Montre-moi la vitesse de l'air descendant, la perte de charge du filtre et le moment où le poids des kits cesse de sortir de la tolérance.
+```
+
+</div>
+
+Pour faire le test vous-même, [installez Miravo](/fr/docs#installer-miravo-vous-même) et lancez ces commandes dans un terminal quand le simulateur est à l'arrêt.
+
+```bash
+miravo start -t none -d
+miravo spawn dispensing-booth --id booth-001
+miravo inject booth-001 filter_loading
+```
+
+Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `booth-001`. Pour annuler le défaut, ajoutez `--clear` à la commande `miravo inject`.
+
+## Mesures et états
+
+| Valeur | Unité |
+| --- | --- |
+| Commande et états de marche, présence, éclairage et tolérance | Booléen |
+| Consigne et vitesse de l'air descendant | m/s |
+| Pression différentielle du poste et perte de charge du filtre HEPA | Pa |
+| Horloge du kit, position dans le kit et fraction de portion | pu |
+| Portions pesées | Nombre |
+| Fraction de pesée et avancement du kit | pu, % |
+| Poids net et brut sur la balance, marge de tolérance | kg |
+| Exposition à la poudre | pu |
+| Puissance électrique | kW |
+| Étape d'usure, santé et disponibilité | États |
+| Indicateur, nombre et code de défaut | Booléen, nombre, texte |
+
+Un kit est fait de `portions_per_kit` portions du poids cible. Dans un flux d'usine, liez l'entrée `cycle_progress` au `cycle_progress` du poste lui-même : le kit suit alors le cycle que le flux exécute. Les portions s'y répartissent uniformément, donc un kit de 400 kg à 25 kg la portion fait 16 pesées sur tout le cycle de dispensation, quelle que soit sa durée. Une portion est comptée dès qu'elle est pesée et acceptée : la dernière portion du kit s'affiche donc (compte complet et 100 %) sur la fin du cycle, avant que la ligne passe le kit. Un arrêt met le kit en pause et la pesée reprend. Sans liaison, le poste utilise sa propre horloge sur `cycle_s` (480 s par défaut), qui s'arrête quand le poste est à l'arrêt.
+
+## Modes de panne
+
+- Dépassement d'exposition à la poudre. Peut survenir pendant que le ventilateur tourne. L'exposition à la poudre augmente de 0,5 pendant cinq minutes.
+- Colmatage du filtre. Peut survenir à l'étape dégradée, pendant que le ventilateur tourne. La perte de charge du filtre HEPA augmente de 50 % et la vitesse de l'air descendant baisse de 20 % pendant 30 minutes.
+- Panne du ventilateur. Peut survenir à l'étape critique. La vitesse de l'air descendant tombe à zéro.
+
+## Usure et maintenance
+
+L'usure progresse uniquement pendant que le poste fonctionne. Le poste traverse cinq étapes d'usure.
+
+| Étape | Durée (h) | Effet sur la perte de charge du filtre HEPA |
+| --- | --- | --- |
+| Saine | 5 000 à 9 000 | Aucun |
+| Usure précoce | 1 500 à 2 500 | Multipliée par 1,1 |
+| Dégradée | 700 à 1 500 | Multipliée par 1,25 |
+| Usure avancée | 300 à 700 | Multipliée par 1,5 |
+| Critique | 200 à 500 | Multipliée par 1,8 |
+
+`Maintain` remplace les filtres et remet l'usure à zéro.
+
+## Raccordements et réglages
+
+Dans un flux d'usine, liez `cycle_progress` au `cycle_progress` du poste lui-même. Sans liaison, elle vaut -1 et le poste utilise sa propre horloge. Réglez sur le modèle le poids cible, la tolérance, la tare et le nombre de portions par kit. Les valeurs par défaut sont une cible de 20 kg, une tolérance de 0,2 kg, une tare de 2 kg et quatre portions par kit. La vitesse de conception de l'air descendant vaut 0,45 m/s par défaut. La surface de la face de la cabine (4,3 m²) fixe le débit d'air, donc la puissance du ventilateur : environ 1,9 kW en marche et 0,15 kW ventilateur à l'arrêt.
+
+Utilisez `Start` et `Stop` pour lancer et arrêter le ventilateur et le cycle de pesée. `ResetFault` efface les défauts actifs.
+
+## Pages liées
+
+<Cards>
+  <Card title="Modèles" href="/fr/docs/models">
+    Choisissez un autre équipement pour votre usine.
+  </Card>
+  <Card title="Tags" href="/fr/docs/console/tags">
+    Trouvez l'adresse que votre client doit lire.
+  </Card>
+  <Card title="Inspecter le modèle" href="/fr/docs/cli/reference#miravo-models-inspect">
+    Vérifiez les noms exacts des tags, les valeurs par défaut et les défauts avec `miravo models inspect dispensing-booth`.
+  </Card>
+  <Card title="Modèles personnalisés" href="/fr/docs/core/custom-content">
+    Copiez ce modèle dans un template et adaptez son comportement.
+  </Card>
+</Cards>

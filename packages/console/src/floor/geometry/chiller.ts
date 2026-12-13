@@ -12,8 +12,14 @@ const chillerDials = (id: string): readonly [string, string] => [
  */
 export const CHILLER_SIDE_RETURN: Vec3 = [-148.4, -130, 44];
 
-/** `sideReturn` moves the return stub from the front to the right side (`CHILLER_SIDE_RETURN`). */
-export function chillerSvg(K: Kit, id: string, sideReturn = false): string {
+/**
+ * Where the return stub sits: beside the supply on the front, on the right side
+ * (`CHILLER_SIDE_RETURN`), or not drawn where a floor pipes the supply only.
+ */
+type ChillerReturn = "front" | "side" | "none";
+
+export function chillerSvg(K: Kit, id: string, ret: ChillerReturn = "front"): string {
+  const sideReturn = ret === "side";
   const gauges = chillerDials(id);
   const { k, G, P, at, S, L, D, slab, cyl, hmi, screws, dial, faceRule } = K;
   const box = { x: -248, y: -164, w: 92, d: 58, r: 3 };
@@ -80,7 +86,7 @@ export function chillerSvg(K: Kit, id: string, sideReturn = false): string {
   out.push(faceRule(box.y + box.d, box.x + 50, 34, 22, 6));
   out.push(screws(k.corners(box, 3), 50));
   out.push(`<path class="iso-line" data-chiller="${box.x + 50},${box.y + 52},54" d=""/>`);
-  for (const px of sideReturn ? [box.x + 12] : [box.x + 12, box.x + 26]) {
+  for (const px of ret === "front" ? [box.x + 12, box.x + 26] : [box.x + 12]) {
     const F = G.frameAlong([px, box.y + box.d, 40], [0, 1, 0]);
     out.push(
       S(G.disc(0, 6, 3, F, P), { tone: "mid" }),

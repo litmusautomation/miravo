@@ -1,0 +1,586 @@
+schema_version: "2"
+model:
+  name: pouching-machine
+  namespace: com.miravo.industrial.packaging
+  description: "Foil pouching machine. Wraps each patch in foil film, heat-seals it between two jaws and prints and verifies the pouch code. Exposes the PLC signals of a pouch line: seal jaw temperatures against setpoint, seal pressure and dwell, film tension and roll diameter, code printer quality and verification rejects, and seal-integrity rejects. Based on intermittent-motion pouch sealers with inline thermal-transfer code printing (Kliklok, Bosch class) for pharmaceutical patch packaging."
+
+display:
+  headline: [pouches_per_min, seal_jaw_1_temp, seal_pressure]
+
+parameters:
+  film_core_mm:
+    type: float
+    default: 76
+    min: 25
+    max: 200
+    unit: mm
+  film_roll_full_mm:
+    type: float
+    default: 400
+    min: 100
+    max: 800
+    unit: mm
+
+methods:
+  Start:
+    description: "Start the pouching machine."
+    runtime:
+      type: set-members
+      writes:
+        - member: run_command
+          value: true
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the start request is accepted."
+  Stop:
+    description: "Stop the pouching machine."
+    runtime:
+      type: set-members
+      writes:
+        - member: run_command
+          value: false
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the stop request is accepted."
+  ResetFault:
+    description: "Reset the active pouching machine fault after the printer and film are checked."
+    runtime:
+      type: clear-faults
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the reset request is accepted."
+  Maintain:
+    description: "Service the pouching machine: replace seal elements, restore the lifecycle to the healthy stage and clear faults."
+    runtime:
+      type: reset-lifecycle
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the maintenance request is accepted."
+  SetRate:
+    description: "Set the pouch rate reference."
+    input_arguments:
+      pouches_per_min:
+        data_type: Double
+        unit: count
+        description: "Requested pouch rate."
+    runtime:
+      type: set-members
+      writes:
+        - member: rate_setpoint
+          argument: pouches_per_min
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the rate request is accepted."
+  SetSealSetpoint:
+    description: "Set the seal jaw temperature setpoint."
+    input_arguments:
+      setpoint_degc:
+        data_type: Double
+        unit: degC
+        description: "Requested seal jaw temperature."
+    runtime:
+      type: set-members
+      writes:
+        - member: seal_setpoint_degc
+          argument: setpoint_degc
+    output_arguments:
+      accepted:
+        data_type: Boolean
+        description: "True when the setpoint request is accepted."
+
+members:
+  # Identity and nameplate
+  serial_number:
+    kind: property
+    data_type: String
+    access: read
+    default: "SN-0000"
+
+  model_number:
+    kind: property
+    data_type: String
+    access: read
+    default: "PS-335"
+
+  manufacturer:
+    kind: property
+    data_type: String
+    access: read
+    default: "Miravo Industrial"
+
+  # Commands and setpoints
+  run_command:
+    kind: variable
+    data_type: Boolean
+    access: readwrite
+    default: true
+
+  rate_setpoint:
+    kind: variable
+    data_type: Double
+    access: readwrite
+    unit: count
+    eu_range: [0, 600]
+    default: 335
+
+  seal_setpoint_degc:
+    kind: variable
+    data_type: Double
+    access: readwrite
+    unit: degC
+    eu_range: [100, 260]
+    default: 180
+
+  seal_dwell_s:
+    kind: variable
+    data_type: Double
+    access: readwrite
+    unit: s
+    eu_range: [0.1, 2]
+    default: 0.45
+
+  # Pouch rate follows the reference through a slew limiter: it ramps up in 6 pouches a minute per second.
+  pouches_per_min:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: count
+    eu_range: [0, 600]
+    generator:
+      type: slew-rate-limiter
+      rate_up: 6
+      rate_down: 12
+      initial_value: 335
+      min: 0
+      max: 600
+      input:
+        generator:
+          type: gate
+          enabled_member: run_command
+          disabled_value: 0
+          input:
+            member: rate_setpoint
+
+  running:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: threshold
+      member: pouches_per_min
+      operator: ">"
+      threshold: 1
+    default: false
+
+  # Two jaws, each a first-order heater response to the setpoint. Heaters stay on when the machine stops,
+  # so jaw temperature holds. Jaw 2 runs 0.5 degC under jaw 1.
+  seal_jaw_1_temp:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [20, 260]
+    generator:
+      type: first-order-lag
+      tau: 90
+      initial_value: 180
+      gain: 1
+      bias: 0
+      min: 20
+      max: 260
+      input:
+        member: seal_setpoint_degc
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+        scale: 260
+      - type: drift
+        tau: 900
+        sigma: 0.001
+        scale: 260
+      - type: quantize
+        bits: 14
+
+  seal_jaw_2_temp:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    eu_range: [20, 260]
+    generator:
+      type: first-order-lag
+      tau: 90
+      initial_value: 179.5
+      gain: 1
+      bias: -0.5
+      min: 20
+      max: 260
+      input:
+        member: seal_setpoint_degc
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+        scale: 260
+      - type: quantize
+        bits: 14
+
+  # Pneumatic seal pressure: 4.2 bar with a small loop variation while sealing.
+  seal_pressure:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: bar
+    eu_range: [0, 10]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: weighted-sum
+          bias: 4.2
+          terms:
+            - weight: 1.0
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 0
+                  tau: 30
+                  sigma: 0.03
+                  initial_value: 0
+                  min: -0.15
+                  max: 0.15
+          min: 0
+          max: 10
+    observation_effects:
+      - type: white_noise
+        strength: 0.002
+        scale: 10
+      - type: quantize
+        bits: 12
+
+  # Seal-integrity rejects: 0.15 % floor, plus 0.4 % per degC the cooler jaw sits below setpoint.
+  seal_reject_pct:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 20]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: expression
+          expression: "clamp(0.15 + 0.4 * max(0, seal_setpoint_degc - min(seal_jaw_1_temp, seal_jaw_2_temp)), 0, 20)"
+          min: 0
+          max: 20
+    observation_effects:
+      - type: quantize
+        bits: 12
+
+  # Film tension: 26 N with a small dancer-roll variation.
+  film_tension_n:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: N
+    eu_range: [0, 120]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: weighted-sum
+          bias: 26
+          terms:
+            - weight: 1.0
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 0
+                  tau: 20
+                  sigma: 1.2
+                  initial_value: 0
+                  min: -4
+                  max: 4
+          min: 0
+          max: 120
+    observation_effects:
+      - type: white_noise
+        strength: 0.004
+        scale: 120
+      - type: quantize
+        bits: 12
+
+  # Metres of film unwound from the current roll: 0.12 m of film per pouch, 1800 m roll (splice at wrap).
+  film_used_m:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: m
+    eu_range: [0, 1800]
+    generator:
+      type: integrator
+      initial_value: 600
+      gain: 0.002
+      bias_rate: 0
+      min: 0
+      max: 1800
+      wrap: true
+      wrap_at: 1800
+      input:
+        member: pouches_per_min
+
+  # Area-based roll diameter from the film left on the roll.
+  film_roll_diameter_mm:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: mm
+    eu_range: [50, 800]
+    generator:
+      type: expression
+      expression: "sqrt($param.film_core_mm * $param.film_core_mm + ($param.film_roll_full_mm * $param.film_roll_full_mm - $param.film_core_mm * $param.film_core_mm) * clamp(1 - film_used_m / 1800, 0, 1))"
+    observation_effects:
+      - type: quantize
+        bits: 14
+
+  # Code printer: thermal-transfer print quality (percent of codes that read back cleanly).
+  code_print_quality_pct:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 100]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: weighted-sum
+          bias: 99.8
+          terms:
+            - weight: 1.0
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 0
+                  tau: 60
+                  sigma: 0.08
+                  initial_value: 0
+                  min: -0.3
+                  max: 0.3
+          min: 0
+          max: 100
+    observation_effects:
+      - type: quantize
+        bits: 12
+
+  # Verification rejects: every code that fails to read back.
+  code_reject_pct:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: "%"
+    eu_range: [0, 20]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: expression
+          expression: "clamp(100 - code_print_quality_pct, 0, 20)"
+          min: 0
+          max: 20
+    observation_effects:
+      - type: quantize
+        bits: 12
+
+  runtime_hours:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: h
+    eu_range: [0, 200000]
+    generator:
+      type: integrator
+      initial_value: 0
+      gain: 0.00027778
+      bias_rate: 0
+      min: 0
+      max: 200000
+      wrap: false
+      input:
+        member: running
+
+  # Electrical input: 0.4 kW of controls and printer, the seal jaw heaters (1.2 kW holding both jaws at 180 degC;
+  # they stay on when the machine stops) and the servo drives in proportion to pouch rate (3 kW at 335 a minute).
+  power_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 15]
+    generator:
+      type: expression
+      expression: "0.4 + 0.0038 * (seal_jaw_1_temp + seal_jaw_2_temp - 44) + 3 * pouches_per_min / 335"
+      min: 0
+      max: 15
+    observation_effects:
+      - type: white_noise
+        strength: 0.003
+        scale: 10
+      - type: quantize
+        bits: 14
+
+  # Free air the seal cylinders draw: 1 cfm while powered, 6 cfm more at 335 pouches a minute. A compressed air
+  # system reads it as demand.
+  air_demand_cfm:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: cfm
+    eu_range: [0, 50]
+    generator:
+      type: expression
+      expression: "1 + 6 * pouches_per_min / 335"
+      min: 0
+      max: 50
+    observation_effects:
+      - type: white_noise
+        strength: 0.003
+        scale: 20
+      - type: quantize
+        bits: 14
+
+  # State bindings
+  fault_active:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding:
+      type: fault-active
+    default: false
+
+  fault_count:
+    kind: variable
+    data_type: UInt16
+    access: read
+    unit: count
+    binding:
+      type: fault-count
+    default: 0
+
+  active_fault_code:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [none, jaw_heater_drift, film_splice, printer_fault, seal_bar_burnout]
+    binding:
+      type: active-fault-code
+      fallback: none
+    default: "none"
+
+  lifecycle_stage:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [healthy, early_wear, degraded, advanced_wear, critical]
+    binding:
+      type: lifecycle-stage
+    default: "healthy"
+
+  health_state:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [healthy, early_wear, degraded, advanced_wear, critical, faulted]
+    binding:
+      type: health-state
+    default: "healthy"
+
+lifecycle:
+  running_member: running
+  hours_member: runtime_hours
+  stages:
+    - name: healthy
+      duration_hours: [3000, 4000]
+      effects: {}
+    - name: early_wear
+      duration_hours: [800, 1200]
+      effects:
+        seal_pressure: { multiplier: 0.99 }
+    - name: degraded
+      duration_hours: [400, 600]
+      effects:
+        seal_pressure: { multiplier: 0.96 }
+        seal_jaw_2_temp: { offset: -1 }
+    - name: advanced_wear
+      duration_hours: [150, 250]
+      effects:
+        seal_pressure: { multiplier: 0.92 }
+        seal_jaw_2_temp: { offset: -2 }
+    - name: critical
+      duration_hours: [150, 250]
+      effects:
+        seal_pressure: { multiplier: 0.88 }
+        seal_jaw_2_temp: { offset: -4 }
+
+faults:
+  # A seal heater loses output: jaw 1 sags over 10 minutes, then stays low until the heater is replaced.
+  - name: jaw_heater_drift
+    trigger:
+      lifecycle_stage: degraded
+      rate_per_hour: 0.3
+    precursor:
+      duration_s: 600
+      effects:
+        seal_jaw_1_temp: { offset: -4 }
+    effects:
+      seal_jaw_1_temp: { offset: -14, onset_s: 300 }
+
+  # The foil splice lets go. The machine stops for two minutes while the film is re-joined.
+  - name: film_splice
+    production_effect: stop
+    trigger:
+      condition: "pouches_per_min > 5 AND power_kw > 2"
+      rate_per_hour: 0.1
+    effects:
+      pouches_per_min: { multiplier: 0, onset_s: 5, duration_s: 120 }
+      film_tension_n: { spike: 1.6, duration_s: 120 }
+
+  # The code printer ribbon or head faults: codes fail to read back for five minutes, scrapping output.
+  - name: printer_fault
+    production_effect:
+      scrap: 0.2
+    trigger:
+      condition: "pouches_per_min > 5 AND power_kw > 2"
+      rate_per_hour: 0.25
+    effects:
+      code_print_quality_pct: { multiplier: 0.5, onset_s: 30, duration_s: 300 }
+
+  # Terminal failure: a pouching machine left in critical burns out a seal bar heater. Stays stopped
+  # (no duration_s) until ResetFault / Maintain / inject --clear.
+  - name: seal_bar_burnout
+    production_effect: stop
+    trigger:
+      lifecycle_stage: critical
+      rate_per_hour: 0.05
+    precursor:
+      duration_s: 600
+      effects:
+        seal_jaw_1_temp: { offset: -8 }
+    effects:
+      pouches_per_min: { multiplier: 0, onset_s: 10 }
+      seal_jaw_1_temp: { offset: -60, onset_s: 30 }
+      seal_jaw_2_temp: { offset: -60, onset_s: 30 }
