@@ -1,5 +1,5 @@
-import { ownsDetroit } from "./acme-detroit/assets";
-import type { AnyFloorEntry, ResolveInput } from "./layout";
+import { resolveDetroit } from "./acme-detroit/assets";
+import { type AnyFloorEntry, type LineSummary, ownedLine, type ResolveInput } from "./layout";
 
 const FLOORS: ReadonlyMap<string, () => Promise<AnyFloorEntry>> = new Map([
   ["acme-detroit", () => import("./acme-detroit").then((m) => m.detroitFloor)],
@@ -14,11 +14,15 @@ const FLOORS: ReadonlyMap<string, () => Promise<AnyFloorEntry>> = new Map([
 
 function hasFloor(
   templateId: string,
-  assetIds?: readonly string[],
-  assets?: ResolveInput["assets"],
+  assetIds: readonly string[],
+  {
+    assets,
+    lines,
+  }: { readonly assets: ResolveInput["assets"]; readonly lines: readonly LineSummary[] },
 ): boolean {
-  if (templateId === "acme-detroit" && assetIds) return ownsDetroit(assetIds, assets);
-  return FLOORS.has(templateId);
+  if (templateId !== "acme-detroit") return FLOORS.has(templateId);
+  const line = ownedLine(lines, new Set(assetIds));
+  return resolveDetroit({ template: { assetIds }, assets, line }).status === "ready";
 }
 
 function floorHref(templateId: string): string {

@@ -39,7 +39,7 @@ if (result.status !== "ready") throw new Error("Detroit floor does not match the
 const { ids } = result;
 
 test("Detroit opens from Factory and every live asset link has a selectable machine and alarm", async () => {
-  expect(hasFloor("acme-detroit", template.assetIds, assets)).toBe(true);
+  expect(hasFloor("acme-detroit", template.assetIds, { assets, lines: [line] })).toBe(true);
   expect(floorHref("acme-detroit")).toBe("/floor/acme-detroit");
   const entry = await loadFloor("acme-detroit");
   const resolution = entry.resolve(input);
@@ -63,9 +63,46 @@ test("Detroit opens from Factory and every live asset link has a selectable mach
   }
 });
 
+test("the first buffered good part projects clear of the inspection reject bin", async () => {
+  const { layout } = await loadFloor("acme-detroit");
+  const svg = renderToStaticMarkup(
+    createElement(FloorKitProvider, { value: layout.kit }, createElement(layout.Scene, { ids })),
+  );
+  const xCoordinates = (selector: string) => {
+    const xs: number[] = [];
+    new HTMLRewriter()
+      .on(selector, {
+        element(el) {
+          const path = el.getAttribute("d") ?? "";
+          for (const [, x] of path.matchAll(/[ML](-?[\d.]+)/g)) xs.push(Number(x));
+        },
+      })
+      .transform(svg);
+    expect(xs.length).toBeGreaterThan(0);
+    return xs;
+  };
+  const bin = xCoordinates("#bin-open path");
+  const first = xCoordinates('[data-slot="b4:0"] .iso-fill');
+  expect(Math.min(...first)).toBeGreaterThan(Math.max(...bin));
+});
+
+test("Detroit navigation keeps asset links until the owned live line matches", () => {
+  const eligible = (...lines: (typeof line)[]) =>
+    hasFloor("acme-detroit", template.assetIds, { assets, lines });
+  const unrelated = { ...line, stations: stations.map((s) => ({ ...s, id: `other-${s.id}` })) };
+  expect(eligible()).toBe(false);
+  expect(eligible(unrelated)).toBe(false);
+  expect(eligible(unrelated, line)).toBe(true);
+  expect(
+    eligible({ ...line, stations: [...stations.slice(0, 2).reverse(), ...stations.slice(2)] }),
+  ).toBe(false);
+  expect(eligible({ ...line, buffers: line.buffers.slice(1) })).toBe(false);
+  expect(eligible({ ...line, line: "other" })).toBe(false);
+});
+
 test("a user namesake cannot redirect unrelated assets, swap CNCs or misbind the pump", () => {
   const other = { assetIds: ["other-pump"] };
-  expect(hasFloor("acme-detroit", other.assetIds)).toBe(false);
+  expect(hasFloor("acme-detroit", other.assetIds, { assets, lines: [line] })).toBe(false);
   expect(resolveDetroit({ ...input, template: other }).status).toBe("mismatch");
   expect(resolveDetroit({ ...input, line: undefined }).status).toBe("pending");
   const swapped = [...stations.slice(0, 2).reverse(), ...stations.slice(2)];
@@ -73,7 +110,7 @@ test("a user namesake cannot redirect unrelated assets, swap CNCs or misbind the
     "mismatch",
   );
   const wrong = assets.map((a) => (a.id === ids.pump ? { ...a, model: "industrial-robot" } : a));
-  expect(hasFloor("acme-detroit", template.assetIds, wrong)).toBe(false);
+  expect(hasFloor("acme-detroit", template.assetIds, { assets: wrong, lines: [line] })).toBe(false);
   expect(resolveDetroit({ ...input, assets: wrong }).status).toBe("mismatch");
 });
 

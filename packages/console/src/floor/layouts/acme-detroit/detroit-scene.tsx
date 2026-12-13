@@ -100,7 +100,6 @@ export function DetroitScene({ ids }: { readonly ids: DetroitIds }) {
       <BufferTray name="b2" at={[-60, -30]} capacity={5} intro={10} />
       <HydraulicPress id={ids.press} plan={{ x: -30, y: -12, w: 60, d: 54, r: 3 }} intro={11} />
       <BufferTray name="b3" at={[40, 39]} capacity={5} intro={12} />
-      <BufferTray name="b4" at={[163, 38]} capacity={5} intro={13} />
       <RobotBase id={ids.pack} base={pack.base} intro={14} />
       <InspectionConveyor
         id={ids.inspect}
@@ -108,6 +107,7 @@ export function DetroitScene({ ids }: { readonly ids: DetroitIds }) {
         plan={{ x: 84, y: 1, w: 100, d: 30, r: 3 }}
         intro={13}
       />
+      <BufferTray name="b4" at={[180, 38]} capacity={5} intro={13} />
     </>
   );
 }

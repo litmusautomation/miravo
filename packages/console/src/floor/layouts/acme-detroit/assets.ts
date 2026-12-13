@@ -32,12 +32,12 @@ const services = [
 ] as const;
 const equipment = [...stations, ...services];
 
-export function ownsDetroit(assetIds: readonly string[], assets?: ResolveInput["assets"]): boolean {
+function ownsDetroit(assetIds: readonly string[], assets: ResolveInput["assets"]): boolean {
   return (
     assetIds.length === equipment.length &&
     equipment.every(
       ([id, model]) =>
-        assetIds.includes(id) && (!assets || assets.some((a) => a.id === id && a.model === model)),
+        assetIds.includes(id) && assets.some((a) => a.id === id && a.model === model),
     )
   );
 }

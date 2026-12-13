@@ -63,6 +63,7 @@ function Notice({
 function FloorPage() {
   const { templateId = "" } = useParams<{ templateId: string }>();
   const template = useEngineStore((s) => s.templates.find((t) => t.templateId === templateId));
+  const floor = useEngineStore((s) => template && hasFloor(templateId, template.assetIds, s));
   if (!template) {
     return (
       <Notice
@@ -71,7 +72,7 @@ function FloorPage() {
       />
     );
   }
-  if (!hasFloor(templateId, template.assetIds)) {
+  if (!floor) {
     return (
       <Notice
         title="No floor for this template"
