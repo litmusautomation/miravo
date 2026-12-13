@@ -129,29 +129,32 @@ function reconcileDispatch(sim: LineSim, feed: FloorFeed, packer: StationReading
   const tracked = completed >= 0 && started >= 0;
   const paired = (reading === 0 && started === 0) || (reading > 0 && started > 0);
   const firstPair = tracked && paired && pack.dispatchedTotes < 0;
-  const initial = pack.count < 0 || firstPair;
+  if (firstPair && pack.count >= 0) resetPacker(sim, false);
+  const initial = pack.count < 0;
+  const beyondPacker = !packer || reading > packer.good;
+  if (tracked && initial && beyondPacker)
+    return { packer: undefined, committedParts: pack.committedParts, tracked };
   const waiting =
     tracked &&
     !initial &&
     reading > pack.committedParts &&
-    (started <= pack.dispatchedTotes || !packer || reading > packer.good);
+    (started <= pack.dispatchedTotes || beyondPacker);
   const committedParts =
     !waiting && Number.isInteger(reading) && reading >= 0 ? reading : pack.committedParts;
   const dispatched = committedParts - pack.committedParts;
   const ahead = packer && dispatched > 0 && committedParts > packer.good;
+  const totes = tracked ? started - pack.dispatchedTotes : Math.ceil(dispatched / pack.capacity);
   if (dispatched < 0) resetPacker(sim, true);
   if (initial || dispatched < 0) {
     pack.reserved = tracked && committedParts > 0 ? Math.max(0, started - completed) : 0;
     pack.dispatchedTotes = tracked && paired ? started : -1;
   } else if (dispatched > 0 && !ahead) {
-    pack.reserved += tracked
-      ? started - pack.dispatchedTotes
-      : Math.ceil(dispatched / pack.capacity);
+    pack.reserved += totes;
     pack.dispatchedTotes = started;
   }
-  if (resized || ahead || dispatched % pack.capacity !== 0 || (firstPair && pack.count >= 0))
+  if (resized || ahead || (!initial && dispatched > 0 && dispatched !== totes * pack.capacity))
     resetPacker(sim, false);
-  return { committedParts, tracked };
+  return { packer, committedParts, tracked };
 }
 
 export function stepLine(
@@ -178,14 +181,13 @@ export function stepLine(
   stepBelts(sim.belts, dt, (id) => feed.station(id), still, pace);
   const packing = {
     test: feed.station(ids.test),
-    packer,
     ...dispatch,
     mobile: feed.param(ids.amr, "mobile", 1) === 1,
     running: feed.num(ids.amr, "running") > 0,
   };
   stepPacking(pack, dt, t, packing, still);
   for (const r of sim.robots) {
-    const own = feed.station(r.hooks.station);
+    const own = r.spec.pack ? dispatch.packer : feed.station(r.hooks.station);
     const nest = r.hooks.nest ? feed.station(r.hooks.nest) : undefined;
     const readings = { own, nest, halted: own?.state === "down_unplanned" };
     stepRobotMotion(r, dt, readings, still, sim.introDone);
