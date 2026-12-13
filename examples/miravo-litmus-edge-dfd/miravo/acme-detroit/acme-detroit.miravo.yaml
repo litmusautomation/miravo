@@ -116,13 +116,21 @@ flows:
       - { product: DET-A, lots: 1, clean_min: 15 }
       - { product: DET-B, lots: 1, clean_min: 15 }
     stages:
-      - { id: rough, mode: batch, stations: [cnc-op10], cycle_s: 45, cycle_cv: 0.05, unit: piece, scrap_rate: 0.01 }
+      - id: rough
+        mode: batch
+        stations: [cnc-op10]
+        cycle_s: 45
+        cycle_cv: 0.05
+        minor_stops: { rate_per_hour: 4, mean_s: 40 }
+        unit: piece
+        scrap_rate: 0.01
       - id: finish
         mode: batch
         stations: [cnc-op20]
         from: [rough]
         buffer: { capacity: 10 }
         cycle_s: 40
+        minor_stops: { rate_per_hour: 3, mean_s: 40 }
         unit: piece
         scrap_rate: 0.008
       - id: transfer
@@ -139,6 +147,7 @@ flows:
         from: [transfer]
         buffer: { capacity: 5 }
         cycle_s: 35
+        minor_stops: { rate_per_hour: 2, mean_s: 60 }
         unit: piece
         scrap_rate: 0.005
       - id: inspect
@@ -147,6 +156,7 @@ flows:
         from: [press]
         buffer: { capacity: 5 }
         cycle_s: 25
+        minor_stops: { rate_per_hour: 3, mean_s: 30 }
         unit: piece
         scrap_rate: 0.01
       - id: pack
@@ -177,6 +187,8 @@ shifts:
       start: "22:00"
       end: "06:00"
       breaks: [{ start: "02:00", minutes: 15 }]
+  changeovers:
+    - { station: cnc-op10, every_parts: 400, minutes: 15, resets: [tool_wear_pct] }
 
 settings:
   seed: 20261015
