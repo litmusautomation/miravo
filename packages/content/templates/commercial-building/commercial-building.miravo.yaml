@@ -26,10 +26,16 @@ areas:
             count: 1
             variation: 0
             parameters: { hydronic_mode: 1, rated_airflow_cfm: 4500, cooling_capacity_kw: 32 }
-            inputs:
+            inputs: &floor_inputs
               occupancy_pu: { asset: bms-001, member: occupancy_pu }
               outdoor_temp_c: { asset: weather-001, member: dry_bulb_temp }
+              ventilation_command_rpm: { asset: bms-001, member: ventilation_rpm }
+              ventilation_feedback_rpm:
+                - { asset: motor-001, member: speed_feedback }
+                - { asset: motor-002, member: speed_feedback }
+              cooling_water_c: { asset: chiller-001, member: supply_temp }
               cooling_service_pu: { asset: chiller-001, member: cooling_service_pu }
+              heating_water_c: { asset: boiler-001, member: supply_temperature }
               heating_service_pu: { asset: boiler-001, member: heating_service_pu }
       - name: floor-2
         assets:
@@ -39,11 +45,7 @@ areas:
             variation: 0
             starting_hours: 8000
             parameters: { hydronic_mode: 1, rated_airflow_cfm: 5200, cooling_capacity_kw: 38 }
-            inputs:
-              occupancy_pu: { asset: bms-001, member: occupancy_pu }
-              outdoor_temp_c: { asset: weather-001, member: dry_bulb_temp }
-              cooling_service_pu: { asset: chiller-001, member: cooling_service_pu }
-              heating_service_pu: { asset: boiler-001, member: heating_service_pu }
+            inputs: *floor_inputs
       - name: floor-3
         assets:
           - model: hvac-rtu
@@ -52,11 +54,7 @@ areas:
             variation: 0
             starting_hours: 12000
             parameters: { hydronic_mode: 1, rated_airflow_cfm: 5200, cooling_capacity_kw: 38 }
-            inputs:
-              occupancy_pu: { asset: bms-001, member: occupancy_pu }
-              outdoor_temp_c: { asset: weather-001, member: dry_bulb_temp }
-              cooling_service_pu: { asset: chiller-001, member: cooling_service_pu }
-              heating_service_pu: { asset: boiler-001, member: heating_service_pu }
+            inputs: *floor_inputs
       - name: controls
         assets:
           - model: weather-station
@@ -88,11 +86,16 @@ areas:
             variation: 0
             starting_hours: 35
             parameters:
+              local_loop: 1
               cooling_capacity_kw: 110
               supply_temp_setpoint_c: 7
               stage1_on_load_pu: 0.02
               stage1_off_load_pu: 0.005
             inputs:
+              coil_cooling_kw:
+                - { asset: rtu-001, member: cooling_delivered_kw }
+                - { asset: rtu-002, member: cooling_delivered_kw }
+                - { asset: rtu-003, member: cooling_delivered_kw }
               load_demand_kw:
                 - { asset: rtu-001, member: cooling_request_kw }
                 - { asset: rtu-002, member: cooling_request_kw }
@@ -119,12 +122,17 @@ areas:
             starting_hours: 7000
             parameters:
               metered_heat: 1
+              local_loop: 1
               demand_follow: 1
               rated_output_kw: 100
               supply_temp_setpoint_c: 68
               return_temp_design_c: 60
               rated_pressure_bar: 3.5
             inputs:
+              coil_heat_kw:
+                - { asset: rtu-001, member: heating_delivered_kw }
+                - { asset: rtu-002, member: heating_delivered_kw }
+                - { asset: rtu-003, member: heating_delivered_kw }
               load_a_kw:
                 - { asset: rtu-001, member: heating_request_kw }
                 - { asset: rtu-002, member: heating_request_kw }

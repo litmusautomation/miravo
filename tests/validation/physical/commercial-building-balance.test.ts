@@ -75,6 +75,27 @@ test("overnight setback gives way to occupied lighting and ventilation even if a
   expect(read(floors[1], "internal_heat_gain")).toBeCloseTo(14);
 });
 
+test("common supply fans share makeup duty without stopping local recirculation", async () => {
+  const { run, process, command, sum, runtime } = await boot();
+  runtime.setMemberValue("bms-001", "occupancy_override", 1);
+  run(180);
+  const full = sum("makeup_air_m3h");
+  expect(full).toBeCloseTo(0.2 * 1.699 * sum("supply_airflow_cfm"), 0);
+  expect(full).toBeGreaterThan(0);
+  command("motor-001", "Stop");
+  run(60);
+  expect(sum("makeup_air_m3h") / full).toBeCloseTo(0.5, 1);
+  command("motor-002", "Stop");
+  run(60);
+  expect(sum("makeup_air_m3h")).toBeLessThan(1);
+  expect(sum("supply_airflow_cfm")).toBeGreaterThan(8000);
+  for (const id of floors)
+    expect(process(id, "mixed_air_temp")).toBeCloseTo(process(id, "return_air_temp"), 2);
+  for (const id of ["motor-001", "motor-002"]) command(id, "Start");
+  run(60);
+  balanced(sum("makeup_air_m3h"), full);
+});
+
 function balanced(actual: number, expected: number) {
   expect(expected).toBeGreaterThan(0);
   expect(Math.abs(actual - expected) / expected).toBeLessThan(0.01);
@@ -86,6 +107,10 @@ test("night heating needs circulation; a stopped loop removes coil heat and gas 
     ["bms-001", "occupancy_pu", "pu"],
     ["bms-001", "ventilation_rpm", "rpm"],
     ["rtu-001", "zone_temperature", "degC"],
+    ["rtu-001", "makeup_air_m3h", "m3/h"],
+    ["rtu-001", "supply_airflow_cfm", "cfm"],
+    ["chiller-001", "supply_temp", "degC"],
+    ["boiler-001", "return_temperature", "degC"],
     ["rtu-001", "heating_delivered_kw", "kW"],
     ["rtu-001", "cooling_request_kw", "kW"],
     ["pump-001", "flow_rate", "m3/h"],
@@ -96,12 +121,33 @@ test("night heating needs circulation; a stopped loop removes coil heat and gas 
     ["gas-main", "totalized_m3", "m3"],
   ])
     expect(graph.getNode(id)?.memberDefs.get(member)?.unit, member).toBe(unit);
-  run(1200);
+  const checkLoop = (seconds: number) => {
+    let burnerKJ = 0;
+    let coilKJ = 0;
+    for (let i = 0; i < seconds; i++) {
+      run(1);
+      const heat = process("boiler-001", "heat_delivered_kw");
+      const flow = process("boiler-001", "primary_flow_lpm");
+      const delta =
+        process("boiler-001", "supply_temperature") - process("boiler-001", "return_temperature");
+      expect(0.06978 * flow * delta).toBeCloseTo(heat, 2);
+      burnerKJ += heat;
+      coilKJ += sum("heating_delivered_kw");
+    }
+    return burnerKJ - coilKJ;
+  };
+  run(1);
+  const coldReturn = process("boiler-001", "return_temperature");
+  const retained = checkLoop(899);
+  expect(process("boiler-001", "return_temperature")).toBeGreaterThan(55);
+  balanced(retained, 418.7 * (process("boiler-001", "return_temperature") - coldReturn));
+  run(300);
   checkMeters();
   expect(sum("heating_delivered_kw")).toBeGreaterThan(8);
   balanced(sum("heating_delivered_kw"), process("boiler-001", "heat_delivered_kw"));
   balanced(process("boiler-001", "primary_flow_lpm") * 0.06, process("pump-002", "flow_rate"));
   expect(process("pump-001", "flow_rate")).toBe(0);
+  expect(read("chiller-001", "compressor_starts")).toBe(0);
   const warm = process("rtu-001", "zone_temperature");
   expect(warm).toBeGreaterThan(16);
   expect(warm).toBeLessThan(18);
@@ -113,7 +159,7 @@ test("night heating needs circulation; a stopped loop removes coil heat and gas 
   expect(process("rtu-001", "zone_temperature")).toBeLessThan(warm - 1);
   expect(sum("heating_request_kw")).toBeGreaterThan(40);
   command("pump-002", "Start");
-  run(30);
+  checkLoop(30);
   expect(read("gas-main", "flow_m3h")).toBeGreaterThan(1);
   run(300);
   expect(process("rtu-001", "zone_temperature")).toBeGreaterThan(warm - 0.5);
@@ -122,6 +168,27 @@ test("night heating needs circulation; a stopped loop removes coil heat and gas 
 
 test("occupied floors lose cooling on compressor failure and recover after reset", async () => {
   const { scheduler, run, read, process, command, runtime, sum, checkMeters } = await boot();
+  const checkCooling = (seconds: number) => {
+    let extractionKJ = 0;
+    let coilKJ = 0;
+    for (let i = 0; i < seconds; i++) {
+      const water = process("chiller-001", "supply_temp");
+      run(1);
+      for (const id of floors) {
+        const airflow = process(id, "supply_airflow_cfm");
+        const approach = process(id, "mixed_air_temp") - water;
+        expect(process(id, "cooling_delivered_kw")).toBeLessThanOrEqual(
+          0.00057 * airflow * Math.max(0, approach) + 1e-6,
+        );
+      }
+      const load = process("chiller-001", "cooling_load_kw");
+      const flow = process("chiller-001", "coolant_flow_rate");
+      expect(flow * 0.06978 * process("chiller-001", "load_delta_t")).toBeCloseTo(load, 2);
+      extractionKJ += load;
+      coilKJ += sum("cooling_delivered_kw");
+    }
+    return extractionKJ - coilKJ;
+  };
   scheduler.setTimeMultiplier(1000);
   run(32);
   scheduler.setTimeMultiplier(1);
@@ -131,7 +198,11 @@ test("occupied floors lose cooling on compressor failure and recover after reset
   run(6);
   expect(read("bms-001", "occupancy_pu")).toBe(1);
   expect(read("electric-main", "power_kw")).toBeGreaterThan(early + 10);
-  run(3600);
+  const warmSupply = process("chiller-001", "supply_temp");
+  const pullDown = checkCooling(600);
+  expect(process("chiller-001", "supply_temp")).toBeLessThan(8);
+  balanced(pullDown, 418.7 * (warmSupply - process("chiller-001", "supply_temp")));
+  run(3000);
   checkMeters();
   for (const id of floors) {
     expect(
@@ -155,7 +226,7 @@ test("occupied floors lose cooling on compressor failure and recover after reset
   expect(process("rtu-001", "zone_temperature")).toBeGreaterThan(cool + 1);
   expect(sum("cooling_request_kw")).toBeGreaterThan(40);
   command("chiller-001", "ResetFault");
-  run(15);
+  checkCooling(15);
   expect(sum("cooling_delivered_kw")).toBeGreaterThan(40);
   run(300);
   expect(process("rtu-001", "zone_temperature")).toBeLessThan(cool + 0.5);

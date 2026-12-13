@@ -70,6 +70,11 @@ parameters:
     default: 0
     min: 0
     max: 1
+  local_loop:
+    type: int
+    default: 0
+    min: 0
+    max: 1
   parallel_units:
     type: int
     default: 1
@@ -101,6 +106,10 @@ inputs:
     default: 0
     unit: kW
     description: "Heat delivered to a fourth customer."
+  coil_heat_kw:
+    default: 0
+    unit: kW
+    description: "For local_loop 1 with metered_heat 1, sum actual coil heat instead of binding network return temperature."
   loop_return_temp:
     default: 60
     unit: degC
@@ -276,7 +285,7 @@ members:
       type: expression
       expression: >-
         run_command * min($param.rated_output_kw, (1 - $param.metered_heat) * $param.rated_output_kw
-        + primary_flow_lpm * 0.06978 * max(0, $param.supply_temp_setpoint_c - $port.loop_return_temp))
+        + primary_flow_lpm * 0.06978 * max(0, $param.supply_temp_setpoint_c - (1 - $param.local_loop) * $port.loop_return_temp - $param.local_loop * $prev.return_temperature))
 
   firing_reference:
     kind: variable
@@ -296,7 +305,8 @@ members:
           # its cut-in (0.06 of hysteresis).
           type: expression
           expression: >-
-            $param.metered_heat * 100 * clamp(heat_request_kw - $port.upstream_heat_kw, 0, available_capacity_kw) / $param.rated_output_kw
+            $param.metered_heat * 100 * clamp(heat_request_kw - $port.upstream_heat_kw
+            + $param.local_loop * clamp(8 * ($param.return_temp_design_c - $prev.return_temperature), 0, 0.5 * $param.rated_output_kw), 0, available_capacity_kw) / $param.rated_output_kw
             + (1 - $param.metered_heat) * ((1 - $param.demand_follow) * firing_schedule
             + $param.demand_follow * max(100 * clamp(heat_request_kw / $param.rated_output_kw - $param.stage, 0, 1),
             $param.min_firing_pct * max(1 - min(1, $param.stage), clamp((heat_request_kw / $param.rated_output_kw - $param.stage + 0.06 * clamp($prev.firing_rate / 10, 0, 1) - 0.04) * 50, 0, 1))))
@@ -423,7 +433,9 @@ members:
     eu_range: [0, 1]
     generator:
       type: expression
-      expression: "clamp(heat_delivered_kw / max(0.000001, heat_request_kw), 0, 1)"
+      expression: >-
+        clamp(heat_delivered_kw / max(0.000001, heat_request_kw
+        + $param.local_loop * clamp(8 * ($param.return_temp_design_c - $prev.return_temperature), 0, 0.5 * $param.rated_output_kw)), 0, 1)
 
   regulated_target:
     kind: variable
@@ -461,7 +473,7 @@ members:
       type: expression
       expression: >-
         (1 - $param.metered_heat) * regulated_target + $param.metered_heat * (22 + primary_flow_present
-        * ($port.loop_return_temp + heat_delivered_kw / max(0.000001, primary_flow_lpm * 0.06978) - 22))
+        * ((1 - $param.local_loop) * $port.loop_return_temp + $param.local_loop * $prev.return_temperature + heat_delivered_kw / max(0.000001, primary_flow_lpm * 0.06978) - 22))
       min: 0
       max: 120
 
@@ -472,15 +484,41 @@ members:
     unit: degC
     eu_range: [0, 120]
     generator:
-      type: first-order-lag
-      tau: 90
-      initial_value: "$param.supply_temp_setpoint_c"
-      gain: 1
+      type: weighted-sum
       bias: 0
-      min: 20
-      max: 100
-      input:
-        member: supply_target
+      terms:
+        - weight: "1 - $param.local_loop"
+          input:
+            generator:
+              type: first-order-lag
+              tau: 90
+              initial_value: "$param.supply_temp_setpoint_c"
+              gain: 1
+              bias: 0
+              min: 20
+              max: 100
+              input: { member: supply_target }
+        - weight: "$param.local_loop"
+          input:
+            generator:
+              type: integrator
+              initial_value: 22
+              gain: 1
+              bias_rate: 0
+              min: 20
+              max: 100
+              wrap: false
+              wrap_at: null
+              input:
+                generator:
+                  type: expression
+                  # 100 L return header, 4.187 kJ/(L K). Both heat rates cover the preceding interval.
+                  expression: "($prev.heat_delivered_kw - $port.coil_heat_kw) / 418.7 + (1 - primary_flow_present) * (22 - $prev.return_temperature) / 3600"
+        - weight: "$param.local_loop"
+          input:
+            generator:
+              type: expression
+              expression: "heat_delivered_kw / max(0.000001, 0.06978 * primary_flow_lpm)"
     observation_effects:
       - type: white_noise
         strength: 0.004
@@ -515,7 +553,10 @@ members:
     eu_range: [0, 100]
     generator:
       type: expression
-      expression: "max($param.demand_follow, $param.metered_heat) * $port.loop_return_temp + (1 - max($param.demand_follow, $param.metered_heat)) * (return_temp_delayed - 4)"
+      expression: >-
+        $param.local_loop * (supply_temperature - heat_delivered_kw / max(0.000001, 0.06978 * primary_flow_lpm))
+        + (1 - $param.local_loop) * (max($param.demand_follow, $param.metered_heat) * $port.loop_return_temp
+        + (1 - max($param.demand_follow, $param.metered_heat)) * (return_temp_delayed - 4))
       min: 0
       max: 150
 
@@ -537,15 +578,22 @@ members:
     eu_range: [0, 100]
     default: 58
     generator:
-      type: first-order-lag
-      tau: 60
-      initial_value: "$param.supply_temp_setpoint_c - 4"
-      gain: 1
+      type: weighted-sum
       bias: 0
-      min: 20
-      max: 100
-      input:
-        member: return_temp_reference
+      terms:
+        - weight: "$param.local_loop"
+          input: { member: circulated_return_reference }
+        - weight: "1 - $param.local_loop"
+          input:
+            generator:
+              type: first-order-lag
+              tau: 60
+              initial_value: "$param.supply_temp_setpoint_c - 4"
+              gain: 1
+              bias: 0
+              min: 20
+              max: 100
+              input: { member: return_temp_reference }
     observation_effects:
       - type: white_noise
         strength: 0.002

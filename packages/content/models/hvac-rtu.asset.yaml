@@ -60,10 +60,26 @@ inputs:
     default: -100
     unit: degC
     description: "Shared outdoor dry-bulb temperature. Unbound (-100) uses local weather."
+  ventilation_command_rpm:
+    default: 1
+    unit: rpm
+    description: "Common makeup fan speed command per drive. Bind with ventilation_feedback_rpm."
+  ventilation_feedback_rpm:
+    default: 2
+    unit: rpm
+    description: "Summed speeds of two parallel makeup fans. Unbound pair gives full ventilation."
+  cooling_water_c:
+    default: 0
+    unit: degC
+    description: "Entering chilled water temperature. Unbound leaves the 10 degC supply air limit in control."
   cooling_service_pu:
     default: 0
     unit: pu
     description: "Sum of chiller cooling_service_pu shares. Unbound hydronic coils receive no cooling."
+  heating_water_c:
+    default: 100
+    unit: degC
+    description: "Entering hot water temperature. Unbound leaves the 40 degC supply air limit in control."
   heating_service_pu:
     default: 0
     unit: pu
@@ -326,7 +342,7 @@ members:
                   type: expression
                   expression: >-
                     outdoor_air_temp + internal_heat_gain + $prev.heating_delivered_kw - $prev.cooling_delivered_kw
-                    + 0.00057 * $prev.supply_airflow_cfm * $param.outdoor_air_fraction * (outdoor_air_temp - $prev.zone_temperature)
+                    + 0.00057 * $prev.makeup_air_m3h / 1.699 * (outdoor_air_temp - $prev.zone_temperature)
             - weight: "0.42 * (1 - $param.hydronic_mode)"
               input:
                 member: outdoor_air_temp
@@ -408,7 +424,9 @@ members:
       terms:
         - weight: "$param.outdoor_air_fraction"
           input:
-            member: outdoor_air_temp
+            generator:
+              type: expression
+              expression: "return_air_temp + (outdoor_air_temp - return_air_temp) * clamp($port.ventilation_feedback_rpm / max(1, 2 * $port.ventilation_command_rpm), 0, 1)"
         - weight: "$param.return_air_fraction"
           input:
             member: return_air_temp
@@ -670,7 +688,7 @@ members:
     eu_range: [0, 85000]
     generator:
       type: expression
-      expression: "1.699 * $param.outdoor_air_fraction * supply_airflow_cfm"
+      expression: "1.699 * $param.outdoor_air_fraction * supply_airflow_cfm * clamp($port.ventilation_feedback_rpm / max(1, 2 * $port.ventilation_command_rpm), 0, 1)"
 
   cooling_request_kw:
     kind: variable
@@ -701,7 +719,7 @@ members:
     default: 0
     generator:
       type: expression
-      expression: "cooling_request_kw * clamp($port.cooling_service_pu, 0, 1)"
+      expression: "min(cooling_request_kw * clamp($port.cooling_service_pu, 0, 1), 0.00057 * supply_airflow_cfm * max(0, mixed_air_temp - $port.cooling_water_c))"
 
   heating_delivered_kw:
     kind: variable
@@ -712,7 +730,7 @@ members:
     default: 0
     generator:
       type: expression
-      expression: "heating_request_kw * clamp($port.heating_service_pu, 0, 1)"
+      expression: "min(heating_request_kw * clamp($port.heating_service_pu, 0, 1), 0.00057 * supply_airflow_cfm * max(0, $port.heating_water_c - mixed_air_temp))"
 
   power_draw:
     kind: variable

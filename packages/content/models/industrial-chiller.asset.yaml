@@ -75,7 +75,17 @@ parameters:
     min: 0
     max: 1
 
+  local_loop:
+    type: int
+    default: 0
+    min: 0
+    max: 1
+
 inputs:
+  coil_cooling_kw:
+    default: 0
+    unit: kW
+    description: "For local_loop 1 bind summed actual coil cooling, load_demand_kw and measured flow_m3h."
   flow_m3h:
     default: -1
     unit: m3/h
@@ -227,7 +237,7 @@ members:
     eu_range: [0, 1]
     generator:
       type: expression
-      expression: "(1 - measured_flow) * cooling_permit + measured_flow * floor(clamp(min(flow_demand_lpm, $port.flow_m3h * 100), 0, 1))"
+      expression: "(1 - $param.local_loop) * (1 - measured_flow) * cooling_permit + measured_flow * floor(clamp(min(flow_demand_lpm, $port.flow_m3h * 100), 0, 1))"
 
   # --- Compressor staging (dual hysteresis-relay summed to 0/1/2) ---
   # Stages follow cooling load (declared at the end, read one tick late).
@@ -330,15 +340,36 @@ members:
     eu_range: [3, 35]
     default: 8
     generator:
-      type: first-order-lag
-      tau: 90
-      initial_value: 8
-      gain: 1
+      type: weighted-sum
       bias: 0
-      min: 3
-      max: 35
-      input:
-        previous_member: supply_target
+      terms:
+        - weight: "1 - $param.local_loop"
+          input:
+            generator:
+              type: first-order-lag
+              tau: 90
+              initial_value: 8
+              gain: 1
+              bias: 0
+              min: 3
+              max: 35
+              input: { previous_member: supply_target }
+        - weight: "$param.local_loop"
+          input:
+            generator:
+              type: integrator
+              initial_value: 25
+              gain: 1
+              bias_rate: 0
+              min: 3
+              max: 35
+              wrap: false
+              wrap_at: null
+              input:
+                generator:
+                  type: expression
+                  # 100 L supply header, 4.187 kJ/(L K). Both heat rates cover the preceding interval.
+                  expression: "($port.coil_cooling_kw - $prev.cooling_load_kw) / 418.7 + (1 - flow_proven) * (25 - $prev.supply_temp) / 3600"
     observation_effects:
       - type: white_noise
         strength: 0.003
@@ -702,7 +733,10 @@ members:
     default: 0.5
     generator:
       type: expression
-      expression: "(clamp($port.load_demand_kw + 1, 0, 1) * max($port.load_demand_kw, 0) / $param.cooling_capacity_kw + (1 - clamp($port.load_demand_kw + 1, 0, 1)) * $prev.base_load_pu) * (1 - $param.standby_unit * min(1, $port.duty_compressor_stage))"
+      expression: >-
+        (clamp($port.load_demand_kw + 1, 0, 1) * max($port.load_demand_kw, 0) / $param.cooling_capacity_kw
+        + $param.local_loop * flow_proven * clamp(8 * (supply_temp - $param.supply_temp_setpoint_c) / $param.cooling_capacity_kw, 0, 0.5)
+        + (1 - clamp($port.load_demand_kw + 1, 0, 1)) * $prev.base_load_pu) * (1 - $param.standby_unit * min(1, $port.duty_compressor_stage))
       min: 0
       max: 2
 
@@ -791,17 +825,28 @@ members:
     eu_range: [0, 15]
     default: 2.75
     generator:
-      type: first-order-lag
-      tau: 30
-      initial_value: 2.75
-      gain: 1
+      type: weighted-sum
       bias: 0
-      min: 0
-      max: 15
-      input:
-        generator:
-          type: expression
-          expression: "(1 - measured_flow) * $param.design_delta_t_k * delivered_load_pu + measured_flow * cooling_load_kw / max(0.000001, 0.06978 * coolant_flow_rate)"
+      terms:
+        - weight: "$param.local_loop"
+          input:
+            generator:
+              type: expression
+              expression: "cooling_load_kw / max(0.000001, 0.06978 * coolant_flow_rate)"
+        - weight: "1 - $param.local_loop"
+          input:
+            generator:
+              type: first-order-lag
+              tau: 30
+              initial_value: 2.75
+              gain: 1
+              bias: 0
+              min: 0
+              max: 15
+              input:
+                generator:
+                  type: expression
+                  expression: "(1 - measured_flow) * $param.design_delta_t_k * delivered_load_pu + measured_flow * cooling_load_kw / max(0.000001, 0.06978 * coolant_flow_rate)"
 
   # Regulated target: setpoint plus a small control error and stage-cycling
   # ripple, rising with unmet load (15 K per 100% unmet). Ambient when stopped.
