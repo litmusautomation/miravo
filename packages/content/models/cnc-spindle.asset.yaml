@@ -680,6 +680,24 @@ members:
             clamp(1 + $port.cooling_flow_m3h, 0, 1) * (0.42 * power_draw - cooling_delivered_kw - 0.04 * ($prev.sump_temp - 22))
             + clamp(-$port.cooling_flow_m3h, 0, 1) * (18 + 0.8 * power_draw - $prev.sump_temp) * 200 / 90
 
+  # Only a commanded spindle can trip. Keep the inhibit through the stop until the sump cools.
+  coolant_run_inhibit:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    default: 0
+    generator:
+      type: hysteresis-relay
+      mode: rising
+      on_threshold: 37
+      off_threshold: 34
+      input:
+        generator:
+          type: expression
+          expression: "sump_temp * clamp(spindle_speed_reference + $prev.coolant_run_inhibit, 0, 1)"
+
   coolant_temp:
     kind: variable
     data_type: Double
@@ -855,8 +873,9 @@ faults:
   - name: coolant_overtemp
     production_effect: stop
     trigger:
-      condition: "sump_temp > 37 AND spindle_speed_reference > 0"
-      rate_per_hour: 360000
+      condition: "coolant_run_inhibit > 0.5"
+      # The fault engine samples a rate even for interlocks. Trip with probability 1 at 10 ms.
+      rate_per_hour: 36000000
     effects:
       spindle_speed_feedback: { multiplier: 0, duration_s: 60 }
 

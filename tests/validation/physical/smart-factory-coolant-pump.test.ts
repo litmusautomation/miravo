@@ -61,14 +61,35 @@ describe("Smart factory: coolant pump", () => {
     expect(cnc("sump_temp")).toBeGreaterThan(36.5);
     expect(s.graph.getNode("cnc-001")?.members.get("stop_reason")?.value).toBe("coolant_overtemp");
     const atTrip = cnc("good_count");
+    const attempts = atTrip + cnc("scrap_count");
+    const progress = cnc("cycle_progress");
+    const serial = cnc("serial_seq");
     const down = cnc("time_down_unplanned_s");
-    run(45);
-    expect(cnc("good_count")).toBe(atTrip);
-    run(75);
-    expect(cnc("time_down_unplanned_s") - down).toBeGreaterThan(100);
+    expect(progress).toBeGreaterThan(0);
+    for (let t = 0; t < 180; t++) {
+      s.scheduler.tick();
+      expect(cnc("sump_temp")).toBeGreaterThan(36);
+      expect(cnc("coolant_run_inhibit")).toBe(1);
+      expect(cnc("cycle_progress")).toBe(progress);
+      expect(cnc("serial_seq")).toBe(serial);
+      expect(cnc("good_count") + cnc("scrap_count")).toBe(attempts);
+    }
+    expect(cnc("time_down_unplanned_s") - down).toBeCloseTo(180, 5);
     expect(cnc("cooling_demand_kw")).toBeGreaterThan(8);
     expect(invokeMethod("pump-001", "Start", {}, s.runtime).success).toBe(true);
-    run(900);
+    let released = false;
+    for (let t = 0; t < 900; t++) {
+      s.scheduler.tick();
+      if (!released && cnc("coolant_run_inhibit") === 0) {
+        expect(cnc("sump_temp")).toBeLessThanOrEqual(34);
+        released = true;
+      }
+      if (!released) {
+        expect(cnc("cycle_progress")).toBe(progress);
+        expect(cnc("good_count") + cnc("scrap_count")).toBe(attempts);
+      }
+    }
+    expect(released).toBe(true);
     expect(s.read("pump-001", "flow_rate")).toBeGreaterThan(4.5);
     expect(cnc("sump_temp")).toBeLessThan(26);
     expect(cnc("good_count")).toBeGreaterThan(atTrip + 15);
