@@ -228,7 +228,7 @@ members:
     generator:
       type: first-order-lag
       tau: 45
-      initial_value: "$param.load_pressure + 0.3 * ($param.unload_pressure - $param.load_pressure)"
+      initial_value: &initial_pressure "$param.load_pressure + 0.3 * ($param.unload_pressure - $param.load_pressure)"
       gain: 1
       bias: 0
       input: { member: header_pressure_target }
@@ -243,29 +243,32 @@ members:
     generator:
       type: weighted-sum
       terms:
-        - weight: 1
-          input:
-            generator:
-              type: expression
-              expression: "max(0, $port.header_pressure_in) + clamp(-$port.header_pressure_in, 0, 1) * clamp(-$port.demand_cfm, 0, 1) * internal_pressure"
-        - weight: "$param.load_pressure + 0.3 * ($param.unload_pressure - $param.load_pressure)"
-          input:
-            generator:
-              type: expression
-              expression: "clamp(-$port.header_pressure_in, 0, 1) * clamp($port.demand_cfm + 1, 0, 1)"
-        # Track deviation from initial pressure so the receiver contributes zero on bypass.
-        # 120 cfm of free air into a 95 L receiver gives about 0.6 bar/s.
+        # Apply only the recharge deficit. Both paths start at the same pressure and
+        # cancel on bypass. A live band change must not rebase stored pressure.
         - weight: 1
           input:
             generator:
               type: slew-rate-limiter
+              # 120 cfm of free air into a 95 L receiver gives about 0.6 bar/s.
               rate_up: 0.6
-              rate_down: 20
-              initial_value: 0
-              input:
+              rate_down: 20000 # Pass through the full 20 bar span in 1 ms.
+              initial_value: *initial_pressure
+              input: &local_pressure
                 generator:
                   type: expression
-                  expression: "clamp(-$port.header_pressure_in, 0, 1) * clamp($port.demand_cfm + 1, 0, 1) * (internal_pressure - $param.load_pressure - 0.3 * ($param.unload_pressure - $param.load_pressure))"
+                  expression: "clamp(-$port.header_pressure_in, 0, 1) * clamp($port.demand_cfm + 1, 0, 1) * internal_pressure"
+        - weight: -1
+          input:
+            generator:
+              type: slew-rate-limiter
+              rate_up: 20000
+              initial_value: *initial_pressure
+              input: *local_pressure
+        - weight: 1
+          input:
+            generator:
+              type: expression
+              expression: "max(0, $port.header_pressure_in) + clamp(-$port.header_pressure_in, 0, 1) * internal_pressure"
     observation_effects:
       - type: white_noise
         strength: 0.002

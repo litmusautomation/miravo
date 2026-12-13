@@ -75,6 +75,26 @@ describe("Litmus demo: Detroit shop air", () => {
     expect([...s.errors, ...idle.errors]).toEqual([]);
   });
 
+  test("lowering the live pressure band unloads the compressor without dumping the receiver", async () => {
+    const s = await bootTemplate(DEMO_TEMPLATE, detroit);
+    const header = () => s.read("compressor-001", "header_pressure");
+    run(s, 2);
+    const before = header();
+    const changed = invokeMethod(
+      "compressor-001",
+      "SetPressureBand",
+      { load_pressure_bar: 5.5, unload_pressure_bar: 6.5 },
+      s.runtime,
+    );
+    expect(changed.success).toBe(true);
+    run(s, 5, () => {
+      expect(s.read("compressor-001", "compressor_load_tag")).toBe(0);
+      expect(header()).toBeGreaterThan(before - 0.5);
+    });
+    expect(header()).toBeLessThan(before);
+    expect(s.errors).toEqual([]);
+  });
+
   test("valve_leak drops the header, press-op40 loses clamping and goes down, the robots lose vacuum, then the line recovers", async () => {
     const s = await bootTemplate(DEMO_TEMPLATE, detroit);
     const header = () => s.read("compressor-001", "header_pressure");
