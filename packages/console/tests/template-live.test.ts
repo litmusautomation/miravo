@@ -62,6 +62,24 @@ describe("summarizeTemplateLive", () => {
     ]);
   });
 
+  test("a custom acme-detroit namesake keeps generic pump states, counts and asset links", () => {
+    const live = summarizeTemplateLive({
+      templateId: "acme-detroit",
+      assetIds: ["other-pump"],
+      assets: [asset("other-pump")],
+      schemas,
+      lines: [],
+      memberValues: values({ "other-pump": { run_command: 0 } }),
+    });
+    expect(live.floor).toBe(false);
+    expect(live.areas[0]?.rows[0]?.state).toBe("stopped");
+    expect(live.kpis).toEqual([
+      { label: "Online", value: "0" },
+      { label: "Stopped", value: "1" },
+      { label: "Faulted", value: "0" },
+    ]);
+  });
+
   test("a flow line reports shipped and yield from its last station and takes station states", () => {
     const live = summarizeTemplateLive({
       assetIds: ["a", "b"],
