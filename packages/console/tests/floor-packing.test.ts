@@ -68,6 +68,17 @@ describe("packing robot", () => {
   });
 });
 
+function packingRun() {
+  const sim = make();
+  const feed = new FakeFeed();
+  const belt = beltOf(sim.belts, "test");
+  if (!belt) throw new Error("sim has no inspection belt");
+  const run = (frames: number) => {
+    for (let i = 0; i < frames; i++) stepLine(sim, feed, 1 / 30, feed.time++ / 30, false);
+  };
+  return { sim, feed, belt, run };
+}
+
 describe("AMR", () => {
   test("ten good packs exchange one tote, wait for dispatch and start the next tote from empty", () => {
     const sim = make();
@@ -137,11 +148,7 @@ describe("AMR", () => {
   test.each([0, 9, 10, 13])(
     "a delayed dispatch after a suspended resize moves only the full tote from %i packs",
     (good) => {
-      const sim = make();
-      const feed = new FakeFeed();
-      const run = (frames: number) => {
-        for (let i = 0; i < frames; i++) stepLine(sim, feed, 1 / 30, feed.time++ / 30, false);
-      };
+      const { sim, feed, run } = packingRun();
       feed.set(IDS.packer, { good });
       feed.params.set(`${IDS.amr}/mobile`, 0);
       feed.params.set(`${IDS.amr}/parts_per_tote`, 20);
@@ -167,16 +174,93 @@ describe("AMR", () => {
     },
   );
 
+  test.each([
+    "delayed",
+    "same frame",
+    "commit first",
+    "dispatch first",
+    "resync",
+    "queued",
+    "live",
+  ])("a placement after resizing preserves every full tote (%s)", (timing) => {
+    const { sim, feed, belt, run } = packingRun();
+    const dispatch = (n: number) => {
+      feed.members.set(`${IDS.amr}/pick_count`, Math.max(0, n - 1));
+      if (timing === "dispatch first") {
+        feed.members.set(`${IDS.amr}/dispatched_totes`, n);
+        run(1);
+      }
+      feed.members.set(`${IDS.amr}/committed_parts`, n * 10);
+      if (timing === "commit first") run(1);
+      feed.members.set(`${IDS.amr}/dispatched_totes`, n);
+    };
+    const total = timing === "queued" ? 30 : 20;
+    feed.set(IDS.packer, { good: total - 1 });
+    feed.params.set(`${IDS.amr}/mobile`, 0);
+    feed.params.set(`${IDS.amr}/parts_per_tote`, total);
+    feed.members.set(`${IDS.amr}/running`, 1);
+    dispatch(0);
+    run(1);
+    feed.params.set(`${IDS.amr}/parts_per_tote`, 10);
+    run(30);
+    expect(sim.pack.count).toBe(9);
+    belt.items.push({ x: TEST_STOP, push: 0, out: true });
+    feed.set(IDS.packer, { good: total });
+    if (timing === "live") feed.params.set(`${IDS.amr}/mobile`, 1);
+    if (timing === "same frame" || timing === "live") dispatch(1);
+    run(270);
+    if (timing === "live") expect(sim.pack.amr.carrying).toBe(true);
+    else expect(sim.pack.amr.leg).toBe(-1);
+    if (timing !== "same frame" && timing !== "live") {
+      expect(sim.pack.lane.has).toBe(true);
+      dispatch(1);
+    }
+    if (timing === "resync") resyncLine(sim);
+    feed.params.set(`${IDS.amr}/mobile`, 1);
+    for (let n = 1; n <= total / 10; n++) {
+      if (n > 1) dispatch(n);
+      run(timing === "queued" && n === 1 ? 750 : 2700);
+      expect(sim.pack.amr.trips).toBe(n);
+    }
+    expect(sim.pack.amr.leg).toBe(-1);
+    expect(sim.pack.lane.has).toBe(false);
+    expect(sim.pack.swap).toEqual({ pending: false, t: -1 });
+    expect(sim.pack.unstaged).toBe(0);
+    expect(sim.pack.reserved).toBe(0);
+    expect(sim.pack.count).toBe(0);
+  });
+
+  test.each(["before", "with", "after"])(
+    "dispatch telemetry %s the last part waits for physical placement",
+    (timing) => {
+      const { sim, feed, belt, run } = packingRun();
+      feed.params.set(`${IDS.amr}/parts_per_tote`, 10);
+      feed.members.set(`${IDS.amr}/running`, 1);
+      feed.members.set(`${IDS.amr}/pick_count`, 0);
+      feed.members.set(`${IDS.amr}/dispatched_totes`, 0);
+      feed.members.set(`${IDS.amr}/committed_parts`, 0);
+      feed.set(IDS.packer, { good: 9 });
+      run(1);
+      if (timing !== "before") feed.set(IDS.packer, { good: 10 });
+      if (timing === "after") run(1);
+      feed.members.set(`${IDS.amr}/dispatched_totes`, 1);
+      feed.members.set(`${IDS.amr}/committed_parts`, 10);
+      if (timing === "before") run(1);
+      feed.set(IDS.packer, { good: 10 });
+      run(270);
+      expect(sim.pack.count).toBe(9);
+      expect(sim.pack.amr.leg).toBe(-1);
+      belt.items.push({ x: TEST_STOP, push: 0, out: true });
+      run(2700);
+      expect(sim.pack.amr.trips).toBe(1);
+      expect(sim.pack.count).toBe(0);
+    },
+  );
+
   test.each(["placing", "exchange", "pickup", "outbound"])(
     "a resize and arm-mode pause during %s keep the last dispatched tote",
     (phase) => {
-      const sim = make();
-      const feed = new FakeFeed();
-      const belt = beltOf(sim.belts, "test");
-      if (!belt) throw new Error("sim has no inspection belt");
-      const run = (frames: number) => {
-        for (let i = 0; i < frames; i++) stepLine(sim, feed, 1 / 30, feed.time++ / 30, false);
-      };
+      const { sim, feed, belt, run } = packingRun();
       feed.params.set(`${IDS.amr}/parts_per_tote`, 10);
       feed.set(IDS.packer, { good: 9 });
       run(1);

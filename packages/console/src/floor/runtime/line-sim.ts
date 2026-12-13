@@ -118,6 +118,42 @@ function detectJump(sim: LineSim, feed: FloorFeed): boolean {
   return jump;
 }
 
+function reconcileDispatch(sim: LineSim, feed: FloorFeed, packer: StationReading | undefined) {
+  const { ids, pack } = sim;
+  const reading = feed.num(ids.amr, "committed_parts", pack.committedParts);
+  const capacity = feed.param(ids.amr, "parts_per_tote", pack.capacity);
+  const resized = Number.isInteger(capacity) && capacity > 0 && capacity !== pack.capacity;
+  if (resized) pack.capacity = capacity;
+  const completed = feed.num(ids.amr, "pick_count", -1);
+  const started = feed.num(ids.amr, "dispatched_totes", -1);
+  const tracked = completed >= 0 && started >= 0;
+  const paired = (reading === 0 && started === 0) || (reading > 0 && started > 0);
+  const firstPair = tracked && paired && pack.dispatchedTotes < 0;
+  const initial = pack.count < 0 || firstPair;
+  const waiting =
+    tracked &&
+    !initial &&
+    reading > pack.committedParts &&
+    (started <= pack.dispatchedTotes || !packer || reading > packer.good);
+  const committedParts =
+    !waiting && Number.isInteger(reading) && reading >= 0 ? reading : pack.committedParts;
+  const dispatched = committedParts - pack.committedParts;
+  const ahead = packer && dispatched > 0 && committedParts > packer.good;
+  if (dispatched < 0) resetPacker(sim, true);
+  if (initial || dispatched < 0) {
+    pack.reserved = tracked && committedParts > 0 ? Math.max(0, started - completed) : 0;
+    pack.dispatchedTotes = tracked && paired ? started : -1;
+  } else if (dispatched > 0 && !ahead) {
+    pack.reserved += tracked
+      ? started - pack.dispatchedTotes
+      : Math.ceil(dispatched / pack.capacity);
+    pack.dispatchedTotes = started;
+  }
+  if (resized || ahead || dispatched % pack.capacity !== 0 || (firstPair && pack.count >= 0))
+    resetPacker(sim, false);
+  return { committedParts, tracked };
+}
+
 export function stepLine(
   sim: LineSim,
   feed: FloorFeed,
@@ -128,25 +164,7 @@ export function stepLine(
   const { ids, press, pack } = sim;
   detectJump(sim, feed);
   const packer = feed.station(ids.packer);
-  const reading = feed.num(ids.amr, "committed_parts", pack.committedParts);
-  const committedParts = Number.isInteger(reading) && reading >= 0 ? reading : pack.committedParts;
-  const capacity = feed.param(ids.amr, "parts_per_tote", pack.capacity);
-  const resized = Number.isInteger(capacity) && capacity > 0 && capacity !== pack.capacity;
-  const dispatched = committedParts - pack.committedParts;
-  if (pack.count < 0 || dispatched !== 0) {
-    const completed = feed.num(ids.amr, "pick_count", -1);
-    const started = feed.num(ids.amr, "dispatched_totes", -1);
-    const outstanding =
-      completed >= 0 && started >= 0
-        ? started > completed
-        : pack.count >= 0 && dispatched > 0 && committedParts <= (packer?.good ?? 0);
-    pack.reserved = committedParts > 0 && pack.amr.leg < 0 && outstanding;
-  }
-  const ahead = packer && dispatched > 0 && committedParts > packer.good;
-  if (resized || ahead || dispatched < 0 || dispatched % pack.capacity !== 0) {
-    if (resized) pack.capacity = capacity;
-    resetPacker(sim, false);
-  }
+  const dispatch = reconcileDispatch(sim, feed, packer);
   const simSpeed = feed.simSpeed();
   const inputs = {
     simSpeed,
@@ -161,7 +179,7 @@ export function stepLine(
   const packing = {
     test: feed.station(ids.test),
     packer,
-    committedParts,
+    ...dispatch,
     mobile: feed.param(ids.amr, "mobile", 1) === 1,
     running: feed.num(ids.amr, "running") > 0,
   };
