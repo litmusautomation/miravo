@@ -86,6 +86,7 @@ import {
   waitForStartup,
   writeReadiness,
 } from "./readiness.ts";
+import { openSerialJournal } from "./serial-journal.ts";
 import {
   buildSparkplugDefaultConfig,
   registerSparkplugAdapter,
@@ -307,6 +308,7 @@ async function startAction(options: StartOptions): Promise<void> {
   let shutdown: ReturnType<typeof createShutdownController> | null = null;
   let engine: Engine | undefined;
   let stopCliResources = async (): Promise<void> => {};
+  let closeJournal: (() => void) | undefined;
   let startupLock: StartupLock | null = null;
   let stopParentWatch = (): void => {};
   let booted = false;
@@ -921,6 +923,16 @@ async function startAction(options: StartOptions): Promise<void> {
       }
     });
 
+    const journalPath = Bun.env["MIRAVO_SERIAL_JOURNAL"];
+    if (journalPath) {
+      closeJournal = openSerialJournal(journalPath, eng.bus, (error) => {
+        eng.scheduler.pause();
+        engineLog.error(error.message);
+        process.exitCode = 4;
+        if (!shutdown?.isShuttingDown()) shutdown?.requestShutdown("serial journal failure");
+      });
+      shutdown.addTask("finalize", "serial journal", closeJournal);
+    }
     const errorContextCounts = new Map<string, number>();
     unsubscribeEvents = subscribeToEvents(eng, errorContextCounts, options.runFor);
     shutdown.setErrorContextCounts(errorContextCounts);
@@ -1212,7 +1224,10 @@ async function startAction(options: StartOptions): Promise<void> {
     await stopCliResources();
     try {
       await engine?.stop("boot error");
-    } catch {}
+    } catch {
+    } finally {
+      closeJournal?.();
+    }
     if (runtimeLogContextSet) {
       clearRuntimeLogContext();
       runtimeLogContextSet = false;

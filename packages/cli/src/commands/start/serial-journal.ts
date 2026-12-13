@@ -1,0 +1,90 @@
+import { Database } from "bun:sqlite";
+import { mkdirSync } from "node:fs";
+import { dirname, isAbsolute } from "node:path";
+import type { EventBus, MiravoEvents } from "@miravo/core";
+
+type Completion = MiravoEvents["flow:serial"];
+
+function journalError(error: unknown): Error {
+  const detail = error instanceof Error ? error.message : String(error);
+  return new Error(
+    `Serial journal failed: ${detail}. Check MIRAVO_SERIAL_JOURNAL, free space and write access. Reconcile the last recorded sequence before restarting.`,
+  );
+}
+
+export function openSerialJournal(
+  path: string,
+  bus: EventBus,
+  onFailure: (error: Error) => void,
+): () => void {
+  if (!isAbsolute(path))
+    throw new Error("Set MIRAVO_SERIAL_JOURNAL to an absolute SQLite file path.");
+  let database: Database | undefined;
+  try {
+    mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+    const db = new Database(path, { create: true, strict: true });
+    database = db;
+    db.exec(`
+      PRAGMA busy_timeout = 2000;
+      PRAGMA journal_mode = DELETE;
+      PRAGMA synchronous = FULL;
+      PRAGMA max_page_count = 1048576;
+      CREATE TABLE IF NOT EXISTS completions (
+        sequence INTEGER PRIMARY KEY,
+        version INTEGER NOT NULL CHECK(version = 1),
+        recordedAt TEXT NOT NULL,
+        simulationSeconds REAL NOT NULL,
+        flow TEXT NOT NULL,
+        runId TEXT NOT NULL,
+        serialId TEXT NOT NULL,
+        serialSeq INTEGER NOT NULL,
+        station TEXT NOT NULL,
+        disposition TEXT NOT NULL,
+        lotId TEXT NOT NULL,
+        lotSeq INTEGER NOT NULL,
+        productCode TEXT NOT NULL,
+        productId INTEGER NOT NULL,
+        history TEXT NOT NULL,
+        UNIQUE(runId, serialId, station)
+      ) STRICT;
+    `);
+    const insert = db.prepare(`INSERT INTO completions (
+      version, recordedAt, simulationSeconds, flow, runId, serialId, serialSeq,
+      station, disposition, lotId, lotSeq, productCode, productId, history
+    ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    const append = (event: Completion) => {
+      try {
+        const step = event.history.at(-1);
+        if (!step) throw new Error("Missing completion history");
+        insert.run(
+          new Date().toISOString(),
+          step.handedOff ?? step.finished,
+          event.flow,
+          event.runId,
+          event.serialId,
+          event.serialSeq,
+          event.station,
+          event.disposition,
+          event.lotId,
+          event.lotSeq,
+          event.productCode,
+          event.productId,
+          JSON.stringify(event.history),
+        );
+      } catch (error) {
+        const failure = journalError(error);
+        onFailure(failure);
+        throw failure;
+      }
+    };
+    bus.on("flow:serial", append);
+    return () => {
+      bus.off("flow:serial", append);
+      insert.finalize();
+      db.close();
+    };
+  } catch (error) {
+    database?.close();
+    throw journalError(error);
+  }
+}

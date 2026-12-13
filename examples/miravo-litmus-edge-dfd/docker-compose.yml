@@ -42,6 +42,7 @@ services:
     environment:
       DETROIT_PROJECT: ${COMPOSE_PROJECT_NAME}
       MIRAVO_HOME: /data/miravo
+      MIRAVO_SERIAL_JOURNAL: /data/miravo/journal/serial.sqlite
       MIRAVO_NAME: acme
       MIRAVO_ADMIN_PASSWORD: ${MIRAVO_ADMIN_PASSWORD:-Miravo@Demo1}
       MIRAVO_OPCUA_HOST: "0.0.0.0"
