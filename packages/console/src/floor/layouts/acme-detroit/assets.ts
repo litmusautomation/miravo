@@ -1,65 +1,65 @@
 import type { FloorThing, Resolution, ResolveInput } from "../layout";
 
-const ids = {
-  rough: "cnc-op10",
-  finish: "cnc-op20",
-  transfer: "robot-transfer",
-  press: "press-op40",
-  inspect: "conveyor-inspect",
-  pack: "robot-pack",
-  compressor: "compressor-001",
-  chiller: "chiller-001",
-  pump: "pump-coolant",
-  drive: "vfd-001",
-  generator: "genset-001",
-} as const;
+function detroitIds(prefix: string) {
+  return {
+    rough: `${prefix}cnc-op10`,
+    finish: `${prefix}cnc-op20`,
+    transfer: `${prefix}robot-transfer`,
+    press: `${prefix}press-op40`,
+    inspect: `${prefix}conveyor-inspect`,
+    pack: `${prefix}robot-pack`,
+    compressor: `${prefix}compressor-001`,
+    chiller: `${prefix}chiller-001`,
+    pump: `${prefix}pump-coolant`,
+    drive: `${prefix}vfd-001`,
+    generator: `${prefix}genset-001`,
+  } as const;
+}
 
-export type DetroitIds = typeof ids;
+export type DetroitIds = ReturnType<typeof detroitIds>;
+const namespaces = [detroitIds(""), detroitIds("acme-detroit-")];
 const stations = [
-  [ids.rough, "cnc-spindle", "OP10 · Rough machining"],
-  [ids.finish, "cnc-spindle", "OP20 · Finish machining"],
-  [ids.transfer, "industrial-robot", "Transfer arm"],
-  [ids.press, "hydraulic-press", "OP40 · Press fit"],
-  [ids.inspect, "belt-conveyor", "Inspection conveyor"],
-  [ids.pack, "industrial-robot", "Packing arm"],
+  ["rough", "cnc-spindle", "OP10 · Rough machining"],
+  ["finish", "cnc-spindle", "OP20 · Finish machining"],
+  ["transfer", "industrial-robot", "Transfer arm"],
+  ["press", "hydraulic-press", "OP40 · Press fit"],
+  ["inspect", "belt-conveyor", "Inspection conveyor"],
+  ["pack", "industrial-robot", "Packing arm"],
 ] as const;
 const services = [
-  [ids.compressor, "air-compressor", "Shop air compressor"],
-  [ids.chiller, "industrial-chiller", "Process chiller"],
-  [ids.pump, "centrifugal-pump", "Coolant pump"],
-  [ids.drive, "variable-frequency-drive", "Pump drive"],
-  [ids.generator, "diesel-generator", "Standby generator"],
+  ["compressor", "air-compressor", "Shop air compressor"],
+  ["chiller", "industrial-chiller", "Process chiller"],
+  ["pump", "centrifugal-pump", "Coolant pump"],
+  ["drive", "variable-frequency-drive", "Pump drive"],
+  ["generator", "diesel-generator", "Standby generator"],
 ] as const;
 const equipment = [...stations, ...services];
 
-function ownsDetroit(assetIds: readonly string[], assets: ResolveInput["assets"]): boolean {
-  return (
-    assetIds.length === equipment.length &&
-    equipment.every(
-      ([id, model]) =>
-        assetIds.includes(id) && assets.some((a) => a.id === id && a.model === model),
-    )
-  );
-}
-
 export function resolveDetroit({ template, assets, line }: ResolveInput): Resolution<DetroitIds> {
-  if (!ownsDetroit(template.assetIds, assets)) return { status: "mismatch" };
+  if (template.assetIds.length !== equipment.length) return { status: "mismatch" };
+  const ids = namespaces.find((candidate) =>
+    equipment.every(([role, model]) => {
+      const id = candidate[role];
+      return template.assetIds.includes(id) && assets.some((a) => a.id === id && a.model === model);
+    }),
+  );
+  if (!ids) return { status: "mismatch" };
   if (!line) return { status: "pending" };
   if (
     line.line !== "detroit" ||
     line.stations.length !== stations.length ||
-    stations.some(([id], i) => line.stations[i]?.id !== id) ||
+    stations.some(([role], i) => line.stations[i]?.id !== ids[role]) ||
     line.buffers.length !== stations.length - 1 ||
-    line.buffers.some((b, i) => b.after !== stations[i]?.[0])
+    line.buffers.some((b, i) => b.after !== line.stations[i]?.id)
   )
     return { status: "mismatch" };
   return { status: "ready", ids };
 }
 
-export function detroitThings(): readonly FloorThing[] {
-  return equipment.map(([id, , name], i) => ({
-    key: id,
-    assetId: id,
+export function detroitThings(ids: DetroitIds): readonly FloorThing[] {
+  return equipment.map(([role, , name], i) => ({
+    key: ids[role],
+    assetId: ids[role],
     name,
     kind: i < stations.length ? "station" : "utility",
     area: i < stations.length ? "Line 1" : "Utilities",
