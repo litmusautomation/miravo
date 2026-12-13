@@ -38,15 +38,6 @@ parameters:
     min: 0.5
     max: 10
     unit: bar
-  head_offset:
-    type: float
-    default: -20.4
-    unit: m
-  # Pressure coefficient: rated_head / (10.2 × rated_rpm²) = 30 / (10.2 × 1750²) ≈ 9.6e-7
-  # P_discharge = suction + pressure_coeff × speed²
-  pressure_coeff:
-    type: float
-    default: 0.00000096
   # N+1 role: 0 = duty (runs whenever it is commanded and permitted), 1 = standby (starts only
   # when the unit bound to the duty_* inputs has tripped: an active fault and no speed)
   standby_unit:
@@ -111,6 +102,10 @@ inputs:
     flow: in
     medium: water
     description: "level_percent of the tank this pump draws. The pump slows as it falls to source_cutout_pct + 10 and stops at source_cutout_pct. Unbound it holds 100 (no low-level cutout)."
+  source_available_lps:
+    default: -1
+    unit: L/s
+    description: "Bind to a metered tank's available_lps. Its previous-step offer limits delivered litres even during shaft rundown or speed changes. Unbound (-1) means unrestricted supply."
   flow_demand_lps:
     default: 0
     unit: L/s
@@ -295,7 +290,13 @@ members:
       input:
         generator:
           type: expression
-          expression: "($param.drive_follow * $port.drive_speed_rpm + (1 - $param.drive_follow) * ((1 - $param.flow_follow) * speed_command + $param.flow_follow * ($param.flow_setpoint_m3h + 3.6 * $port.flow_demand_lps + 0.06 * $port.flow_demand_lpm + $port.flow_demand_m3h) / $param.rated_flow * $param.rated_rpm)) * clamp(($param.destination_high_pct - $port.destination_level_pct) / max(1, $param.destination_high_pct - $param.destination_low_pct), 0, 1) * clamp(($port.source_level_pct - $param.source_cutout_pct) / 10, 0, 1) * (1 - $param.standby_unit * (1 - min(1, $port.duty_fault_count) * (1 - min(1, $port.duty_speed_rpm / 100))))"
+          expression: >-
+            min($param.rated_rpm, $param.drive_follow * $port.drive_speed_rpm + (1 - $param.drive_follow) *
+            ((1 - $param.flow_follow) * speed_command + $param.flow_follow * ($param.flow_setpoint_m3h +
+            3.6 * $port.flow_demand_lps + 0.06 * $port.flow_demand_lpm + $port.flow_demand_m3h) / $param.rated_flow * $param.rated_rpm))
+            * clamp(($param.destination_high_pct - $port.destination_level_pct) / max(1, $param.destination_high_pct - $param.destination_low_pct), 0, 1)
+            * clamp(($port.source_level_pct - $param.source_cutout_pct) / 10, 0, 1)
+            * (1 - $param.standby_unit * (1 - min(1, $port.duty_fault_count) * (1 - min(1, $port.duty_speed_rpm / 100))))
           min: 0
           max: 3600
 
@@ -304,15 +305,14 @@ members:
     data_type: Double
     access: read
     unit: rpm
-    eu_range: [0, 1850]
+    eu_range: [0, 3600]
     generator:
       type: slew-rate-limiter
       rate_up: 220
       rate_down: 320
-      # a standby unit starts at rest
-      initial_value: "1200 * (1 - $param.standby_unit)"
+      initial_value: "min(1200, $param.rated_rpm) * (1 - $param.standby_unit) * (1 - $param.flow_follow) * (1 - $param.drive_follow)"
       min: 0
-      max: 1850
+      max: 3600
       input:
         member: speed_reference
 
@@ -327,49 +327,42 @@ members:
       threshold: 50
     default: false
 
+  differential_head:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: m
+    eu_range: [0, 100]
+    generator:
+      type: first-order-lag
+      tau: 5
+      initial_value: "$param.rated_head * pow(min(1200, $param.rated_rpm) / $param.rated_rpm, 2) * (1 - $param.standby_unit) * (1 - $param.flow_follow) * (1 - $param.drive_follow)"
+      gain: 1
+      bias: 0
+      min: 0
+      max: 100
+      input:
+        generator:
+          type: expression
+          expression: "$param.rated_head * pow(speed_feedback / $param.rated_rpm, 2)"
+    observation_effects:
+      - type: white_noise
+        strength: 0.001
+      - type: drift
+        tau: 600
+        sigma: 0.001
+      - type: quantize
+        bits: 12
+
   discharge_pressure:
     kind: variable
     data_type: Double
     access: read
     unit: bar
-    eu_range: [0, 6]
+    eu_range: [0, 20]
     generator:
-      type: weighted-sum
-      bias: 0
-      terms:
-        - weight: 1.0
-          input:
-            generator:
-              # Hydraulic response: P = suction + pressure_coeff × speed²
-              # Uses first-order-lag (tau=5s) on the quadratic speed-to-pressure
-              # to model hydraulic inertia during speed changes
-              type: first-order-lag
-              tau: 5
-              initial_value: 3.4
-              gain: 1.0
-              bias: 0
-              min: 0.5
-              max: 5.5
-              input:
-                generator:
-                  # Quadratic affinity law: factor × speed² + suction_pressure
-                  type: correlated
-                  source: speed_feedback
-                  factor: "$param.pressure_coeff"
-                  offset: "$param.suction_pressure_nominal"
-                  power: 2
-        - weight: 1.0
-          input:
-            generator:
-              type: mean-reverting-noise
-              mean: 0
-              tau: 240
-              sigma: 0.06
-              initial_value: 0
-              min: -0.2
-              max: 0.2
-      min: 0.5
-      max: 5.5
+      type: expression
+      expression: "$param.suction_pressure_nominal + differential_head / 10.2"
     observation_effects:
       - type: white_noise
         strength: 0.0005
@@ -379,25 +372,37 @@ members:
       - type: quantize
         bits: 12
 
-  differential_head:
+  # A port sample belongs to the previous substep. Convert its rate to litres before limiting this step.
+  elapsed_s:
     kind: variable
     data_type: Double
     access: read
-    unit: m
-    eu_range: [0, 60]
+    unit: s
+    default: 0
+    eu_range: [0, 1000000000000]
     generator:
-      type: correlated
-      source: discharge_pressure
-      factor: 10.2
-      offset: "$param.head_offset"
-    observation_effects:
-      - type: white_noise
-        strength: 0.001
-      - type: drift
-        tau: 600
-        sigma: 0.001
-      - type: quantize
-        bits: 12
+      type: integrator
+      initial_value: 0
+      gain: 1
+      bias_rate: 0
+      min: 0
+      max: 1000000000000
+      wrap: false
+      wrap_at: null
+      input:
+        generator:
+          type: expression
+          expression: "1"
+
+  integration_step_s:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: s
+    default: 0
+    generator:
+      type: expression
+      expression: "elapsed_s - $prev.elapsed_s"
 
   flow_rate:
     kind: variable
@@ -411,26 +416,11 @@ members:
       disabled_value: 0
       input:
         generator:
-          type: weighted-sum
-          bias: 0
-          terms:
-            # affinity: flow = rated_flow * speed / rated_rpm (0.02857 m3/h per rpm at the defaults)
-            - weight: "$param.rated_flow / $param.rated_rpm"
-              input:
-                member: speed_feedback
-            # flow wander scales with the rating (1.5 m3/h at the 50 m3/h default)
-            - weight: "$param.rated_flow / 50"
-              input:
-                generator:
-                  type: mean-reverting-noise
-                  mean: 0
-                  tau: 90
-                  sigma: 1.5
-                  initial_value: 0
-                  min: -5
-                  max: 5
-          min: 0
-          max: 200
+          type: expression
+          expression: >-
+            min($param.rated_flow * speed_feedback / $param.rated_rpm,
+            max(-$param.rated_flow * $port.source_available_lps,
+            3.6 * $port.source_available_lps * $prev.integration_step_s / max(0.000001, integration_step_s)))
     observation_effects:
       - type: white_noise
         strength: 0.002
@@ -805,7 +795,6 @@ faults:
       vibration_radial: { spike: 1.8, duration_s: 180 }
       flow_rate: { multiplier: 0.75, duration_s: 180 }
       motor_current: { offset: 3, duration_s: 180 }
-      discharge_pressure: { multiplier: 0.85, duration_s: 180 }
       differential_head: { multiplier: 0.80, duration_s: 180 }
 
   - name: impeller_imbalance
