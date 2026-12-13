@@ -301,17 +301,19 @@ describe("Litmus demo le-template.json addresses", () => {
     expect(await Bun.file(file).json()).toEqual(template);
   });
 
-  test("every device has the planned tags and dials its controller through a Miravo alias", async () => {
+  test("every planned tag uses the plant controller or dedicated MQTT broker", async () => {
+    interface PlantService {
+      networks?: { plant?: { aliases?: string[] } };
+    }
     const compose = parseYAML(await Bun.file(join(DEMO_DIR, "docker-compose.yml")).text()) as {
-      services: {
-        miravo: {
+      services: Record<string, PlantService> & {
+        miravo: PlantService & {
           extends: { file: string; service: string };
           environment: Record<string, string>;
-          networks: Record<string, { aliases: string[] }>;
         };
       };
     };
-    const { extends: source, environment, networks } = compose.services.miravo;
+    const { extends: source, environment } = compose.services.miravo;
     const images = parseYAML(await Bun.file(join(DEMO_DIR, source.file)).text()) as {
       services: { miravo: { build: string; pull_policy: string }; "miravo-prebuilt": object };
     };
@@ -350,6 +352,13 @@ describe("Litmus demo le-template.json addresses", () => {
         else if (Key === "networkAddress" || Key === "Address") dialed.add(Value);
     }
     expect(planned.size).toBe(0);
-    expect([...dialed].sort()).toEqual([...(networks["plant"]?.aliases ?? [])].sort());
+    const broker = "mqtt.det.acme.internal";
+    expect(dialed.has(broker)).toBe(true);
+    for (const host of dialed) {
+      const owners = Object.entries(compose.services)
+        .filter(([, service]) => service.networks?.plant?.aliases?.includes(host))
+        .map(([name]) => name);
+      expect(owners, host).toEqual([host === broker ? "mqtt" : "miravo"]);
+    }
   });
 });
