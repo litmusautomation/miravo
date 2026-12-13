@@ -247,6 +247,17 @@ describe("Litmus demo le-template.json addresses", () => {
     expect(dtwin.instances).toHaveLength(desired.assets.length);
     for (const plan of desired.models) {
       const [planned] = plan.leDtJson as [TwinModel];
+      const assets = desired.assets.filter((a) => a.dtModelName === plan.name);
+      const sources = assets.map((asset) => {
+        const device = desired.devices.find((d) => d.assetId === asset.assetId);
+        if (!device) throw new Error(`Missing planned device ${asset.assetId}`);
+        return new Set(device.tags.map((tag) => tag.tagName));
+      });
+      const published = (name: string) => sources.every((tags) => tags.has(name));
+      planned.dynamicAttributes = planned.dynamicAttributes.filter((a) => published(a.name));
+      planned.hierarchyNodes = planned.hierarchyNodes.filter(
+        (node) => node.attributeType !== "dynamic" || published(node.name),
+      );
       const model = dtwin.models.find((m) => m.name === plan.name);
       if (!model) throw new Error(`Missing twin model ${plan.name}`);
       checkBindings(model, planned);
@@ -264,7 +275,7 @@ describe("Litmus demo le-template.json addresses", () => {
           attributeType: "dynamic",
         });
       }
-      for (const asset of desired.assets.filter((a) => a.dtModelName === model.name)) {
+      for (const asset of assets) {
         const instance = dtwin.instances.find((i) => i.name === asset.dtInstanceName);
         if (!instance) throw new Error(`Missing twin instance ${asset.dtInstanceName}`);
         expect(instance.modelId).toBe(model.id);

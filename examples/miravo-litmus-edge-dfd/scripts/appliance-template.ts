@@ -2,6 +2,7 @@ import { writeFile } from "node:fs/promises";
 import { isIPv4 } from "node:net";
 import { join } from "node:path";
 import { LE_DRIVER_IDS } from "../../../packages/cli/src/lib/le/le-drivers.ts";
+import { bindDetroitIdentity } from "../le-setup/identity.ts";
 
 type Fields = Record<string, unknown>;
 interface Device {
@@ -18,14 +19,18 @@ interface Register {
   tag_name: string;
   meta: Fields | string;
 }
-interface TwinInstance {
+interface Twin {
+  id: string;
   name: string;
+  dynamicAttributes: { id: string; parentId: string; name: string; topicExpression: string }[];
+}
+interface TwinInstance extends Twin {
+  modelId: string;
   parameters: { name: string; value: string }[];
-  dynamicAttributes: { name: string; topicExpression: string }[];
 }
 interface Template {
   version: string;
-  dtwin: { instances: TwinInstance[] };
+  dtwin: { models: Twin[]; instances: TwinInstance[] };
   analytics2: { Variables: { DBValue?: string; Value?: string }[] };
   stats: { devices: { id: string; name: string }[] };
   devicehub: { Devs: { Dev: Device; Registers: Register[] }[] };
@@ -105,14 +110,6 @@ function replaceRoute(raw: Fields | string, original: Fields, replacement: Field
   return typeof raw === "string" ? JSON.stringify(value) : value;
 }
 
-// The shared twins include string states that Modbus cannot expose as registers.
-const modbusStrings = new Set([
-  "health_state",
-  "lifecycle_stage",
-  "active_fault_code",
-  "availability_state",
-]);
-
 function checkRegisters(registers: Register[], owner: string, asset: string, ids: Set<string>) {
   requireSource(Array.isArray(registers) && registers.length > 0);
   const tags = new Set<string>();
@@ -127,10 +124,9 @@ function checkRegisters(registers: Register[], owner: string, asset: string, ids
   return tags;
 }
 
-export function renderApplianceTemplate(
-  source: string,
-  env: Readonly<Record<string, string | undefined>>,
-): string {
+type Environment = Readonly<Record<string, string | undefined>>;
+
+function routeTemplate(source: string, env: Environment): Template {
   const target = routes(env);
   const { host } = target;
   const template = parse(source) as Template;
@@ -138,6 +134,7 @@ export function renderApplianceTemplate(
     template?.version === "2.0.0" &&
       Array.isArray(template.devicehub?.Devs) &&
       Array.isArray(template.dtwin?.instances) &&
+      Array.isArray(template.dtwin.models) &&
       Array.isArray(template.cc?.instances) &&
       Array.isArray(template.stats?.devices) &&
       Array.isArray(template.analytics2?.Variables) &&
@@ -179,10 +176,17 @@ export function renderApplianceTemplate(
     );
     const parameters = twin.parameters.filter((p) => p.name === "device");
     requireSource(parameters.length === 1 && parameters[0]?.value === Dev.name);
-    for (const { name, topicExpression } of twin.dynamicAttributes) {
-      requireSource(topicExpression === `devicehub.alias.{device}.${name}`);
-      requireSource(tags.has(name) || (protocol === "modbus" && modbusStrings.has(name)));
+    const model = template.dtwin.models.find((m) => m.id === twin.modelId);
+    requireSource(model && Array.isArray(model.dynamicAttributes));
+    const bindings = new Map(model.dynamicAttributes.map((a) => [a.id, a]));
+    requireSource(bindings.size === model.dynamicAttributes.length);
+    for (const { name, topicExpression, parentId } of twin.dynamicAttributes) {
+      const parent = bindings.get(parentId);
+      requireSource(parent?.name === name && parent.topicExpression === topicExpression);
+      requireSource(topicExpression === `devicehub.alias.{device}.${name}` && tags.has(name));
+      bindings.delete(parentId);
     }
+    requireSource(bindings.size === 0);
     twins.delete(Dev.name);
     remaining.delete(asset);
     const alias = `${asset}.det.acme.internal`;
@@ -231,21 +235,42 @@ export function renderApplianceTemplate(
     requireSource(typeof table === "string" && tables.delete(table));
     connector.config = replaceRoute(
       connector.config,
-      { hostname: "postgresql", port: 5432, password: "***" },
+      { hostname: "postgresql", port: 5432, username: "acme", database: "acme", password: "***" },
       { hostname: host, port: target.postgres },
     );
   }
   requireSource(remaining.size === 0 && tables.size === 0);
-  return `${JSON.stringify(template, null, 2)}\n`;
+  return template;
+}
+
+export function renderApplianceTemplate(source: string, env: Environment): string {
+  return `${JSON.stringify(routeTemplate(source, env), null, 2)}\n`;
+}
+
+function renderUpload(source: string, env: Environment): string {
+  const id = env["DETROIT_MIRAVO_ID"];
+  if (!id) throw new Error("Set DETROIT_MIRAVO_ID from the active plant's /data/miravo/miravo-id.");
+  const password = env["POSTGRES_PASSWORD"];
+  if (!password?.trim() || password.trim() === "***")
+    throw new Error("Set POSTGRES_PASSWORD to the active Detroit project's database password.");
+  const { devicehub, dtwin, analytics2, stats, cc } = bindDetroitIdentity(
+    routeTemplate(source, env),
+    id,
+  );
+  for (const connector of cc.instances) {
+    connector.config = JSON.stringify({ ...fields(connector.config), password });
+  }
+  return JSON.stringify({ devicehub, dtwin, analytics2, stats, cc });
 }
 
 if (import.meta.path === Bun.main) {
   const [flag, output] = Bun.argv.slice(2);
-  if (flag !== "--output" || !output || Bun.argv.length !== 4) {
+  if ((flag !== "--output" && flag !== "--upload-output") || !output || Bun.argv.length !== 4) {
     throw new Error(
-      "Run DETROIT_HOST=<lab-ip> bun scripts/appliance-template.ts --output <new-temporary-file>",
+      "Set DETROIT_HOST and run bun scripts/appliance-template.ts --output <masked-preview> or --upload-output <private-temporary-file> (plaintext password; delete after import).",
     );
   }
   const source = await Bun.file(join(import.meta.dir, "../le-setup/le-template.json")).text();
-  await writeFile(output, renderApplianceTemplate(source, Bun.env), { flag: "wx", mode: 0o600 });
+  const render = flag === "--upload-output" ? renderUpload : renderApplianceTemplate;
+  await writeFile(output, render(source, Bun.env), { flag: "wx", mode: 0o600 });
 }
