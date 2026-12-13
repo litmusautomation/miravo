@@ -1,0 +1,207 @@
+schema_version: "2"
+model:
+  name: water-treatment-skid
+  namespace: com.miravo.water.treatment
+  description: "Coagulant metering pump and plant controller. Feed is the accepted raw water transfer into clarification. Stop isolates chemical injection, not the municipal demand or the other drives."
+
+display:
+  headline: [flow_rate, dose_mg_l, treatment_service_pu]
+
+parameters:
+  rated_flow: { type: float, default: 0.06, min: 0.001, max: 1, unit: m3/h }
+  rated_rpm: { type: float, default: 1500, min: 500, max: 3600, unit: rpm }
+  stock_mg_l: { type: float, default: 100000, min: 1000, max: 500000, unit: mg/L }
+  target_mg_l: { type: float, default: 20, min: 1, max: 100, unit: mg/L }
+
+inputs:
+  feed_lps:
+    default: 0
+    unit: L/s
+    description: "Raw water accepted by the clarifier before chemical addition."
+  air_supply_cfm:
+    default: 0
+    unit: cfm
+    description: "Measured blower delivery into the low-pressure air receiver."
+  mixer_rpm:
+    default: 0
+    unit: rpm
+    description: "Flash mixer shaft speed."
+
+methods:
+  Start:
+    description: "Enable flow-paced dosing."
+    runtime: { type: set-members, writes: [{ member: run_command, value: true }] }
+    output_arguments:
+      accepted: { data_type: Boolean, description: "Start accepted." }
+  Stop:
+    description: "Disable dosing."
+    runtime: { type: set-members, writes: [{ member: run_command, value: false }] }
+    output_arguments:
+      accepted: { data_type: Boolean, description: "Stop accepted." }
+  ResetFault:
+    description: "Clear the dosing fault."
+    runtime: { type: clear-faults }
+    output_arguments:
+      accepted: { data_type: Boolean, description: "Reset accepted." }
+
+members:
+  municipal_demand_m3h:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: m3/h
+    eu_range: [0, 120]
+    generator:
+      type: timetable
+      repeat: true
+      interpolation: linear
+      points:
+        - { time: 0, value: 60 }
+        - { time: 18000, value: 60 }
+        - { time: 25200, value: 108 }
+        - { time: 39600, value: 84 }
+        - { time: 57600, value: 84 }
+        - { time: 68400, value: 102 }
+        - { time: 82800, value: 60 }
+        - { time: 86400, value: 60 }
+  treatment_feed_lps:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: L/s
+    generator: { type: expression, expression: "$port.feed_lps * clamp(1000 * $port.feed_lps - 1, 0, 1)" }
+  run_command:
+    kind: variable
+    data_type: Boolean
+    access: readwrite
+    default: true
+  speed_feedback:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: rpm
+    eu_range: [0, 3600]
+    generator:
+      type: gate
+      enabled_member: run_command
+      disabled_value: 0
+      input:
+        generator:
+          type: expression
+          expression: "$param.rated_rpm * clamp(3.6 * treatment_feed_lps * $param.target_mg_l / ($param.stock_mg_l * $param.rated_flow), 0, 1)"
+  flow_rate:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: m3/h
+    eu_range: [0, 1]
+    generator:
+      type: expression
+      expression: "$param.rated_flow * speed_feedback / $param.rated_rpm"
+  dose_mg_l:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: mg/L
+    eu_range: [0, 100]
+    generator:
+      type: expression
+      expression: "$param.stock_mg_l * flow_rate / max(0.000001, 3.6 * treatment_feed_lps)"
+  waste_demand_m3h:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: m3/h
+    generator: { type: expression, expression: "0.02 * 3.6 * treatment_feed_lps" }
+  mixer_command_rpm:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: rpm
+    generator: { type: expression, expression: "1450 * pow(clamp(treatment_feed_lps / 40, 0, 1), 1 / 3)" }
+  air_draw_cfm:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: cfm
+    generator:
+      type: expression
+      expression: "treatment_feed_lps * 60 / 28.317 * clamp(($prev.air_pressure_bar - 0.4) / 0.8, 0, 1)"
+  air_pressure_bar:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: bar
+    default: 1.8
+    eu_range: [0, 3]
+    generator:
+      type: integrator
+      initial_value: 1.8
+      gain: 1
+      bias_rate: 0
+      min: 0
+      max: 3
+      input:
+        generator:
+          type: expression
+          expression: "($port.air_supply_cfm - air_draw_cfm) * 0.000478 / 4"
+  treatment_service_pu:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: expression
+      expression: >-
+        min(dose_mg_l / $param.target_mg_l, min($port.mixer_rpm / max(1, mixer_command_rpm),
+        air_draw_cfm * 28.317 / max(0.000001, 60 * treatment_feed_lps)))
+      min: 0
+      max: 1
+  running:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding: { type: threshold, member: speed_feedback, operator: ">", threshold: 0 }
+    default: false
+  fault_active:
+    kind: variable
+    data_type: Boolean
+    access: read
+    binding: { type: fault-active }
+    default: false
+  fault_count:
+    kind: variable
+    data_type: Int32
+    access: read
+    binding: { type: fault-count }
+    default: 0
+  active_fault_code:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [none, loss_of_prime]
+    binding: { type: active-fault-code }
+    default: none
+  health_state:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [normal, faulted]
+    binding: { type: health-state }
+    default: normal
+  availability_state:
+    kind: variable
+    data_type: String
+    access: read
+    enum_values: [stopped, running, faulted]
+    binding: { type: availability-state, member: speed_feedback, operator: ">", threshold: 0 }
+    default: stopped
+
+faults:
+  - name: loss_of_prime
+    trigger:
+      condition: "speed_feedback > 0"
+      rate_per_hour: 0.002
+    effects:
+      flow_rate: { multiplier: 0, duration_s: 300 }

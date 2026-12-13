@@ -44,6 +44,11 @@ parameters:
     default: 0
     min: 0
     max: 1
+  impeller_load:
+    type: int
+    default: 0
+    min: 0
+    max: 1
 
 inputs:
   drive_speed_rpm:
@@ -181,7 +186,7 @@ members:
       type: slew-rate-limiter
       rate_up: 200
       rate_down: 320
-      initial_value: "$param.rated_rpm"
+      initial_value: "$param.rated_rpm * (1 - $param.impeller_load)"
       min: 0
       max: 3600
       input:
@@ -214,7 +219,12 @@ members:
           type: weighted-sum
           bias: 0
           terms:
-            - weight: 1.0
+            - weight: "$param.impeller_load"
+              input:
+                generator:
+                  type: expression
+                  expression: "pow(speed_feedback / $param.rated_rpm, 3)"
+            - weight: "1 - $param.impeller_load"
               input:
                 generator:
                   type: timetable
@@ -227,7 +237,7 @@ members:
                     - { time: 64800, value: 0.45 } # evening wind-down (18h)
                     - { time: 79200, value: 0.72 } # night shift resume (22h)
                     - { time: 86400, value: 0.72 }
-            - weight: 1.0
+            - weight: "1 - $param.impeller_load"
               input:
                 generator:
                   type: mean-reverting-noise
@@ -237,7 +247,7 @@ members:
                   initial_value: 0
                   min: -0.15
                   max: 0.15
-          min: 0.2
+          min: "0.2 * (1 - $param.impeller_load)"
           max: 1.1
     observation_effects:
       - type: white_noise
