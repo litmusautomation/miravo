@@ -25,16 +25,15 @@ Do targeted research for unfamiliar assets only: nameplate ratings, what drives 
 ```yaml
 schema_version: "2"
 model: { name: my-pump, description: Short description }   # name: lowercase, hyphens, 1-64
-parameters:
-  rated_rpm: { type: float, default: 1750, min: 500, max: 3600, unit: rpm }
 members:
   run_command:    { kind: variable, data_type: Boolean, access: readwrite, default: true }
-  speed_command:  { kind: variable, data_type: Double, access: readwrite, unit: rpm, eu_range: [0, 3600], default: 1500 }
+  speed_command:  { kind: variable, data_type: Double, access: readwrite, unit: rpm, eu_range: [0, 1850], default: 1500 }
   speed_reference:                       # gate: zero when not commanded to run
     kind: variable
     data_type: Double
     access: read
-    eu_range: [0, 3600]
+    unit: rpm
+    eu_range: [0, 1850]
     generator: { type: gate, enabled_member: run_command, disabled_value: 0, input: { member: speed_command } }
   speed_feedback:                        # slew limiter = motor inertia
     kind: variable
@@ -42,16 +41,16 @@ members:
     access: read
     unit: rpm
     eu_range: [0, 1850]
-    generator: { type: slew-rate-limiter, rate_up: 220, rate_down: 320, min: 0, max: 1850, input: { member: speed_reference } }
+    generator: { type: slew-rate-limiter, rate_up: 220, rate_down: 320, initial_value: 1500, min: 0, max: 1850, input: { member: speed_reference } }
   running: { kind: variable, data_type: Boolean, access: read, binding: { type: threshold, member: speed_feedback, operator: ">", threshold: 50 } }
 ```
 
-- **Parameters:** nameplate constants varying per asset, referenced as `$param.X`; only `float`/`int`. Template overrides must be defined numeric parameters within `min`/`max` (a built-in's ranges: `model.parameters` in `miravo models inspect <model> --json`; read them before sizing, e.g. `industrial-chiller` takes 5-200 kW and a 5-25 degC setpoint). They scale only the generators that reference them. Use `kind: property` only for identity strings (`serial_number`, `manufacturer`); never mirror numeric nameplate data as properties.
+- **Parameters:** use `float` or `int` for numeric generator inputs such as a rated speed referenced as `$param.rated_rpm`. Models may also declare `string` and `bool` parameters, which cannot be used for generator math. Template overrides must be defined numeric parameters within `min`/`max` (a built-in's ranges: `model.parameters` in `miravo models inspect <model> --json`; read them before sizing, e.g. `industrial-chiller` takes 5-200 kW and a 5-25 degC setpoint). They scale only the generators that reference them. Use `kind: property` for identity strings (`serial_number`, `manufacturer`); never mirror numeric nameplate data as properties.
 - **Order:** members evaluate in declaration order. `input.member`, `correlated.source`, `gate.enabled_member`, `expression` names must point to members declared BEFORE. `previous_member` / `$prev.x` may point anywhere, including a station member's own previous value. Initialize every input to a valid first-tick value, including port defaults and lag/slew state; guard denominators and respect ranges. Later evaluations read prior-step process truth. Typical order: identity, commands, gated references, dynamic feedback, state bindings, process variables, condition monitoring, accumulations, health/fault bindings.
 - **Every member:** `kind`, `data_type`, `access`; optional `unit`, `eu_range`, `generator` or `binding`.
 - **`unit` is a closed enum** (also for parameters and method args): `%`, `ACH`, `A`, `Hz`, `L`, `L/h`, `L/min`, `L/s`, `N`, `Pa`, `V`, `bar`, `cfm`, `count`, `count/m3`, `degC`, `h`, `kN`, `kVA`, `kW`, `kWh`, `m`, `m/s`, `m3`, `m3/h`, `min`, `mm`, `mm/min`, `mm/s`, `ppm`, `pu`, `rpm`, `s`, `K`, `degF`, `g`, `kg`, `kg/h`, `t`, `t/h`, `kPa`, `mbar`, `psi`, `m/min`, `um`, `uS/cm`, `mS/cm`, `mg/L`, `W`, `MW`, `MWh`, `Nm`. Nothing lists them in the CLI. If none fits (degrees Plato, NTU) omit `unit`.
 - **Boot already running:** set the command/schedule to a live value at t=0 AND the lag/slew `initial_value` to a matching operating point; `run_command: true` alone still looks stopped.
-- **Start healthy, built-ins included:** explicitly set `starting_hours: 0` (or below the healthy stage's minimum `duration_hours`) on every wearing assignment, including reused built-ins; verify `lifecycleStage` in `/api/state`. Only for a requested later-stage demo, sum preceding stage durations and fix a `seed`.
+- **Initial wear.** For a new healthy machine, set `starting_hours: 0` or a value inside its healthy stage. For an aged machine account for preceding stages and fix the seed. Check the actual `lifecycleStage` in `/api/state`. Keep intentional wear when reusing an existing scenario.
 
 ## 3. Generator chains and realism
 
@@ -198,7 +197,7 @@ Methods: `set-members` (`writes: [{ member, value | argument }]`), `clear-faults
 kind: MiravoTemplate
 version: "1"
 name: Coupled Plant
-description: "Compressed-air supply feeding a hydraulic press; low header pressure slows the press."
+description: "Compressed-air supply feeding a hydraulic press; low header pressure reduces clamping force."
 namespace: { prefix: demo }          # or { enterprise: Acme, site: detroit } (ISA-95)
 protocols:                           # optional; presence enables the adapter
   mqtt:   { port: 43183 }            # also: embedded, host, retain (default true), payload: envelope|plain (plain = bare value text)
@@ -223,7 +222,7 @@ settings: { seed: 42, time_multiplier: 1, tick_interval_ms: 100 }
 - **Coupling machines (input ports).** Assets share no networks except line flow and ports: bind every physical coupling the plant has (a chiller feeding jackets, a boiler feeding a kettle, compressed air to machines) so the data shows the dependency; mark the port with `flow` (below) so it is listed as a physical connection.
   - **Declare and read:** a model declares `inputs: { name: { default, unit? } }` (port names must differ from member and parameter names: suffix `_in`) and reads it with `input: { port: name }` (`$port.name` in `expression`); `miravo models inspect <model> --json` shows `model.inputs`.
   - **Bind** per assignment as above: `inputs: { <port>: { asset: <assignment id>, member: <numeric member> } }`. The source is an explicit assignment `id` in the same template, possibly the asset itself (then `$prev.<member>` is simpler). Sources are numeric: validate rejects a Boolean ("input ports read numbers"), so publish a 0/1 Double next to it and bind that (`online_pu: { kind: variable, data_type: Double, access: read, eu_range: [0, 1], generator: { type: expression, expression: "running" } }`).
-  - **Units:** match the port's unit to the source member's unit: `miravo models inspect <model> --json` gives `inputs.<port>.unit` and `members.<m>.unit`. `lint` warns when a binding joins different units; fix each by choosing the port in the right unit (pump flow demand: `flow_demand_m3h`, `flow_demand_lps`, `flow_demand_lpm`).
+  - **Units:** match the port's unit to the source member's unit: `miravo models inspect <model> --json` gives `model.inputs.<port>.unit` and `model.members.<m>.unit`. `lint` warns when a binding joins different units; fix each by choosing the port in the right unit (pump flow demand: `flow_demand_m3h`, `flow_demand_lps`, `flow_demand_lpm`).
   - **Summing port:** bind a list of 2-64 bindings and the port reads their sum (a main meter over sub-meters). Elements are checked individually (`inputs.<port>[n]`); a missing, member-less or non-numeric source adds nothing; no readable element reads `default`. A list of one is an error: write a single binding. In `GET /api/assets/{id}`, `inputs[].sources` lists every configured source and `inputs[].binding` holds the first one.
     ```yaml
     - model: utility-meter
@@ -285,7 +284,7 @@ Station models declare only their own members (and a writable Boolean `run_comma
 
 ### Plant patterns
 
-Recipes the catalog has no model for; each validates, lints clean and runs as written.
+These patterns need actual asset IDs, compatible units and model-specific tuning. Validate each completed bundle.
 
 - **Plant serving zones** (a refrigeration rack or chilled water plant for `cold-room` and `dry-room` assets, a boiler group to buildings, a dry-room unit to cells). `cold-room` and `dry-room` are built in and already publish `cooling_load_kw` and read `refrigeration_available` / `cooling_available`: write only the plant head and bind them. For other zones, each publishes its demand (`cooling_load_kw`: an `expression` of its heat gains, door openings and setpoint error). The plant head (condenser, header, lead boiler) sums them through `load_a..d` ports and publishes `capacity_kw` from its units and `coverage_pu: "min(1, capacity_kw / max(total_load_kw, 0.001))"`. Each zone binds `coverage_pu` back and lags (`first-order-lag`, room tau 300-3600 s) toward `setpoint + (ambient - setpoint) * (1 - coverage)` plus its gains. The loop is a cycle, which is valid: each port reads the previous substep. Size capacity 1.2-1.3x the design load so coverage holds at 1 in normal running and drops below 1 when one unit trips (see Faults, "tripping a machine outside a line").
 - **Heat or cooling source to a consumer**: the consumer binds the source's supply temperature (`hot-water-boiler.supply_temperature`, `industrial-chiller.supply_temp`) into a port and lags its own temperature (`tau` 60-600 s) toward `supply - approach_k`. Load the source with a design figure: bind `load_a_kw` to a member that is constant or follows the consumer's setpoint or throughput, never to a temperature the source itself drives. A load computed from the consumer's process temperature collapses when the source trips (temperature falls, load falls, firing drops below the running threshold) and the plant stays down after `inject --clear`.
@@ -294,9 +293,9 @@ Recipes the catalog has no model for; each validates, lints clean and runs as wr
 
 ## Design checklist
 
-- Schema: `schema_version: "2"`; references only to earlier members; no generator+binding on one member; `eu_range` on numeric generated members with clamps aligned; unsigned types never negative; generator output type matches `data_type` (a Boolean comes from a `threshold` binding or a `default`, never a generator).
+- Schema: `schema_version: "2"`; current-step references only to earlier members, explicit prior-step references for feedback, no generator+binding on one member; `eu_range` on numeric generated members with clamps aligned; unsigned types never negative; generator output type matches `data_type` (a Boolean comes from a `threshold` binding or a `default`, never a generator).
 - Physics: lags and slew limiters, correct correlations, tag-to-noise ratio > 0.5, gated zeros when off, formulas checked (`gain * rated_input + bias` gives the expected value).
-- Lifecycle + faults: healthy → critical stages, a condition-monitoring tag, main wear fault with `precursor` and `production_effect: stop`, plus `Maintain` (`reset-lifecycle`). Add health bindings, runtime-hours tags and cascades only when requested.
+- Lifecycle + faults: healthy → critical stages, a condition-monitoring tag, a wear fault with `precursor` and the corresponding effect on production, plus `Maintain` (`reset-lifecycle`). Add health bindings, runtime-hours tags and cascades only when requested.
 - `validate` compiles referenced models and rejects unsupported conditions before startup. Then `lint`, run and check samples — constant values are valid evidence when the process is steady; do not require change.
 
 ## Lint codes and categories

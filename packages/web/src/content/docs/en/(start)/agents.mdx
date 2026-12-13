@@ -6,7 +6,7 @@ icon: Sparkles
 
 import { Card, Cards } from "fumadocs-ui/components/card";
 
-The Miravo skill teaches your agent to build, run and break factories. You describe the plant and the software you want to connect. The agent writes the template, starts the factory and checks every endpoint. It works with Claude Code, Codex and any agent that loads Agent Skills.
+The Miravo skill teaches your agent to build, run and break factories. You describe the plant and the software you want to connect. The agent writes the template, starts the factory and checks the requested endpoints. It works with Claude Code, Codex and any agent that loads Agent Skills.
 
 ## Set up with one prompt
 
@@ -54,9 +54,13 @@ Ask to see it and your agent draws your plant as a live process view: machines i
 
 - Builds lines and whole plants, and writes new machine models when none fit.
 - Adds wear and faults that spread, and breaks machines when you ask.
-- Checks every endpoint before it hands them to you.
+- Checks live protocol samples and tells you which connections remain unverified.
 - Changes the running factory: speed, faults, new lines.
 - Exports or deploys the factory to [Litmus Edge](/docs/integrations/litmus-edge).
+
+## Check a connection
+
+Ask your agent, “Is Litmus Edge receiving the press count? Check without stopping the line.” The agent can inspect Miravo’s tag map and probe a supported local endpoint. With access to the destination, it can also check what Edge received. If only the local probe succeeds, delivery to Edge is still unverified.
 
 ## Install the skill yourself
 
@@ -64,7 +68,7 @@ Ask to see it and your agent draws your plant as a live process view: machines i
 npx skills add litmusautomation/miravo --skill miravo
 ```
 
-The skill drives the `miravo` CLI, so [install Miravo](/docs#install-miravo-yourself) first.
+The skill drives the `miravo` CLI, so [install Miravo](/docs#install-miravo-yourself) first. To use the skill bundled with that CLI version, run `miravo skill install`.
 
 ## Related pages
 
@@ -73,10 +77,10 @@ The skill drives the `miravo` CLI, so [install Miravo](/docs#install-miravo-your
     Put the agent you're building on a live plant and check what it did.
   </Card>
   <Card title="Templates" href="/docs/templates">
-    Six built-in plants, from a machining line to a cleanroom.
+    Explore the built-in plants, from a machining line to a cleanroom.
   </Card>
   <Card title="Models" href="/docs/models">
-    19 machines ready to use, or describe your own.
+    Choose a built-in machine or describe your own.
   </Card>
   <Card title="Build your own template" href="/docs/core/custom-content">
     Write templates and models by hand.
