@@ -278,7 +278,6 @@ function buildTagsFromManifest(
           unit: tag.unit,
           euRange: tag.euRange,
         })),
-        layoutByMember: new Map(),
         liveTagsByMember: new Map(tags.map((tag) => [tag.member, tag])),
       });
     }

@@ -1,5 +1,11 @@
 import type { MemberDataType } from "@miravo/shared";
+import { SERIAL_MEMBERS } from "../../../core/src/line/lot-members.ts";
 import { byteLength } from "./encoding.ts";
+
+// The line layer shares its definitions by reference. Custom fields have no origin flag.
+export function isSerialHistory(name: string, def: { readonly dataType: MemberDataType }): boolean {
+  return name === "last_serial_history" && def === SERIAL_MEMBERS.get(name);
+}
 
 export interface S7LayoutAsset {
   readonly assetId: string;
@@ -39,15 +45,15 @@ export function planS7Layout(assets: readonly S7LayoutAsset[]): readonly S7Layou
     );
   for (const [index, asset] of sorted.entries()) {
     let end = 0;
-    for (const [memberName, { dataType }] of [...asset.members].sort(([a], [b]) =>
-      compareS7Ids(a, b),
-    )) {
+    for (const [memberName, def] of [...asset.members].sort(([a], [b]) => compareS7Ids(a, b))) {
+      const { dataType } = def;
       const byteOffset = nextS7Offset(end);
       end = byteOffset + byteLength(dataType);
       if (end > 65536)
         throw new Error(
           `S7 DB${index + 1} for "${asset.assetId}" exceeds 65536 bytes. Remove members from its model.`,
         );
+      if (isSerialHistory(memberName, def)) continue;
       layout.push({
         assetId: asset.assetId,
         memberName,

@@ -12,6 +12,7 @@ import type {
 import { DEFAULT_S7_PORT, ProtocolAdapterError, RejectedWriteLog } from "@miravo/shared";
 import { z } from "zod";
 import { decode, encode, STRING_MAX_LENGTH } from "./encoding.ts";
+import { isSerialHistory } from "./layout.ts";
 import { type S7DataBlock, S7MappingStore } from "./mapping.ts";
 import { NativeS7Server } from "./native.ts";
 
@@ -166,7 +167,15 @@ export class S7Adapter implements ProtocolAdapter {
     const signature = JSON.stringify(
       [...graph.assets]
         .filter(([, n]) => !n.protocolScope || n.protocolScope.includes("s7"))
-        .map(([id, n]) => [id, [...n.memberDefs].map(([name, d]) => [name, d.dataType, d.access])]),
+        .map(([id, n]) => [
+          id,
+          [...n.memberDefs].map(([name, d]) => [
+            name,
+            d.dataType,
+            d.access,
+            isSerialHistory(name, d),
+          ]),
+        ]),
     );
     if (signature !== this.#signature) {
       const blocks = store.allocate(graph);
@@ -230,6 +239,9 @@ export class S7Adapter implements ProtocolAdapter {
       offset < 0 ||
       size < 1 ||
       offset + size > buffer.length ||
+      (block.reserved &&
+        offset < block.reserved.offset + block.reserved.length &&
+        offset + size > block.reserved.offset) ||
       block.members.some(
         (m) =>
           m.access === "write" &&
