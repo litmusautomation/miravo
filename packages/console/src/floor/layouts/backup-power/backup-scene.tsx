@@ -4,6 +4,7 @@ import { compressorSvg } from "../../geometry/compressor";
 import { dataHallSvg } from "../../geometry/datahall";
 import { floorSlabSvg } from "../../geometry/floor-slab";
 import { GEN_PLAN, gensetSvg } from "../../geometry/genset";
+import { RECEIVER_PLAN, receiverSvg } from "../../geometry/plant-skids";
 import { backWallSvg, bundSvg, fillValveSvg, trenchSvg } from "../../geometry/power-yard";
 import { PUMP_PLAN, pumpSvg } from "../../geometry/pump";
 import { switchgearSvg } from "../../geometry/switchgear";
@@ -41,6 +42,7 @@ import {
   PUMP_LOCAL,
   PUMP_SCALE,
   PUMPS,
+  RECEIVER_AT,
   SLOT_DEPTHS,
   SUCTION_FACE,
   SUPPLY_Z,
@@ -66,7 +68,8 @@ const drawHall = (K: Kit): string =>
     { x: HALL_SUPPLY_X, z: SUPPLY_Z, r: 2.6 },
     { x: HALL_RETURN_X, z: SUCTION_FACE[2], r: 2.6 },
   ]);
-const drawLineup = (K: Kit): string => switchgearSvg(K, LINEUP, HALL.x);
+const drawLineup = (K: Kit, id: string): string =>
+  switchgearSvg(K, LINEUP, HALL.x) + K.andon(id, LINEUP.x + 8, LINEUP.y + 12, 59);
 const drawValve = (K: Kit): string => fillValveSvg(K, [VALVE_X, VALVE_Y0, XFER_Z]);
 const drawBundBack = (K: Kit): string => bundSvg(K, BUND, "back");
 const drawBundFront = (K: Kit): string => bundSvg(K, BUND, "front");
@@ -119,7 +122,12 @@ function BackupScene({ ids }: { readonly ids: BackupIds }) {
         <AssetMarkup id={ids.fan} plan={VENT_PLAN} intro={9} draw={ventFanSvg} />
       </Placed>
     ),
-    lineup: <Scenery build={drawLineup} intro={8} />,
+    lineup: <AssetMarkup id={ids.switchgear} plan={LINEUP} intro={8} draw={drawLineup} />,
+    receiver: (
+      <Placed to={centre(RECEIVER_AT)}>
+        <AssetMarkup id={ids.receiver} plan={RECEIVER_PLAN} intro={13} draw={receiverSvg} />
+      </Placed>
+    ),
     hall: <Scenery build={drawHall} intro={8} />,
     compressor: (
       <Placed from={COMPRESSOR_LOCAL} to={centre(COMPRESSOR_AT)}>

@@ -9,6 +9,14 @@ import { electricalRoomSvg, flueSvg, padSvg, wallSvg } from "../../geometry/plan
 import { PUMP_PLAN, pumpSvg } from "../../geometry/pump";
 import { RTU_PLAN, rtuSvg } from "../../geometry/rtu";
 import {
+  GAS_PLAN,
+  gasMeterSvg,
+  METER_PLAN,
+  meterCabinetSvg,
+  WEATHER_PLAN,
+  weatherMastSvg,
+} from "../../geometry/site-instruments";
+import {
   columnsSvg,
   EDGE_X,
   FLOOR_Z,
@@ -71,6 +79,8 @@ import {
 const CHILLER_PLAN: Plan = { x: -248, y: -164, w: 92, d: 58, r: 3 };
 const BOILER_BASE_Z = 0;
 
+const drawControls = (K: Kit, id: string): string =>
+  K.slab(METER_PLAN, 0, 37, { tone: "mid" }, 2, 0.4) + K.hmi(id, 7, -8, 8, 14, 29);
 const drawRtu = (K: Kit, id: string): string => rtuSvg(K, id, "downshot");
 const drawBoiler = (K: Kit, id: string): string => boilerSvg(K, id, 7, FLUE_TOP - BOILER_BASE_Z);
 const drawChwPump = (K: Kit, id: string): string => pumpSvg(K, id, "coolantret", true);
@@ -208,11 +218,27 @@ function BuildingScene({ ids }: { readonly ids: BuildingIds }) {
       <Markup html={shell} />
       {storeys}
       <Markup html={roofSvg(K)} />
+      <Placed to={[-317, -252, ROOF_Z + 14]}>
+        <AssetMarkup id={ids.weather} plan={WEATHER_PLAN} intro={6} draw={weatherMastSvg} />
+      </Placed>
       {RTU_XS.map((x, i) => (
         <Placed key={x} to={[x, RTU_Y, ROOF_Z + RTU_CURB]} scale={RTU_SCALE}>
           <AssetMarkup id={rtuIds[i] ?? ""} plan={RTU_PLAN} intro={6 + i} draw={drawRtu} />
         </Placed>
       ))}
+      {[ids.bms, ids.main, ids.floor1, ids.floor2, ids.floor3, ids.plant].map((id, i) => (
+        <Placed key={id} to={[-246 + i * 24, -134, 0]} scale={0.8}>
+          <AssetMarkup
+            id={id}
+            plan={METER_PLAN}
+            intro={16}
+            draw={id === ids.bms ? drawControls : meterCabinetSvg}
+          />
+        </Placed>
+      ))}
+      <Placed to={[-24, -190, 0]}>
+        <AssetMarkup id={ids.gas} plan={GAS_PLAN} intro={13} draw={gasMeterSvg} />
+      </Placed>
       {slot(4)}
       {ORDER.flatMap((stage, i) => [<g key={stage.key}>{yard[stage.key]}</g>, slot(5 + i)])}
     </>
