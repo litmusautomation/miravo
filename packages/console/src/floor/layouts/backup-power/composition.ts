@@ -42,7 +42,7 @@ const composeBackup: Compose<BackupIds> = (scene) => {
   const fuelOf = (...sets: string[]): number =>
     clamp01(sets.reduce((sum, id) => sum + gens.fuelPu(id), 0));
   const air = startAir(feed, ids);
-  const pump = (id: string): number => (feed.num(id, "running") ? pumps.flowPu(id) : 0);
+  const pump = pumps.flowPu;
   const plant = (): number => pump(ids.pumpA) + pump(ids.pumpB);
   const through = (chiller: string): number => (feed.num(chiller, "flow_proven") ? plant() : 0);
   const speedOf = ({ id }: { readonly id: string }): number => {

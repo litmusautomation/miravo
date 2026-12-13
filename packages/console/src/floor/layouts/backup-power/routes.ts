@@ -63,7 +63,7 @@ const compressorOut: Vec3 = [
   COMPRESSOR_AT[1] + COMPRESSOR_OUT[1] - COMPRESSOR_LOCAL[1],
   COMPRESSOR_OUT[2],
 ];
-const airStep = receiverOut[1] - 16;
+const airStep = receiverOut[1] - 44;
 
 const [chillerA = [0, 0], chillerB = [0, 0]] = CHILLERS;
 const [duty = [0, 0], standby = [0, 0]] = PUMPS;
@@ -116,9 +116,9 @@ const ROUTES: readonly PipeRoute[] = [
     r: GEN_AIR_R,
     pts: [
       compressorOut,
-      at(compressorOut, null, -20, null),
-      at(compressorOut, null, -20, receiverIn[2]),
-      at(receiverIn, compressorOut[0], null, null),
+      at(compressorOut, null, -8, null),
+      [AIR_LANE_X, -8, compressorOut[2]],
+      at(receiverIn, AIR_LANE_X, null, null),
       receiverIn,
     ],
   },
@@ -130,7 +130,6 @@ const ROUTES: readonly PipeRoute[] = [
     pts: [
       receiverOut,
       at(receiverOut, null, airStep, null),
-      [AIR_LANE_X, airStep, receiverOut[2]],
       [AIR_LANE_X, airStep, AIR_Z],
       [AIR_LANE_X, AIR_Y, AIR_Z],
       [airA[0], AIR_Y, AIR_Z],
