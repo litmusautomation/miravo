@@ -2,14 +2,15 @@ import { expect, test } from "bun:test";
 import { cp, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { ContentCatalog, createEngine } from "@miravo/core";
+import { buildManifest, ContentCatalog, createEngine } from "@miravo/core";
 import { planS7Layout } from "@miravo/s7";
 import { encode } from "../../../../protocols/s7/src/encoding.ts";
-import { S7MappingStore } from "../../../../protocols/s7/src/mapping.ts";
+import { type S7DataBlock, S7MappingStore } from "../../../../protocols/s7/src/mapping.ts";
 import {
   buildRuntimeTemplateBundleMap,
   createRuntimeTemplateLoader,
 } from "../../commands/start/template-loader.ts";
+import { buildDesiredStateFromModel } from "../admin-handlers/integrations/apply-model.ts";
 import { buildDesiredStateFromTemplate } from "./le-static-planner.ts";
 
 test("Detroit keeps full genealogy through packing without publishing it as an S7 STRING", async () => {
@@ -89,7 +90,10 @@ test("Detroit keeps full genealogy through packing without publishing it as an S
       unit: undefined,
       euRange: undefined,
     } as const;
+    const force = node.memberDefs.get("press_force");
+    if (!force) throw new Error("Missing press force");
     const customDefs = new Map([
+      ["press_force", force],
       ["last_serial_history", text],
       ["last_serial_id", text],
     ]);
@@ -104,12 +108,44 @@ test("Detroit keeps full genealogy through packing without publishing it as an S
       expect(() => encode(history.dataType, "x".repeat(255))).toThrow("at most 254");
       expect(
         planS7Layout([{ assetId: press, members: customDefs }]).map((m) => m.memberName),
-      ).toEqual(["last_serial_history", "last_serial_id"]);
-      const upgraded = legacy.allocate(snapshot).find((b) => b.assetId === press);
+      ).toEqual(["last_serial_history", "last_serial_id", "press_force"]);
+      const manifest = (dataBlocks: S7DataBlock[]) =>
+        buildManifest({
+          graph: { assets: new Map([[press, node]]) },
+          availableAdapters: [{ name: "s7", enabled: true, config: { port: 1102 } }],
+          adapterIntrospection: new Map([["s7", { dataBlocks }]]),
+        });
+      const liveTemplate = await buildDesiredStateFromTemplate({
+        templatePath,
+        catalog,
+        sourceHostname: "localhost",
+        liveManifest: manifest(custom),
+      });
+      const liveTags = liveTemplate.desired.devices.find((d) => d.assetId === press)?.tags;
+      expect(liveTags?.map((t) => t.tagName).sort()).toEqual(["last_serial_id", "press_force"]);
+      expect(liveTags?.find((t) => t.tagName === "press_force")?.properties).toContainEqual({
+        Key: "address",
+        Value: "512",
+      });
+      const upgradedBlocks = legacy.allocate(snapshot);
+      const upgraded = upgradedBlocks.find((b) => b.assetId === press);
       expect(upgraded?.members.some((m) => m.memberName === "last_serial_history")).toBe(false);
       expect(upgraded?.members.find((m) => m.memberName === "last_serial_id")?.address).toBe(
         "DB1,STRING256.254",
       );
+      const modelApply = await buildDesiredStateFromModel({
+        catalog,
+        modelName: node.assetType,
+        deviceName: press,
+        sourceHostname: "localhost",
+        protocol: "s7",
+        liveManifest: manifest(upgradedBlocks),
+      });
+      const modelTags = modelApply.desired.devices[0]?.tags;
+      const forceTag = modelTags?.find((t) => t.tagName === "press_force");
+      expect(forceTag?.properties).toContainEqual({ Key: "DB", Value: "1" });
+      expect(forceTag?.properties).toContainEqual({ Key: "address", Value: "512" });
+      expect(modelTags?.some((t) => t.tagName === "last_serial_history")).toBe(false);
     } finally {
       legacy.close();
     }
