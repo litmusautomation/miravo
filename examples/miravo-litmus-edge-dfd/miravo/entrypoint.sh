@@ -5,7 +5,7 @@ set -eu
 MIRAVO_BIN=/usr/local/bin/miravo
 TARGET_LABEL=${LE_TARGET_LABEL:-Litmus Edge Demo}
 TARGET_HOSTNAME=${LE_TARGET_HOSTNAME:-litmus-edge}
-TOKEN_FILE=${LE_TOKEN_FILE:-/run/le-api-key.env}
+TOKEN_FILE=${LE_TOKEN_FILE:-}
 
 resolve_api_token() {
   if [ -n "${EDGE_API_TOKEN:-}" ]; then
@@ -61,18 +61,29 @@ watch_target() {
   done
 }
 
-# Pin the instance id the bundled le-template.json stamps on this site's resources, so this
-# Miravo owns (and can clean up) what le-setup restores on Litmus Edge.
-if [ -n "${MIRAVO_ID:-}" ] && [ ! -f "${MIRAVO_HOME}/miravo-id" ]; then
-  mkdir -p "${MIRAVO_HOME}"
-  printf '%s\n' "${MIRAVO_ID}" >"${MIRAVO_HOME}/miravo-id"
+mkdir -p "${MIRAVO_HOME}"
+owner_file="${MIRAVO_HOME}/detroit-owner"
+id_file="${MIRAVO_HOME}/miravo-id"
+mode=appliance
+if [ -n "${TOKEN_FILE}" ]; then
+  mode=bundled
+fi
+owner="${DETROIT_PROJECT:?Missing Compose project}:${mode}"
+if [ -f "${owner_file}" ] || [ -f "${id_file}" ]; then
+  if ! grep -Fxq "${owner}" "${owner_file}" || ! grep -Fxq "${MIRAVO_ID}" "${id_file}"; then
+    echo 'Detroit volume ownership mismatch. Use a fresh Compose project (-p NAME).' >&2
+    exit 1
+  fi
+else
+  printf '%s\n' "${owner}" >"${owner_file}"
+  printf '%s\n' "${MIRAVO_ID}" >"${id_file}"
 fi
 
 rm -f "${MIRAVO_HOME}/detached.json"
 
 if [ -n "${EDGE_API_TOKEN:-}" ]; then
   register_target
-else
+elif [ -n "${TOKEN_FILE}" ]; then
   watch_target &
 fi
 
