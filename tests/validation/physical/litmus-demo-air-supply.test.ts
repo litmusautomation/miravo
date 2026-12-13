@@ -66,7 +66,33 @@ describe("Litmus demo: Detroit shop air", () => {
       draws.add(active[0]);
     }
     expect(draws).toEqual(new Set(consumers));
+
+    idle.runtime.triggerFault("compressor-001", "valve_leak");
+    run(idle, 240);
+    expect(idle.read("compressor-001", "header_pressure")).toBeLessThan(4.5);
+    idle.scheduler.tick();
+    expect(idle.read("compressor-001", "header_pressure")).toBeGreaterThan(7.5);
     expect([...s.errors, ...idle.errors]).toEqual([]);
+  });
+
+  test("lowering the live pressure band unloads the compressor without dumping the receiver", async () => {
+    const s = await bootTemplate(DEMO_TEMPLATE, detroit);
+    const header = () => s.read("compressor-001", "header_pressure");
+    run(s, 2);
+    const before = header();
+    const changed = invokeMethod(
+      "compressor-001",
+      "SetPressureBand",
+      { load_pressure_bar: 5.5, unload_pressure_bar: 6.5 },
+      s.runtime,
+    );
+    expect(changed.success).toBe(true);
+    run(s, 5, () => {
+      expect(s.read("compressor-001", "compressor_load_tag")).toBe(0);
+      expect(header()).toBeGreaterThan(before - 0.5);
+    });
+    expect(header()).toBeLessThan(before);
+    expect(s.errors).toEqual([]);
   });
 
   test("valve_leak drops the header, press-op40 loses clamping and goes down, the robots lose vacuum, then the line recovers", async () => {
@@ -138,8 +164,18 @@ describe("Litmus demo: Detroit shop air", () => {
       checkLeak();
     });
     const released = new Set<string>();
+    let previous = header();
     for (let t = 0; t <= 60 && released.size < consumers.length; t++) {
       s.scheduler.tick();
+      if (t === 1) {
+        expect(text(s, "compressor-001", "fault_active")).toBe("false");
+        expect(header()).toBeLessThan(4.5);
+      }
+      if (t > 0 && previous < 7.5) {
+        expect(header()).toBeGreaterThan(previous);
+        expect(header() - previous).toBeLessThan(0.9);
+      }
+      previous = header();
       for (const id of consumers) {
         if (stopped(id)) {
           expect(released.has(id)).toBe(false);

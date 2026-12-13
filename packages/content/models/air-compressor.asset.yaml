@@ -42,9 +42,9 @@ parameters:
 inputs:
   power_available: { default: 1, unit: pu, description: "Feeder energized." }
   demand_cfm:
-    default: 0
+    default: -1
     unit: cfm
-    description: "Machine draw on the internal header. Bind each consumer's air_demand_cfm here, or on the shared air system instead when using header_pressure_in."
+    description: "Machine draw on the internal header. Unbound (-1) bypasses the local receiver; zero means connected but idle. Bind each consumer's air_demand_cfm here, or on the shared air system instead when using header_pressure_in."
   header_pressure_in:
     default: -1
     unit: bar
@@ -204,7 +204,7 @@ members:
             member: compressor_load_tag
         - weight: "-2.0 * ($param.unload_pressure - $param.load_pressure) / $param.rated_cfm"
           input:
-            port: demand_cfm
+            generator: { type: expression, expression: "max(0, $port.demand_cfm)" }
         - weight: "$param.unload_pressure - $param.load_pressure"
           input:
             generator:
@@ -228,7 +228,7 @@ members:
     generator:
       type: first-order-lag
       tau: 45
-      initial_value: "$param.load_pressure + 0.3 * ($param.unload_pressure - $param.load_pressure)"
+      initial_value: &initial_pressure "$param.load_pressure + 0.3 * ($param.unload_pressure - $param.load_pressure)"
       gain: 1
       bias: 0
       input: { member: header_pressure_target }
@@ -241,8 +241,34 @@ members:
     eu_range: [0, 20]
     default: 7.8
     generator:
-      type: expression
-      expression: "max(0, $port.header_pressure_in) + clamp(-$port.header_pressure_in, 0, 1) * internal_pressure"
+      type: weighted-sum
+      terms:
+        # Apply only the recharge deficit. Both paths start at the same pressure and
+        # cancel on bypass. A live band change must not rebase stored pressure.
+        - weight: 1
+          input:
+            generator:
+              type: slew-rate-limiter
+              # 120 cfm of free air into a 95 L receiver gives about 0.6 bar/s.
+              rate_up: 0.6
+              rate_down: 20000 # Pass through the full 20 bar span in 1 ms.
+              initial_value: *initial_pressure
+              input: &local_pressure
+                generator:
+                  type: expression
+                  expression: "clamp(-$port.header_pressure_in, 0, 1) * clamp($port.demand_cfm + 1, 0, 1) * internal_pressure"
+        - weight: -1
+          input:
+            generator:
+              type: slew-rate-limiter
+              rate_up: 20000
+              initial_value: *initial_pressure
+              input: *local_pressure
+        - weight: 1
+          input:
+            generator:
+              type: expression
+              expression: "max(0, $port.header_pressure_in) + clamp(-$port.header_pressure_in, 0, 1) * internal_pressure"
     observation_effects:
       - type: white_noise
         strength: 0.002
