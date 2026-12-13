@@ -69,7 +69,7 @@ export async function importTemplate(
     async (attempt) => {
       log("template", `import attempt ${attempt}`);
       try {
-        await waitForPlant();
+        await waitForPlant(template);
       } catch (error) {
         throw new FatalError(`Detroit activation blocked. Check Miravo and mqtt logs: ${error}`);
       }

@@ -139,7 +139,7 @@ async function main(): Promise<void> {
     label: "ownership",
   });
 
-  await waitForPlant();
+  await waitForPlant(template);
   const [devicesStarted, groupsReady] = await Promise.all([
     ensureDevicesRunning(client, apiToken, devices),
     waitForAnalyticsGroups(client, apiToken, a2),

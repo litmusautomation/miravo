@@ -1,5 +1,7 @@
 import type { ConsoleBootstrapResponse } from "../../../packages/shared/src/index.ts";
 import { FatalError, log, retry } from "./retry.js";
+import { observeWire } from "./wire.js";
+import { wireRoutes } from "./wire-routes.js";
 
 const probes = [
   {
@@ -21,10 +23,13 @@ const probes = [
 ];
 
 interface PlantSample {
-  state: { availableAdapters?: { name: string; enabled: boolean; pending?: boolean }[] };
+  state: { availableAdapters?: readonly { name: string; enabled: boolean; pending?: boolean }[] };
   metrics: {
     core: { state: string; tickCount: number };
-    adapters: { name: string; metrics: { connected: boolean; messagesPublished: number } }[];
+    adapters: readonly {
+      name: string;
+      metrics: { connected: boolean; messagesPublished: number };
+    }[];
   };
   assetDetails: { id: string; members: { name: string; quality: string; value: unknown }[] }[];
 }
@@ -93,16 +98,18 @@ async function plantSnapshot() {
   return body.runtime;
 }
 
-export async function waitForPlant() {
-  await retry(
+export async function waitForPlant(template: unknown) {
+  const routes = wireRoutes(template);
+  const samples = await retry(
     async () => {
       const before = await plantSnapshot();
-      await Bun.sleep(2000);
+      const observed = await observeWire(routes);
       verifyPlantProgress(before, await plantSnapshot());
+      return observed;
     },
-    { label: "plant/publishing", maxAttempts: 4, initialDelayMs: 1000, maxDelayMs: 2000 },
+    { label: "plant/publishing", maxAttempts: 3, initialDelayMs: 1000, maxDelayMs: 2000 },
   );
-  log("plant/publishing", "All four adapters published while good source values changed");
+  log("plant/publishing", "All four simulated endpoints delivered changing values", { samples });
 }
 
 interface History {
