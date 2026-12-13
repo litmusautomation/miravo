@@ -57,6 +57,73 @@ function asObject(value: string | JsonObject): JsonObject {
   return typeof value === "string" ? (JSON.parse(value) as JsonObject) : value;
 }
 
+interface Binding {
+  id: string;
+  name: string;
+  schemaId: string;
+  topicExpression: string;
+  unit: string;
+  dataType: string;
+  skipParentKey: boolean;
+}
+
+interface Twin {
+  id: string;
+  name: string;
+  dynamicAttributes: Binding[];
+  transformationBackup: { ID: string; Name: string; Schema: string; SchemaType: string }[];
+}
+
+interface TwinModel extends Twin {
+  hierarchyNodes: {
+    id: string;
+    name: string;
+    attributeId: string;
+    attributeType: string;
+    parentId: string;
+    isFolder: boolean;
+    position: number;
+  }[];
+}
+
+interface TwinInstance extends Twin {
+  modelId: string;
+  parameters: { name: string; value: string }[];
+}
+
+function checkBindings(owner: Twin, planned: TwinModel, model?: TwinModel) {
+  const modelId = model ? "00000000-0000-0000-0000-000000000000" : owner.id;
+  const instanceId = model ? owner.id : "00000000-0000-0000-0000-000000000000";
+  expect(owner.dynamicAttributes).toHaveLength(planned.dynamicAttributes.length);
+  expect(owner.transformationBackup).toHaveLength(planned.dynamicAttributes.length);
+  for (const {
+    name,
+    topicExpression,
+    unit,
+    dataType,
+    skipParentKey,
+  } of planned.dynamicAttributes) {
+    const attr = owner.dynamicAttributes.find((a) => a.name === name);
+    expect(attr).toMatchObject({
+      name,
+      topicExpression,
+      unit,
+      dataType,
+      skipParentKey,
+      modelId,
+      instanceId,
+      parentId: model?.dynamicAttributes.find((a) => a.name === name)?.id ?? instanceId,
+    });
+    expect(owner.transformationBackup.find((t) => t.ID === attr?.schemaId)).toMatchObject({
+      Name: name,
+      Schema: JSON.stringify({ [name]: "$.value" }),
+      SchemaType: "json",
+      InstanceID: instanceId,
+      ModelID: modelId,
+    });
+  }
+}
+
 const scratchRoot = await mkdtemp(join(tmpdir(), "miravo-litmus-demo-"));
 afterAll(() => rm(scratchRoot, { recursive: true, force: true }));
 
@@ -171,16 +238,83 @@ describe("Litmus demo le-template.json addresses", () => {
     },
   );
 
+  test("twin folders, transformations and instance bindings follow the plant plan", async () => {
+    const desired = await planSite(TEMPLATE_ID, "localhost");
+    const { dtwin } = (await Bun.file(LE_TEMPLATE_PATH).json()) as {
+      dtwin: { models: TwinModel[]; instances: TwinInstance[] };
+    };
+    expect(dtwin.models).toHaveLength(desired.models.length);
+    expect(dtwin.instances).toHaveLength(desired.assets.length);
+    for (const plan of desired.models) {
+      const [planned] = plan.leDtJson as [TwinModel];
+      const model = dtwin.models.find((m) => m.name === plan.name);
+      if (!model) throw new Error(`Missing twin model ${plan.name}`);
+      checkBindings(model, planned);
+      expect(model.hierarchyNodes).toHaveLength(planned.hierarchyNodes.length);
+      for (const node of planned.hierarchyNodes.filter((n) => n.attributeType === "dynamic")) {
+        const folder = planned.hierarchyNodes.find((n) => n.id === node.parentId);
+        const parent = model.hierarchyNodes.find((n) => n.isFolder && n.name === folder?.name);
+        expect(parent).toBeDefined();
+        const attr = model.dynamicAttributes.find((a) => a.name === node.name);
+        expect(model.hierarchyNodes.find((n) => n.attributeId === attr?.id)).toMatchObject({
+          name: node.name,
+          modelId: model.id,
+          parentId: parent?.id,
+          position: node.position,
+          attributeType: "dynamic",
+        });
+      }
+      for (const asset of desired.assets.filter((a) => a.dtModelName === model.name)) {
+        const instance = dtwin.instances.find((i) => i.name === asset.dtInstanceName);
+        if (!instance) throw new Error(`Missing twin instance ${asset.dtInstanceName}`);
+        expect(instance.modelId).toBe(model.id);
+        expect(instance.parameters.find((p) => p.name === "device")?.value).toBe(
+          asset.boundDeviceName,
+        );
+        checkBindings(instance, planned, model);
+      }
+    }
+  });
+
+  test("offline refresh accepts mixed DeviceHub metadata encodings and retains IDs", async () => {
+    const template = (await Bun.file(LE_TEMPLATE_PATH).json()) as {
+      devicehub: {
+        Devs: { Dev: { meta_tags: JsonObject | string }; Registers: { name: string }[] }[];
+      };
+      dtwin: { models: TwinModel[]; instances: TwinInstance[] };
+    };
+    const device = template.devicehub.Devs[0]?.Dev;
+    if (!device) throw new Error("Missing demo device");
+    device.meta_tags = JSON.stringify(asObject(device.meta_tags));
+    const file = join(scratchRoot, "mixed.json");
+    const stale = structuredClone(template);
+    const first = stale.devicehub.Devs[0]?.Registers[0];
+    if (!first) throw new Error("Missing register");
+    first.name = "stale";
+    for (const twin of [...stale.dtwin.models, ...stale.dtwin.instances]) {
+      const binding = twin.dynamicAttributes[0];
+      if (!binding) throw new Error(`Missing binding on ${twin.name}`);
+      binding.topicExpression = "stale";
+    }
+    await Bun.write(file, JSON.stringify(stale));
+    await Bun.$`bun ${join(DEMO_DIR, "scripts/refresh-registers.ts")} ${file}`.quiet();
+    expect(await Bun.file(file).json()).toEqual(template);
+  });
+
   test("every device has the planned tags and dials its controller through a Miravo alias", async () => {
     const compose = parseYAML(await Bun.file(join(DEMO_DIR, "docker-compose.yml")).text()) as {
       services: {
         miravo: {
+          build: string;
+          pull_policy: string;
           environment: Record<string, string>;
           networks: Record<string, { aliases: string[] }>;
         };
       };
     };
-    const { environment, networks } = compose.services.miravo;
+    const { build, pull_policy, environment, networks } = compose.services.miravo;
+    expect(resolve(DEMO_DIR, build)).toBe(resolve(import.meta.dir, "../../../../.."));
+    expect(pull_policy).toMatch(/^(build|\$\{\w+:-build\})$/);
     const desired = await planSite(TEMPLATE_ID, environment["LE_SOURCE_HOSTNAME"] ?? "");
     const planned = new Map(desired.devices.map((d) => [d.assetId, d]));
     const ids = new Set<string>();
