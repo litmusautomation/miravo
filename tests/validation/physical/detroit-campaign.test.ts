@@ -155,6 +155,33 @@ test("14:00 owns exact starts and scrap but not fractional events before the bou
   }
 });
 
+test("06:00 carries only pre-boundary WIP into the next day while run totals include the settled tick", () => {
+  for (const time of [86399.875, 86400]) {
+    const before = time < 86400 ? 1 : 0;
+    const after = 1 - before;
+    const start = blank(time, time + 45).ledger;
+    const first = start.closeDay();
+    expect(first).toMatchObject({ openingWip: 0, attempted: before, closingWip: before });
+    expect(first.byShift["day"]).toBeUndefined();
+    expect(start.total.report().attempted).toBe(1);
+    expect(start.active.size).toBe(1);
+    const second = start.closeDay();
+    expect(second).toMatchObject({ openingWip: before, attempted: after, closingWip: 1 });
+    expect(second.byShift["day"]?.attempted ?? 0).toBe(after);
+
+    const { ledger, event } = blank(time - 45, time);
+    ledger.complete(event, 86400);
+    const day = ledger.closeDay();
+    expect(day).toMatchObject({ attempted: 1, scrap: before, closingWip: after });
+    expect(day.byShift["day"]).toBeUndefined();
+    expect(ledger.total.report()).toMatchObject({ attempted: 1, scrap: 1 });
+    expect(ledger.active.size).toBe(0);
+    const next = ledger.closeDay();
+    expect(next).toMatchObject({ openingWip: after, attempted: 0, scrap: after, closingWip: 0 });
+    expect(next.byShift["day"]?.scrap ?? 0).toBe(after);
+  }
+});
+
 test("scrap closes a blank once and a skipped stage cannot be booked as a reject", () => {
   const { ledger, event } = blank(1, 45);
   expect(() =>

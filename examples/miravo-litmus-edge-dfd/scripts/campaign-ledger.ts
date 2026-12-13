@@ -14,7 +14,9 @@ function counts() {
   return { attempted: 0, shipped: 0, scrap: 0 };
 }
 
-export function production() {
+export const daySeconds = 86400;
+
+function production() {
   const total = counts();
   const byRecipe = new Map<string, ReturnType<typeof counts>>();
   const byShift = new Map<string, ReturnType<typeof counts>>();
@@ -57,12 +59,40 @@ export class Ledger {
   firstScrap: SerialCompletion | undefined;
   runId = "";
 
-  constructor(readonly shifts: readonly string[]) {}
+  private openingWip = 0;
+  private next = production();
+  endSecond: number;
 
-  shiftAt(time: number) {
-    const shift = this.shifts[Math.floor((time % 86400) / 28800)];
+  constructor(
+    readonly shifts: readonly string[],
+    readonly duration = Infinity,
+  ) {
+    this.endSecond = Math.min(duration, daySeconds);
+  }
+
+  closeDay() {
+    const counts = this.daily.report();
+    const closingWip = this.openingWip + counts.attempted - counts.shipped - counts.scrap;
+    const boundary = this.next.report();
+    if (
+      closingWip < 0 ||
+      closingWip + boundary.attempted - boundary.shipped - boundary.scrap !== this.active.size
+    )
+      throw new Error(`Reconcile WIP before and after ${this.endSecond}s.`);
+    const day = { endSecond: this.endSecond, openingWip: this.openingWip, ...counts, closingWip };
+    this.openingWip = closingWip;
+    this.daily = this.next;
+    this.next = production();
+    this.endSecond = Math.min(this.duration, this.endSecond + daySeconds);
+    return day;
+  }
+
+  private book(kind: keyof ReturnType<typeof counts>, recipe: string, time: number) {
+    const shift = this.shifts[Math.floor((time % daySeconds) / 28800)];
     if (!shift) throw new Error(`Check the Detroit shift calendar at ${time}s.`);
-    return shift;
+    const period = time < this.endSecond ? this.daily : this.next;
+    period.add(kind, recipe, shift);
+    this.total.add(kind, recipe, shift);
   }
 
   start(read: ReadNumber, text: (asset: string, signal: string) => string, second: number) {
@@ -88,9 +118,7 @@ export class Ledger {
     this.attempted = seq;
     this.active.set(seq, { id, recipe, lot, started: second - 1 });
     const elapsed = read(source, "cycle_progress") * read(source, "cycle_length_s");
-    const shift = this.shiftAt(Math.max(second - 1, second - elapsed));
-    this.total.add("attempted", recipe, shift);
-    this.daily.add("attempted", recipe, shift);
+    this.book("attempted", recipe, Math.max(second - 1, second - elapsed));
   }
 
   complete(event: SerialCompletion, second: number) {
@@ -133,9 +161,7 @@ export class Ledger {
     const kind = disposition === "good" ? "shipped" : "scrap";
     if (kind === "shipped") this.firstPack ??= event;
     else this.firstScrap ??= event;
-    const shift = this.shiftAt(step.handedOff ?? step.finished);
-    this.total.add(kind, blank.recipe, shift);
-    this.daily.add(kind, blank.recipe, shift);
+    this.book(kind, blank.recipe, step.handedOff ?? step.finished);
     this.active.delete(serialSeq);
   }
 

@@ -3,12 +3,11 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { loadTemplate, validateFullTemplate } from "../../../packages/core/src/config-loader.ts";
 import { createEngine } from "../../../packages/core/src/engine.ts";
-import { Ledger, production } from "./campaign-ledger.ts";
+import { daySeconds, Ledger } from "./campaign-ledger.ts";
 import { intervention, makeTrace, Recovery, start, traceSeconds } from "./campaign-trace.ts";
 import { Utilities } from "./campaign-utilities.ts";
 
 const path = join(import.meta.dir, "../miravo/acme-detroit/acme-detroit.miravo.yaml");
-const daySeconds = 86400;
 const usage =
   "Usage: bun scripts/campaign.ts --out NEW_DIRECTORY [--seed UINT32] [--days 1..90 | --minutes 10..1440 | --pair]";
 
@@ -84,7 +83,7 @@ async function run(options: Options) {
   const { seconds, out, scenario } = options;
   const { engine, errors, seed, digest, shifts } = await boot(options.seed);
   const { graph, runtime, scheduler } = engine;
-  const ledger = new Ledger(shifts);
+  const ledger = new Ledger(shifts, seconds);
   const recovery = new Recovery();
   const read = (id: string, key: string) => {
     const value = graph.getNode(id)?.members.get(key)?.value;
@@ -99,7 +98,6 @@ async function run(options: Options) {
   };
   const ids = [...runtime.getAssets().keys()];
   let utilities = new Utilities(engine);
-  let openingWip = 0;
   let peakHeapBytes = 0;
   let trace: Awaited<ReturnType<typeof makeTrace>> | undefined;
   let second = 0;
@@ -147,13 +145,10 @@ async function run(options: Options) {
       }
       if (second % 600 === 0 || second === seconds)
         peakHeapBytes = Math.max(peakHeapBytes, process.memoryUsage().heapUsed);
-      if (second % daySeconds !== 0 && second !== seconds) continue;
+      if (second !== ledger.endSecond) continue;
       const day = {
         day: Math.ceil(second / daySeconds),
-        endSecond: second,
-        openingWip,
-        ...ledger.daily.report(),
-        closingWip: ledger.active.size,
+        ...ledger.closeDay(),
         utilities: utilities.report(),
         peakHeapBytes,
         elapsedWallSeconds: (performance.now() - began) / 1000,
@@ -167,8 +162,6 @@ async function run(options: Options) {
       console.error(
         `${ledger.runId} ${second}s: ${day.shipped} packed, ${day.scrap} scrap, ${day.closingWip} in process`,
       );
-      openingWip = day.closingWip;
-      ledger.daily = production();
       utilities = new Utilities(engine, utilities.meter);
     }
   } catch (error) {
@@ -210,6 +203,7 @@ async function run(options: Options) {
     completions: ledger.completions,
     ...ledger.total.report(),
     wip: ledger.active.size,
+    atEndSecond: ledger.daily.report(),
     days,
     ...(scenario && {
       scenario,
