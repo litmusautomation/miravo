@@ -100,14 +100,16 @@ Lance la démo AcmePrecision Detroit avec Litmus Edge dans Docker Compose et don
 Pour la lancer vous-même, utilisez Docker Engine 24 ou plus récent et Docker Compose v2. La démo demande environ 6 Go de RAM libre et tourne sur amd64 et arm64 (Apple Silicon).
 
 ```bash
-git clone https://github.com/litmusautomation/miravo.git && \
+git clone --depth 1 https://github.com/litmusautomation/miravo.git && \
   cd miravo/examples/miravo-litmus-edge-dfd && \
   docker compose up
 ```
 
-Compose construit Miravo à partir du dépôt complet pour que les modèles correspondent aux adresses des tags fournis. La démo d'origine tournait sur Litmus Edge 4.4.2. Par défaut, Compose utilise l'image publique `latest` pour Edge. Consultez le [README de la démo](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd) pour choisir l'image avec `LE_IMAGE`.
+Compose construit Miravo à partir du dépôt complet pour que les modèles correspondent aux adresses des tags fournis. Pour éviter de reconstruire Miravo, indiquez dans `MIRAVO_IMAGE` une image construite à partir de la même révision. Compose utilise l'image locale ou la télécharge si elle manque.
 
-Le premier démarrage inclut la construction de l'image. Grafana s'ouvre sur **Plant Overview** et affiche les indicateurs au fil des premières minutes.
+La démo d'origine tournait sur Litmus Edge 4.4.2. Par défaut, Compose utilise l'image publique `latest` pour Edge. Consultez le [README de la démo](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd) pour choisir l'image avec `LE_IMAGE`.
+
+Prévoyez 2 à 3 minutes pour la configuration initiale après le téléchargement et la construction des images. Grafana s'ouvre sur **Plant Overview** et affiche les indicateurs au fil des premières minutes.
 
 L'export fourni suppose des tables Modbus et S7 neuves. La démo utilise de nouveaux volumes `detroit-v2-*` pour Miravo, Edge et l'initialisation. Elle conserve les anciens volumes et réutilise la base d'événements PostgreSQL. Pour une usine existante, utilisez ses adresses en service au lieu d'importer la nouvelle table. Pour la démo autonome `v0.17.0`, utilisez tout le dossier d'exemple de cette version avec ses images et son export correspondants.
 

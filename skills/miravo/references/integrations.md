@@ -50,12 +50,12 @@ Console path: Factory page, Integrations tab, Litmus Edge. Each saved target (ad
 
 A complete plant with Litmus Edge, Grafana and PostgreSQL, set up in one command: Miravo runs a six-station machining line with its utilities, and Litmus Edge reads it over OPC UA, Modbus TCP, MQTT and S7 and computes OEE, downtime and asset health. Run it when the user asks for the demo, or picks Litmus Edge without having one. It needs Docker Compose v2 and about 6 GB of free RAM.
 
-1. Fetch only the example:
+1. Fetch the full source tree. Compose builds Miravo from the repository root to match the bundled Edge addresses:
    ```bash
-   git clone --depth=1 --filter=blob:none --sparse https://github.com/litmusautomation/miravo.git && cd miravo && git sparse-checkout set examples/miravo-litmus-edge-dfd && cd examples/miravo-litmus-edge-dfd
+   git clone --depth 1 https://github.com/litmusautomation/miravo.git && cd miravo/examples/miravo-litmus-edge-dfd
    ```
 2. If host port 8080, 8443, 4222 or 3000 is taken, set `MIRAVO_PORT`, `LE_UI_PORT`, `LE_BROKER_PORT` or `GRAFANA_PORT` for that one in a `.env` file beside `docker-compose.yml`.
-3. Run `docker compose up -d`, then `docker wait le-setup`: it prints `0` once Litmus Edge is configured (2 to 3 minutes on first start). Anything else: show the last lines of `docker compose logs le-setup` and stop.
+3. If the user supplies a Miravo image built from the same revision, set `MIRAVO_IMAGE` in `.env` to skip the Miravo build. Run `docker compose up -d`. Allow time for downloads and the build, then run `docker wait le-setup`. It prints `0` once Litmus Edge is configured (another 2 to 3 minutes on first start). Anything else: show the last lines of `docker compose logs le-setup` and stop.
 4. Give the three links, all signed in as `admin` / `Miravo@Demo1`, and open Grafana in your browser if you have one:
    - Grafana: `http://localhost:<GRAFANA_PORT>`, opens on Plant Overview; KPIs fill in over the first minutes.
    - Litmus Edge: `https://localhost:<LE_UI_PORT>` (self-signed certificate).

@@ -5,7 +5,9 @@
 A machining plant, connected to Litmus Edge the way a real one is. Miravo (pronounced `mih-RAH-voh`), an open-source factory simulator, runs the AcmePrecision plant in Detroit: a six-station machining and assembly line with its shop air, process cooling and standby power. [Litmus Edge](https://litmus.io), the leading edge data platform for scaling Industrial AI, connects to it over four protocols, puts every asset in context, and computes the plant's KPIs at the edge.
 
 ```bash
-docker compose up
+git clone --depth 1 https://github.com/litmusautomation/miravo.git && \
+  cd miravo/examples/miravo-litmus-edge-dfd && \
+  docker compose up
 ```
 
 One plant, one Edge, 11 assets, 4 protocols. Line OEE, downtime with its real cause, energy per part, asset health, remaining useful life and root-cause correlation, all computed by Litmus Edge Analytics.
@@ -56,10 +58,12 @@ If a port is in use on your host, set `GRAFANA_PORT`, `LE_UI_PORT`, `LE_BROKER_P
 
 **Requirements:** Docker Engine 24+, Docker Compose v2 and about 6 GB of free RAM. Runs on amd64 and arm64 (Apple Silicon).
 
-Run this command from `examples/miravo-litmus-edge-dfd` in a full Miravo checkout. Compose builds Miravo from the repository root so its built-in models match the bundled Edge addresses. The first build takes longer than a restart.
+Run `docker compose up` from `examples/miravo-litmus-edge-dfd` in a full Miravo checkout. Compose builds Miravo from the repository root and tags it `miravo-detroit:<version>-local`. A sparse checkout of the demo alone lacks the source files for this build.
+
+To skip the Miravo build, set `MIRAVO_IMAGE` to an image built from the same revision so the models match the bundled Edge addresses. Compose uses the local image or pulls it if missing. It never tags a checkout build with your override.
 
 ```bash
-docker compose up
+MIRAVO_IMAGE=company/miravo:verified docker compose up
 ```
 
 For the standalone **0.17.0** demo, use the entire `examples/miravo-litmus-edge-dfd` directory from the `v0.17.0` release and run `docker compose up` there. That version pins the matching published images. Do not use its Miravo image with this checkout's export.
@@ -71,7 +75,7 @@ docker load -i <path-to-downloaded-image-archive>
 LE_IMAGE=litmusedge-std-docker:4.4.2 docker compose up
 ```
 
-`le-setup` configures Litmus Edge on first boot: it accepts the EULA, sets the admin password, imports the demo template (devices, twins, analytics, connectors), starts the devices and creates the read-only database user Grafana uses. The first start takes 2 to 3 minutes. Grafana opens on **Plant Overview** once setup is done; the KPIs fill in over the first few minutes as the 60-minute windows build up.
+`le-setup` configures Litmus Edge on first boot: it accepts the EULA, sets the admin password, imports the demo template (devices, twins, analytics, connectors), starts the devices and creates the read-only database user Grafana uses. Allow 2 to 3 minutes for setup after the images finish downloading and building. Grafana opens on **Plant Overview** once setup is done; the KPIs fill in over the first few minutes as the 60-minute windows build up.
 
 ### Litmus Edge license
 

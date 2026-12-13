@@ -1,0 +1,6 @@
+services:
+  miravo:
+    build: ../..
+    pull_policy: build
+  miravo-prebuilt:
+    pull_policy: missing

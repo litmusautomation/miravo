@@ -100,14 +100,16 @@ Run the AcmePrecision Detroit Litmus Edge demo with Docker Compose and give me t
 To run it yourself, use Docker Engine 24 or later and Docker Compose v2. The demo needs about 6 GB of free RAM and runs on amd64 and arm64 (Apple Silicon).
 
 ```bash
-git clone https://github.com/litmusautomation/miravo.git && \
+git clone --depth 1 https://github.com/litmusautomation/miravo.git && \
   cd miravo/examples/miravo-litmus-edge-dfd && \
   docker compose up
 ```
 
-Compose builds Miravo from the full checkout so its models match the bundled tag addresses. The original demo ran on Litmus Edge 4.4.2. Compose uses the public `latest` image for Edge by default. See the [demo README](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd) to select the image with `LE_IMAGE`.
+Compose builds Miravo from the full checkout so its models match the bundled tag addresses. To skip the Miravo build, set `MIRAVO_IMAGE` to an image built from the same revision. Compose uses it locally or pulls it if missing.
 
-The first start includes the build. Grafana opens on **Plant Overview** and fills in the metrics over the first few minutes.
+The original demo ran on Litmus Edge 4.4.2. Compose uses the public `latest` image for Edge by default. See the [demo README](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd) to select the image with `LE_IMAGE`.
+
+Allow 2 to 3 minutes for initial setup after the images finish downloading and building. Grafana opens on **Plant Overview** and fills in the metrics over the first few minutes.
 
 The bundled export assumes fresh Modbus and S7 maps. The demo uses new `detroit-v2-*` volumes for Miravo, Edge and setup. It keeps the old volumes and reuses the PostgreSQL event store. For an existing plant, use its live addresses instead of importing the fresh map. For the standalone `v0.17.0` demo, use that release's entire example directory, including its matching images and export.
 
