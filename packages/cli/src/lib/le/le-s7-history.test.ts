@@ -1,0 +1,121 @@
+import { expect, test } from "bun:test";
+import { cp, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { ContentCatalog, createEngine } from "@miravo/core";
+import { planS7Layout } from "@miravo/s7";
+import { encode } from "../../../../protocols/s7/src/encoding.ts";
+import { S7MappingStore } from "../../../../protocols/s7/src/mapping.ts";
+import {
+  buildRuntimeTemplateBundleMap,
+  createRuntimeTemplateLoader,
+} from "../../commands/start/template-loader.ts";
+import { buildDesiredStateFromTemplate } from "./le-static-planner.ts";
+
+test("Detroit keeps full genealogy through packing without publishing it as an S7 STRING", async () => {
+  const root = await mkdtemp(join(tmpdir(), "detroit-s7-"));
+  const site = "acme-detroit";
+  const press = `${site}-press-op40`;
+  const engine = createEngine({
+    factoryName: site,
+    seed: 20261015,
+    tickIntervalMs: 1000,
+    persistence: { enabled: false },
+  });
+  const store = new S7MappingStore(join(root, "mapping.sqlite"));
+  try {
+    const bundle = join(root, site);
+    await cp(
+      resolve(import.meta.dir, "../../../../../examples/miravo-litmus-edge-dfd/miravo", site),
+      bundle,
+      { recursive: true },
+    );
+    const templatePath = join(bundle, `${site}.miravo.yaml`);
+    const catalog = new ContentCatalog({ cwd: root, miravoHome: join(root, "home") });
+    engine.setTemplateLoader(
+      createRuntimeTemplateLoader(await buildRuntimeTemplateBundleMap(catalog)),
+    );
+    expect((await engine.execute({ type: "loadTemplate", templatePath })).success).toBe(true);
+    const snapshot = engine.graph.snapshot();
+    const blocks = store.allocate(snapshot);
+    const block = blocks.find((b) => b.assetId === press);
+    if (!block) throw new Error("Missing Detroit S7 press");
+    const read = (asset: string, name: string) =>
+      engine.graph.getNode(asset)?.members.get(name)?.value;
+    const packed = () => read(`${site}-robot-pack`, "good_count");
+    for (let second = 0; second < 600 && !packed(); second++) {
+      engine.scheduler.tick();
+      for (const member of block.members) {
+        const value = read(press, member.memberName);
+        if (value !== undefined) encode(member.dataType, value);
+      }
+    }
+    expect(packed()).toBeGreaterThan(0);
+    expect(String(read(press, "last_serial_history")).length).toBeGreaterThan(254);
+    expect(JSON.parse(String(read(`${site}-robot-pack`, "last_serial_history")))).toHaveLength(6);
+    expect(block.members.some((m) => m.memberName === "last_serial_history")).toBe(false);
+    expect(block.members.find((m) => m.memberName === "last_serial_id")?.address).toBe(
+      "DB2,STRING1110.254",
+    );
+    const { desired } = await buildDesiredStateFromTemplate({
+      templatePath,
+      catalog,
+      sourceHostname: "localhost",
+    });
+    const device = desired.devices.find((d) => d.assetId === press);
+    const tags = device?.tags;
+    const model = desired.models.find((m) => m.name === device?.modelName.toUpperCase());
+    expect(model?.leDtJson).toMatchObject([
+      {
+        dynamicAttributes: expect.arrayContaining([
+          expect.objectContaining({ name: "last_serial_id" }),
+        ]),
+      },
+    ]);
+    expect(JSON.stringify(model?.leDtJson)).not.toContain("last_serial_history");
+    expect(tags?.map((t) => t.tagName).sort()).toEqual(
+      block.members.map((m) => m.memberName).sort(),
+    );
+    expect(tags?.find((t) => t.tagName === "last_serial_id")?.properties).toContainEqual({
+      Key: "address",
+      Value: "1110",
+    });
+    const node = snapshot.assets.get(press);
+    if (!node) throw new Error("Missing press graph node");
+    const text = {
+      kind: "variable",
+      dataType: "String",
+      access: "read",
+      unit: undefined,
+      euRange: undefined,
+    } as const;
+    const customDefs = new Map([
+      ["last_serial_history", text],
+      ["last_serial_id", text],
+    ]);
+    const legacy = new S7MappingStore(join(root, "legacy.sqlite"));
+    try {
+      const custom = legacy.allocate({
+        assets: new Map([[press, { ...node, memberDefs: customDefs }]]),
+      });
+      const history = custom[0]?.members.find((m) => m.memberName === "last_serial_history");
+      if (!history) throw new Error("Custom history needs a real S7 register");
+      expect(history.address).toBe("DB1,STRING0.254");
+      expect(() => encode(history.dataType, "x".repeat(255))).toThrow("at most 254");
+      expect(
+        planS7Layout([{ assetId: press, members: customDefs }]).map((m) => m.memberName),
+      ).toEqual(["last_serial_history", "last_serial_id"]);
+      const upgraded = legacy.allocate(snapshot).find((b) => b.assetId === press);
+      expect(upgraded?.members.some((m) => m.memberName === "last_serial_history")).toBe(false);
+      expect(upgraded?.members.find((m) => m.memberName === "last_serial_id")?.address).toBe(
+        "DB1,STRING256.254",
+      );
+    } finally {
+      legacy.close();
+    }
+  } finally {
+    store.close();
+    await engine.stop();
+    await rm(root, { recursive: true, force: true });
+  }
+});

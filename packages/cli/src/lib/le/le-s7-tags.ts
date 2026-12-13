@@ -29,11 +29,12 @@ export function buildS7Tags(input: {
     if (input.liveTagsByMember && !liveTag) continue;
     const live = liveTag?.protocols["s7"];
     const planned = input.layoutByMember.get(`${input.assetId}/${member.memberName}`);
-    const dbNumber = integerProperty(live?.["dbNumber"]) ?? planned?.dbNumber;
-    const byteOffset = integerProperty(live?.["byteOffset"]) ?? planned?.byteOffset;
+    if (!planned) continue;
+    const dbNumber = integerProperty(live?.["dbNumber"]) ?? planned.dbNumber;
+    const byteOffset = integerProperty(live?.["byteOffset"]) ?? planned.byteOffset;
     const dataType = liveTag?.dataType ?? member.dataType;
     const valueType = S7_VALUE_TYPE[dataType];
-    if (valueType === undefined || dbNumber === undefined || byteOffset === undefined) continue;
+    if (valueType === undefined) continue;
 
     const bit = dataType === "Boolean";
     tags.push({

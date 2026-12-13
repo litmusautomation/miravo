@@ -43,7 +43,7 @@ import { toLeAliasName } from "./le-names.ts";
 import { buildS7Tags } from "./le-s7-tags.ts";
 import { toModelSchema } from "./le-static-model-schema.ts";
 import { MODBUS_VALUE_TYPE, OPCUA_VALUE_TYPE } from "./le-value-types.ts";
-import { assetModel, twinModel } from "./production-model.ts";
+import { assetModel, injectedMembers, twinModel } from "./production-model.ts";
 
 interface StaticPlannerFilters {
   readonly area?: string | undefined;
@@ -172,11 +172,10 @@ export async function buildDesiredStateFromTemplate(
           const browsePath = `${buildUNSBasePath(template, area.name, line.name)}/${written.get(assetId) ?? assetId}`;
 
           const members = new Map(
-            Object.entries(assetModel(template, model, assetId).members).map(([name, def]) => [
-              name,
-              { dataType: def.data_type },
-            ]),
+            Object.entries(model.members).map(([name, def]) => [name, { dataType: def.data_type }]),
           );
+          for (const [name, def] of injectedMembers(template, assetId) ?? [])
+            members.set(name, def);
           if (scope === undefined || scope.includes("modbus"))
             modbusAssets.push({ assetId, members });
           if (scope === undefined || scope.includes("s7")) s7Assets.push({ assetId, members });
@@ -288,6 +287,7 @@ export async function buildDesiredStateFromTemplate(
     });
   }
 
+  const s7DeviceIds = new Set(devices.filter((d) => d.protocol === "s7").map((d) => d.assetId));
   const models: DesiredModel[] = [];
   for (const modelName of selectedModels) {
     const model = modelsByName.get(modelName);
@@ -296,7 +296,10 @@ export async function buildDesiredStateFromTemplate(
     models.push({
       name: modelName.toUpperCase(),
       leDtJson: JSON.parse(
-        buildLeDtJsonFromSchema(toModelSchema(twinModel(template, model, modelName)), template),
+        buildLeDtJsonFromSchema(
+          toModelSchema(twinModel(template, model, modelName, s7DeviceIds)),
+          template,
+        ),
       ) as unknown,
     });
   }

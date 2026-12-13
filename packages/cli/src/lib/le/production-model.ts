@@ -5,7 +5,7 @@ import { EngineeringUnitSchema } from "@miravo/shared";
 type InjectedMembers = ReadonlyMap<string, MemberDefinition>;
 
 /** Station members injected by the engine for this line or plant flow. */
-function injectedMembers(template: MiravoTemplate, id: string): InjectedMembers | undefined {
+export function injectedMembers(template: MiravoTemplate, id: string): InjectedMembers | undefined {
   for (const flow of template.flows ?? [])
     for (const stage of flow.stages)
       if (stage.stations.includes(id))
@@ -35,13 +35,20 @@ export function assetModel(template: MiravoTemplate, model: AssetModel, id: stri
 }
 
 /** The model as its Digital Twin exports it: the union of what every station of this model gets. */
-export function twinModel(template: MiravoTemplate, model: AssetModel, name: string): AssetModel {
+export function twinModel(
+  template: MiravoTemplate,
+  model: AssetModel,
+  name: string,
+  s7Assets: ReadonlySet<string>,
+): AssetModel {
   const injected = new Map<string, MemberDefinition>();
   for (const area of template.areas)
     for (const line of area.lines)
       for (const asset of line.assets)
         if (asset.model === name && asset.id)
-          for (const [member, def] of injectedMembers(template, asset.id) ?? [])
+          for (const [member, def] of injectedMembers(template, asset.id) ?? []) {
+            if (member === "last_serial_history" && s7Assets.has(asset.id)) continue;
             injected.set(member, def);
+          }
   return injected.size > 0 ? withMembers(model, injected) : model;
 }
