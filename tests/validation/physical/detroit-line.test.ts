@@ -123,7 +123,7 @@ test("Detroit air loss interrupts a pack without losing the piece; work resumes 
   expect(s.errors).toEqual([]);
 });
 
-test("Detroit restores cooling and production after a drive trip across 22:00", async () => {
+test("Detroit restores cooling and production after a drive trip during the night shift", async () => {
   const s = await boot();
   s.scheduler.setTimeMultiplier(300);
   advance(s, 22 * 12 - 1);
