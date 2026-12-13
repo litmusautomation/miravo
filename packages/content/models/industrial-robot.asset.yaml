@@ -423,6 +423,24 @@ members:
       input:
         member: running
 
+  packed_total:
+    kind: variable
+    data_type: UInt32
+    access: read
+    unit: count
+    default: 0
+    generator: { type: expression, expression: "max(0, $port.packed_parts)" }
+
+  dispatch_origin_s:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: s
+    default: 0
+    generator:
+      type: expression
+      expression: "$prev.dispatch_origin_s + clamp($prev.packed_total - packed_total, 0, 1) * (moving_seconds - $prev.dispatch_origin_s)"
+
   pick_count:
     kind: variable
     data_type: UInt32
@@ -431,7 +449,7 @@ members:
     default: 0
     generator:
       type: expression
-      expression: "max(0, $port.completed_parts) + clamp(-$port.completed_parts, 0, 1) * floor(moving_seconds / $param.nominal_cycle_s)"
+      expression: "max(0, $port.completed_parts) + clamp(-$port.completed_parts, 0, 1) * floor((moving_seconds - dispatch_origin_s) / $param.nominal_cycle_s)"
 
   runtime_hours:
     kind: variable

@@ -13,6 +13,7 @@ async function machine(
   name: string,
   inputs: Record<string, number>,
   parameterOverrides: Record<string, number> = {},
+  tickIntervalMs = 1000,
 ) {
   const bus = createEventBus();
   const graph = new AssetGraph();
@@ -20,7 +21,7 @@ async function machine(
   const faults = new FaultEngine();
   const runtime = new AssetRuntime(bus, graph, createSeededRNG(42), lifecycle, faults);
   const scheduler = new Scheduler(
-    { tickIntervalMs: 1000, timeMultiplier: 1 },
+    { tickIntervalMs, timeMultiplier: 1 },
     runtime,
     graph,
     lifecycle,
@@ -53,8 +54,9 @@ async function machine(
   const node = graph.getNode("machine-001");
   return {
     set: (key: string, value: number) => runtime.setMemberValue("signals-001", key, value),
-    tick: (seconds = 1) => {
-      for (let i = 0; i < seconds; i++) scheduler.tick();
+    command: (running: boolean) => runtime.setMemberValue("machine-001", "run_command", running),
+    tick: (steps = 1) => {
+      for (let i = 0; i < steps; i++) scheduler.tick();
     },
     read: (key: string) => node?.members.get(key)?.value,
     faults: node?.activeFaults,
@@ -81,6 +83,36 @@ test("inspection rejects do not fire the marker or replace the last successful s
   expect([pulse(), pulse(), pulse()]).toEqual([false, false, false]);
   expect(cell.read("last_result")).toBe(2);
   expect(cell.read("marked_serial_seq")).toBe(44);
+});
+
+test("a new run clears the marker's last outcome after either a mark or a reject", async () => {
+  const cell = await machine("inspection-marker", { accepted_serial: 0, rejected_parts: 0 });
+  for (const signal of ["accepted_serial", "rejected_parts"]) {
+    cell.set(signal, 1);
+    cell.tick(3);
+    expect(cell.read("last_result")).toBe(signal === "accepted_serial" ? 1 : 2);
+    cell.set(signal, 0);
+    cell.tick(3);
+    expect(cell.read("marked_serial_seq")).toBe(0);
+    expect(cell.read("last_result")).toBe(0);
+  }
+});
+
+test("each accepted serial uses 0.6 kJ of marking energy at coarse and fine steps", async () => {
+  for (const ms of [1000, 100, 250]) {
+    const cell = await machine("inspection-marker", { accepted_serial: 0 }, {}, ms);
+    cell.tick(4);
+    const idle = Number(cell.read("power_draw"));
+    for (const serial of [1, 4]) {
+      cell.set("accepted_serial", serial);
+      let energy = 0;
+      for (let t = 0; t < 4000; t += ms) {
+        cell.tick();
+        energy += ((Number(cell.read("power_draw")) - idle) * ms) / 1000;
+      }
+      expect(energy).toBeCloseTo(0.6, 5);
+    }
+  }
 });
 
 test("arm counts handed-off pieces, not motion, and draws air only during work", async () => {
@@ -114,6 +146,30 @@ test("AMR waits for full totes, delivers the backlog and parks", async () => {
   expect(amr.read("pick_count")).toBe(2);
   expect(amr.read("running")).toBe(false);
   expect(amr.read("power_draw")).toBe(0);
+});
+
+test("a new run discards delivered totes and partial trip time without resetting the battery", async () => {
+  const amr = await machine(
+    "industrial-robot",
+    { packed_parts: 30 },
+    { mobile: 1, parts_per_tote: 10, nominal_cycle_s: 20 },
+  );
+  amr.tick(51);
+  expect(amr.read("pick_count")).toBe(2);
+  expect(amr.read("running")).toBe(true);
+  const soc = Number(amr.read("battery_soc_pct"));
+  amr.set("packed_parts", 0);
+  amr.tick(5);
+  expect(amr.read("pick_count")).toBe(0);
+  expect(amr.read("running")).toBe(false);
+  expect(amr.read("battery_soc_pct")).toBeLessThanOrEqual(soc);
+  amr.set("packed_parts", 10);
+  amr.tick(16);
+  expect(amr.read("running")).toBe(true);
+  expect(amr.read("pick_count")).toBe(0);
+  amr.tick(8);
+  expect(amr.read("pick_count")).toBe(1);
+  expect(amr.read("running")).toBe(false);
 });
 
 test("CNC recipes cut then finish; a failed pump trips on retained heat and recovers", async () => {
@@ -154,6 +210,32 @@ test("CNC recipes cut then finish; a failed pump trips on retained heat and reco
   cnc.tick(300);
   expect(cnc.faults?.has("coolant_overtemp")).toBe(false);
   expect(cnc.read("coolant_temp")).toBeLessThan(30);
+});
+
+test("a paused bound press retains the workpiece without moving or refilling the clamp", async () => {
+  const press = await machine("hydraulic-press", { cycle_progress: 0.75, cycle_length_s: 35 });
+  press.tick(5);
+  for (const running of [true, false, true]) {
+    press.command(running);
+    press.tick(20);
+    expect(press.read("press_phase")).toBe(4);
+    expect(press.read("clamp_active")).toBe(true);
+    expect(press.read("clamp_pressure")).toBeGreaterThan(4);
+    expect(press.read("ram_position")).toBeGreaterThan(275);
+    expect(press.read("ram_speed")).toBe(0);
+    expect(press.read("air_demand_cfm")).toBe(0);
+  }
+  press.set("cycle_progress", 0.5);
+  press.tick(3);
+  expect(press.read("ram_speed")).toBeGreaterThan(0);
+  press.command(false);
+  press.tick(5);
+  expect(press.read("ram_position")).toBeGreaterThan(250);
+  expect(press.read("ram_speed")).toBe(0);
+  press.set("cycle_progress", 0);
+  press.tick(3);
+  expect(press.read("ram_position")).toBe(0);
+  expect(press.read("clamp_active")).toBe(false);
 });
 
 test("a 35 s press cycle has one clamped stroke, followed by release", async () => {

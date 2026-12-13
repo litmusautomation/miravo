@@ -124,7 +124,14 @@ members:
     eu_range: [0, 1]
     generator:
       type: expression
-      expression: "max($port.cycle_progress, 0) + clamp(-$port.cycle_progress, 0, 1) * stroke_clock / 10.7"
+      expression: "max($port.cycle_progress, 0) + clamp(-$port.cycle_progress, 0, 1) * run_command * stroke_clock / 10.7"
+
+  stroke_engaged:
+    kind: variable
+    data_type: Boolean
+    access: read
+    default: false
+    binding: { type: threshold, member: stroke_position, operator: ">", threshold: 0 }
 
   # --- Press cycle ---
   # Phase codes: 0=idle, 1=clamping, 2=approach, 3=pressing, 4=dwell, 5=return, 6=unclamp
@@ -136,7 +143,7 @@ members:
     eu_range: [0, 6]
     generator:
       type: gate
-      enabled_member: run_command
+      enabled_member: stroke_engaged
       disabled_value: 0
       input:
         generator:
@@ -166,7 +173,7 @@ members:
     eu_range: [0, 12]
     generator:
       type: expression
-      expression: "(12 * max(0, 1 - pow(press_phase - 1, 2)) + 8 * max(0, press_phase - 5)) * clamp(($port.supply_air_pressure - 1.5) / 5.5, 0, 1)"
+      expression: "run_command * (12 * max(0, 1 - pow(press_phase - 1, 2)) + 8 * max(0, press_phase - 5)) * clamp(($port.supply_air_pressure - 1.5) / 5.5, 0, 1)"
 
   clamp_active:
     kind: variable
@@ -235,7 +242,7 @@ members:
     eu_range: [0, 300]
     generator:
       type: gate
-      enabled_member: run_command
+      enabled_member: stroke_engaged
       disabled_value: 0
       input:
         generator:

@@ -21,10 +21,7 @@ import { AssetModelSchema } from "../../../packages/shared/src/index.ts";
  * Run: bun test tests/validation/physical/compressed-air-system-realism.test.ts
  */
 
-const MODEL_PATH = resolve(
-  import.meta.dir,
-  "../../../packages/content/models/compressed-air-system.asset.yaml",
-);
+const MODELS_DIR = resolve(import.meta.dir, "../../../packages/content/models");
 
 const SEED = 42;
 const TICK_MS = 1000;
@@ -48,8 +45,9 @@ interface Stack {
 
 async function createStack(
   parameterOverrides: Readonly<Record<string, number>> = {},
+  compressorCfm?: number,
 ): Promise<Stack> {
-  const model = await loadAssetModel(MODEL_PATH);
+  const model = await loadAssetModel(resolve(MODELS_DIR, "compressed-air-system.asset.yaml"));
   const bus = createEventBus();
   const graph = new AssetGraph();
   const lifecycleEngine = new LifecycleEngine();
@@ -66,11 +64,21 @@ async function createStack(
   runtime.registerModel(model);
   runtime.registerModel(SOURCE);
   runtime.spawn("source", 1, { assetName: "source-001" });
+  if (compressorCfm) {
+    runtime.registerModel(await loadAssetModel(resolve(MODELS_DIR, "air-compressor.asset.yaml")));
+    runtime.spawn("air-compressor", 1, {
+      assetName: "compressor-001",
+      parameterOverrides: { rated_cfm: compressorCfm },
+      inputBindings: { header_pressure_in: { asset: "air-001", member: "header_pressure" } },
+    });
+  }
   runtime.spawn("compressed-air-system", 1, {
     assetName: "air-001",
     parameterOverrides,
     inputBindings: {
-      supply_flow_cfm: { asset: "source-001", member: "supply" },
+      supply_flow_cfm: compressorCfm
+        ? { asset: "compressor-001", member: "discharge_flow" }
+        : { asset: "source-001", member: "supply" },
       demand_cfm: { asset: "source-001", member: "demand" },
     },
   });
@@ -204,6 +212,30 @@ describe("Compressed air system: receiver, filters and dryer", () => {
 });
 
 describe("Compressed air system: faults", () => {
+  test("a leaking compressor loses real discharge, draining the receiver until the valve recovers", async () => {
+    const s = await createStack({ receiver_volume_l: 300, leak_cfm: 2, rated_flow_cfm: 20 }, 20);
+    s.runtime.setMemberValue("source-001", "demand", 10);
+    const compressor = s.graph.getNode("compressor-001");
+    if (!compressor) throw new Error("Missing compressor-001");
+    const supply = collect(s, "supply_flow", 180);
+    expect(Math.max(...supply)).toBeGreaterThan(19);
+    expect(val(s, "header_pressure")).toBeGreaterThan(7.3);
+    s.runtime.triggerFault("compressor-001", "valve_leak");
+    run(s, 190);
+    expect(compressor.members.get("compressor_load_tag")?.value).toBe(1);
+    expect(val(s, "supply_flow")).toBeLessThan(2);
+    expect(val(s, "header_pressure")).toBeLessThan(6);
+    expect(
+      Math.abs(
+        Number(compressor.members.get("header_pressure")?.value) - val(s, "header_pressure"),
+      ),
+    ).toBeLessThan(0.2);
+    run(s, 90);
+    expect(val(s, "supply_flow")).toBeGreaterThan(19);
+    run(s, 400);
+    expect(val(s, "header_pressure")).toBeGreaterThan(7.3);
+  });
+
   test("dryer failure lifts the dew point toward ambient over ten minutes", async () => {
     const s = await createStack();
     setFlows(s, 50, 40);
