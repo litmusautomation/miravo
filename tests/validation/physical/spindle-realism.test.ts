@@ -795,7 +795,7 @@ describe("Spindle: Integrator Behavior", () => {
     expect(graph.getNode(id)?.members.has("part_count")).toBe(false);
   });
 
-  test("runtime_hours accumulates proportional to speed_feedback", async () => {
+  test("one hour of the variable-speed program adds one operating hour", async () => {
     const { graph, scheduler } = await createSpindleStack();
     const id = getAssetId(graph);
     runTicks(scheduler, 10);
@@ -804,11 +804,7 @@ describe("Spindle: Integrator Behavior", () => {
     runTicks(scheduler, 3600);
     const hours1 = getVal(graph, id, "runtime_hours");
 
-    // gain=0.000000111 × speed≈9000 = 0.000999 h/tick
-    // Over 3600 ticks: ≈ 3.6 h (but speed varies with sine)
-    const accumulated = hours1 - hours0;
-    expect(accumulated).toBeGreaterThan(1.5);
-    expect(accumulated).toBeLessThan(6.0);
+    expect(hours1 - hours0).toBeCloseTo(1, 8);
   });
 
   test("runtime_hours does NOT accumulate when stopped", async () => {

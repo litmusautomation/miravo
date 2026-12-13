@@ -742,13 +742,13 @@ members:
     generator:
       type: integrator
       initial_value: 0
-      gain: 0.000000111
+      gain: 0.0002777777777777778
       bias_rate: 0
       min: 0
       max: 200000
       wrap: false
       input:
-        member: spindle_speed_feedback
+        member: running
 
   # --- State bindings ---
   fault_active:
