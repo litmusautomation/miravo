@@ -20,7 +20,7 @@ inputs:
   boiler_kw: { default: 0, unit: kW, description: "Total useful boiler heat." }
   delivered_kw: { default: 0, unit: kW, description: "Heat metered by customers." }
   line_loss_kw: { default: 0, unit: kW, description: "Outbound and return pipe losses." }
-  pipe_charge_kw: { default: 0, unit: kW, description: "Signed change in heat carried by the supply mains per hour." }
+  pipe_charge_kw: { default: 0, unit: kW, description: "Net rate of heat storage in supply and return mains." }
 
 members:
   level_percent:
@@ -175,4 +175,6 @@ members:
     unit: m3/h
     generator:
       type: expression
-      expression: "min(150, 20 + $port.branch_m3h + 4 * max(0, 90 - liquid_temperature))"
+      # With three parallel paths the lead needs ~31 m³/h to carry the
+      # office alone at a 15 K lift, or low fire on hot recirculation.
+      expression: "clamp(20 + $port.branch_m3h + 4 * max(0, 90 - liquid_temperature), 95, 150)"

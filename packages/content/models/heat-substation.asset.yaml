@@ -20,6 +20,13 @@ parameters:
     min: 0.5
     max: 60
     unit: min
+  # Nominal flow at pipe_delay_min. Zero selects the stand-alone time delay.
+  pipe_flow_m3h:
+    type: int
+    default: 0
+    min: 0
+    max: 300
+    unit: m3/h
   design_outdoor_temp_c:
     type: float
     default: -12
@@ -321,20 +328,27 @@ members:
     eu_range: [0, 150]
     default: 91
     generator:
-      type: first-order-lag
-      tau: 60
-      initial_value: 91
-      gain: 1
+      type: weighted-sum
       bias: 0
-      min: 0
-      max: 130
-      input:
-        generator:
-          type: transport-delay
-          delay: "$param.pipe_delay_min * 60"
-          interpolation: linear
+      terms:
+        - weight: "min(1, $param.pipe_flow_m3h)"
+          input: { previous_member: supply_cell_6 }
+        - weight: "1 - min(1, $param.pipe_flow_m3h)"
           input:
-            member: plant_supply_temp
+            generator:
+              type: first-order-lag
+              tau: 60
+              initial_value: 91
+              gain: 1
+              bias: 0
+              min: 0
+              max: 130
+              input:
+                generator:
+                  type: transport-delay
+                  delay: "$param.pipe_delay_min * 60 * (1 - min(1, $param.pipe_flow_m3h))"
+                  interpolation: linear
+                  input: { member: plant_supply_temp }
 
   primary_supply_temp:
     kind: variable
@@ -345,7 +359,7 @@ members:
     default: 91
     generator:
       type: expression
-      expression: "pipe_outlet_temp - clamp(pipe_outlet_temp - 10, 0, 1)"
+      expression: "pipe_outlet_temp - (1 - min(1, $param.pipe_flow_m3h)) * clamp(pipe_outlet_temp - 10, 0, 1)"
 
   hx_approach_temp:
     kind: variable
@@ -626,7 +640,9 @@ members:
     unit: degC
     generator:
       type: expression
-      expression: "primary_return_temp - clamp(primary_return_temp - 10, 0, 0.5)"
+      expression: >-
+        min(1, $param.pipe_flow_m3h) * $prev.return_cell_6
+        + (1 - min(1, $param.pipe_flow_m3h)) * (primary_return_temp - clamp(primary_return_temp - 10, 0, 0.5))
 
   return_enthalpy_kw:
     kind: variable
@@ -642,7 +658,14 @@ members:
     unit: kW
     generator:
       type: expression
-      expression: "1.163 * primary_flow * (pipe_outlet_temp - primary_supply_temp + primary_return_temp - network_return_temp)"
+      expression: >-
+        (1 - min(1, $param.pipe_flow_m3h)) * 1.163 * primary_flow
+        * (pipe_outlet_temp - primary_supply_temp + primary_return_temp - network_return_temp)
+        + 1.163 * $param.pipe_flow_m3h * $param.pipe_delay_min * 10 / 45000
+        * ($prev.supply_cell_1 + $prev.supply_cell_2 + $prev.supply_cell_3
+        + $prev.supply_cell_4 + $prev.supply_cell_5 + $prev.supply_cell_6
+        + $prev.return_cell_1 + $prev.return_cell_2 + $prev.return_cell_3
+        + $prev.return_cell_4 + $prev.return_cell_5 + $prev.return_cell_6 - 12 * 10)
 
   pipe_charge_kw:
     kind: variable
@@ -651,7 +674,7 @@ members:
     unit: kW
     generator:
       type: expression
-      expression: "1.163 * primary_flow * (plant_supply_temp - pipe_outlet_temp)"
+      expression: "1.163 * primary_flow * (plant_supply_temp - network_return_temp) - heat_delivered_kw - line_loss_kw"
 
   heat_energy_total:
     kind: variable
@@ -739,6 +762,150 @@ members:
       operator: ">"
       threshold: 5
     default: "running"
+
+  # Six equal water volumes per leg. Each holds nominal m³/h × delay in
+  # minutes / 360. All fluxes use the same pre-step temperatures. Heat leaks
+  # to 10 °C ground with a 45,000 s time constant even when flow stops.
+  cell_turnover:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: Hz
+    generator:
+      type: expression
+      expression: "min(1, $param.pipe_flow_m3h) * primary_flow / (10 * max(1, $param.pipe_flow_m3h) * $param.pipe_delay_min)"
+  supply_cell_1:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    default: 90
+    generator:
+      type: integrator
+      initial_value: 90
+      gain: &pipe_enabled "min(1, $param.pipe_flow_m3h)"
+      input: { generator: { type: expression, expression: "cell_turnover * (plant_supply_temp - $prev.supply_cell_1) - ($prev.supply_cell_1 - 10) / 45000" } }
+  supply_cell_2:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    default: 90
+    generator:
+      type: integrator
+      initial_value: 90
+      gain: *pipe_enabled
+      input: { generator: { type: expression, expression: "cell_turnover * ($prev.supply_cell_1 - $prev.supply_cell_2) - ($prev.supply_cell_2 - 10) / 45000" } }
+  supply_cell_3:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    default: 90
+    generator:
+      type: integrator
+      initial_value: 90
+      gain: *pipe_enabled
+      input: { generator: { type: expression, expression: "cell_turnover * ($prev.supply_cell_2 - $prev.supply_cell_3) - ($prev.supply_cell_3 - 10) / 45000" } }
+  supply_cell_4:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    default: 90
+    generator:
+      type: integrator
+      initial_value: 90
+      gain: *pipe_enabled
+      input: { generator: { type: expression, expression: "cell_turnover * ($prev.supply_cell_3 - $prev.supply_cell_4) - ($prev.supply_cell_4 - 10) / 45000" } }
+  supply_cell_5:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    default: 90
+    generator:
+      type: integrator
+      initial_value: 90
+      gain: *pipe_enabled
+      input: { generator: { type: expression, expression: "cell_turnover * ($prev.supply_cell_4 - $prev.supply_cell_5) - ($prev.supply_cell_5 - 10) / 45000" } }
+  supply_cell_6:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    default: 90
+    generator:
+      type: integrator
+      initial_value: 90
+      gain: *pipe_enabled
+      input: { generator: { type: expression, expression: "cell_turnover * ($prev.supply_cell_5 - $prev.supply_cell_6) - ($prev.supply_cell_6 - 10) / 45000" } }
+  return_cell_1:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    default: 40
+    generator:
+      type: integrator
+      initial_value: 40
+      gain: *pipe_enabled
+      input: { generator: { type: expression, expression: "cell_turnover * (primary_return_temp - $prev.return_cell_1) - ($prev.return_cell_1 - 10) / 45000" } }
+  return_cell_2:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    default: 40
+    generator:
+      type: integrator
+      initial_value: 40
+      gain: *pipe_enabled
+      input: { generator: { type: expression, expression: "cell_turnover * ($prev.return_cell_1 - $prev.return_cell_2) - ($prev.return_cell_2 - 10) / 45000" } }
+  return_cell_3:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    default: 40
+    generator:
+      type: integrator
+      initial_value: 40
+      gain: *pipe_enabled
+      input: { generator: { type: expression, expression: "cell_turnover * ($prev.return_cell_2 - $prev.return_cell_3) - ($prev.return_cell_3 - 10) / 45000" } }
+  return_cell_4:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    default: 40
+    generator:
+      type: integrator
+      initial_value: 40
+      gain: *pipe_enabled
+      input: { generator: { type: expression, expression: "cell_turnover * ($prev.return_cell_3 - $prev.return_cell_4) - ($prev.return_cell_4 - 10) / 45000" } }
+  return_cell_5:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    default: 40
+    generator:
+      type: integrator
+      initial_value: 40
+      gain: *pipe_enabled
+      input: { generator: { type: expression, expression: "cell_turnover * ($prev.return_cell_4 - $prev.return_cell_5) - ($prev.return_cell_5 - 10) / 45000" } }
+  return_cell_6:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: degC
+    default: 40
+    generator:
+      type: integrator
+      initial_value: 40
+      gain: *pipe_enabled
+      input: { generator: { type: expression, expression: "cell_turnover * ($prev.return_cell_5 - $prev.return_cell_6) - ($prev.return_cell_6 - 10) / 45000" } }
 
 faults:
   - name: hx_fouling

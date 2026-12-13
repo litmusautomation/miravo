@@ -20,6 +20,7 @@ areas:
               supply_temp_setpoint_c: 100
               rated_pressure_bar: 6
               metered_heat: 1
+              min_firing_pct: 10
               parallel_units: 3
             inputs:
               load_a_kw: { asset: accumulator-001, member: heat_request_kw }
@@ -132,7 +133,7 @@ areas:
           - model: heat-substation
             id: sub-hospital-001
             starting_hours: 2000
-            parameters: { design_load_kw: 1800, pipe_delay_min: 4 }
+            parameters: { design_load_kw: 1800, pipe_delay_min: 4, pipe_flow_m3h: 28 }
             inputs:
               network_supply_temp: &supply { asset: accumulator-001, member: liquid_temperature }
               flow_service_pu: &service { asset: accumulator-001, member: flow_service_pu }
@@ -141,7 +142,7 @@ areas:
           - model: heat-substation
             id: sub-university-001
             starting_hours: 5000
-            parameters: { design_load_kw: 2500, pipe_delay_min: 10, shared_weather: 1 }
+            parameters: { design_load_kw: 2500, pipe_delay_min: 10, pipe_flow_m3h: 38, shared_weather: 1 }
             inputs: &customer
               network_supply_temp: *supply
               flow_service_pu: *service
@@ -151,14 +152,14 @@ areas:
           - model: heat-substation
             id: sub-residential-001
             starting_hours: 8500
-            parameters: { design_load_kw: 1200, pipe_delay_min: 18, shared_weather: 1 }
+            parameters: { design_load_kw: 1200, pipe_delay_min: 18, pipe_flow_m3h: 18, shared_weather: 1 }
             inputs: *customer
       - name: office-park
         assets:
           - model: heat-substation
             id: sub-office-001
             starting_hours: 500
-            parameters: { design_load_kw: 600, pipe_delay_min: 28, shared_weather: 1 }
+            parameters: { design_load_kw: 600, pipe_delay_min: 28, pipe_flow_m3h: 9, shared_weather: 1 }
             inputs: *customer
 
 pipes:
