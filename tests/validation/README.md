@@ -9,6 +9,9 @@ physical realism. Each layer tests a different claim.
 # All validation tests
 bun test tests/validation/
 
+# Separate full-plant run: ten simulated days plus a four-day QA rejection run
+bun test tests/soak/kestrel-lots.test.ts --timeout 900000
+
 # Cross-model contracts
 bun test tests/validation/contracts/
 
