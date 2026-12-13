@@ -56,6 +56,7 @@ function chaseDuct(id: string, x: number, zEnd: number, tail: readonly Vec3[]): 
       id: `${id}${i}`,
       medium: "duct",
       r: DUCT_R,
+      reverse: id.startsWith("ret"),
       bend: 2,
       bare: [i === 0, false] as const,
       pts,
@@ -196,6 +197,7 @@ const hwRiser = (
         id: `${id}${i}`,
         medium,
         r,
+        reverse: medium === "hotret" || z <= HW_SUP_FEED_Z,
         blind: [i === a.length - 1, i === 0] as const,
         pts: [
           [RISER_X, y, lo],

@@ -87,6 +87,7 @@ export const TRENCH: readonly Plan[] = [
   { x: 137, y: -308, w: 6, d: 54, r: 0 },
 ];
 
+export const RECEIVER_AT = [-308, 20] as const;
 export const COMPRESSOR_LOCAL: Vec3 = [-67, -132, 0];
 export const COMPRESSOR_AT: readonly [number, number] = [-292, -62];
 export const COMPRESSOR_OUT: Vec3 = [-110, -114, 24];
@@ -104,6 +105,7 @@ const STAGES: readonly Stage[] = [
   ...CHILLERS.map((c, i) => ({ key: `chiller${i}`, at: c, h: 56 })),
   ...PUMPS.map((c, i) => ({ key: `pump${i}`, at: c, h: 45 * PUMP_SCALE })),
   { key: "compressor", at: COMPRESSOR_AT, h: 46 },
+  { key: "receiver", at: RECEIVER_AT, h: 63 },
 ];
 
 const staged = stageOrder(STAGES, P);

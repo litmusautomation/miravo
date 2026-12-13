@@ -10,8 +10,8 @@ import { createRtuDriver } from "@/floor/runtime/drivers/rtu";
 import { createTankDriver } from "@/floor/runtime/drivers/tank";
 import { createShaker } from "@/floor/runtime/fx-kit";
 import { clamp01 } from "@/floor/runtime/math";
-import { assetStatus, lampOf } from "@/floor/runtime/status";
 import type { PharmaIds } from "./assets";
+import { chilledWater, pharmaStatus } from "./readings";
 import { COILS } from "./routes";
 
 const glintSpeed = (pu: number): number => (pu > 0.002 ? 6 + 26 * clamp01(pu * 2) : 0);
@@ -26,7 +26,8 @@ const composePharma: Compose<PharmaIds> = (scene) => {
   const tanks = createTankDriver(scene);
   const boilers = createBoilerDriver(scene, shake);
   const drivers = [rooms, rtus, chillers, pumps, tanks, boilers];
-  const lamps = createLamps(scene, (id) => lampOf(feed, id, "availability"));
+  const status = (id: string) => pharmaStatus(feed, id);
+  const lamps = createLamps(scene, (id) => status(id)[1]);
   const gauges = createGauges(scene, {
     needle: (name) => rooms.needle(name) ?? chillers.needle(name) ?? boilers.needle(name),
     bar: (id) => drivers.reduce<number | undefined>((v, d) => v ?? d.bar(id), undefined),
@@ -43,14 +44,12 @@ const composePharma: Compose<PharmaIds> = (scene) => {
     ["a", ids.chillerA],
     ["b", ids.chillerB],
   ]);
-  const plant = (): number => pumps.flowPu(ids.pumpA) + pumps.flowPu(ids.pumpB);
-  const through = (chiller: string): number => {
-    const open = [ids.chillerA, ids.chillerB].filter((c) => feed.num(c, "coolant_flow_rate") > 0);
-    return open.includes(chiller) ? plant() / open.length : 0;
-  };
+  const { pump, plant, through } = chilledWater(feed, ids, pumps.flowPu);
   const coilsOn = (half: string): number => COILS.get(half) ?? 0;
   const hum = (...kinds: string[]): number =>
-    kinds.reduce((sum, k) => sum + rooms.humPu(zones.get(k) ?? ""), 0);
+    feed.num(ids.steam, "heat_delivered_kw") > 0
+      ? kinds.reduce((sum, k) => sum + rooms.humPu(zones.get(k) ?? ""), 0)
+      : 0;
   const speedOf = ({ id }: { readonly id: string }): number => {
     const [line = "", part = ""] = id.split(":");
     const room = zones.get(part);
@@ -58,19 +57,11 @@ const composePharma: Compose<PharmaIds> = (scene) => {
       case "suction":
       case "discharge":
         return glintSpeed(
-          part === "duty"
-            ? pumps.flowPu(ids.pumpA)
-            : part === "standby"
-              ? pumps.flowPu(ids.pumpB)
-              : plant(),
+          part === "duty" ? pump(ids.pumpA) : part === "standby" ? pump(ids.pumpB) : plant(),
         );
       case "header":
         return glintSpeed(
-          part === "b"
-            ? through(ids.chillerB)
-            : part === "standby"
-              ? pumps.flowPu(ids.pumpB)
-              : plant(),
+          part === "b" ? through(ids.chillerB) : part === "standby" ? pump(ids.pumpB) : plant(),
         );
       case "in":
       case "out":
@@ -89,7 +80,7 @@ const composePharma: Compose<PharmaIds> = (scene) => {
       case "steam":
         return glintSpeed(
           room
-            ? rooms.humPu(room)
+            ? hum(part)
             : part === "w"
               ? hum("gowning", "grade-d", "grade-c")
               : part === "e"
@@ -99,6 +90,10 @@ const composePharma: Compose<PharmaIds> = (scene) => {
       case "feed":
         return glintSpeed(hum(...zones.keys()));
       case "oa":
+        if (room)
+          return glintSpeed(
+            feed.num(room, "makeup_flow_m3h") / Math.max(1, feed.num(room, "makeup_design_m3h")),
+          );
         return glintSpeed(rtus.airPu(part === "a" ? ids.rtuA : ids.rtuB));
       case "supply":
         return glintSpeed(rooms.airPu(room ?? ""));
@@ -118,7 +113,7 @@ const composePharma: Compose<PharmaIds> = (scene) => {
       for (const d of drivers) d.draw(sdt, t, introDone);
     },
     resync() {},
-    status: (id) => assetStatus(feed, id, "availability"),
+    status,
   };
 };
 
