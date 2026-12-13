@@ -61,6 +61,7 @@ const AWAY_S = 8;
 export interface PackingState {
   capacity: number;
   committedParts: number;
+  reserved: boolean;
   count: number;
   swap: { t: number; pending: boolean };
   lane: { has: boolean; t: number };
@@ -80,6 +81,7 @@ export function createPackingState(capacity: number): PackingState {
   return {
     capacity,
     committedParts: 0,
+    reserved: false,
     count: -1,
     swap: { t: -1, pending: false },
     lane: { has: false, t: -1 },
@@ -91,12 +93,17 @@ export function createPackingState(capacity: number): PackingState {
 
 export function resetPacking(s: PackingState, resetTrip: boolean): void {
   const fresh = createPackingState(s.capacity);
-  s.committedParts = fresh.committedParts;
   s.count = fresh.count;
   s.lastScrap = fresh.lastScrap;
-  Object.assign(s.swap, fresh.swap);
-  Object.assign(s.lane, fresh.lane);
-  if (resetTrip) Object.assign(s.amr, fresh.amr);
+  if (resetTrip) {
+    s.committedParts = 0;
+    s.reserved = false;
+    Object.assign(s.amr, fresh.amr);
+  }
+  if (resetTrip || (!s.reserved && s.lane.t < 0)) {
+    Object.assign(s.swap, fresh.swap);
+    Object.assign(s.lane, fresh.lane);
+  }
   Object.assign(s.pusher, fresh.pusher);
 }
 
@@ -120,28 +127,34 @@ interface PackingReadings {
   readonly test: StationReading | undefined;
   readonly packer: StationReading | undefined;
   readonly committedParts: number;
-  readonly amrMoving: boolean;
+  readonly mobile: boolean;
+  readonly running: boolean;
 }
 
 export function stepPacking(
   s: PackingState,
   dt: number,
   t: number,
-  { test, packer, committedParts, amrMoving }: PackingReadings,
+  { test, packer, committedParts, mobile, running }: PackingReadings,
   still: boolean,
 ): void {
   s.committedParts = committedParts;
-  if (packer && s.count < 0) s.count = Math.max(0, packer.good - committedParts) % s.capacity;
+  if (packer && s.count < 0) {
+    s.count = Math.max(0, packer.good - committedParts) % s.capacity;
+    if (s.reserved && !s.lane.has && s.swap.t < 0) s.swap.pending = true;
+  }
   if (test) {
     if (s.lastScrap >= 0 && test.scrap > s.lastScrap) s.pusher.until = t + 0.6;
     s.lastScrap = test.scrap;
   }
-  if (s.swap.pending && s.swap.t < 0 && !s.lane.has) {
+  const amrMoving = mobile && running;
+  const exchange = !s.reserved || mobile;
+  if (exchange && s.swap.pending && s.swap.t < 0 && !s.lane.has) {
     s.swap.pending = false;
     s.swap.t = 0;
-    s.count = 0;
+    if (s.count >= s.capacity) s.count = 0;
   }
-  if (s.swap.t >= 0) {
+  if (exchange && s.swap.t >= 0) {
     s.swap.t += dt / (still ? 0.01 : 1);
     if (s.swap.t >= 2) {
       s.swap.t = -1;
@@ -154,6 +167,7 @@ export function stepPacking(
     if (s.lane.t >= 1) {
       s.lane.t = -1;
       s.lane.has = false;
+      s.reserved = false;
       s.amr.carrying = true;
       s.amr.leg = 0;
       s.amr.t = 0;

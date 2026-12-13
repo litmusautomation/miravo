@@ -133,6 +133,15 @@ export function stepLine(
   const capacity = feed.param(ids.amr, "parts_per_tote", pack.capacity);
   const resized = Number.isInteger(capacity) && capacity > 0 && capacity !== pack.capacity;
   const dispatched = committedParts - pack.committedParts;
+  if (pack.count < 0 || dispatched !== 0) {
+    const completed = feed.num(ids.amr, "pick_count", -1);
+    const started = feed.num(ids.amr, "dispatched_totes", -1);
+    const outstanding =
+      completed >= 0 && started >= 0
+        ? started > completed
+        : pack.count >= 0 && dispatched > 0 && committedParts <= (packer?.good ?? 0);
+    pack.reserved = committedParts > 0 && pack.amr.leg < 0 && outstanding;
+  }
   const ahead = packer && dispatched > 0 && committedParts > packer.good;
   if (resized || ahead || dispatched < 0 || dispatched % pack.capacity !== 0) {
     if (resized) pack.capacity = capacity;
@@ -153,7 +162,8 @@ export function stepLine(
     test: feed.station(ids.test),
     packer,
     committedParts,
-    amrMoving: feed.num(ids.amr, "running") > 0,
+    mobile: feed.param(ids.amr, "mobile", 1) === 1,
+    running: feed.num(ids.amr, "running") > 0,
   };
   stepPacking(pack, dt, t, packing, still);
   for (const r of sim.robots) {

@@ -134,6 +134,88 @@ describe("AMR", () => {
     }
   });
 
+  test.each(["placing", "exchange", "pickup", "outbound"])(
+    "a resize and arm-mode pause during %s keep the last dispatched tote",
+    (phase) => {
+      const sim = make();
+      const feed = new FakeFeed();
+      const belt = beltOf(sim.belts, "test");
+      if (!belt) throw new Error("sim has no inspection belt");
+      const run = (frames: number) => {
+        for (let i = 0; i < frames; i++) stepLine(sim, feed, 1 / 30, feed.time++ / 30, false);
+      };
+      feed.params.set(`${IDS.amr}/parts_per_tote`, 10);
+      feed.set(IDS.packer, { good: 9 });
+      run(1);
+      belt.items.push({ x: TEST_STOP, push: 0, out: true });
+      feed.set(IDS.packer, { good: 10 });
+      feed.members.set(`${IDS.amr}/committed_parts`, 10);
+      feed.members.set(`${IDS.amr}/running`, 1);
+      run(1);
+      const { swap, lane, amr } = sim.pack;
+      if (phase !== "placing") {
+        while (swap.t < 0 && feed.time < 270) run(1);
+        expect(swap.t).toBeGreaterThanOrEqual(0);
+        run(15);
+      }
+      if (phase === "pickup" || phase === "outbound") {
+        while (!lane.has && feed.time < 360) run(1);
+        run(15);
+        expect(lane.t).toBeGreaterThan(0);
+      }
+      if (phase === "outbound") {
+        run(60);
+        expect(amr.leg).toBe(0);
+      }
+      feed.params.set(`${IDS.amr}/parts_per_tote`, 30);
+      feed.params.set(`${IDS.amr}/mobile`, 0);
+      const before = structuredClone({ exchange: swap.t, lane, amr });
+      run(1200);
+      expect({ exchange: swap.t, lane, amr }).toEqual(before);
+      expect(sim.pack.count).toBe(0);
+      feed.params.set(`${IDS.amr}/mobile`, 1);
+      run(2700);
+      expect(amr.trips).toBe(1);
+      expect(amr.leg).toBe(-1);
+      expect(lane.has).toBe(false);
+      expect(sim.pack.count).toBe(0);
+    },
+  );
+
+  test("resync and reopen restore only an outstanding dispatch, even while suspended", () => {
+    const feed = new FakeFeed();
+    feed.set(IDS.packer, { good: 10 });
+    feed.members.set(`${IDS.amr}/committed_parts`, 10);
+    feed.members.set(`${IDS.amr}/dispatched_totes`, 1);
+    feed.members.set(`${IDS.amr}/pick_count`, 0);
+    feed.members.set(`${IDS.amr}/running`, 1);
+    const sim = make();
+    const run = (frames: number) => {
+      for (let i = 0; i < frames; i++) stepLine(sim, feed, 1 / 30, feed.time++ / 30, false);
+    };
+    run(75);
+    expect(sim.pack.lane.t).toBeGreaterThan(0);
+    resyncLine(sim);
+    feed.params.set(`${IDS.amr}/mobile`, 0);
+    run(1200);
+    expect(sim.pack.amr.trips).toBe(0);
+    feed.params.set(`${IDS.amr}/mobile`, 1);
+    run(1200);
+    expect(sim.pack.amr.trips).toBe(1);
+    feed.members.set(`${IDS.amr}/pick_count`, 1);
+    resyncLine(sim);
+    run(1200);
+    expect(sim.pack.amr.trips).toBe(0);
+    expect(sim.pack.lane.has).toBe(false);
+    feed.set(IDS.packer, { good: 0 });
+    feed.members.set(`${IDS.amr}/committed_parts`, 0);
+    run(1);
+    feed.set(IDS.packer, { good: 1 });
+    feed.members.set(`${IDS.amr}/committed_parts`, 10);
+    run(1200);
+    expect(sim.pack.amr.trips).toBe(0);
+  });
+
   test("capacity edits resize the backlog without cancelling the trip in progress", () => {
     const sim = make();
     const feed = new FakeFeed();
