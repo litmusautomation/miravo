@@ -135,6 +135,7 @@ async function evaluateMember(
     makeCtx({
       parameters: { ...defaults, ...parameters },
       memberValues: new Map(Object.entries(memberValues)),
+      previousProcessValues: new Map(Object.entries(memberValues)),
     }),
   );
   if (typeof value !== "number") throw new Error(`${member} produced ${String(value)}`);
@@ -183,6 +184,7 @@ describe("Heat substation: degree-day demand and energy-balance flow", () => {
           primary_supply_temp: supply,
           return_target_temp: 40,
           primary_flow: 5,
+          run_command: 1,
           secondary_supply_setpoint: 50,
           hx_approach_temp: 5,
         },
@@ -305,6 +307,33 @@ describe("Heat substation: pipe transport delay from a bound plant supply", () =
   }
   const crossing = (a: readonly number[], level: number): number =>
     a.findIndex((v, i) => i > 2400 && v > level) * 10;
+
+  for (const step of [1, 20]) {
+    test(`a small pipe conserves heat across multiple displaced cells per ${step}s step`, async () => {
+      const s = await createStack(
+        7,
+        step,
+        { pipe_flow_m3h: 1, pipe_delay_min: 0.5, design_load_kw: 5000 },
+        1,
+      );
+      const inventory = () => {
+        let sum = 0;
+        for (let i = 1; i <= 6; i++) sum += val(s, `supply_cell_${i}`) + val(s, `return_cell_${i}`);
+        return 1.163 * (0.5 / 360) * sum;
+      };
+      run(s, 1);
+      const start = inventory();
+      let charge = 0;
+      for (let i = 0; i < 300; i++) {
+        run(s, 1);
+        charge += (val(s, "pipe_charge_kw") * step) / 3600;
+        expect(val(s, "primary_supply_temp")).toBeWithin(90, 92.001);
+        expect(val(s, "network_return_temp")).toBeWithin(10, 92);
+      }
+      expect(val(s, "primary_flow")).toBeGreaterThan(20);
+      expect(charge).toBeCloseTo(inventory() - start, 7);
+    });
+  }
 
   test("primary supply follows the boiler step after pipe_delay_min plus the ~60 s pipe response", async () => {
     const delays: number[] = [];

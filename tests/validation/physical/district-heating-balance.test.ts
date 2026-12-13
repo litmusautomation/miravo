@@ -207,6 +207,27 @@ test("gas, boiler output, network extraction, customer meters and storage close 
   expect(errors).toEqual([]);
 });
 
+test("stopping customers passes already dispatched water without extracting heat", async () => {
+  const { runtime, scheduler, run, read, sum, store, errors } = await boot(11, 60);
+  run(1200);
+  scheduler.setTimeMultiplier(1);
+  expect(sum(SUBS, "heat_delivered_kw")).toBeGreaterThan(3000);
+  for (const id of SUBS) expect(invokeMethod(id, "Stop", {}, runtime).success).toBe(true);
+  for (let i = 0; i < 6; i++) {
+    const allocated = store("outflow_rate") * 3.6 - store("trunk_bypass_m3h");
+    if (i < 2) expect(allocated).toBeGreaterThan(20);
+    else expect(allocated).toBeCloseTo(0);
+    scheduler.tick();
+    expect(sum(SUBS, "primary_flow")).toBeCloseTo(allocated, 6);
+    expect(sum(SUBS, "heat_delivered_kw")).toBe(0);
+    for (const id of SUBS) {
+      if (read(id, "primary_flow") > 0)
+        expect(read(id, "primary_return_temp")).toBeCloseTo(read(id, "primary_supply_temp"), 6);
+    }
+  }
+  expect(errors).toEqual([]);
+});
+
 test("customer isolation unloads the boilers; lag stages pick up a failed lead", async () => {
   const { runtime, run, read, sum, store, errors } = await boot();
   run(2400);

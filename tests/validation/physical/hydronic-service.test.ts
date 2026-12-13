@@ -101,6 +101,10 @@ test("chiller limits duty by nameplate and measured flow, and requests circulati
   m.run(300);
   expect(m.read("cooling_load_kw")).toBeCloseTo(35);
   expect(m.read("cooling_service_pu")).toBeCloseTo(0.7);
+  m.set("flow_m3h", 72);
+  m.run(300);
+  expect(m.read("coolant_flow_rate")).toBeCloseTo(1200);
+  expect(m.read("load_delta_t")).toBeCloseTo(35 / (1.163 * 72), 3);
   m.set("flow_m3h", 3);
   m.run(300);
   expect(m.read("coolant_flow_rate")).toBeCloseTo(50);
