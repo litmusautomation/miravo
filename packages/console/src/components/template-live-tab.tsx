@@ -19,7 +19,6 @@ function TemplateLiveTab({
   readonly schemas: ReadonlyMap<string, ModelSchema>;
 }) {
   const navigate = useNavigate();
-  const floor = hasFloor(templateId);
   const { assets, lines, memberValues, assetDetails } = useEngineStore(
     useShallow((s) => ({
       assets: s.assets,
@@ -28,6 +27,7 @@ function TemplateLiveTab({
       assetDetails: s.assetDetails,
     })),
   );
+  const floor = hasFloor(templateId, assetIds, { assets, lines });
   const names = useMemo(
     () => new Map(assetDetails.filter((d) => d.name !== d.id).map((d) => [d.id, d.name])),
     [assetDetails],

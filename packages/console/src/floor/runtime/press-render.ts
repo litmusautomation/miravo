@@ -1,5 +1,4 @@
 import { cylinder, solidSvg, translateAlong } from "@/floor/kit/iso";
-import type { SmartFactoryIds } from "@/floor/layouts/smart-factory/assets";
 import { $, $$, nums, setAttr } from "./dom";
 import {
   chuteZ,
@@ -21,7 +20,7 @@ const DIE_PART = { x: -3.5, y: 10, w: 7, d: 10, r: 1 } as const;
 const DIE_Z = 24;
 
 export function createPressRender(
-  scene: FloorScene<SmartFactoryIds>,
+  scene: FloorScene<{ readonly press: string }>,
   state: PressCellState,
   shake: (assetId: string, amp: number, t: number) => void,
 ): PressRender {

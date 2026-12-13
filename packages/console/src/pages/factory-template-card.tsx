@@ -110,6 +110,7 @@ function FactoryTemplateCard({
   const { assets, engineState } = useEngineStore(
     useShallow((s) => ({ assets: s.assets, engineState: s.engineState })),
   );
+  const floor = useEngineStore((s) => hasFloor(template.templateId, template.assetIds, s));
   const catalogQuery = useQuery({
     queryKey: queryKeys.catalog.templates(),
     queryFn: () => fetchJSON<CatalogTemplate[]>("/catalog/templates", AdminRoutes.catalogTemplates),
@@ -198,7 +199,7 @@ function FactoryTemplateCard({
           <EyeIcon className="size-3.5" aria-hidden />
           Inspect
         </Button>
-        {hasFloor(template.templateId) && (
+        {floor && (
           <Link
             to={floorHref(template.templateId)}
             className={buttonVariants({ size: "sm", variant: "ghost" })}

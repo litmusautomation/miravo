@@ -1,11 +1,18 @@
-import type { EngineStateSnapshot, LoadedTemplate } from "@miravo/shared";
+import type { EngineStateSnapshot } from "@miravo/shared";
 import type { ComponentType } from "react";
 import type { Flow, PipeJoint } from "../geometry/pipes";
 import type { Kit } from "../kit/kit";
 import type { AssetStatus, Compose } from "../runtime";
 
-type LineSummary = NonNullable<EngineStateSnapshot["lines"]>[number];
+export type LineSummary = NonNullable<EngineStateSnapshot["lines"]>[number];
 type AssetSummary = EngineStateSnapshot["assets"][number];
+
+export function ownedLine(
+  lines: readonly LineSummary[] | undefined,
+  owned: ReadonlySet<string>,
+): LineSummary | undefined {
+  return lines?.find((l) => l.stations.some((st) => owned.has(st.id)));
+}
 
 interface FloorLayout<Ids> {
   readonly width: number;
@@ -29,7 +36,7 @@ interface FloorThing {
 }
 
 interface ResolveInput {
-  readonly template: Pick<LoadedTemplate, "assetIds">;
+  readonly template: { readonly assetIds: readonly string[] };
   readonly assets: readonly (Pick<AssetSummary, "id" | "model"> &
     Partial<Pick<AssetSummary, "browsePath">>)[];
   readonly line: LineSummary | undefined;

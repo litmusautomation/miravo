@@ -34,9 +34,9 @@ export interface BeltState extends BeltGeom {
 
 export function createBelt(
   geom: BeltGeom,
-  ids: { readonly wash: string; readonly test: string },
+  ids: { readonly wash?: string; readonly test: string },
 ): BeltState {
-  const station = geom.id === "wash" ? ids.wash : geom.id === "test" ? ids.test : null;
+  const station = geom.id === "wash" ? (ids.wash ?? null) : geom.id === "test" ? ids.test : null;
   return { ...geom, station, phase: 0, speed: 0, items: [], good: -1, scrap: -1, starved: 0 };
 }
 

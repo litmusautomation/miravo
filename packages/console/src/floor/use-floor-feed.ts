@@ -4,20 +4,13 @@ import { useMemo, useRef } from "react";
 import { AdminRoutes, fetchJSON } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
 import { useEngineStore } from "@/stores/engine-store";
+import { type LineSummary, ownedLine } from "./layouts/layout";
 import type { BufferReading, FloorFeed, StationReading } from "./runtime/feed";
 import { faultControlsOf, qualityFaultsOf } from "./runtime/status";
 
-type LineSummary = NonNullable<EngineStateSnapshot["lines"]>[number];
 type MemberValue = number | string | boolean;
 
 const STATE_POLL_MS = 1_500;
-
-function ownedLine(
-  lines: readonly LineSummary[] | undefined,
-  owned: ReadonlySet<string>,
-): LineSummary | undefined {
-  return lines?.find((l) => l.stations.some((st) => owned.has(st.id)));
-}
 
 /**
  * The floor's line, station counts and buffer levels together from one engine tick (every

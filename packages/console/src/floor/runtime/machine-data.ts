@@ -1,14 +1,17 @@
-import type { SmartFactoryIds } from "@/floor/layouts/smart-factory/assets";
-import { $, $$, setAttr } from "./dom";
+import { $$, setAttr } from "./dom";
+import { assetOf } from "./drivers/driver";
 import type { FloorScene } from "./scene";
 
 interface MachineData {
   draw(): void;
 }
 
-export function createMachineData(scene: FloorScene<SmartFactoryIds>): MachineData {
-  const { svg, feed, ids } = scene;
-  const cncWork = $(svg, '[data-work="cnc"]');
+export function createMachineData(scene: FloorScene): MachineData {
+  const { svg, feed } = scene;
+  const cncs = $$(svg, '[data-work="cnc"]').map((el) => ({
+    el,
+    id: assetOf(el),
+  }));
 
   return {
     draw() {
@@ -16,7 +19,8 @@ export function createMachineData(scene: FloorScene<SmartFactoryIds>): MachineDa
         for (const s of $$(svg, `[data-slot^="b${i}:"]`))
           setAttr(s, "data-on", +(s.dataset.slot?.split(":")[1] ?? 0) < b.level ? "" : null);
       });
-      setAttr(cncWork, "data-on", feed.station(ids.cnc)?.state === "running" ? "" : null);
+      for (const { el, id } of cncs)
+        setAttr(el, "data-on", feed.station(id)?.state === "running" ? "" : null);
     },
   };
 }
