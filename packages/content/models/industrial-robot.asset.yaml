@@ -140,7 +140,8 @@ members:
       type: expression
       expression: >-
         run_command * ((1 - $param.mobile) * clamp(max(-$port.cycle_length_s, $port.cycle_length_s), 0, 1)
-        + $param.mobile * clamp(max(-$port.packed_parts, floor($port.packed_parts / $param.parts_per_tote) - $prev.pick_count), 0, 1))
+        + $param.mobile * clamp(max(-$port.packed_parts, clamp(1 + $port.packed_parts - $prev.packed_total, 0, 1)
+        * ($prev.dispatched_totes - $prev.pick_count + floor(($port.packed_parts - $prev.committed_parts) / $param.parts_per_tote))), 0, 1))
 
   motion_enabled:
     kind: variable
@@ -473,7 +474,7 @@ members:
       expression: >-
         clamp(1 + packed_total - $prev.packed_total, 0, 1)
         * min($prev.motion_cycles + (moving_seconds - $prev.moving_seconds) / $param.nominal_cycle_s,
-        max($prev.pick_count, floor(packed_total / $param.parts_per_tote),
+        max($prev.dispatched_totes + floor((packed_total - $prev.committed_parts) / $param.parts_per_tote),
         moving_seconds * max(1 - $param.mobile, -$port.packed_parts)))
 
   pick_count:
@@ -558,6 +559,30 @@ members:
     generator:
       type: expression
       expression: "grip_request * max(running, clamp($port.cycle_length_s, 0, 1))"
+
+  # A fractional trip already owns its tote. Round up with the same tolerance as pick_count.
+  dispatched_totes:
+    kind: variable
+    data_type: UInt32
+    access: read
+    unit: count
+    default: 0
+    generator:
+      type: expression
+      expression: >-
+        $param.mobile * clamp(1 + $port.packed_parts, 0, 1) * -floor(0.000000001 - motion_cycles)
+
+  committed_parts:
+    kind: variable
+    data_type: UInt32
+    access: read
+    unit: count
+    default: 0
+    generator:
+      type: expression
+      expression: >-
+        clamp(1 + packed_total - $prev.packed_total, 0, 1)
+        * ($prev.committed_parts + (dispatched_totes - $prev.dispatched_totes) * $param.parts_per_tote)
 
 lifecycle:
   running_member: running

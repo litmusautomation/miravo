@@ -177,6 +177,53 @@ test.each([
   expect(amr.read("running")).toBe(false);
 });
 
+test.each([5, 30])("a parked AMR needs %i new parts after a capacity edit", async (capacity) => {
+  const amr = await machine(
+    "industrial-robot",
+    { packed_parts: 20 },
+    { mobile: 1, nominal_cycle_s: 2 },
+  );
+  amr.tick(6);
+  expect(amr.read("pick_count")).toBe(2);
+  amr.parameter("parts_per_tote", capacity);
+  amr.tick(5);
+  expect(amr.read("pick_count")).toBe(2);
+  expect(amr.read("running")).toBe(false);
+  amr.set("packed_parts", 20 + capacity - 1);
+  amr.tick(4);
+  expect(amr.read("running")).toBe(false);
+  amr.set("packed_parts", 20 + capacity);
+  amr.tick(4);
+  expect(amr.read("pick_count")).toBe(3);
+  expect(amr.read("running")).toBe(false);
+});
+
+test("capacity edits keep loads in transit and resize only the waiting backlog", async () => {
+  const amr = await machine(
+    "industrial-robot",
+    { packed_parts: 59 },
+    { mobile: 1, nominal_cycle_s: 3 },
+    7000,
+  );
+  amr.tick();
+  expect(amr.read("pick_count")).toBe(2);
+  expect(amr.read("dispatched_totes")).toBe(3);
+  expect(amr.read("committed_parts")).toBe(30);
+  amr.parameter("parts_per_tote", 12);
+  amr.tick();
+  expect(amr.read("motion_cycles")).toBeCloseTo(14 / 3);
+  expect(amr.read("committed_parts")).toBe(54);
+  amr.parameter("parts_per_tote", 30);
+  amr.tick(2);
+  expect(amr.read("pick_count")).toBe(5);
+  expect(amr.read("running")).toBe(false);
+  amr.parameter("parts_per_tote", 5);
+  amr.tick(2);
+  expect(amr.read("pick_count")).toBe(6);
+  expect(amr.read("committed_parts")).toBe(59);
+  expect(amr.read("running")).toBe(false);
+});
+
 test("a long step carries travel into a waiting tote and leaves standalone patrols uncapped", async () => {
   const params = { mobile: 1, nominal_cycle_s: 3 };
   const amr = await machine("industrial-robot", { packed_parts: 20 }, params, 4000);
@@ -206,6 +253,8 @@ test("a new run discards delivered totes and partial trip time without resetting
   expect(amr.read("pick_count")).toBe(0);
   expect(amr.read("running")).toBe(false);
   expect(amr.read("battery_soc_pct")).toBeLessThanOrEqual(soc);
+  expect(amr.read("dispatched_totes")).toBe(0);
+  expect(amr.read("committed_parts")).toBe(0);
   amr.set("packed_parts", 10);
   amr.tick(16);
   expect(amr.read("running")).toBe(true);
