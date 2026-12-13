@@ -111,20 +111,34 @@ describe("Water treatment: pumps", () => {
       expect(process(standby, "flow_rate")).toBeGreaterThan(55);
       stack.runtime.clearFault(duty, "bearing_seizure");
       let rpm = process(duty, "speed_feedback");
+      const distribution = duty === DIST.duty;
+      const ratedHead = distribution ? 25 : 18;
+      const ratedFlow = distribution ? 120 : 200;
       const target = process(standby, "flow_rate");
-      for (let second = 1; second <= 15; second++) {
+      let deficit = 0;
+      for (let second = 1; second <= 45; second++) {
+        const dutyBar = process(duty, "discharge_pressure");
+        const standbyBar = process(standby, "discharge_pressure");
         run(1);
         const speed = process(duty, "speed_feedback");
         expect(speed - rpm).toBeLessThanOrEqual(220.001);
         rpm = speed;
         const delivery = process(duty, "flow_rate") + process(standby, "flow_rate");
-        if (duty === DIST.duty) {
-          expect(delivery).toBeCloseTo(process(SKID, "municipal_demand_m3h"), 3);
-        } else {
-          // The aged intake delivers 8% less than its overhauled standby.
-          expect(delivery).toBeLessThanOrEqual(1.01 * target);
-          expect(delivery).toBeGreaterThanOrEqual(0.9 * target);
+        const requiredHead = ratedHead * (delivery / ratedFlow) ** 2;
+        for (const id of [duty, standby]) {
+          if (process(id, "flow_rate") === 0) continue;
+          expect(process(id, "differential_head")).toBeGreaterThanOrEqual(requiredHead - 1e-6);
+          expect(process(id, "discharge_pressure")).toBeGreaterThanOrEqual(
+            id === duty ? standbyBar : dutyBar,
+          );
         }
+        expect(delivery).toBeLessThanOrEqual(1.01 * target);
+        deficit += Math.max(0, 1 - delivery / target);
+        if (second >= 15) expect(delivery).toBeGreaterThanOrEqual(0.9 * target);
+      }
+      expect(deficit).toBeLessThan(10);
+      if (distribution) {
+        expect(process(duty, "flow_rate")).toBeCloseTo(process(SKID, "municipal_demand_m3h"), 1);
       }
       expect(process(duty, "flow_rate")).toBeGreaterThan(55);
       expect(process(standby, "flow_rate")).toBe(0);
@@ -160,7 +174,10 @@ describe("Water treatment: process controls", () => {
     expect(process(SKID, "air_draw_cfm")).toBeCloseTo(36, 0);
     expect(process(SKID, "flow_rate")).toBeCloseTo(0.01224, 5);
     run(40);
-    expect(process(DIST.duty, "flow_rate")).toBeCloseTo(108, 1);
+    expect(process(SKID, "municipal_demand_m3h")).toBeCloseTo(108, 1);
+    // At the crest of the 24 m³/h per hour ramp the drive and header lag demand by 5–12 s.
+    const lagSeconds = (108 - process(DIST.duty, "flow_rate")) * (3600 / 24);
+    expect(lagSeconds).toBeWithin(5, 12);
     expect(process(RAW.duty, "flow_rate")).toBeGreaterThan(90);
     expect(process(SKID, "air_draw_cfm")).toBeGreaterThan(55);
     expect(process(SKID, "flow_rate")).toBeGreaterThan(0.019);

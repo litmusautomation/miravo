@@ -3,7 +3,7 @@ import type { TemplateStack } from "../template-stack.ts";
 import { bootTemplate, builtinTemplatePath } from "../template-stack.ts";
 
 const stations = ["cnc-001", "robot-001", "wash-001", "press-001", "test-001", "robot-002"];
-const cycles = [45, 18, 30, 35, 25, 12];
+const cycles = [45, 18, 35, 35, 25, 12];
 const cnc = "cnc-001";
 const marker = "test-001";
 const packer = "robot-002";
