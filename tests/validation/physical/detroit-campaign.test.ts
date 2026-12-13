@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { campaign } from "../../../examples/miravo-litmus-edge-dfd/scripts/campaign.ts";
 import { Ledger } from "../../../examples/miravo-litmus-edge-dfd/scripts/campaign-ledger.ts";
+import { Recovery } from "../../../examples/miravo-litmus-edge-dfd/scripts/campaign-trace.ts";
 import { recordingSchema } from "../../../examples/miravo-litmus-edge-dfd/scripts/evidence.ts";
 
 test("paired Detroit recordings isolate pressure loss and recovery without exposing the commands or private dimensions", async () => {
@@ -33,6 +34,17 @@ test("paired Detroit recordings isolate pressure loss and recovery without expos
         events.filter((e) => e.station === "robot-pack" && e.disposition === "good"),
       ).toHaveLength(report.shipped);
       expect(events.some((e) => typeof e.trueDimensionMm === "number")).toBe(true);
+      if (report.scenario === "leak") {
+        const recovery = report.recovery;
+        if (!recovery?.restoredAt || !recovery.clearedAt)
+          throw new Error("Missing air or press recovery.");
+        const recovered = events.filter((e) => e.serialSeq === recovery.recoveredSerial);
+        const handoff = recovered.find((e) => e.station === "press-op40")?.step.handedOff;
+        expect(handoff).toBeGreaterThan(recovery.restoredAt);
+        expect(handoff).toBeGreaterThanOrEqual(recovery.clearedAt);
+        expect(recovered.at(-1)?.station).toBe("robot-pack");
+        expect(recovered.at(-1)?.step.handedOff).toBe(recovery.resumedAt);
+      }
       const day = await Bun.file(join(dir, "day-1.json")).json();
       expect(day.utilities.kWh.sampled).toBeGreaterThan(1);
       expect(day.utilities.driveMeterKWh).toBeCloseTo(day.utilities.kWh.driveOutput, 4);
@@ -65,14 +77,54 @@ test("paired Detroit recordings isolate pressure loss and recovery without expos
   }
 }, 15000);
 
-test("scrap closes a blank once and a skipped stage cannot be booked as a reject", () => {
-  const ledger = new Ledger();
+test("a pre-pack minor stop leaves matched observations even when the leak delays the first pack", async () => {
+  const root = await mkdtemp(join(tmpdir(), "detroit-delay-"));
+  try {
+    const [control, leak] = await campaign([
+      "--out",
+      join(root, "pair"),
+      "--pair",
+      "--seed",
+      "266",
+    ]);
+    if (!control || !leak) throw new Error("Produce both matched reports.");
+    expect(control.firstPackSeconds).toBeGreaterThan(250);
+    expect(leak.firstPackSeconds).toBeGreaterThan(control.firstPackSeconds);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}, 15000);
+
+test("draining downstream WIP after recharge does not prove a press restart", () => {
+  const recovery = new Recovery();
+  recovery.sample(false, 260, 6);
+  recovery.sample(true, 280, 3);
+  recovery.sample(true, 510, 7);
+  recovery.shipped(2, 245, 520);
+  expect(() => recovery.verify(true)).toThrow("air response");
+  recovery.sample(false, 530, 7);
+  recovery.shipped(3, 272, 540);
+  expect(() => recovery.verify(true)).toThrow("air response");
+  recovery.shipped(4, 541, 582);
+  recovery.verify(true);
+  expect(recovery.recoveredSerial).toBe(4);
+  recovery.sample(true, 600, 7);
+  expect(() => recovery.verify(true)).toThrow("air response");
+});
+
+function blank(started: number, finished: number) {
+  const ledger = new Ledger(["day", "swing", "night"]);
   const station = "cnc-op10";
+  const second = Math.ceil(started);
   ledger.start(
-    (_, key) => (key === "stock_remaining" ? 0 : 1),
+    (_, key) => {
+      if (key === "stock_remaining") return 0;
+      if (key === "cycle_progress") return (second - started) / 45;
+      if (key === "cycle_length_s") return 45;
+      return 1;
+    },
     (_, key) => (key === "serial_id" ? "run:1" : "run"),
-    1,
-    "day",
+    second,
   );
   const event = {
     flow: "detroit",
@@ -85,8 +137,26 @@ test("scrap closes a blank once and a skipped stage cannot be booked as a reject
     productCode: "run",
     productId: 1,
     disposition: "scrap",
-    history: [{ station, started: 0, finished: 45, handedOff: null, disposition: "scrap" }],
+    history: [{ station, started, finished, handedOff: null, disposition: "scrap" }],
   } as const;
+  return { ledger, event };
+}
+
+test("14:00 owns exact starts and scrap but not fractional events before the boundary", () => {
+  for (const [time, shift] of [
+    [28799.875, "day"],
+    [28800, "swing"],
+  ] as const) {
+    const start = blank(time, time + 45);
+    expect(start.ledger.total.report().byShift[shift]?.attempted).toBe(1);
+    const { ledger, event } = blank(time - 45, time);
+    ledger.complete(event, 28800);
+    expect(ledger.total.report().byShift[shift]?.scrap).toBe(1);
+  }
+});
+
+test("scrap closes a blank once and a skipped stage cannot be booked as a reject", () => {
+  const { ledger, event } = blank(1, 45);
   expect(() =>
     ledger.complete(
       {
@@ -95,11 +165,10 @@ test("scrap closes a blank once and a skipped stage cannot be booked as a reject
         history: [{ ...event.history[0], station: "robot-pack" }],
       },
       45,
-      "day",
     ),
   ).toThrow("out-of-order");
-  ledger.complete(event, 45, "day");
+  ledger.complete(event, 45);
   expect(ledger.total.report()).toMatchObject({ attempted: 1, scrap: 1, shipped: 0 });
-  expect(() => ledger.complete(event, 45, "day")).toThrow("duplicate");
+  expect(() => ledger.complete(event, 45)).toThrow("duplicate");
   expect(() => ledger.reconcile(() => 0, [], 45)).toThrow("physical counters");
 });

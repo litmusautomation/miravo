@@ -20,7 +20,7 @@ export class Utilities {
   ) {
     this.meter = openingMeter;
     const gen = engine.graph.getNode(supply);
-    this.grid = gen?.parameters["site_standby"] === 1;
+    this.grid = gen?.memberDefs.has("grid_kw") ?? false;
     this.essentialKw = this.grid ? Number(gen?.parameters["essential_kw"]) : 0;
   }
 

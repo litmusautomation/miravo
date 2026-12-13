@@ -84,7 +84,7 @@ async function run(options: Options) {
   const { seconds, out, scenario } = options;
   const { engine, errors, seed, digest, shifts } = await boot(options.seed);
   const { graph, runtime, scheduler } = engine;
-  const ledger = new Ledger();
+  const ledger = new Ledger(shifts);
   const recovery = new Recovery();
   const read = (id: string, key: string) => {
     const value = graph.getNode(id)?.members.get(key)?.value;
@@ -103,13 +103,17 @@ async function run(options: Options) {
   let peakHeapBytes = 0;
   let trace: Awaited<ReturnType<typeof makeTrace>> | undefined;
   let second = 0;
-  let shift = "";
   const dir = join(out, "private", scenario ?? "campaign");
   await mkdir(dir, { recursive: true });
   const serials = Bun.file(join(dir, "serials.jsonl")).writer();
   engine.bus.on("flow:serial", (event) => {
-    ledger.complete(event, second, shift);
+    ledger.complete(event, second);
     const { history, ...part } = event;
+    if (scenario && event.station === "robot-pack" && event.disposition === "good") {
+      const press = history.find((step) => step.station === "press-op40")?.handedOff;
+      const packed = history.at(-1)?.handedOff;
+      if (press && packed) recovery.shipped(event.serialSeq, press, packed);
+    }
     serials.write(
       `${JSON.stringify({ sequence: ledger.completions, ...part, step: history.at(-1), trueDimensionMm: event.trueDimensionMm })}\n`,
     );
@@ -118,7 +122,6 @@ async function run(options: Options) {
   const days = [];
   try {
     for (second = 1; second <= seconds; second++) {
-      shift = shifts[Math.floor(((second - 1) % daySeconds) / 28800)] ?? "";
       if (
         scenario === "leak" &&
         second === intervention + 1 &&
@@ -130,7 +133,7 @@ async function run(options: Options) {
       for (const id of ids)
         if (scheduler.isQuarantined(id))
           throw new Error(`Resolve the ${id} quarantine before continuing.`);
-      ledger.start(read, text, second, shift);
+      ledger.start(read, text, second);
       const line = runtime.lines.summary()[0];
       if (line?.line !== "detroit") throw new Error("Restore the Detroit serial flow.");
       ledger.reconcile(read, line.buffers, second);
@@ -138,7 +141,9 @@ async function run(options: Options) {
       if (scenario) {
         trace ??= await makeTrace(ledger.runId);
         trace.sample(engine, second);
-        recovery.sample(engine, second, pressure, read("robot-pack", "good_count"));
+        const press = graph.getNode("press-op40");
+        if (!press) throw new Error("Restore the Detroit press before checking recovery.");
+        recovery.sample(press.activeFaults.has("air_pressure_loss"), second, pressure);
       }
       if (second % 600 === 0 || second === seconds)
         peakHeapBytes = Math.max(peakHeapBytes, process.memoryUsage().heapUsed);
@@ -177,7 +182,14 @@ async function run(options: Options) {
   if (!firstPackSeconds)
     throw new Error("Investigate missing packed parts before accepting this campaign.");
   if (scenario) recovery.verify(scenario === "leak");
-  if (trace) await Bun.write(join(out, `${ledger.runId}.json`), JSON.stringify(trace.finish()));
+  const recording = trace?.finish();
+  let baselineSha256: string | undefined;
+  if (recording) {
+    const through = new Date(Date.parse(start) + intervention * 1000).toISOString();
+    const baseline = recording.observations.filter((sample) => sample.observedAt <= through);
+    baselineSha256 = new Bun.CryptoHasher("sha256").update(JSON.stringify(baseline)).digest("hex");
+    await Bun.write(join(out, `${ledger.runId}.json`), JSON.stringify(recording));
+  }
   const report = {
     version: 1,
     runId: ledger.runId,
@@ -201,6 +213,7 @@ async function run(options: Options) {
     days,
     ...(scenario && {
       scenario,
+      baselineSha256,
       interventionAt: scenario === "leak" ? intervention : null,
       recovery,
     }),
@@ -240,7 +253,11 @@ export async function campaign(args: string[]) {
   if (!pair) return [await run(options)];
   const control = await run({ ...options, scenario: "control" });
   const leak = await run({ ...options, scenario: "leak" });
-  if (control.firstPackSeconds !== leak.firstPackSeconds || control.shipped <= leak.shipped)
+  if (
+    !control.baselineSha256 ||
+    control.baselineSha256 !== leak.baselineSha256 ||
+    control.shipped <= leak.shipped
+  )
     throw new Error("Check pre-intervention alignment and lost output in the paired reports.");
   return [control, leak];
 }

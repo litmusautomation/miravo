@@ -57,12 +57,15 @@ export class Ledger {
   firstScrap: SerialCompletion | undefined;
   runId = "";
 
-  start(
-    read: ReadNumber,
-    text: (asset: string, signal: string) => string,
-    second: number,
-    shift: string,
-  ) {
+  constructor(readonly shifts: readonly string[]) {}
+
+  shiftAt(time: number) {
+    const shift = this.shifts[Math.floor((time % 86400) / 28800)];
+    if (!shift) throw new Error(`Check the Detroit shift calendar at ${time}s.`);
+    return shift;
+  }
+
+  start(read: ReadNumber, text: (asset: string, signal: string) => string, second: number) {
     const source = "cnc-op10";
     const seq = read(source, "stock_consumed");
     const remaining = read(source, "stock_remaining");
@@ -84,11 +87,13 @@ export class Ledger {
       throw new Error(`Check source sequence ${seq} and stock consumption at ${second}s.`);
     this.attempted = seq;
     this.active.set(seq, { id, recipe, lot, started: second - 1 });
+    const elapsed = read(source, "cycle_progress") * read(source, "cycle_length_s");
+    const shift = this.shiftAt(Math.max(second - 1, second - elapsed));
     this.total.add("attempted", recipe, shift);
     this.daily.add("attempted", recipe, shift);
   }
 
-  complete(event: SerialCompletion, second: number, shift: string) {
+  complete(event: SerialCompletion, second: number) {
     const { station, serialSeq, history, disposition } = event;
     const blank = this.active.get(serialSeq);
     const step = history.at(-1);
@@ -128,6 +133,7 @@ export class Ledger {
     const kind = disposition === "good" ? "shipped" : "scrap";
     if (kind === "shipped") this.firstPack ??= event;
     else this.firstScrap ??= event;
+    const shift = this.shiftAt(step.handedOff ?? step.finished);
     this.total.add(kind, blank.recipe, shift);
     this.daily.add(kind, blank.recipe, shift);
     this.active.delete(serialSeq);

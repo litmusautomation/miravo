@@ -59,16 +59,29 @@ export class Recovery {
   stoppedAt: number | null = null;
   restoredAt: number | null = null;
   resumedAt: number | null = null;
-  packedAtRestoration = 0;
-  sample(engine: Engine, second: number, pressure: number, packed: number) {
-    const press = engine.graph.getNode("press-op40");
+  clearedAt: number | null = null;
+  recoveredSerial: number | null = null;
+  sample(pressFault: boolean, second: number, pressure: number) {
     if (pressure < 6.5) this.lowAt ??= second;
-    if (press?.activeFaults.has("air_pressure_loss")) this.stoppedAt ??= second;
-    if (this.stoppedAt && pressure >= 6.5 && !this.restoredAt) {
-      this.restoredAt = second;
-      this.packedAtRestoration = packed;
-    }
-    if (this.restoredAt && packed > this.packedAtRestoration) this.resumedAt ??= second;
+    if (pressFault) {
+      this.stoppedAt ??= second;
+      this.clearedAt = null;
+      this.resumedAt = null;
+      this.recoveredSerial = null;
+    } else if (this.stoppedAt) this.clearedAt ??= second;
+    if (this.stoppedAt && pressure >= 6.5) this.restoredAt ??= second;
+  }
+  shipped(serial: number, pressHandoff: number, packedAt: number) {
+    if (
+      this.resumedAt ||
+      !this.restoredAt ||
+      !this.clearedAt ||
+      pressHandoff <= this.restoredAt ||
+      pressHandoff < this.clearedAt
+    )
+      return;
+    this.resumedAt = packedAt;
+    this.recoveredSerial = serial;
   }
   verify(leak: boolean) {
     if (
@@ -80,6 +93,7 @@ export class Recovery {
             this.stoppedAt > this.lowAt &&
             this.restoredAt &&
             this.restoredAt > this.stoppedAt &&
+            this.clearedAt &&
             this.resumedAt
           )
         : this.lowAt || this.stoppedAt
