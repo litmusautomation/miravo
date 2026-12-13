@@ -41,7 +41,7 @@ Sélectionnez une machine pour suivre ses valeurs et tester des pannes dans **In
 
 Faites glisser la vue pour la déplacer. Pincez ou faites défiler en maintenant Ctrl ou Commande pour zoomer. Lorsque la vue a le focus, utilisez les flèches pour la déplacer et `+` ou `-` pour zoomer. Appuyez sur Tab pour atteindre les machines, utilisez les flèches pour passer de l'une à l'autre et appuyez sur Entrée pour en sélectionner une. Échap annule la sélection.
 
-Dans Smart Factory, chaque bac contient dix pièces bonnes. La voie de sortie attend que le robot mobile se déplace. Pour retracer une pièce, lisez `last_serial_history` sur `robot-002` plutôt que de compter les pièces animées.
+Dans Smart Factory, chaque bac contient dix pièces bonnes. La voie de sortie attend que le robot mobile se déplace. Pour la dernière pièce emballée, lisez `last_serial_history` sur `robot-002`. Pour enregistrer chaque pièce, consultez le [suivi des pièces](/fr/docs/core/production-lines#piece-tracking).
 
 **Inspector** affiche les mesures du fluide ou de l'énergie configurés sur le compteur, ainsi que les débits, fuites et débordements des cuves. Pour les cuves avec `metered: 1`, pilotez les équipements raccordés. L'atelier masque `StartFill`, `StopFill` et `SetOutletValvePosition`. Miravo refuse les écritures sur `fill_command` et `outlet_valve_position`, même par une méthode. Pour un convoyeur avec `station_mode: 1`, utilisez `run_command` au lieu d'écrire dans `speed_setpoint`.
 

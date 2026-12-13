@@ -305,16 +305,23 @@ describe("Litmus demo le-template.json addresses", () => {
     const compose = parseYAML(await Bun.file(join(DEMO_DIR, "docker-compose.yml")).text()) as {
       services: {
         miravo: {
-          build: string;
-          pull_policy: string;
+          extends: { file: string; service: string };
           environment: Record<string, string>;
           networks: Record<string, { aliases: string[] }>;
         };
       };
     };
-    const { build, pull_policy, environment, networks } = compose.services.miravo;
-    expect(resolve(DEMO_DIR, build)).toBe(resolve(import.meta.dir, "../../../../.."));
-    expect(pull_policy).toMatch(/^(build|\$\{\w+:-build\})$/);
+    const { extends: source, environment, networks } = compose.services.miravo;
+    const images = parseYAML(await Bun.file(join(DEMO_DIR, source.file)).text()) as {
+      services: { miravo: { build: string; pull_policy: string }; "miravo-prebuilt": object };
+    };
+    expect(source.service).toBe(`miravo\${MIRAVO_IMAGE:+-prebuilt}`);
+    expect(compose.services.miravo).not.toHaveProperty("build");
+    expect(resolve(DEMO_DIR, images.services.miravo.build)).toBe(
+      resolve(import.meta.dir, "../../../../.."),
+    );
+    expect(images.services.miravo.pull_policy).toBe("build");
+    expect(images.services["miravo-prebuilt"]).not.toHaveProperty("build");
     const desired = await planSite(TEMPLATE_ID, environment["LE_SOURCE_HOSTNAME"] ?? "");
     const planned = new Map(desired.devices.map((d) => [d.assetId, d]));
     const ids = new Set<string>();

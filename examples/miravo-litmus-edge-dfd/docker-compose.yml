@@ -20,8 +20,9 @@ services:
   # -------------------------------------------------------------------------
   miravo:
     image: ${MIRAVO_IMAGE:-miravo-detroit:${MIRAVO_VERSION:-0.17.0}-local}
-    build: ../..
-    pull_policy: ${MIRAVO_PULL_POLICY:-build}
+    extends:
+      file: compose-images.yml
+      service: miravo${MIRAVO_IMAGE:+-prebuilt}
     container_name: miravo
     hostname: miravo
     init: true

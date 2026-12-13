@@ -205,7 +205,7 @@ With `serials: { pieces_per_lot: 500 }` on a flow, the source starts 500 pieces 
 
 - `serial_id` and `serial_seq` identify the current piece. When idle with no piece, they read `""` and `0`.
 - `last_serial_id`, `last_serial_seq`, `last_serial_lot_id`, `last_serial_lot_seq`, `last_serial_product_code` and `last_serial_product_id` describe the last successful handoff. Scrap never replaces it.
-- `last_serial_history` is a JSON string. At packing it lists every step from machining onward, including `station`, `started`, `finished`, `disposition` and `handedOff`. Capture each change if you need more than the latest handoff.
+- `last_serial_history` is a JSON string. At packing it lists every step from machining onward, including `station`, `started`, `finished`, `disposition` and `handedOff`. If a station hands off several pieces in one tick, the published snapshot shows only the last one. To record every outcome, including scrap, subscribe to `flow:serial` on the in-process engine bus.
 
 The station still publishes piece counts (`good_count`, `scrap_count`), cycle times and state durations for OEE. Existing lines and flows without `serials` do not gain serial members.
 

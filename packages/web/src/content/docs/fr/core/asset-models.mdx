@@ -205,7 +205,7 @@ Avec `serials: { pieces_per_lot: 500 }` sur un flux, la source lance 500 pièces
 
 - `serial_id` et `serial_seq` identifient la pièce en cours. Sans pièce, ils valent `""` et `0`.
 - `last_serial_id`, `last_serial_seq`, `last_serial_lot_id`, `last_serial_lot_seq`, `last_serial_product_code` et `last_serial_product_id` décrivent le dernier transfert réussi. Un rebut ne le remplace pas.
-- `last_serial_history` est une chaîne JSON. À l'emballage, elle énumère toutes les étapes depuis l'usinage avec `station`, `started`, `finished`, `disposition` et `handedOff`. Enregistrez chaque changement pour conserver plus que le dernier transfert.
+- `last_serial_history` est une chaîne JSON. À l'emballage, elle énumère toutes les étapes depuis l'usinage avec `station`, `started`, `finished`, `disposition` et `handedOff`. Si une station transfère plusieurs pièces pendant un même tick, l'instantané publié ne montre que la dernière. Pour enregistrer chaque résultat, rebuts compris, abonnez-vous à `flow:serial` sur le bus interne du moteur.
 
 La station publie toujours les compteurs de pièces (`good_count`, `scrap_count`), les temps de cycle et les durées par état pour l'OEE. Les lignes et flux existants sans `serials` ne reçoivent pas de membres de suivi par numéro de série.
 
