@@ -278,6 +278,7 @@ members:
   # duty pump having tripped (an active fault and no speed). A duty unit with nothing bound follows
   # speed_command exactly.
   speed_reference:
+    default: 0
     kind: variable
     data_type: Double
     access: read
@@ -301,6 +302,7 @@ members:
           max: 3600
 
   speed_feedback:
+    default: 0
     kind: variable
     data_type: Double
     access: read
@@ -309,12 +311,19 @@ members:
     generator:
       type: slew-rate-limiter
       rate_up: 220
-      rate_down: 320
+      rate_down: 220
       initial_value: "min(1200, $param.rated_rpm) * (1 - $param.standby_unit) * (1 - $param.flow_follow) * (1 - $param.drive_follow)"
       min: 0
       max: 3600
       input:
-        member: speed_reference
+        generator:
+          type: expression
+          # Standby sees the duty reset one step later. Match that delay on rising duty demand.
+          # Cut out below 51 rpm and require 75 rpm to restart.
+          expression: >-
+            (speed_reference - $param.flow_follow * (1 - $param.standby_unit) *
+            max(0, speed_reference - $prev.speed_reference)) *
+            min(1, floor(max(speed_reference / 75, min(speed_reference, $prev.speed_feedback) / 51)))
 
   running:
     kind: variable
@@ -446,28 +455,26 @@ members:
           type: weighted-sum
           bias: 0
           terms:
-            - weight: "$param.motor_power_kw"
+            - weight: 1.0
               input:
                 generator:
-                  type: correlated
-                  source: speed_feedback
-                  factor: 0.0008
-                  offset: 0
-            - weight: 0.03
-              input:
-                member: flow_rate
-            - weight: 1.0
+                  type: expression
+                  expression: "max(0.25 * $param.motor_power_kw, 0.0008 * $param.motor_power_kw * speed_feedback + 0.03 * flow_rate)"
+            - weight: "$param.motor_power_kw"
               input:
                 generator:
                   type: mean-reverting-noise
                   mean: 0
                   tau: 180
-                  sigma: 0.4
+                  sigma: 0.02
+                  min: -0.06
+                  max: 0.06
           min: 0
           max: 60
     observation_effects:
       - type: white_noise
         strength: 0.002
+        scale: 10
 
   runtime_hours:
     kind: variable
@@ -478,14 +485,19 @@ members:
     generator:
       type: integrator
       initial_value: 0
-      gain: 0.00000015873
+      gain: 0.0002777777777777778
       bias_rate: 0
       min: 0
       max: 200000
       wrap: false
       wrap_at: null
       input:
-        member: speed_feedback
+        generator:
+          type: gate
+          enabled_member: running
+          disabled_value: 0
+          input:
+            generator: { type: expression, expression: "1" }
 
   # Condition and performance
   vibration_baseline:
@@ -822,5 +834,5 @@ faults:
         vibration_radial: { multiplier: 1.3 }
         bearing_temperature: { offset: 5 }
     effects:
-      speed_feedback: { multiplier: 0, onset_s: 20 }
+      speed_reference: { multiplier: 0, onset_s: 20 }
       bearing_temperature: { offset: 25 }

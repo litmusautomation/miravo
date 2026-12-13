@@ -42,6 +42,32 @@ describe("Water treatment: pumps", () => {
     expect(stack.errors).toEqual([]);
   });
 
+  test("sludge drive draws current and counts elapsed hours only while running", async () => {
+    const { stack, run, process } = await boot(30);
+    run(20);
+    const hours = () => process(SLUDGE, "runtime_hours");
+    const start = hours();
+    for (let tick = 0; tick < 120; tick++) {
+      run(1);
+      expect(process(SLUDGE, "flow_rate")).toBeGreaterThan(1);
+      expect(process(SLUDGE, "motor_current")).toBeGreaterThan(0);
+      expect(stack.read(SLUDGE, "motor_current")).toBeGreaterThan(0);
+    }
+    expect(hours() - start).toBeCloseTo(1, 6);
+    stack.runtime.triggerFault(SLUDGE, "bearing_seizure");
+    run(1);
+    const stopped = hours();
+    run(2);
+    expect(process(SLUDGE, "motor_current")).toBe(0);
+    expect(process(SLUDGE, "flow_rate")).toBe(0);
+    expect(hours()).toBe(stopped);
+    stack.runtime.clearFault(SLUDGE, "bearing_seizure");
+    run(2);
+    expect(process(SLUDGE, "flow_rate")).toBeGreaterThan(1);
+    expect(hours()).toBeGreaterThan(stopped);
+    expect(stack.errors).toEqual([]);
+  });
+
   test("loss of both intake pumps exhausts finite storage and stops treatment until refill", async () => {
     const { stack, run, process } = await boot(30);
     run(20);
@@ -58,6 +84,8 @@ describe("Water treatment: pumps", () => {
       expect(process(id, "inflow_rate")).toBeCloseTo(0, 9);
     }
     for (const id of [SKID, SLUDGE, DIST.duty]) expect(process(id, "flow_rate")).toBe(0);
+    expect(process(DIST.duty, "speed_feedback")).toBe(0);
+    expect(process(DIST.duty, "differential_head")).toBeCloseTo(0, 6);
     expect(process(MIXER, "speed_feedback")).toBe(0);
     expect(process(BLOWER, "discharge_flow")).toBe(0);
     for (const id of [RAW.duty, RAW.standby]) stack.runtime.clearFault(id, "bearing_seizure");
@@ -82,7 +110,22 @@ describe("Water treatment: pumps", () => {
       run(240);
       expect(process(standby, "flow_rate")).toBeGreaterThan(55);
       stack.runtime.clearFault(duty, "bearing_seizure");
-      run(15);
+      let rpm = process(duty, "speed_feedback");
+      const target = process(standby, "flow_rate");
+      for (let second = 1; second <= 15; second++) {
+        run(1);
+        const speed = process(duty, "speed_feedback");
+        expect(speed - rpm).toBeLessThanOrEqual(220.001);
+        rpm = speed;
+        const delivery = process(duty, "flow_rate") + process(standby, "flow_rate");
+        if (duty === DIST.duty) {
+          expect(delivery).toBeCloseTo(process(SKID, "municipal_demand_m3h"), 3);
+        } else {
+          // The aged intake delivers 8% less than its overhauled standby.
+          expect(delivery).toBeLessThanOrEqual(1.01 * target);
+          expect(delivery).toBeGreaterThanOrEqual(0.9 * target);
+        }
+      }
       expect(process(duty, "flow_rate")).toBeGreaterThan(55);
       expect(process(standby, "flow_rate")).toBe(0);
       expect(stack.errors).toEqual([]);
@@ -94,6 +137,9 @@ describe("Water treatment: process controls", () => {
   test("morning demand increases treatment, intake and distribution from overnight service", async () => {
     const { stack, run, process } = await boot(180);
     for (const [id, member, unit] of [
+      [SLUDGE, "motor_current", "A"],
+      [SLUDGE, "runtime_hours", "h"],
+      [DIST.duty, "speed_feedback", "rpm"],
       [SKID, "municipal_demand_m3h", "m3/h"],
       [SKID, "flow_rate", "m3/h"],
       [SKID, "dose_mg_l", "mg/L"],

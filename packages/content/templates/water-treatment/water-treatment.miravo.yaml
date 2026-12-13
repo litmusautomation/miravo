@@ -59,6 +59,7 @@ areas:
             variation: 0.03
             starting_hours: 6000
             parameters:
+              rated_rpm: 1750
               rated_flow: 200
               rated_head: 18
               motor_power_kw: 15
@@ -73,6 +74,7 @@ areas:
             variation: 0.03
             starting_hours: 2000
             parameters:
+              rated_rpm: 1750
               rated_flow: 200
               rated_head: 18
               motor_power_kw: 15
@@ -223,6 +225,7 @@ areas:
             id: pump-005
             variation: 0.03
             parameters:
+              rated_rpm: 1750
               rated_flow: 120
               rated_head: 25
               motor_power_kw: 22
@@ -235,6 +238,7 @@ areas:
             id: pump-006
             variation: 0.03
             parameters:
+              rated_rpm: 1750
               rated_flow: 120
               rated_head: 25
               motor_power_kw: 22
