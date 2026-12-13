@@ -161,8 +161,8 @@ test("catalog CLI publishes every Detroit mapping without exporting connection d
   });
   expect(find("press-op40", "oil_temperature")).toMatchObject({
     unit: "degC",
-    route: "DB2,LREAL1338",
+    route: "DB2,LREAL2928",
   });
-  expect(find("press-op40", "run_command")).toMatchObject({ unit: null, route: "DB2,DBX1386.0" });
+  expect(find("press-op40", "run_command")).toMatchObject({ unit: null, route: "DB2,DBX3234.0" });
   expect(find("conveyor-inspect", "scheduled_time_s")?.unit).toBe("s");
 });
