@@ -1,0 +1,83 @@
+schema_version: "2"
+model:
+  name: building-controls
+  namespace: com.miravo.facilities.bms
+  description: "Three-floor office schedule, lighting and receptacle loads, and common ventilation drives. Set occupancy_override to -1 for automatic operation or 0–1 for a building-wide override."
+
+display:
+  headline: [occupancy_pu, ventilation_rpm, floor_1_load_kw]
+
+inputs:
+  floor_1_pu: { default: 0, unit: pu, description: "Effective occupancy after the floor 1 override." }
+  floor_2_pu: { default: 0, unit: pu, description: "Effective occupancy after the floor 2 override." }
+  floor_3_pu: { default: 0, unit: pu, description: "Effective occupancy after the floor 3 override." }
+  airflow_cfm: { default: 0, unit: cfm, description: "Total supply airflow across the three floors." }
+
+members:
+  scheduled_presence_pu:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: timetable
+      repeat: true
+      interpolation: step
+      points:
+        - { time: 0, value: 0 }
+        - { time: 25200, value: 0.5 }
+        - { time: 32400, value: 1 }
+        - { time: 43200, value: 0.8 }
+        - { time: 46800, value: 1 }
+        - { time: 64800, value: 0.25 }
+        - { time: 75600, value: 0 }
+        - { time: 86400, value: 0 }
+  occupancy_override:
+    kind: variable
+    data_type: Double
+    access: readwrite
+    unit: pu
+    eu_range: [-1, 1]
+    default: -1
+  occupancy_pu:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: pu
+    eu_range: [0, 1]
+    generator:
+      type: expression
+      expression: "clamp(occupancy_override, 0, 1) + (1 - floor(clamp(occupancy_override + 1, 0, 1))) * scheduled_presence_pu"
+
+  # Of each floor's 14 kW peak sensible gain, 4 kW comes from people.
+  floor_1_load_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [2, 10]
+    generator: { type: expression, expression: "2 + 8 * $port.floor_1_pu" }
+  floor_2_load_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [2, 10]
+    generator: { type: expression, expression: "2 + 8 * $port.floor_2_pu" }
+  floor_3_load_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [2, 10]
+    generator: { type: expression, expression: "2 + 8 * $port.floor_3_pu" }
+  ventilation_rpm:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: rpm
+    eu_range: [0, 1450]
+    generator:
+      type: expression
+      expression: "1450 * clamp($port.airflow_cfm / 14900, 0, 1)"
