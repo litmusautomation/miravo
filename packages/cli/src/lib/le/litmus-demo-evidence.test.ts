@@ -168,3 +168,35 @@ test("catalog CLI publishes every Detroit mapping without exporting connection d
   for (const field of ["inspection_measured_mm", "inspection_lower_mm", "inspection_upper_mm"])
     expect(find("conveyor-inspect", field)?.unit).toBe("mm");
 });
+
+test("commissioning replay keeps protocol readings separate from plant observations", async () => {
+  const captured = await Bun.file(join(demo, "fixtures/commissioning-v1.json")).json();
+  const { data, sha256 } = recording.replayRecording(captured, "live");
+  expect(sha256).toBe("258bda03bd588d126bdb59780e9e0b6227542901dad5aef5173800b65d321dbb");
+  expect(data.catalog.signals.map((s: { protocol: string }) => s.protocol).sort()).toEqual([
+    "modbus",
+    "mqtt",
+    "opcua",
+    "s7",
+  ]);
+  for (const signal of data.catalog.signals) {
+    const values = new Set();
+    for (const reading of data.observations) {
+      if (reading.provenance !== "protocol" || reading.asset !== signal.asset) continue;
+      expect(reading.signal).toBe(signal.signal);
+      expect(reading.sourceAt !== null).toBe(signal.protocol === "opcua");
+      values.add(reading.value);
+    }
+    expect(values.size).toBe(2);
+  }
+  const { data: window } = recording.replayRecording(captured, "live", {
+    from: "2026-12-13T22:09:00Z",
+    to: "2026-12-13T22:12:00Z",
+  });
+  expect(window.observations.length).toBeGreaterThan(1);
+  for (const reading of window.observations) {
+    expect(reading.provenance).toBe("miravo");
+    expect(reading.signal).toBe("header_pressure");
+    expect(reading.value).toBeLessThan(4);
+  }
+});

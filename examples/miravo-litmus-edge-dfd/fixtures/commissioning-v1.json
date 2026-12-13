@@ -1,0 +1,422 @@
+{
+  "catalog": {
+    "version": 1,
+    "origin": "miravo:acme-detroit",
+    "runId": "46c52070-7079-4017-8b2c-a2bda707829d",
+    "startedAt": "2026-12-13T22:00:59Z",
+    "clock": "live",
+    "signals": [
+      {
+        "asset": "cnc-op10",
+        "signal": "vibration_x",
+        "displayTag": "DET-L01-OP10",
+        "equipment": "Rough machining center",
+        "path": "AcmePrecision/Detroit/Production/Line-1/cnc-op10/vibration_x",
+        "unit": "mm/s",
+        "protocol": "opcua",
+        "route": "ns=1;s=AcmePrecision/Detroit/Production/Line-1/cnc-op10/vibration_x",
+        "update": "on-change",
+        "heartbeatMs": 5000
+      },
+      {
+        "asset": "compressor-001",
+        "signal": "header_pressure",
+        "displayTag": "DET-UTL-AC01",
+        "equipment": "Shop air compressor",
+        "path": "AcmePrecision/Detroit/Utilities/Compressed-Air/compressor-001/header_pressure",
+        "unit": "bar",
+        "protocol": "modbus",
+        "route": "H @10 float32",
+        "update": "periodic",
+        "heartbeatMs": 1000
+      },
+      {
+        "asset": "press-op40",
+        "signal": "oil_temperature",
+        "displayTag": "DET-L01-OP40",
+        "equipment": "Assembly press",
+        "path": "AcmePrecision/Detroit/Production/Line-1/press-op40/oil_temperature",
+        "unit": "degC",
+        "protocol": "s7",
+        "route": "DB2,LREAL2928",
+        "update": "periodic",
+        "heartbeatMs": 1000
+      },
+      {
+        "asset": "pump-coolant",
+        "signal": "elapsed_s",
+        "displayTag": "DET-UTL-P01",
+        "equipment": "Coolant pump",
+        "path": "AcmePrecision/Detroit/Utilities/Process-Cooling/pump-coolant/elapsed_s",
+        "unit": "s",
+        "protocol": "mqtt",
+        "route": "AcmePrecision/Detroit/Utilities/Process-Cooling/pump-coolant/elapsed_s",
+        "update": "on-change",
+        "heartbeatMs": 1000
+      }
+    ]
+  },
+  "observations": [
+    {
+      "asset": "compressor-001",
+      "signal": "header_pressure",
+      "observedAt": "2026-12-13T22:01:00.522Z",
+      "ingestedAt": "2026-12-13T22:01:00.522Z",
+      "sourceAt": null,
+      "value": 7.882783889770508,
+      "quality": "good",
+      "provenance": "protocol"
+    },
+    {
+      "asset": "press-op40",
+      "signal": "oil_temperature",
+      "observedAt": "2026-12-13T22:01:00.611Z",
+      "ingestedAt": "2026-12-13T22:01:00.611Z",
+      "sourceAt": null,
+      "value": 34.7390587804,
+      "quality": "good",
+      "provenance": "protocol"
+    },
+    {
+      "asset": "cnc-op10",
+      "signal": "vibration_x",
+      "observedAt": "2026-12-13T22:01:00.709Z",
+      "ingestedAt": "2026-12-13T22:01:00.709Z",
+      "sourceAt": "2026-12-13T22:00:59.472Z",
+      "value": 2.0858484766254524,
+      "quality": "good",
+      "provenance": "protocol"
+    },
+    {
+      "asset": "pump-coolant",
+      "signal": "elapsed_s",
+      "observedAt": "2026-12-13T22:01:01.064Z",
+      "ingestedAt": "2026-12-13T22:01:01.064Z",
+      "sourceAt": null,
+      "value": 5,
+      "quality": "good",
+      "provenance": "protocol"
+    },
+    {
+      "asset": "compressor-001",
+      "signal": "header_pressure",
+      "observedAt": "2026-12-13T22:01:01.602Z",
+      "ingestedAt": "2026-12-13T22:01:01.602Z",
+      "sourceAt": null,
+      "value": 7.916971683502197,
+      "quality": "good",
+      "provenance": "protocol"
+    },
+    {
+      "asset": "press-op40",
+      "signal": "oil_temperature",
+      "observedAt": "2026-12-13T22:01:01.616Z",
+      "ingestedAt": "2026-12-13T22:01:01.616Z",
+      "sourceAt": null,
+      "value": 35.068668742,
+      "quality": "good",
+      "provenance": "protocol"
+    },
+    {
+      "asset": "cnc-op10",
+      "signal": "vibration_x",
+      "observedAt": "2026-12-13T22:01:01.713Z",
+      "ingestedAt": "2026-12-13T22:01:01.713Z",
+      "sourceAt": "2026-12-13T22:01:00.472Z",
+      "value": 2.162745855815946,
+      "quality": "good",
+      "provenance": "protocol"
+    },
+    {
+      "asset": "pump-coolant",
+      "signal": "elapsed_s",
+      "observedAt": "2026-12-13T22:01:02.061Z",
+      "ingestedAt": "2026-12-13T22:01:02.061Z",
+      "sourceAt": null,
+      "value": 6,
+      "quality": "good",
+      "provenance": "protocol"
+    },
+    {
+      "asset": "compressor-001",
+      "signal": "header_pressure",
+      "observedAt": "2026-12-13T22:02:00.731Z",
+      "ingestedAt": "2026-12-13T22:02:00.731Z",
+      "sourceAt": null,
+      "value": 7.85836385836,
+      "quality": "good",
+      "provenance": "miravo"
+    },
+    {
+      "asset": "compressor-001",
+      "signal": "header_pressure",
+      "observedAt": "2026-12-13T22:03:00.583Z",
+      "ingestedAt": "2026-12-13T22:03:00.583Z",
+      "sourceAt": null,
+      "value": 8.28327228327,
+      "quality": "good",
+      "provenance": "miravo"
+    },
+    {
+      "asset": "compressor-001",
+      "signal": "header_pressure",
+      "observedAt": "2026-12-13T22:04:00.912Z",
+      "ingestedAt": "2026-12-13T22:04:00.912Z",
+      "sourceAt": null,
+      "value": 7.75091575092,
+      "quality": "good",
+      "provenance": "miravo"
+    },
+    {
+      "asset": "compressor-001",
+      "signal": "header_pressure",
+      "observedAt": "2026-12-13T22:05:01.042Z",
+      "ingestedAt": "2026-12-13T22:05:01.042Z",
+      "sourceAt": null,
+      "value": 8.31746031746,
+      "quality": "good",
+      "provenance": "miravo"
+    },
+    {
+      "asset": "compressor-001",
+      "signal": "header_pressure",
+      "observedAt": "2026-12-13T22:06:00.990Z",
+      "ingestedAt": "2026-12-13T22:06:00.990Z",
+      "sourceAt": null,
+      "value": 7.50183150183,
+      "quality": "good",
+      "provenance": "miravo"
+    },
+    {
+      "asset": "compressor-001",
+      "signal": "header_pressure",
+      "observedAt": "2026-12-13T22:07:00.988Z",
+      "ingestedAt": "2026-12-13T22:07:00.988Z",
+      "sourceAt": null,
+      "value": 8.50305250305,
+      "quality": "good",
+      "provenance": "miravo"
+    },
+    {
+      "asset": "compressor-001",
+      "signal": "header_pressure",
+      "observedAt": "2026-12-13T22:08:01.585Z",
+      "ingestedAt": "2026-12-13T22:08:01.585Z",
+      "sourceAt": null,
+      "value": 7.98046398046,
+      "quality": "good",
+      "provenance": "miravo"
+    },
+    {
+      "asset": "compressor-001",
+      "signal": "header_pressure",
+      "observedAt": "2026-12-13T22:08:17.756Z",
+      "ingestedAt": "2026-12-13T22:08:17.756Z",
+      "sourceAt": null,
+      "value": 7.803736492195757,
+      "quality": "good",
+      "provenance": "miravo"
+    },
+    {
+      "asset": "compressor-001",
+      "signal": "header_pressure",
+      "observedAt": "2026-12-13T22:08:21.762Z",
+      "ingestedAt": "2026-12-13T22:08:21.762Z",
+      "sourceAt": null,
+      "value": 7.22832722833,
+      "quality": "good",
+      "provenance": "miravo"
+    },
+    {
+      "asset": "compressor-001",
+      "signal": "header_pressure",
+      "observedAt": "2026-12-13T22:08:25.775Z",
+      "ingestedAt": "2026-12-13T22:08:25.775Z",
+      "sourceAt": null,
+      "value": 6.74481074481,
+      "quality": "good",
+      "provenance": "miravo"
+    },
+    {
+      "asset": "compressor-001",
+      "signal": "header_pressure",
+      "observedAt": "2026-12-13T22:08:29.824Z",
+      "ingestedAt": "2026-12-13T22:08:29.824Z",
+      "sourceAt": null,
+      "value": 6.19291819292,
+      "quality": "good",
+      "provenance": "miravo"
+    },
+    {
+      "asset": "compressor-001",
+      "signal": "header_pressure",
+      "observedAt": "2026-12-13T22:08:33.868Z",
+      "ingestedAt": "2026-12-13T22:08:33.868Z",
+      "sourceAt": null,
+      "value": 5.55311355311,
+      "quality": "good",
+      "provenance": "miravo"
+    },
+    {
+      "asset": "compressor-001",
+      "signal": "header_pressure",
+      "observedAt": "2026-12-13T22:08:38.357Z",
+      "ingestedAt": "2026-12-13T22:08:38.357Z",
+      "sourceAt": null,
+      "value": 4.89865689866,
+      "quality": "good",
+      "provenance": "miravo"
+    },
+    {
+      "asset": "compressor-001",
+      "signal": "header_pressure",
+      "observedAt": "2026-12-13T22:08:42.338Z",
+      "ingestedAt": "2026-12-13T22:08:42.338Z",
+      "sourceAt": null,
+      "value": 4.19047619048,
+      "quality": "good",
+      "provenance": "miravo"
+    },
+    {
+      "asset": "compressor-001",
+      "signal": "header_pressure",
+      "observedAt": "2026-12-13T22:08:46.326Z",
+      "ingestedAt": "2026-12-13T22:08:46.326Z",
+      "sourceAt": null,
+      "value": 3.6336996337,
+      "quality": "good",
+      "provenance": "miravo"
+    },
+    {
+      "asset": "compressor-001",
+      "signal": "header_pressure",
+      "observedAt": "2026-12-13T22:08:50.325Z",
+      "ingestedAt": "2026-12-13T22:08:50.325Z",
+      "sourceAt": null,
+      "value": 3.43345543346,
+      "quality": "good",
+      "provenance": "miravo"
+    },
+    {
+      "asset": "compressor-001",
+      "signal": "header_pressure",
+      "observedAt": "2026-12-13T22:08:54.342Z",
+      "ingestedAt": "2026-12-13T22:08:54.342Z",
+      "sourceAt": null,
+      "value": 3.53113553114,
+      "quality": "good",
+      "provenance": "miravo"
+    },
+    {
+      "asset": "compressor-001",
+      "signal": "header_pressure",
+      "observedAt": "2026-12-13T22:09:02.458Z",
+      "ingestedAt": "2026-12-13T22:09:02.458Z",
+      "sourceAt": null,
+      "value": 3.55067155067,
+      "quality": "good",
+      "provenance": "miravo"
+    },
+    {
+      "asset": "compressor-001",
+      "signal": "header_pressure",
+      "observedAt": "2026-12-13T22:10:02.440Z",
+      "ingestedAt": "2026-12-13T22:10:02.440Z",
+      "sourceAt": null,
+      "value": 3.53113553114,
+      "quality": "good",
+      "provenance": "miravo"
+    },
+    {
+      "asset": "compressor-001",
+      "signal": "header_pressure",
+      "observedAt": "2026-12-13T22:11:02.059Z",
+      "ingestedAt": "2026-12-13T22:11:02.059Z",
+      "sourceAt": null,
+      "value": 3.61904761905,
+      "quality": "good",
+      "provenance": "miravo"
+    },
+    {
+      "asset": "compressor-001",
+      "signal": "header_pressure",
+      "observedAt": "2026-12-13T22:12:01.671Z",
+      "ingestedAt": "2026-12-13T22:12:01.671Z",
+      "sourceAt": null,
+      "value": 3.64346764347,
+      "quality": "good",
+      "provenance": "miravo"
+    },
+    {
+      "asset": "compressor-001",
+      "signal": "header_pressure",
+      "observedAt": "2026-12-13T22:12:15.712Z",
+      "ingestedAt": "2026-12-13T22:12:15.712Z",
+      "sourceAt": null,
+      "value": 3.61416361416,
+      "quality": "good",
+      "provenance": "miravo"
+    },
+    {
+      "asset": "compressor-001",
+      "signal": "header_pressure",
+      "observedAt": "2026-12-13T22:12:16.725Z",
+      "ingestedAt": "2026-12-13T22:12:16.725Z",
+      "sourceAt": null,
+      "value": 3.6043956044,
+      "quality": "good",
+      "provenance": "miravo"
+    },
+    {
+      "asset": "compressor-001",
+      "signal": "header_pressure",
+      "observedAt": "2026-12-13T22:12:17.724Z",
+      "ingestedAt": "2026-12-13T22:12:17.724Z",
+      "sourceAt": null,
+      "value": 3.6336996337,
+      "quality": "good",
+      "provenance": "miravo"
+    },
+    {
+      "asset": "compressor-001",
+      "signal": "header_pressure",
+      "observedAt": "2026-12-13T22:12:18.722Z",
+      "ingestedAt": "2026-12-13T22:12:18.722Z",
+      "sourceAt": null,
+      "value": 8.96703296703,
+      "quality": "good",
+      "provenance": "miravo"
+    },
+    {
+      "asset": "compressor-001",
+      "signal": "header_pressure",
+      "observedAt": "2026-12-13T22:12:19.720Z",
+      "ingestedAt": "2026-12-13T22:12:19.720Z",
+      "sourceAt": null,
+      "value": 8.93284493284,
+      "quality": "good",
+      "provenance": "miravo"
+    },
+    {
+      "asset": "compressor-001",
+      "signal": "header_pressure",
+      "observedAt": "2026-12-13T22:12:20.717Z",
+      "ingestedAt": "2026-12-13T22:12:20.717Z",
+      "sourceAt": null,
+      "value": 8.80586080586,
+      "quality": "good",
+      "provenance": "miravo"
+    },
+    {
+      "asset": "compressor-001",
+      "signal": "header_pressure",
+      "observedAt": "2026-12-13T22:12:46.689Z",
+      "ingestedAt": "2026-12-13T22:12:46.689Z",
+      "sourceAt": null,
+      "value": 7.94627594628,
+      "quality": "good",
+      "provenance": "miravo"
+    }
+  ],
+  "transitions": []
+}
