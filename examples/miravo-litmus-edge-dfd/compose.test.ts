@@ -271,7 +271,13 @@ test("fresh project identities persist across restarts and bind all exported own
       const baked = source.devicehub.Devs[0]?.Dev.meta_tags.miravo.split(":")[0] ?? "";
       const bound = bindDetroitIdentity(source, id);
       expect(id).not.toBe(baked);
-      expect(JSON.stringify(bound)).toEqual(JSON.stringify(source).replaceAll(baked, id));
+      const expected: typeof source = JSON.parse(JSON.stringify(source).replaceAll(baked, id));
+      for (const twin of [...expected.dtwin.models, ...expected.dtwin.instances]) {
+        for (const attr of twin.dynamicAttributes) {
+          attr.unit = attr.unit === "%" ? "pct" : attr.unit.replaceAll("/", "Per");
+        }
+      }
+      expect(bound).toEqual(expected);
       ids.add(id);
       const bootstrap = join(home, "bootstrap");
       await Bun.write(join(home, "detroit-owner"), `${project}:bundled:${id}`);
