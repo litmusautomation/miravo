@@ -11,8 +11,25 @@ const path = join(import.meta.dir, "../miravo/acme-detroit/acme-detroit.miravo.y
 const usage =
   "Usage: bun scripts/campaign.ts --out NEW_DIRECTORY [--seed UINT32] [--days 1..90 | --minutes 10..1440 | --pair]";
 
-export async function boot(seed?: number) {
+export interface BootOptions {
+  isolateFaults?: boolean;
+  spindleHours?: number;
+}
+
+export async function boot(seed?: number, options: BootOptions = {}) {
   const template = await loadTemplate(path);
+  if (options.spindleHours !== undefined) {
+    const spindle = template.areas
+      .flatMap((area) => area.lines)
+      .flatMap((line) => line.assets)
+      .find((a) => a.id === "cnc-op10");
+    if (!spindle) throw new Error("Restore cnc-op10 before setting spindle age.");
+    spindle.starting_hours = options.spindleHours;
+  }
+  if (options.isolateFaults) {
+    if (!template.settings) throw new Error("Restore Detroit settings before isolating faults.");
+    template.settings.random_faults = false;
+  }
   const validation = await validateFullTemplate(path, [
     join(import.meta.dir, "../../../packages/content/models"),
   ]);

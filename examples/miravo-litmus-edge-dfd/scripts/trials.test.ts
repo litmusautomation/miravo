@@ -4,8 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { recordingSchema } from "./evidence.ts";
 import { trials } from "./trials.ts";
+import { bearingEnd, compareBearing } from "./trials-bearing.ts";
 import { check } from "./trials-checks.ts";
-import { type Case, MissingMeasurement, type Run } from "./trials-run.ts";
+import { type Case, MissingMeasurement, type Run, run } from "./trials-run.ts";
 
 test("an offline MQTT gap hides both devices without stopping production or exposing the answer", async () => {
   const dir = await mkdtemp(join(tmpdir(), "detroit-trial-"));
@@ -126,9 +127,13 @@ test("air loss can stop the robots without a press trip; recovery waits for both
   expect(checks.resumedAt).toBe(pack?.history.at(-1)?.handedOff);
 }, 15000);
 
-test("a bearing sensor gap keeps the measured comparison but cannot certify recovery", async () => {
-  const { verified, subject, baseline, checks, recording } = await rehearse("03", "20261008");
-  expect(verified).toBe(false);
+test("an uncontrolled bearing recurrence invalidates the first continuous pair after sensor gaps", async () => {
+  const baseline = await run(20261010, "control", bearingEnd);
+  const subject = await run(20261010, "bearing", bearingEnd);
+  const checks = compareBearing(subject, baseline);
+  const { recheck } = checks;
+  if (!checks.after || !recheck || !("from" in recheck))
+    throw new Error("Expected a complete bearing recheck.");
   expect(checks.verified).toBe(false);
   expect(checks.warningAt).toBeNull();
   for (const second of [2081, 2082, 2083]) {
@@ -140,27 +145,28 @@ test("a bearing sensor gap keeps the measured comparison but cannot certify reco
   expect(checks.initial.status).toBe("inconclusive");
   expect(checks.initial.wearIn).toEqual(["bearing"]);
   expect(checks.unavailable).toContain("control: bad temperature at second 1675");
-  expect(checks.recheck.from).toBeGreaterThan(2200);
-  expect(checks.recheck.through - checks.recheck.from).toBe(599);
-  expect(checks.recheck.through).toBeLessThanOrEqual(3400);
-  expect(checks.recheck.gaps).toBe(0);
+  expect(recheck.from).toBeGreaterThan(2200);
+  expect(recheck.through - recheck.from).toBe(599);
+  expect(recheck.through).toBeLessThanOrEqual(3400);
+  expect(recheck.gaps).toBe(0);
   expect(
     baseline.events.some(
       (event) =>
         event.fault === "bearing_wear" &&
         event.type === "fault:triggered" &&
-        event.second >= checks.recheck.from &&
-        event.second <= checks.recheck.through,
+        event.second >= recheck.from &&
+        event.second <= recheck.through,
     ),
   ).toBe(true);
-  expect(checks.recheck.wearIn).toEqual(["control"]);
-  expect(checks.recheck.status).toBe("inconclusive");
+  expect(recheck.wearIn).toEqual(["control"]);
+  expect(recheck.status).toBe("inconclusive");
   expect(checks.unavailable).toContain("bearing: bad temperature at second 2234");
   for (const [run, summary] of [
-    [subject, checks.recheck.after],
-    [baseline, checks.recheck.healthy],
+    [subject, recheck.after],
+    [baseline, recheck.healthy],
   ] as const) {
-    const rows = run.samples.slice(checks.recheck.from - 1, checks.recheck.through);
+    if (!summary) throw new Error("Expected matched load readings in the recheck.");
+    const rows = run.samples.slice(recheck.from - 1, recheck.through);
     expect(rows).toHaveLength(600);
     expect(
       rows.every(({ readings: x }) => [x.load, x.vibration, x.temperature].every(Number.isFinite)),
@@ -172,8 +178,8 @@ test("a bearing sensor gap keeps the measured comparison but cannot certify reco
       8,
     );
   }
-  baseline.samples.length = checks.recheck.through - 1;
-  expect(check("03", subject, baseline, recording)).toMatchObject({
+  baseline.samples.length = recheck.through - 1;
+  expect(compareBearing(subject, baseline)).toMatchObject({
     verified: false,
     recheck: { status: "inconclusive", through: 3400, continuous: 0 },
   });

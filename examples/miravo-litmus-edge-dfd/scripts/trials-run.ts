@@ -1,5 +1,5 @@
 import type { MiravoEvents } from "../../../packages/core/src/event-bus.ts";
-import { boot } from "./campaign.ts";
+import { type BootOptions, boot } from "./campaign.ts";
 import { Recovery } from "./campaign-trace.ts";
 
 export const cases = [
@@ -24,6 +24,7 @@ export const boostHz = 50;
 export const inspectionSeconds = 300;
 type Mode =
   | "control"
+  | "healthy"
   | "air"
   | "gap"
   | "bearing"
@@ -94,8 +95,8 @@ interface Sample {
   setup: boolean;
 }
 type Completion = MiravoEvents["flow:serial"];
-export async function run(seed: number, mode: Mode, seconds: number) {
-  const { engine, inject, tick, digest, shifts } = await boot(seed);
+export async function run(seed: number, mode: Mode, seconds: number, options?: BootOptions) {
+  const { engine, inject, tick, digest, shifts } = await boot(seed, options);
   const { runtime, graph, bus, scheduler } = engine;
   const time = () => scheduler.getSimulationTime();
   const member = (id: string, key: string) => graph.getNode(id)?.members.get(key);
@@ -142,8 +143,11 @@ export async function run(seed: number, mode: Mode, seconds: number) {
   const initialPressure = runtime.getAsset(air)?.parameters["load_pressure"];
   let previous: Value = null;
   let resumeAt: number | undefined;
+  let spindleStage: string | undefined;
   for (let t = 0; t < seconds; t++) {
     if (t === 250) {
+      if (mode === "bearing" || mode === "healthy")
+        spindleStage = runtime.getAsset(source)?.lifecycleStage;
       switch (mode) {
         case "air":
           fault(air, "valve_leak");
@@ -164,6 +168,7 @@ export async function run(seed: number, mode: Mode, seconds: number) {
           fault(drive, "input_phase_loss");
           break;
         case "control":
+        case "healthy":
         case "early":
         case "scheduled":
         case "peak":
@@ -262,6 +267,8 @@ export async function run(seed: number, mode: Mode, seconds: number) {
     seconds,
     digest,
     shifts,
+    options,
+    spindleStage,
     steps,
     events,
     recovery,

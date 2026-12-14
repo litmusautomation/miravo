@@ -391,7 +391,10 @@ runs=$(mktemp -d) &&
   bun scripts/trials.ts --seed 20261008 --shuffle --out "$runs/rehearsal"
 ```
 
-Share only the files in `operator/` with an investigator. Keep `private/manifest.json` and the underlying runs separate until the answers are recorded. Use `--case 03` with the same seed and a new directory to reproduce the bearing comparison. A failed comparison returns a nonzero exit code. Check the manifest for missing measurements, mismatched work or unmet criteria before drawing conclusions.
+Give each investigator one file from `readable/` and its matching file from `operator/`. Match the random filename stem. The text summary indexes the raw JSON by line so readers can check a small range of measurements or receipts. Keep `private/manifest.json` and the underlying runs separate until the investigator records an answer. Verify the file hashes against the manifest before scoring. A failed comparison returns a nonzero exit code.
+
+- **Bearing wear** · Run `--case 03` with the same seed and a new directory. Both OP10 spindles start with 74 operating hours. This comparison disables random faults on both sides so the reference cannot independently develop bearing wear. The warning still requires vibration above 9 mm/s at comparable load. Check the initial result and any gaps before reading the first complete 600-second follow-up. Timed expiry does not establish that an operator performed service.
+- **Demand** · Run `--case 08` to compare a planned first-piece inspection with concurrent or staggered compressor and coolant loads. All three runs pause new roughing work for five minutes and let downstream stations drain. Compare the maximum over the same inspection interval, check delivered work and verify that each line packs a new part after restart. A smaller peak during inspection does not establish lower peak demand over the full run or a lower utility bill.
 
 These are accelerated simulator observations. They cannot establish broker delivery, Edge detection, operator approval or model accuracy. Use the live export below for paired investigations.
 
