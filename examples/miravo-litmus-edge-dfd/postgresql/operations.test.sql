@@ -142,4 +142,46 @@ BEGIN
         RAISE EXCEPTION 'Projection permissions exceeded';
     END IF;
 END $$;
+RESET ROLE;
+
+INSERT INTO downtime_events
+    (site, area, line, station, category, reason, event_id, status, started_ms, ended_ms)
+VALUES ('Detroit', 'Production', 'Line-1', 'press', 'down_unplanned', 'air', 'repeat',
+        'closed', 1704067205000, 1704067237000),
+       ('Detroit', 'Production', 'Line-1', 'robot', 'down_unplanned', 'air', 'at-anchor',
+        'closed', 1704067254000, 1704067260000);
+INSERT INTO correlation_events
+    (site, root_asset, root_signal, event_id, status, started_ms, ended_ms,
+     root_value, affected_assets, summary, lost_parts)
+VALUES ('Detroit', 'compressor', 'header_pressure', 'air', 'closed', 1704067205000,
+        1704067237000, 4.1, 'press, robot', 'later recovery', 2),
+       ('Detroit', 'compressor', 'header_pressure', 'at-anchor', 'closed', 1704067254000,
+        1704067260000, 4.1, 'robot', 'recovery at restart', 1);
+
+SET LOCAL ROLE acme_reader;
+DO $$
+DECLARE
+    t timestamptz := '2024-01-01 00:00:00+00';
+    cutoff timestamptz;
+    a timestamptz := t + interval '51 seconds';
+    b timestamptz := t + interval '60 seconds';
+BEGIN
+    FOREACH cutoff IN ARRAY ARRAY[t + interval '30 seconds', t + interval '35 seconds'] LOOP
+        IF NOT EXISTS (SELECT FROM ops_downtime('one', t + interval '10 seconds', cutoff)
+                       WHERE event_id = 'repeat' AND status = 'open' AND station = 'press'
+                         AND ended_at IS NULL AND duration_s IS NULL)
+           OR NOT EXISTS (SELECT FROM ops_incidents('one', t + interval '10 seconds', cutoff)
+                          WHERE event_id = 'air' AND status = 'open' AND root_value = 5.9
+                            AND ended_at IS NULL AND duration_s IS NULL AND estimated_lost_parts IS NULL) THEN
+            RAISE EXCEPTION 'Future conflicting closes changed open evidence at %', cutoff;
+        END IF;
+    END LOOP;
+    IF NOT EXISTS (SELECT FROM ops_downtime('one', a, b) WHERE event_id = 'at-anchor'
+                   AND status = 'unknown' AND duration_s IS NULL AND clipped_end IS NULL)
+       OR NOT EXISTS (SELECT FROM ops_incidents('one', a, b) WHERE event_id = 'at-anchor'
+                      AND status = 'unknown' AND duration_s IS NULL AND root_value IS NULL)
+       OR EXISTS (SELECT FROM ops_line_loss('one', a, b)) THEN
+        RAISE EXCEPTION 'Close at next run anchor confirmed loss in the previous run';
+    END IF;
+END $$;
 ROLLBACK;

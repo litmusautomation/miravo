@@ -15,6 +15,8 @@ WITH transitions AS (
     SELECT stream, site, event_id, started_ms,
            min(id) FILTER (WHERE status = 'open') AS open_id,
            min(id) FILTER (WHERE status = 'closed') AS close_id,
+           min(ended_ms) FILTER (WHERE status = 'closed'
+               AND ended_ms BETWEEN started_ms AND 253402300799999) AS first_end_ms,
            max(ended_ms) FILTER (WHERE status = 'closed'
                AND ended_ms BETWEEN started_ms AND 253402300799999) AS latest_end_ms,
            count(DISTINCT ended_ms) FILTER (WHERE status = 'closed') > 1
@@ -27,7 +29,8 @@ WITH transitions AS (
 SELECT stream, site, event_id, open_id, close_id, invalid_close,
        to_timestamp(started_ms / 1000.0) AS started_at,
        CASE WHEN NOT invalid_close THEN to_timestamp(latest_end_ms / 1000.0) END AS ended_at,
-       to_timestamp(latest_end_ms / 1000.0) AS overlap_end
+       to_timestamp(latest_end_ms / 1000.0) AS overlap_end,
+       to_timestamp(first_end_ms / 1000.0) AS first_close_at
 FROM occurrences;
 
 CREATE OR REPLACE VIEW public.downtime AS
@@ -68,7 +71,7 @@ RETURNS TABLE (
         SELECT e.*, greatest(p_from, e.started_at) AS lo, least(p_to, r.ended_at) AS hi,
                r.ended_at AS run_end,
                NOT e.invalid_close AND e.ended_at IS NOT NULL
-                 AND (r.ended_at IS NULL OR e.ended_at <= r.ended_at) AS confirmed
+                 AND (r.ended_at IS NULL OR e.ended_at < r.ended_at) AS confirmed
         FROM public.ops_runs r JOIN public.ops_occurrences e
           ON e.started_at >= r.started_at AND (r.ended_at IS NULL OR e.started_at < r.ended_at)
         WHERE r.run_id = p_run AND e.started_at < p_to AND e.site = 'Detroit'
@@ -76,10 +79,10 @@ RETURNS TABLE (
     SELECT s.stream, s.site, s.event_id, s.open_id,
            CASE WHEN confirmed AND (s.ended_at < hi OR (s.stream = 'stop' AND s.open_id IS NULL))
                 THEN s.close_id END,
-           CASE WHEN s.invalid_close THEN 'unknown'
-                WHEN confirmed AND s.ended_at < hi THEN 'closed'
+           CASE WHEN confirmed AND s.ended_at < hi THEN 'closed'
                 WHEN s.open_id IS NULL OR run_end < p_to THEN 'unknown'
-                ELSE 'open' END,
+                WHEN s.close_id IS NULL OR s.first_close_at >= hi THEN 'open'
+                ELSE 'unknown' END,
            s.started_at, CASE WHEN confirmed AND s.ended_at < hi THEN s.ended_at END,
            lo, CASE WHEN confirmed THEN least(s.ended_at, hi) END,
            CASE WHEN s.invalid_close THEN 'invalid or conflicting close'
