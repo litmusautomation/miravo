@@ -15,6 +15,13 @@ import {
   writeMemberValue,
 } from "./scheduler-helpers.ts";
 
+function invalidateSample(node: AssetNode, name: string, options: AssetEvaluationOptions): void {
+  const sample = node.members.get(name);
+  if (sample && sample.quality !== "bad") {
+    writeMemberValue(node, name, sample.value, options.simulationTime, "bad", options.delta);
+  }
+}
+
 export function evaluateAsset(
   assetId: string,
   node: AssetNode,
@@ -73,19 +80,23 @@ export function evaluateAsset(
     }
 
     if (options.evaluateFaults) {
-      faultEngine.evaluateFaults(node, model, assetRng, bus, options.elapsedSeconds);
+      const delays = lifecycle.repairDelays(assetId);
+      faultEngine.evaluateFaults(node, model, assetRng, bus, options.elapsedSeconds, delays);
       if (!runtime.hasAsset(assetId)) return "skipped";
-      const delays = node.activeFaults.size > 0 ? lifecycle.repairDelays(assetId) : undefined;
-      if (delays) {
-        for (const fault of node.activeFaults) {
-          const delay = delays[fault];
-          if (
-            typeof delay !== "number" ||
-            !faultEngine.advanceRepair(assetId, fault, delay, options.elapsedSeconds)
-          )
-            continue;
-          if (runtime.maintainAsset(assetId, { reason: "scheduled", clearFaults: false })) {
-            if (!runtime.hasAsset(assetId)) return "skipped";
+      if (delays && node.activeFaults.size > 0) {
+        const due = [...node.activeFaults].filter((fault) => {
+          const delay = delays.get(fault);
+          return (
+            delay !== undefined &&
+            faultEngine.advanceRepair(assetId, fault, delay, options.elapsedSeconds)
+          );
+        });
+        if (
+          due.length &&
+          runtime.maintainAsset(assetId, { reason: "scheduled", clearFaults: false })
+        ) {
+          if (!runtime.hasAsset(assetId)) return "skipped";
+          for (const fault of due) {
             faultEngine.clearFault(node, fault, bus);
             if (!runtime.hasAsset(assetId)) return "skipped";
           }
@@ -189,6 +200,7 @@ export function evaluateAsset(
 
           if (typeof value === "number" && !Number.isFinite(value)) {
             memberErrored = true;
+            invalidateSample(node, member.name, options);
             bus.emit("engine:error", {
               error: new Error(
                 `Member "${member.name}" on asset "${assetId}" produced ${value}. Skipping write.`,
@@ -232,7 +244,7 @@ export function evaluateAsset(
                 context: `tick=${options.tick}`,
               });
               observedValue = value;
-              memberQuality = faultQuality;
+              memberQuality = "bad";
             }
           }
 
@@ -252,6 +264,7 @@ export function evaluateAsset(
           );
         } catch (err) {
           memberErrored = true;
+          invalidateSample(node, member.name, options);
           bus.emit("engine:error", {
             error: err instanceof Error ? err : new Error(String(err)),
             context: `generator="${member.name}" asset="${assetId}" tick=${options.tick}`,
@@ -273,6 +286,7 @@ export function evaluateAsset(
           );
         } catch (err) {
           memberErrored = true;
+          invalidateSample(node, member.name, options);
           bus.emit("engine:error", {
             error: err instanceof Error ? err : new Error(String(err)),
             context: `binding="${member.name}" asset="${assetId}" tick=${options.tick}`,
@@ -300,6 +314,7 @@ export function evaluateAsset(
 
     return memberErrored ? "errored" : "ok";
   } catch (err) {
+    for (const name of node.members.keys()) invalidateSample(node, name, options);
     bus.emit("engine:error", {
       error: err instanceof Error ? err : new Error(String(err)),
       context: `asset="${assetId}" tick=${options.tick}`,

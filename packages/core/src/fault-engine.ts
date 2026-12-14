@@ -21,6 +21,11 @@ function getMaxEffectField(fault: Fault, field: "duration_s" | "recovery_s"): nu
   return max;
 }
 
+function deadlineReached(completed: number, delay: number): boolean {
+  const toleranceSeconds = Math.min(1e-6, Math.max(1e-9, delay * 1e-10));
+  return completed > 0 && completed >= delay - toleranceSeconds;
+}
+
 type FaultTriggerResult = "triggered" | "precursor_started" | "precursor_running" | "unchanged";
 
 /** Per-fault tracking state for onset/recovery ramps and auto-clear. */
@@ -114,6 +119,7 @@ class FaultEngine {
     rng: SeededRNG,
     bus: EventBus,
     elapsedSeconds = 1,
+    repairDelays?: ReadonlyMap<string, number>,
   ): void {
     if (!model.faults) return;
 
@@ -145,7 +151,18 @@ class FaultEngine {
       state.pendingSample = false;
 
       if (state.remaining > 0 && !pendingSample) {
-        state.remaining -= elapsedSeconds;
+        const delay = repairDelays?.get(faultName);
+        if (delay !== undefined && state.repairElapsed !== undefined) {
+          const fault = model.faults.find((f) => f.name === faultName);
+          if (!fault) continue;
+          const duration = getMaxEffectField(fault, "duration_s");
+          const completed = deadlineReached(state.repairElapsed, delay)
+            ? delay
+            : state.repairElapsed;
+          state.remaining = duration - completed;
+        } else {
+          state.remaining -= elapsedSeconds;
+        }
         if (state.remaining <= 0) {
           asset.activeFaults.delete(faultName);
           bus.emit("fault:cleared", { assetId: asset.id, fault: faultName });
@@ -420,8 +437,7 @@ class FaultEngine {
     const state = this.#faultStates.get(assetId)?.get(fault);
     if (!state) return false;
     const completed = state.repairElapsed ?? 0;
-    const toleranceSeconds = Math.min(1e-6, Math.max(1e-9, delay * 1e-10));
-    if (completed > 0 && completed >= delay - toleranceSeconds) return true;
+    if (deadlineReached(completed, delay)) return true;
     state.repairElapsed = completed + stepSeconds;
     return false;
   }

@@ -12,6 +12,8 @@ interface AssetLifecycleState {
   previousStage: string | undefined;
   lastMaintenanceHours: number;
   readonly maintenance: Lifecycle["maintenance"];
+  readonly stageIntervals: ReadonlyMap<string, number> | undefined;
+  readonly repairDelays: ReadonlyMap<string, number> | undefined;
   readonly maintenanceOverride: Lifecycle["maintenance"];
 }
 
@@ -60,13 +62,16 @@ class LifecycleEngine {
       asset.lifecycleStage = firstStage.name;
     }
 
+    const plan = maintenance ?? lifecycle.maintenance;
     this.#states.set(asset.id, {
       stageDurations,
       stageStartHours: 0,
       secondsSinceTransition: LIFECYCLE_TRANSITION_RAMP_S,
       previousStage: undefined,
       lastMaintenanceHours: asset.operatingHours,
-      maintenance: maintenance ?? lifecycle.maintenance,
+      maintenance: plan,
+      stageIntervals: plan?.after_stage_hours && new Map(Object.entries(plan.after_stage_hours)),
+      repairDelays: plan?.repair_after_s && new Map(Object.entries(plan.repair_after_s)),
       maintenanceOverride: maintenance,
     });
   }
@@ -134,15 +139,15 @@ class LifecycleEngine {
     };
   }
 
-  repairDelays(assetId: string): Readonly<Record<string, number>> | undefined {
-    return this.#states.get(assetId)?.maintenance?.repair_after_s;
+  repairDelays(assetId: string): ReadonlyMap<string, number> | undefined {
+    return this.#states.get(assetId)?.repairDelays;
   }
 
   isMaintenanceDue(asset: AssetNode): boolean {
     const state = this.#states.get(asset.id);
     const plan = state?.maintenance;
     if (!state || !plan) return false;
-    const stageInterval = plan.after_stage_hours?.[asset.lifecycleStage];
+    const stageInterval = state.stageIntervals?.get(asset.lifecycleStage);
     const due =
       (plan.interval_hours !== undefined &&
         asset.operatingHours - state.lastMaintenanceHours >= plan.interval_hours) ||
@@ -150,7 +155,7 @@ class LifecycleEngine {
         asset.operatingHours - state.stageStartHours >= stageInterval);
     if (!due) return false;
     for (const fault of asset.activeFaults) {
-      if (plan.repair_after_s?.[fault] !== undefined) return false;
+      if (state.repairDelays?.has(fault)) return false;
     }
     return true;
   }
@@ -240,6 +245,14 @@ class LifecycleEngine {
       const hoursInStage = asset.operatingHours - state.stageStartHours;
 
       if (hoursInStage < duration) break;
+      const deadline = state.stageIntervals?.get(currentStage.name);
+      if (
+        !countAsRunning &&
+        deadline !== undefined &&
+        deadline <= duration &&
+        this.isMaintenanceDue(asset)
+      )
+        break;
 
       state.stageStartHours += duration;
       const nextIndex = currentIndex + 1;

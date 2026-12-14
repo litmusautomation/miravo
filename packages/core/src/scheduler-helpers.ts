@@ -73,7 +73,7 @@ export interface SchedulerLifecycle {
     bus: EventBus,
   ): void;
   isMaintenanceDue(asset: AssetNode): boolean;
-  repairDelays(assetId: string): Readonly<Record<string, number>> | undefined;
+  repairDelays(assetId: string): ReadonlyMap<string, number> | undefined;
   applyLifecycleEffects(
     value: MemberScalar,
     memberName: string,
@@ -92,6 +92,7 @@ export interface SchedulerFaultEngine {
     rng: SeededRNG,
     bus: EventBus,
     elapsedSeconds?: number,
+    repairDelays?: ReadonlyMap<string, number>,
   ): void;
   applyFaultEffects(
     value: MemberScalar,
