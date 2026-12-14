@@ -1,6 +1,8 @@
 name: detroit-m01-appliance
 
 services:
+  edge-bind:
+    profiles: [bundled]
   litmus-edge:
     profiles: [bundled]
   le-setup:
