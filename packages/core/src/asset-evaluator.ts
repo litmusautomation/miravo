@@ -15,6 +15,22 @@ import {
   writeMemberValue,
 } from "./scheduler-helpers.ts";
 
+function invalidateSample(node: AssetNode, name: string, options: AssetEvaluationOptions): void {
+  const sample = node.members.get(name);
+  if (sample && sample.quality !== "bad") {
+    writeMemberValue(node, name, sample.value, options.simulationTime, "bad", options.delta);
+  }
+}
+
+function previousProcessValues(node: AssetNode): ReadonlyMap<string, MemberScalar> {
+  if (node.previousProcessValues.size > 0) return node.previousProcessValues;
+  const initial = new Map<string, MemberScalar>();
+  for (const [name, sample] of node.members) {
+    if (sample.quality === "good") initial.set(name, sample.value);
+  }
+  return initial;
+}
+
 export function evaluateAsset(
   assetId: string,
   node: AssetNode,
@@ -73,15 +89,32 @@ export function evaluateAsset(
     }
 
     if (options.evaluateFaults) {
-      faultEngine.evaluateFaults(node, model, assetRng, bus, options.elapsedSeconds);
+      const delays = lifecycle.repairDelays(assetId);
+      faultEngine.evaluateFaults(node, model, assetRng, bus, options.elapsedSeconds, delays);
       if (!runtime.hasAsset(assetId)) return "skipped";
+      if (delays && node.activeFaults.size > 0) {
+        const due = [...node.activeFaults].filter((fault) => {
+          const delay = delays.get(fault);
+          return (
+            delay !== undefined &&
+            faultEngine.advanceRepair(assetId, fault, delay, options.elapsedSeconds)
+          );
+        });
+        if (
+          due.length &&
+          runtime.maintainAsset(assetId, { reason: "scheduled", clearFaults: false })
+        ) {
+          if (!runtime.hasAsset(assetId)) return "skipped";
+          for (const fault of due) {
+            faultEngine.clearFault(node, fault, bus);
+            if (!runtime.hasAsset(assetId)) return "skipped";
+          }
+        }
+      }
     }
 
     const observationChains = runtime.getObservationChains(assetId);
-    const previousProcessValuesForTick =
-      node.previousProcessValues.size > 0
-        ? node.previousProcessValues
-        : new Map(Array.from(node.members, ([name, value]) => [name, value.value] as const));
+    const previousProcessValuesForTick = previousProcessValues(node);
 
     const quality: MemberValue["quality"] = "good";
     for (const member of model.members) {
@@ -173,6 +206,7 @@ export function evaluateAsset(
 
           if (typeof value === "number" && !Number.isFinite(value)) {
             memberErrored = true;
+            invalidateSample(node, member.name, options);
             bus.emit("engine:error", {
               error: new Error(
                 `Member "${member.name}" on asset "${assetId}" produced ${value}. Skipping write.`,
@@ -216,7 +250,7 @@ export function evaluateAsset(
                 context: `tick=${options.tick}`,
               });
               observedValue = value;
-              memberQuality = faultQuality;
+              memberQuality = "bad";
             }
           }
 
@@ -236,6 +270,7 @@ export function evaluateAsset(
           );
         } catch (err) {
           memberErrored = true;
+          invalidateSample(node, member.name, options);
           bus.emit("engine:error", {
             error: err instanceof Error ? err : new Error(String(err)),
             context: `generator="${member.name}" asset="${assetId}" tick=${options.tick}`,
@@ -244,6 +279,10 @@ export function evaluateAsset(
       } else if (member.binding) {
         try {
           const value = evaluateBoundMemberValue(member, node, model, inTickMemberValues);
+          if (value === undefined) {
+            invalidateSample(node, member.name, options);
+            continue;
+          }
 
           inTickMemberValues.set(member.name, value);
           inTickObservedValues.set(member.name, value);
@@ -257,6 +296,7 @@ export function evaluateAsset(
           );
         } catch (err) {
           memberErrored = true;
+          invalidateSample(node, member.name, options);
           bus.emit("engine:error", {
             error: err instanceof Error ? err : new Error(String(err)),
             context: `binding="${member.name}" asset="${assetId}" tick=${options.tick}`,
@@ -269,7 +309,7 @@ export function evaluateAsset(
       for (const [name, member] of node.members) {
         if (!model.membersByName.has(name)) {
           inTickObservedValues.set(name, member.value);
-          inTickMemberValues.set(name, member.value);
+          if (member.quality === "good") inTickMemberValues.set(name, member.value);
         }
       }
       node.previousMembers.clear();
@@ -284,6 +324,8 @@ export function evaluateAsset(
 
     return memberErrored ? "errored" : "ok";
   } catch (err) {
+    if (options.persistPreviousValues) node.previousProcessValues.clear();
+    for (const name of node.members.keys()) invalidateSample(node, name, options);
     bus.emit("engine:error", {
       error: err instanceof Error ? err : new Error(String(err)),
       context: `asset="${assetId}" tick=${options.tick}`,

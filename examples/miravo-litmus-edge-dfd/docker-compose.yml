@@ -1,30 +1,35 @@
-# Miravo x Litmus Edge: AcmePrecision Detroit
-#
-# One brownfield plant (11 assets, OPC UA + Modbus TCP + MQTT + Siemens S7) simulated by
-# Miravo, connected to one Litmus Edge that contextualizes it with Digital Twins,
-# computes OEE, downtime, energy, health, predictive and root-cause analytics at
-# the edge, and pushes plant events to PostgreSQL. Grafana shows it all.
-#
-# Usage:
-#   docker compose up
-#
-# Ports exposed to the host (set the variable to change a host port):
-#   8443  LE_UI_PORT      Litmus Edge web UI + API
-#   4222  LE_BROKER_PORT  Litmus Edge message broker
-#   8080  MIRAVO_PORT     Miravo console
-#   3000  GRAFANA_PORT    Grafana dashboards (anonymous viewer)
+name: detroit-m01
+
+x-service: &service
+  labels:
+    io.miravo.simulation: acme-detroit
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "5" }
 
 services:
-  # -------------------------------------------------------------------------
-  # Miravo: the plant
-  # -------------------------------------------------------------------------
+  mqtt:
+    <<: *service
+    image: eclipse-mosquitto:2.0.22
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+    healthcheck:
+      test: ["CMD", "mosquitto_sub", "-h", "127.0.0.1", "-t", "$$SYS/broker/version", "-C", "1", "-W", "4"]
+      interval: 5s
+      timeout: 5s
+      retries: 6
+    networks:
+      plant:
+        aliases: [det01-mqtt, mqtt.det.acme.internal]
+
   miravo:
-    image: ${MIRAVO_IMAGE:-miravo-detroit:${MIRAVO_VERSION:-0.17.0}-local}
+    <<: *service
+    restart: "no"
+    image: ${MIRAVO_IMAGE:-${COMPOSE_PROJECT_NAME}-miravo:${MIRAVO_VERSION:-0.17.0}-local}
     extends:
       file: compose-images.yml
       service: miravo${MIRAVO_IMAGE:+-prebuilt}
-    container_name: miravo
-    hostname: miravo
     init: true
     read_only: true
     tmpfs:
@@ -34,49 +39,43 @@ services:
     cap_drop:
       - ALL
     entrypoint: ["/bin/sh", "/entrypoint.sh"]
-    command: ["-q", "start", "--log-format", "json", "--template", "acme-detroit"]
+    command: ["/usr/local/bin/miravo", "-q", "start", "--log-format", "json", "--template", "acme-detroit"]
     environment:
+      DETROIT_PROJECT: ${COMPOSE_PROJECT_NAME}
       MIRAVO_HOME: /data/miravo
+      MIRAVO_SERIAL_JOURNAL: /data/miravo/journal/serial.sqlite
       MIRAVO_NAME: acme
-      # Matches the miravo marker of the plant's resources in le-setup/le-template.json
-      MIRAVO_ID: b61f2973-e31d-4ee3-bdbd-eddef372177b
       MIRAVO_ADMIN_PASSWORD: ${MIRAVO_ADMIN_PASSWORD:-Miravo@Demo1}
       MIRAVO_OPCUA_HOST: "0.0.0.0"
       MIRAVO_MODBUS_HOST: "0.0.0.0"
-      MIRAVO_MQTT_HOST: "0.0.0.0"
       MIRAVO_S7_HOST: "0.0.0.0"
-      # Saved as the Litmus Edge target's source host: {asset} becomes each asset's id.
       LE_SOURCE_HOSTNAME: "{asset}.det.acme.internal"
       XDG_CONFIG_HOME: /tmp/opcua-config
       LE_TOKEN_FILE: /run/litmus-edge/.env
     ports:
-      - "${MIRAVO_PORT:-8080}:8080"
+      - "127.0.0.1:${MIRAVO_PORT:-8080}:8080"
     volumes:
-      - detroit-v2-miravo-home:/data/miravo
+      - line-home:/data/miravo
       - ./miravo/acme-detroit:/data/miravo/templates/acme-detroit:ro
       - ./miravo/entrypoint.sh:/entrypoint.sh:ro
-      - detroit-v2-le-bootstrap:/run/litmus-edge:ro
+      - type: volume
+        source: edge-bootstrap
+        target: /run/litmus-edge
+        read_only: true
+        volume: { nocopy: true }
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/api/healthz > /dev/null || exit 1"]
-      interval: 30s
+      test: ["CMD", "wget", "-O", "/dev/null", "http://127.0.0.1:8080/api/readyz"]
+      interval: 5s
       timeout: 5s
-      retries: 3
+      retries: 12
       start_period: 30s
-    # The plant must be reachable before le-setup starts the devices, so it
-    # starts alongside Litmus Edge. entrypoint.sh saves the Litmus Edge target
-    # in the Miravo console once le-setup writes the API token.
     depends_on:
-      litmus-edge:
-        condition: service_started
-    restart: unless-stopped
-    logging:
-      driver: json-file
-      options: { max-size: "10m", max-file: "5" }
-    # Litmus Edge dials each controller by its own plant name (LE_SOURCE_HOSTNAME), and the
-    # MQTT sensors' broker as mqtt.det.acme.internal. One Miravo answers on all of them.
+      mqtt:
+        condition: service_healthy
     networks:
       plant:
         aliases:
+          - det01-line01
           - cnc-op10.det.acme.internal
           - cnc-op20.det.acme.internal
           - robot-transfer.det.acme.internal
@@ -86,22 +85,76 @@ services:
           - chiller-001.det.acme.internal
           - vfd-001.det.acme.internal
           - genset-001.det.acme.internal
-          - mqtt.det.acme.internal
 
-  # -------------------------------------------------------------------------
-  # Litmus Edge (public registry default; set LE_IMAGE for a local 4.4.2 image)
-  # -------------------------------------------------------------------------
+  edge-bind:
+    <<: *service
+    image: ${LE_IMAGE:-litmusedge-std-docker:4.4.2}
+    pull_policy: never
+    restart: "no"
+    network_mode: none
+    user: "0:0"
+    depends_on:
+      miravo:
+        condition: service_healthy
+    environment:
+      DETROIT_PROJECT: ${COMPOSE_PROJECT_NAME}
+    volumes:
+      - line-home:/plant:ro
+      - type: volume
+        source: edge-bootstrap
+        target: /bootstrap
+        read_only: true
+        volume: { nocopy: true }
+      - type: volume
+        source: edge-data
+        target: /edge
+        volume: { nocopy: true }
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        fail() { echo 'Detroit Edge ownership mismatch. Restore matching volumes or use a fresh project.' >&2; exit 1; }
+        read -r id </plant/miravo-id
+        read -r owner </plant/detroit-owner
+        [ "$$owner" = "$$DETROIT_PROJECT:bundled:$$id" ] || fail
+        if [ -e /bootstrap/detroit-owner ]; then
+          read -r saved </bootstrap/detroit-owner
+          [ "$$saved" = "$$owner" ] || fail
+        elif [ -e /bootstrap/.env ] || [ -e /bootstrap/detroit-template-v1 ] || [ -e /bootstrap/detroit-key ]; then
+          fail
+        fi
+        if [ -e /edge/.detroit-owner ]; then
+          read -r saved </edge/.detroit-owner
+          [ "$$saved" = "$$owner" ] || fail
+        elif contents=$$(ls -A /edge) && [ -z "$$contents" ]; then
+          [ ! -e /bootstrap/detroit-owner ] || fail
+          mkdir /edge/.detroit-claim
+          cp -a /var/. /edge/
+          (umask 022; set -C; printf '%s\n' "$$owner" >/edge/.detroit-owner)
+          rmdir /edge/.detroit-claim
+        else
+          # Legacy initialized volumes must pass read-only API verification in le-setup.
+          [ -s /bootstrap/.env ] && [ -s /bootstrap/detroit-template-v1 ] || fail
+        fi
+
   litmus-edge:
-    image: ${LE_IMAGE:-litmusedge.azurecr.io/litmusedge-std-docker:latest}
-    container_name: litmus-edge
+    <<: *service
+    depends_on:
+      edge-bind:
+        condition: service_completed_successfully
+    image: ${LE_IMAGE:-litmusedge-std-docker:4.4.2}
+    pull_policy: never
     hostname: litmus-edge
     ports:
-      - "${LE_UI_PORT:-8443}:443"
-      - "${LE_BROKER_PORT:-4222}:4222"
+      - "127.0.0.1:${LE_UI_PORT:-8443}:443"
+      - "127.0.0.1:${LE_BROKER_PORT:-4222}:4222"
     environment:
-      ACCEPT_EULA: "Y"
+      ACCEPT_EULA: ${LE_ACCEPT_EULA:-N}
     volumes:
-      - detroit-v2-le-data:/var
+      - type: volume
+        source: edge-data
+        target: /var
+        volume: { nocopy: true }
     healthcheck:
       test:
         [
@@ -112,22 +165,37 @@ services:
       timeout: 5s
       retries: 60
       start_period: 10s
-    restart: unless-stopped
     networks:
-      - plant
+      plant:
+        aliases: [det01-edge]
+      operations:
+        aliases: [det01-edge]
 
-  # -------------------------------------------------------------------------
-  # le-setup: first-boot provisioning of Litmus Edge (runs once, exits 0)
-  # -------------------------------------------------------------------------
   le-setup:
-    image: ${LE_SETUP_IMAGE:-ghcr.io/litmusautomation/miravo-le-setup:${MIRAVO_VERSION:-0.17.0}}
-    # Compose tries the image first and falls back to building from this checkout.
-    build: ./le-setup
-    container_name: le-setup
+    <<: *service
+    image: ${LE_SETUP_IMAGE:-${COMPOSE_PROJECT_NAME}-le-setup:${MIRAVO_VERSION:-0.17.0}-local}
+    extends:
+      file: compose-images.yml
+      service: le-setup${LE_SETUP_IMAGE:+-prebuilt}
+    # The bootstrap client itself also accepts terms on a fresh Edge.
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        if [ "$$LE_ACCEPT_EULA" != Y ]; then
+          echo 'Bundled bootstrap requires authorization. Set LE_ACCEPT_EULA=Y only after approval.' >&2
+          exit 1
+        fi
+        exec bun run setup.ts
     volumes:
       - ./le-setup/le-template.json:/data/le-template.json:ro
-      - detroit-v2-le-bootstrap:/data
+      - edge-bootstrap:/data
+      - line-home:/plant:ro
+      - edge-data:/edge:ro
     environment:
+      DETROIT_PROJECT: ${COMPOSE_PROJECT_NAME}
+      LE_ACCEPT_EULA: ${LE_ACCEPT_EULA:-N}
+      MIRAVO_ADMIN_PASSWORD: ${MIRAVO_ADMIN_PASSWORD:-Miravo@Demo1}
       LE_HOST: litmus-edge
       LE_PORT: "443"
       LE_ADMIN_PASSWORD: ${LE_ADMIN_PASSWORD:-Miravo@Demo1}
@@ -136,47 +204,51 @@ services:
       LE_TSDB_USER: grafana
       LE_TSDB_PASSWORD: ${LE_TSDB_PASSWORD:-Miravo@Demo1}
       PLANT_EVENTS_PASSWORD: ${POSTGRES_PASSWORD:-Miravo@Demo1}
-      # Optional license key (NNNN-NNNN-NNNN-NNNN). Without one, or if online
-      # activation fails, Litmus Edge runs on its 2-hour trial.
       LITMUS_EDGE_LICENSE_KEY: ${LITMUS_EDGE_LICENSE_KEY:-}
     depends_on:
       litmus-edge:
         condition: service_healthy
-    restart: on-failure:3
-    networks:
-      - plant
+      miravo:
+        condition: service_healthy
+      mqtt:
+        condition: service_healthy
+      postgresql:
+        condition: service_healthy
+    restart: "no"
+    networks: [plant, operations]
 
-  # -------------------------------------------------------------------------
-  # PostgreSQL: plant event store (written by the Litmus Edge Integration
-  # PostgreSQL connector)
-  # -------------------------------------------------------------------------
   postgresql:
+    <<: *service
     image: postgres:16-alpine
-    container_name: postgresql
+    entrypoint: ["/bin/sh", "/detroit/start.sh"]
+    command: ["postgres"]
     environment:
+      DETROIT_PROJECT: ${COMPOSE_PROJECT_NAME}
+      DETROIT_HOST: ""
       POSTGRES_DB: acme
-      POSTGRES_USER: acme
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-Miravo@Demo1}
+      POSTGRES_USER: detroit_owner
+      POSTGRES_PASSWORD: ${POSTGRES_OWNER_PASSWORD:-}
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+      PLANT_EVENTS_PASSWORD: ${POSTGRES_PASSWORD:-Miravo@Demo1}
+      POSTGRES_READER_PASSWORD: ${POSTGRES_READER_PASSWORD:-${COMPOSE_PROJECT_NAME}-demo-reader}
     volumes:
-      - ./postgresql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
-      - acme-pg-data:/var/lib/postgresql/data
+      - ./postgresql:/detroit:ro
+      - ./postgresql/init.sql:/docker-entrypoint-initdb.d/10-init.sql:ro
+      - ./postgresql/finish.sh:/docker-entrypoint-initdb.d/20-finish.sh:ro
+      - events-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U acme -d acme"]
-      interval: 10s
+      test: ["CMD", "/bin/sh", "/detroit/health.sh"]
+      interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 12
       start_period: 10s
-    restart: unless-stopped
     networks:
-      - plant
+      operations:
+        aliases: [det01-events]
 
-  # -------------------------------------------------------------------------
-  # Grafana: four dashboards on the Edge's time-series database and the event
-  # store
-  # -------------------------------------------------------------------------
   grafana:
+    <<: *service
     image: grafana/grafana:11.2.0
-    container_name: grafana
     environment:
       GF_SECURITY_ADMIN_PASSWORD: ${GF_SECURITY_ADMIN_PASSWORD:-Miravo@Demo1}
       GF_AUTH_ANONYMOUS_ENABLED: "true"
@@ -189,28 +261,28 @@ services:
       LE_TSDB_PASSWORD: ${LE_TSDB_PASSWORD:-Miravo@Demo1}
       PLANT_EVENTS_HOST: postgresql:5432
       POSTGRES_DB: acme
-      POSTGRES_USER: acme
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-Miravo@Demo1}
+      POSTGRES_USER: acme_reader
+      POSTGRES_READER_PASSWORD: ${POSTGRES_READER_PASSWORD:-${COMPOSE_PROJECT_NAME}-demo-reader}
     volumes:
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
     ports:
-      - "${GRAFANA_PORT:-3000}:3000"
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
     depends_on:
       postgresql:
         condition: service_healthy
       le-setup:
         condition: service_completed_successfully
-    restart: unless-stopped
     networks:
-      - plant
+      operations:
+        aliases: [det01-ops]
 
 networks:
   plant:
+  operations:
 
-# The updated export requires a fresh S7 ledger and matching first-boot Edge state.
 volumes:
-  detroit-v2-le-data:
-  detroit-v2-le-bootstrap:
-  acme-pg-data:
-  detroit-v2-miravo-home:
+  edge-data:
+  edge-bootstrap:
+  events-data:
+  line-home:

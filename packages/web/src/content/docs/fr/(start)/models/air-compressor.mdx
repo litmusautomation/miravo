@@ -60,6 +60,8 @@ Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `
 
 ## Raccordements et réglages
 
+`power_available` vaut 1 par défaut. Passez-le à 0 pour couper l'alimentation du compresseur. Pour un réservoir local, reliez `air_demand_cfm` de chaque consommateur à `demand_cfm`. Zéro indique un réseau raccordé sans consommation. La valeur par défaut −1 contourne le réservoir. La pression locale remonte de 0,6 bar/s au maximum avant ajout du bruit de mesure. Avec `header_pressure_in`, raccordez plutôt la demande au réseau d'air commun.
+
 La plage de pression par défaut va de 7,5 à 8,5 bar. Utilisez `SetPressureBand` pour changer les seuils de charge et de décharge. Reliez la pression mesurée au collecteur à l'alimentation en air de l'équipement en aval pour qu'une baisse de pression puisse l'arrêter. Pour faire fonctionner deux compresseurs sur un même collecteur, reliez `header_pressure_in` de chacun à la pression du collecteur d'un [système d'air comprimé](/fr/docs/models/compressed-air-system). Chaque unité charge et décharge alors sur ce collecteur : une unité d'appoint réglée plus bas que l'unité principale reste déchargée tant que celle-ci tient le collecteur. Sans liaison, chaque unité garde son propre collecteur.
 
 ## Pages liées

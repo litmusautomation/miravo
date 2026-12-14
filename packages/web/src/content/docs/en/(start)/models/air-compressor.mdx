@@ -60,6 +60,8 @@ In the Console, open [**Assets**](/docs/console/assets) and select `compressor-0
 
 ## Connections and settings
 
+`power_available` defaults to 1. Set it to 0 to remove compressor power. For a local receiver, bind each consumer's `air_demand_cfm` to `demand_cfm`. Zero means connected but idle. The default −1 bypasses the receiver. Local pressure recovers at up to 0.6 bar/s before sensor noise. With `header_pressure_in`, bind demand to the shared air system instead.
+
 The default pressure band is 7.5 to 8.5 bar. Use `SetPressureBand` to change the loading and unloading thresholds. Feed the measured header pressure to the downstream machine's air supply so low pressure can stop it. To run two compressors on one header, bind `header_pressure_in` of each to a [compressed air system](/docs/models/compressed-air-system)'s header pressure. Each unit then loads and unloads on that header, so a lag unit set lower than the lead stays unloaded until the lead cannot hold the header. Unbound, each unit keeps its own header.
 
 ## Related pages

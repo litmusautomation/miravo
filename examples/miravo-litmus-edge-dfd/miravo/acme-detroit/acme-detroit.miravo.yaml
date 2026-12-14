@@ -13,32 +13,75 @@ areas:
     lines:
       - name: Line-1
         assets:
-          # OP10 roughing and OP20 finishing. OP10 already has 66 operating hours on its
-          # spindle bearings: it starts degraded and wears into advanced wear; preventive
-          # maintenance every 15 operating hours brings it back to degraded. OP20, both robots,
-          # the press and the chiller are on maintenance plans too: in a 10-day simulation at this seed no asset reached its critical stage
-          # or latched a terminal failure, and the line kept producing.
-          - { model: cnc-spindle, id: cnc-op10, protocol_scope: [opcua], starting_hours: 66, maintenance: { interval_hours: 15, restores_to: degraded } }
-          - { model: cnc-spindle, id: cnc-op20, protocol_scope: [opcua], starting_hours: 12, variation: 0.05, maintenance: { interval_hours: 55 } }
+          - model: cnc-spindle
+            id: cnc-op10
+            protocol_scope: [opcua]
+            starting_hours: 66
+            maintenance:
+              interval_hours: 15
+              after_stage_hours: { advanced_wear: 2 }
+              restores_to: degraded
+              repair_after_s: { spindle_seizure: 7200 }
+            inputs:
+              cycle_progress: { asset: cnc-op10, member: cycle_progress }
+              product_id: { asset: cnc-op10, member: product_id }
+              cooling_flow_m3h: { asset: pump-coolant, member: flow_rate }
+              cooling_supply_temp_c: { asset: chiller-001, member: supply_temp }
+              cooling_service_pu: { asset: chiller-001, member: cooling_service_pu }
+          - model: cnc-spindle
+            id: cnc-op20
+            protocol_scope: [opcua]
+            starting_hours: 12
+            variation: 0.05
+            maintenance: { interval_hours: 55, repair_after_s: { spindle_seizure: 7200 } }
+            inputs:
+              cycle_progress: { asset: cnc-op20, member: cycle_progress }
+              product_id: { asset: cnc-op20, member: product_id }
+              cooling_flow_m3h: { asset: pump-coolant, member: flow_rate }
+              cooling_supply_temp_c: { asset: chiller-001, member: supply_temp }
+              cooling_service_pu: { asset: chiller-001, member: cooling_service_pu }
           # Transfer arm between machining and assembly. Its vacuum gripper runs on shop air.
-          - { model: industrial-robot, id: robot-transfer, protocol_scope: [opcua], maintenance: { interval_hours: 80 }, parameters: { nominal_cycle_s: 18 }, inputs: { supply_air_pressure: { asset: compressor-001, member: header_pressure } } }
+          - model: industrial-robot
+            id: robot-transfer
+            protocol_scope: [opcua]
+            maintenance: &robot_service { interval_hours: 80, repair_after_s: { collision_stop: 900 } }
+            parameters: { nominal_cycle_s: 18 }
+            inputs:
+              supply_air_pressure: { asset: compressor-001, member: header_pressure }
+              cycle_length_s: { asset: robot-transfer, member: cycle_length_s }
+              completed_parts: { asset: robot-transfer, member: good_count }
           # Press-fit station from a European press builder, run by a Siemens S7-1500. It clamps with
           # shop air, so a compressor fault stops the line here.
-          - { model: hydraulic-press, id: press-op40, protocol_scope: [s7], starting_hours: 30, maintenance: { interval_hours: 40 }, inputs: { supply_air_pressure: { asset: compressor-001, member: header_pressure } } }
+          - model: hydraulic-press
+            id: press-op40
+            protocol_scope: [s7]
+            starting_hours: 30
+            maintenance: { interval_hours: 40, repair_after_s: { pump_failure: 5400 } }
+            inputs:
+              supply_air_pressure: { asset: compressor-001, member: header_pressure }
+              cycle_progress: { asset: press-op40, member: cycle_progress }
+              cycle_length_s: { asset: press-op40, member: cycle_length_s }
           # Inspection conveyor: an older belt retrofitted with an MQTT vibration/temperature sensor.
-          - { model: belt-conveyor, id: conveyor-inspect, protocol_scope: [mqtt], starting_hours: 2400 }
+          - model: belt-conveyor
+            id: conveyor-inspect
+            protocol_scope: [mqtt]
+            starting_hours: 2400
+            maintenance: { repair_after_s: { drive_failure: 3600 } }
+            parameters: { station_mode: 1, design_speed_mps: 0.5, belt_length_m: 10, travel_time_s: 20 }
+            inputs:
+              cycle_progress: { asset: conveyor-inspect, member: cycle_progress }
+              cycle_input_units: { asset: conveyor-inspect, member: cycle_input_units }
+              completed_parts: { asset: conveyor-inspect, member: good_count }
           # Packing arm: lighter and faster, on the same shop air.
-          - { model: industrial-robot, id: robot-pack, protocol_scope: [opcua], maintenance: { interval_hours: 80 }, parameters: { payload_kg: 8, reach_m: 1.1, rated_power_kw: 2 }, inputs: { supply_air_pressure: { asset: compressor-001, member: header_pressure } } }
-        flow:
-          source: unlimited
-          stations:
-            # Short stops (chip jams, misfeeds, sensor resets) are the everyday OEE loss.
-            - { asset: cnc-op10, ideal_cycle_s: 45, scrap_rate: 0.01, cycle_cv: 0.05, minor_stops: { rate_per_hour: 4, mean_s: 40 }, buffer_after: { capacity: 10, initial: 3 } }
-            - { asset: cnc-op20, ideal_cycle_s: 40, scrap_rate: 0.008, minor_stops: { rate_per_hour: 3, mean_s: 40 }, buffer_after: { capacity: 10, initial: 3 } }
-            - { asset: robot-transfer, ideal_cycle_s: 18, scrap_rate: 0.002, buffer_after: { capacity: 5, initial: 2 } }
-            - { asset: press-op40, ideal_cycle_s: 35, scrap_rate: 0.005, minor_stops: { rate_per_hour: 2, mean_s: 60 }, buffer_after: { capacity: 5, initial: 2 } }
-            - { asset: conveyor-inspect, ideal_cycle_s: 25, scrap_rate: 0.01, minor_stops: { rate_per_hour: 3, mean_s: 30 }, buffer_after: { capacity: 5, initial: 2 } }
-            - { asset: robot-pack, ideal_cycle_s: 12, scrap_rate: 0.001 }
+          - model: industrial-robot
+            id: robot-pack
+            protocol_scope: [opcua]
+            maintenance: *robot_service
+            parameters: { payload_kg: 8, reach_m: 1.1, rated_power_kw: 2, nominal_cycle_s: 12 }
+            inputs:
+              supply_air_pressure: { asset: compressor-001, member: header_pressure }
+              cycle_length_s: { asset: robot-pack, member: cycle_length_s }
+              completed_parts: { asset: robot-pack, member: good_count }
 
   # Utilities: the services production depends on.
   - name: Utilities
@@ -46,17 +89,146 @@ areas:
       - name: Compressed-Air
         assets:
           # Shop air for the press and both robots, on a Modbus utility PLC. Mid-life.
-          - { model: air-compressor, id: compressor-001, protocol_scope: [modbus], starting_hours: 4500, parameters: { rated_cfm: 120, rated_pressure: 8.5 } }
+          - model: air-compressor
+            id: compressor-001
+            protocol_scope: [modbus]
+            starting_hours: 4500
+            maintenance: { repair_after_s: { bearing_seizure: 10800 } }
+            parameters: { rated_cfm: 120, rated_pressure: 8.5 }
+            inputs:
+              power_available: &utility { asset: genset-001, member: utility_permit }
+              demand_cfm:
+                - { asset: robot-transfer, member: air_demand_cfm }
+                - { asset: press-op40, member: air_demand_cfm }
+                - { asset: robot-pack, member: air_demand_cfm }
       - name: Process-Cooling
         assets:
           # Machine coolant for both CNCs. A packaged chiller skid run by its own Siemens S7 PLC.
-          - { model: industrial-chiller, id: chiller-001, protocol_scope: [s7], starting_hours: 40, maintenance: { interval_hours: 35 }, parameters: { supply_temp_setpoint_c: 15 } }
+          - model: industrial-chiller
+            id: chiller-001
+            protocol_scope: [s7]
+            starting_hours: 40
+            maintenance:
+              interval_hours: 35
+              after_stage_hours: { advanced_wear: 2 }
+              repair_after_s: { compressor_seizure: 14400 }
+            parameters: { supply_temp_setpoint_c: 15, stage1_on_load_pu: 0.04, stage1_off_load_pu: 0.01 }
+            inputs:
+              power_available: *utility
+              flow_m3h: { asset: pump-coolant, member: flow_rate }
+              load_demand_kw:
+                - { asset: cnc-op10, member: cooling_demand_kw }
+                - { asset: cnc-op20, member: cooling_demand_kw }
           # Loop circulation pump, speed-controlled by vfd-001. Retrofit MQTT condition sensor.
-          - { model: centrifugal-pump, id: pump-coolant, protocol_scope: [mqtt], starting_hours: 3200, parameters: { rated_flow: 10, rated_head: 30, motor_power_kw: 2.2, drive_follow: 1 }, inputs: { drive_speed_rpm: { asset: vfd-001, member: output_speed_rpm } } }
-          - { model: variable-frequency-drive, id: vfd-001, protocol_scope: [modbus], parameters: { rated_power_kw: 3 }, inputs: { load_current_a: { asset: pump-coolant, member: motor_current } } }
+          - model: centrifugal-pump
+            id: pump-coolant
+            protocol_scope: [mqtt]
+            starting_hours: 3200
+            maintenance: { repair_after_s: { bearing_seizure: 5400 } }
+            parameters: { rated_flow: 10, rated_head: 30, motor_power_kw: 2.2, drive_follow: 1 }
+            inputs: { drive_speed_rpm: { asset: vfd-001, member: output_speed_rpm } }
+          - model: variable-frequency-drive
+            id: vfd-001
+            protocol_scope: [modbus]
+            maintenance:
+              repair_after_s:
+                overcurrent: 1200
+                dc_overvoltage: 600
+                heatsink_overtemp: 900
+                input_phase_loss: 1200
+            parameters: { rated_power_kw: 3, schedule_min_hz: 35 }
+            inputs:
+              power_available: *utility
+              load_current_a: { asset: pump-coolant, member: motor_current }
       - name: Standby-Power
         assets:
-          - { model: diesel-generator, id: genset-001, protocol_scope: [modbus], parameters: { rated_power_kva: 500 } }
+          - model: standby-generator
+            id: genset-001
+            protocol_scope: [modbus]
+            parameters: { rated_power_kva: 500, rated_frequency_hz: 60, essential_kw: 5, utility_pickup_kw: 40 }
+            inputs:
+              machine_kw:
+                - { asset: cnc-op10, member: power_draw }
+                - { asset: cnc-op20, member: power_draw }
+                - { asset: robot-transfer, member: power_draw }
+                - { asset: press-op40, member: power_draw }
+                - { asset: robot-pack, member: power_draw }
+              belt_a: { asset: conveyor-inspect, member: motor_current }
+              air_a: { asset: compressor-001, member: motor_current }
+              chiller_kw: { asset: chiller-001, member: power_draw }
+              drive_kw: { asset: vfd-001, member: output_power }
+
+flows:
+  - name: detroit
+    power_available: { asset: genset-001, member: grid_closed }
+    serials: { pieces_per_lot: 400 }
+    products:
+      - { code: DET-A, id: 1, name: Standard hub, lot_prefix: DETA }
+      - { code: DET-B, id: 2, name: Hardened hub, lot_prefix: DETB }
+    schedule:
+      - { product: DET-A, lots: 1, clean_min: 15 }
+      - { product: DET-B, lots: 1, clean_min: 15 }
+    stages:
+      - id: rough
+        mode: batch
+        stations: [cnc-op10]
+        stock: { transfer_s: 60 }
+        # Synthetic hub pilot OD: insert wear leaves more material on the turned surface.
+        machining:
+          wear_pct_member: tool_wear_pct
+          drift_mm_per_pct: 0.001
+          process_sigma_mm: 0.005
+          recipes:
+            - { product: DET-A, nominal_mm: 40, tolerance_mm: 0.020 }
+            - { product: DET-B, nominal_mm: 42, tolerance_mm: 0.020 }
+        cycle_s: 45
+        cycle_cv: 0.05
+        minor_stops: { rate_per_hour: 4, mean_s: 40 }
+        unit: piece
+        scrap_rate: 0.01
+      - id: finish
+        mode: batch
+        stations: [cnc-op20]
+        from: [rough]
+        buffer: { capacity: 10 }
+        cycle_s: 40
+        minor_stops: { rate_per_hour: 3, mean_s: 40 }
+        unit: piece
+        scrap_rate: 0.008
+      - id: transfer
+        mode: batch
+        stations: [robot-transfer]
+        from: [finish]
+        buffer: { capacity: 10 }
+        cycle_s: 18
+        unit: piece
+        scrap_rate: 0.002
+      - id: press
+        mode: batch
+        stations: [press-op40]
+        from: [transfer]
+        buffer: { capacity: 5 }
+        cycle_s: 35
+        minor_stops: { rate_per_hour: 2, mean_s: 60 }
+        unit: piece
+        scrap_rate: 0.005
+      - id: inspect
+        mode: batch
+        stations: [conveyor-inspect]
+        from: [press]
+        buffer: { capacity: 5 }
+        cycle_s: 25
+        minor_stops: { rate_per_hour: 3, mean_s: 30 }
+        unit: piece
+        inspection: { gauge_sigma_mm: 0.0015, recheck_mm: 0.003 }
+      - id: pack
+        mode: batch
+        stations: [robot-pack]
+        from: [inspect]
+        buffer: { capacity: 5 }
+        cycle_s: 12
+        unit: piece
+        scrap_rate: 0.001
 
 # Continuous operation: three shifts, seven days, with breaks and tool changeovers.
 # The line always has a schedule, so a demo at any hour shows a running plant with
@@ -78,7 +250,6 @@ shifts:
       end: "06:00"
       breaks: [{ start: "02:00", minutes: 15 }]
   changeovers:
-    # Tool change: the worn insert comes out, so tool wear starts again from zero.
     - { station: cnc-op10, every_parts: 400, minutes: 15, resets: [tool_wear_pct] }
 
 settings:
@@ -91,4 +262,4 @@ protocols:
   modbus: { port: 502, host: 0.0.0.0 }
   s7: { port: 102, host: 0.0.0.0 }
   # Retrofit sensors publish one bare value per topic, as most IIoT sensors do.
-  mqtt: { embedded: true, port: 1883, host: 0.0.0.0, payload: plain }
+  mqtt: { embedded: false, external: "mqtt://mqtt:1883", payload: plain, reconnect: {} }

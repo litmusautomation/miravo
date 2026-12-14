@@ -46,6 +46,25 @@ test.describe("factory home", () => {
     await expect(page).toHaveURL("/floor/smart-factory");
   });
 
+  test("mobile Live keyboard navigation lands at the machine identity and return control", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const card = page.getByRole("region", { name: "Smart Factory" });
+    await card.getByRole("button", { name: "Inspect" }).click();
+    const live = page.getByRole("dialog").getByRole("tabpanel", { name: "Live" });
+    await live.getByRole("button", { name: /cnc/i }).press("Enter");
+    const inspector = page.getByRole("complementary");
+    await expect(inspector.getByRole("tab", { name: "Inspector" })).toBeFocused();
+    await expect(inspector.getByRole("heading", { name: "CNC machining centre" })).toBeInViewport({
+      ratio: 1,
+    });
+    const back = inspector.getByRole("button", { name: "Line", exact: true });
+    await expect(back).toBeInViewport({ ratio: 1 });
+    await back.press("Enter");
+    await expect(page).toHaveURL("/floor/smart-factory");
+  });
+
   test("View assets in the Inspect sheet filters the Assets section to the template", async ({
     page,
   }) => {

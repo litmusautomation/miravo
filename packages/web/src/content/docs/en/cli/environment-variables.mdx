@@ -22,6 +22,7 @@ Configure my Miravo container to run water-treatment and serve the Console on po
 | --- | --- | --- |
 | `MIRAVO_NAME` | The home's default factory (`$MIRAVO_HOME/factory-name`) | Factory name for `start` |
 | `MIRAVO_TEMPLATE` | Auto-detected | Template id, name, path, or comma-separated list |
+| `MIRAVO_SERIAL_JOURNAL` | Unset | Absolute SQLite file path for serial station completions, including scrap. Use a private directory before [starting Miravo](/docs/cli/reference#miravo-start) |
 | `MIRAVO_HOME` | `~/.miravo` | Directory for saved state, custom templates, sign-in settings and integration targets. Use one per factory |
 | `MIRAVO_MQTT_PORT` | `1883` | MQTT broker port |
 | `MIRAVO_MQTT_HOST` | `127.0.0.1` | MQTT bind host |

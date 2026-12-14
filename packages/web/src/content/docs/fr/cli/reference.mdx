@@ -97,6 +97,17 @@ Codes de sortie : `0` succès, `1` shell non pris en charge.
 
 ## miravo start
 
+Pour enregistrer chaque résultat de poste des [flux sérialisés](/fr/docs/core/production-lines), rebuts compris, indiquez un chemin absolu de fichier SQLite dans `MIRAVO_SERIAL_JOURNAL`. La capture est désactivée par défaut.
+
+```bash
+journal_dir=$(mktemp -d) &&
+MIRAVO_SERIAL_JOURNAL="$journal_dir/serial.sqlite" miravo start -t smart-factory
+```
+
+Gardez ce dossier privé. Miravo crée les dossiers manquants en mode `0700` et les nouveaux fichiers en mode `0600`. Il ne modifie pas les droits existants. SQLite accepte 1 048 576 pages (4 Gio avec des pages de 4 Kio). Surveillez l'espace disponible. Il n'y a pas de rotation automatique du journal.
+
+Lisez `completions` par `runId` dans l'ordre de `sequence`. Chaque ligne contient `serialId`, `station`, `disposition` et l'historique JSON cumulé `history`. `recordedAt` est en UTC. `simulationSeconds` indique le transfert ou, pour un rebut, la fin du cycle. Un échec d'écriture suspend l'ordonnanceur et demande l'arrêt (code 4). Vérifiez l'espace disque, les droits et la dernière séquence enregistrée avant de redémarrer.
+
 Démarre une usine depuis un template intégré, un template local ou une liste séparée par des virgules. Avec `-t none`, l'usine démarre vide et ne sauvegarde ni ne restaure son état.
 
 ```bash tab="Template intégré"
@@ -1055,6 +1066,10 @@ Codes de sortie : `0` succès, `1` entrée locale incorrecte, modèle manquant o
 
 ## miravo le apply
 
+Sans restriction de protocole explicite ou héritée, le protocole choisi détermine les tags. Par exemple, OPC UA peut exposer le nombre `speed` et la chaîne `status`, tandis que Modbus expose seulement `speed`. Avant le premier import multiprotocole, définissez `protocol_scope` par asset. Un jumeau partagé ne lie que les tags communs à tous les protocoles déclarés et à tous les assets du modèle, y compris les postes exclus par un filtre et les équipements de réserve. Les tags des appareils restent propres au protocole. Vérifiez les omissions dans l'aperçu. `--scope` sélectionne les types de ressources, pas les protocoles.
+
+Miravo doit pouvoir lire les attributs dynamiques du modèle existant. Il réutilise les liaisons identiques, même pour les anciens modèles. En cas d'écart, il s'arrête avant toute écriture. Comparez les liaisons et relancez l'aperçu avec le protocole initial. Miravo ne migre pas le modèle automatiquement.
+
 Crée ou met à jour des ressources Miravo dans Litmus Edge. Dans le navigateur, utilisez [Console intégrations](/fr/docs/console/integrations).
 
 ```bash tab="Dry run"
@@ -1104,7 +1119,7 @@ miravo le apply --le-hostname 10.0.0.20 -t ./plant.miravo.yaml --source-hostname
 
 Consultez la [priorité des réglages](/fr/docs/cli/environment-variables#resolution-order) pour savoir comment Miravo choisit le nom d'hôte et le token API.
 
-Un dry run donne seulement un aperçu. Une exécution réelle vérifie l'authentification Litmus Edge, résout l'état souhaité, affiche le plan, demande confirmation, puis crée ou met à jour les devices, tags et ressources Digital Twins gérés par Miravo. Si le plan contient des bloquants, rien n'est appliqué. Les modèles Digital Twins existants portant le même nom comptent comme inchangés : après un changement de schéma, exécutez `le cleanup` puis `le apply`.
+Un dry run donne seulement un aperçu. Une exécution réelle vérifie l'authentification Litmus Edge, résout l'état souhaité, affiche le plan, demande confirmation, puis crée ou met à jour les devices, tags et ressources Digital Twins gérés par Miravo. Si le plan contient des bloquants, rien n'est appliqué.
 
 Codes de sortie : `0` succès, `1` entrée invalide, bloquants ou entrées de plan en échec, `2` échec de transport de l'intégration, `3` rejet par l'intégration.
 

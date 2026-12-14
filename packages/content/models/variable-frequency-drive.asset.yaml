@@ -32,6 +32,12 @@ parameters:
     min: 40
     max: 100
     unit: Hz
+  schedule_min_hz:
+    type: float
+    default: 0
+    min: 0
+    max: 40
+    unit: Hz
   max_frequency_hz:
     type: float
     default: 60
@@ -53,6 +59,7 @@ parameters:
     unit: degC
 
 inputs:
+  power_available: { default: 1, unit: pu, description: "Feeder energized." }
   load_current_a:
     default: 0
     unit: A
@@ -177,7 +184,7 @@ members:
               initial_value: 0
               min: -2
               max: 2
-      min: 0
+      min: "$param.schedule_min_hz"
       max: "$param.max_frequency_hz"
 
   # A trip also drops the reference, so after ResetFault the output ramps up from rest
@@ -194,7 +201,7 @@ members:
       input:
         generator:
           type: expression
-          expression: "min(frequency_setpoint, $param.max_frequency_hz) * (1 - $prev.fault_active)"
+          expression: "min(frequency_setpoint, $param.max_frequency_hz) * (1 - $prev.fault_active) * $port.power_available"
           min: 0
 
   # Acceleration 10 Hz/s (5 s to 50 Hz) and deceleration 12 Hz/s: slew rates are plain numbers, not parameters
@@ -296,7 +303,7 @@ members:
     eu_range: [0, 30]
     generator:
       type: expression
-      expression: "1.732 * output_voltage * output_current * 0.85 / 1000"
+      expression: "1.732 * output_voltage * output_current * 0.85 / 1000 * $port.power_available"
       min: 0
       max: "3 * $param.rated_power_kw"
     observation_effects:
@@ -328,18 +335,22 @@ members:
               input:
                 generator:
                   type: expression
-                  expression: "1.35 * $param.rated_voltage + min(2 * max(output_frequency - frequency_reference, 0), 120)"
+                  expression: "1.35 * $param.rated_voltage * $port.power_available + min(2 * max(output_frequency - frequency_reference, 0), 120)"
         - weight: 1.0
           input:
             generator:
-              # Supply voltage wander (grid sag and surge)
-              type: mean-reverting-noise
-              mean: 0
-              tau: 600
-              sigma: 8
-              initial_value: 0
-              min: -25
-              max: 25
+              type: gate
+              enabled_member: running
+              disabled_value: 0
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 0
+                  tau: 600
+                  sigma: 8
+                  initial_value: 0
+                  min: -25
+                  max: 25
       min: 0
       max: 1000
     observation_effects:

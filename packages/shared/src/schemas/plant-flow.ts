@@ -85,12 +85,45 @@ const StageBase = {
   release: ReleaseSchema.optional(),
 };
 
+/** Poisson stops per processing hour, with exponentially distributed durations in seconds. */
+export const MinorStopsSchema = z
+  .object({ rate_per_hour: z.number().positive(), mean_s: z.number().positive() })
+  .strict();
+
 /** Discrete cycles: each station takes `take` units of one lot and emits `emit` after `cycle_s`. */
 const BatchStageSchema = z
   .object({
     ...StageBase,
     mode: z.literal("batch"),
     cycle_s: z.number().positive(),
+    minor_stops: MinorStopsSchema.optional(),
+    machining: z
+      .strictObject({
+        wear_pct_member: Identifier,
+        drift_mm_per_pct: z.number(),
+        process_sigma_mm: z.number().nonnegative(),
+        recipes: z
+          .array(
+            z.strictObject({
+              product: Identifier,
+              nominal_mm: z.number().positive(),
+              tolerance_mm: z.number().positive(),
+            }),
+          )
+          .min(1),
+      })
+      .optional(),
+    inspection: z
+      .strictObject({
+        gauge_sigma_mm: z.number().nonnegative(),
+        recheck_mm: z.number().nonnegative(),
+      })
+      .optional(),
+    /** Start with one lot of blanks. Transfer another lot this many seconds after the last reservation. */
+    stock: z
+      .object({ transfer_s: z.number().positive().max(86400) })
+      .strict()
+      .optional(),
     cycle_cv: z.number().min(0).max(0.5).default(0.02),
   })
   .strict();
@@ -190,6 +223,8 @@ const PlantStageSchema = z.discriminatedUnion("mode", [
 const PlantFlowSchema = z
   .object({
     name: Identifier,
+    /** Stop every station while this feeder signal is off or unavailable. */
+    power_available: z.object({ asset: Identifier, member: Identifier }).strict().optional(),
     /** Track each 1:1 batch piece. The source rotates lots after this many starts, including scrap. */
     serials: z
       .object({ pieces_per_lot: z.number().int().min(1).max(10000) })
@@ -231,6 +266,11 @@ const PlantFlowSchema = z
         `A flow has exactly one source stage (no 'from'); found ${sources.length}.`,
       );
     flow.stages.forEach((stage, i) => {
+      if (stage.mode === "batch" && stage.stock && (!flow.serials || stage.from?.length))
+        issue(
+          ["stages", i, "stock"],
+          "Stock requires a serial source. Fix: enable serials and put stock only on the stage without 'from'.",
+        );
       if (!stage.from?.length && stage.buffer)
         issue(
           ["stages", i, "buffer"],
@@ -295,6 +335,37 @@ const PlantFlowSchema = z
     });
     const next = new Map(flow.stages.map((s) => [s.id, [] as string[]]));
     for (const s of flow.stages) for (const f of s.from ?? []) next.get(f)?.push(s.id);
+    const cuts = flow.stages.filter((s) => s.mode === "batch" && s.machining);
+    const gauges = flow.stages.filter((s) => s.mode === "batch" && s.inspection);
+    if (cuts.length || gauges.length) {
+      const cut = cuts[0];
+      const gauge = gauges[0];
+      if (!flow.serials || cuts.length !== 1 || gauges.length !== 1 || cut === gauge)
+        issue(
+          ["stages"],
+          "Dimensional inspection requires serials. Fix: enable serials and configure exactly one machining stage and one separate inspection stage.",
+        );
+      if (cut?.mode === "batch" && cut.machining) {
+        const codes = cut.machining.recipes.map((r) => r.product);
+        if (
+          codes.length !== products.size ||
+          new Set(codes).size !== products.size ||
+          codes.some((code) => !products.has(code))
+        )
+          issue(["stages"], "Invalid machining recipes. Fix: provide one recipe per product.");
+        const seen = new Set<string>();
+        let id = next.get(cut.id)?.[0];
+        while (id && !seen.has(id)) {
+          seen.add(id);
+          id = next.get(id)?.[0];
+        }
+        if (gauge && !seen.has(gauge.id))
+          issue(
+            ["stages"],
+            "Inspection needs a machined piece. Fix: route machining upstream of inspection.",
+          );
+      }
+    }
     if (flow.serials) {
       const stations = new Set<string>();
       flow.stages.forEach((stage, i) => {
@@ -366,6 +437,12 @@ function checkPlantFlowStations(
         message: `Flow name '${flow.name}' repeats. Fix: give each flow a unique name.`,
       });
     names.add(flow.name);
+    if (flow.power_available && !ids.has(flow.power_available.asset))
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["flows", fi, "power_available", "asset"],
+        message: `Unknown feeder '${flow.power_available.asset}'. Fix: use an explicit asset id with count: 1.`,
+      });
     for (const [si, stage] of flow.stages.entries())
       for (const [i, id] of stage.stations.entries()) {
         if (!ids.has(id) || lineStations.has(id) || seen.has(id))

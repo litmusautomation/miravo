@@ -24,6 +24,8 @@ Request validation bounds a multi-item read or write by the negotiated PDU, not 
 
 ## Integration
 
+The flow-injected `last_serial_history` can exceed `STRING[254]`. Both ledger and offline planner reserve its 256 bytes to keep subsequent offsets stable. Block reads return zero bytes within the reservation. Writes to the reserved range fail. The manifest and Edge S7 tags omit the field rather than expose truncated JSON. A custom model string with the same name remains mapped. Read the full latest history over OPC UA or MQTT where enabled, or use the [serial journal](04-cli.md#serial-journal).
+
 Shared template schema and `ProtocolName` include `s7`; nearest-scope resolution applies. The CLI registers S7 as available but enables it only through a template or explicit flag. Boot reconciliation preserves persisted disables and uses explicit CLI overrides to reconfigure. Config persistence allows `mappingId`, host and port. Admin health/readiness includes S7, while metrics report client reads, writes and rejected writes.
 
 Startup allocates and encodes the current engine graph before opening the listener. Initial conversion/allocation failure closes the store and prevents startup; later tick failures clear published blocks and report disconnected health until a successful update recovers.

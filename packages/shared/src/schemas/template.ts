@@ -12,7 +12,12 @@ import {
 } from "../constants.ts";
 import { LifecycleMaintenanceSchema } from "./asset-model.ts";
 import { MediumSchema } from "./floor-enums.ts";
-import { checkPlantFlowStations, PlantFlowSchema } from "./plant-flow.ts";
+import {
+  checkPlantFlowStations,
+  MinorStopsSchema,
+  PlantFlowSchema,
+  plantFlowStationIds,
+} from "./plant-flow.ts";
 import { SparkplugTemplateProtocolConfigSchema } from "./sparkplug.ts";
 
 const UNS_PATH_IDENTIFIER_MESSAGE =
@@ -106,17 +111,7 @@ const StationSchema = z
     scrap_rate: z.number().min(0).max(1).default(0),
     /** Part-to-part cycle spread: each part takes ideal × (1 + |N(0, cycle_cv)|), never faster. 0 turns it off. */
     cycle_cv: z.number().min(0).max(0.5).default(0.02),
-    /**
-     * Short unplanned stops (jams, misfeeds) while a part is in process: Poisson at
-     * `rate_per_hour` of processing time, each lasting an exponential `mean_s` on average.
-     */
-    minor_stops: z
-      .object({
-        rate_per_hour: z.number().positive(),
-        mean_s: z.number().positive(),
-      })
-      .strict()
-      .optional(),
+    minor_stops: MinorStopsSchema.optional(),
     buffer_after: z
       .object({
         capacity: z.number().int().positive(),
@@ -472,11 +467,13 @@ const MiravoTemplateSchema = z
       pipeKeys.add(key);
     });
     checkPlantFlowStations(template, ids, stations, ctx);
+    for (const id of plantFlowStationIds(template.flows?.filter((flow) => flow.serials)))
+      stations.add(id);
     for (const rule of template.shifts?.changeovers ?? []) {
       if (!stations.has(rule.station))
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message: `Unknown changeover station '${rule.station}'. Fix: reference a flow station id.`,
+          message: `Unknown changeover station '${rule.station}'. Fix: reference a line or serial flow station id.`,
         });
     }
     const maxAssetCount = template.settings?.limits?.max_asset_count ?? MAX_ASSET_COUNT;

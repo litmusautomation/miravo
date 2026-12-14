@@ -1,10 +1,11 @@
 import { PRODUCTION_MEMBERS, plantStationMemberDefs } from "@miravo/core";
 import type { AssetModel, MemberDefinition, MiravoTemplate } from "@miravo/shared";
+import { EngineeringUnitSchema } from "@miravo/shared";
 
 type InjectedMembers = ReadonlyMap<string, MemberDefinition>;
 
 /** Station members injected by the engine for this line or plant flow. */
-function injectedMembers(template: MiravoTemplate, id: string): InjectedMembers | undefined {
+export function injectedMembers(template: MiravoTemplate, id: string): InjectedMembers | undefined {
   for (const flow of template.flows ?? [])
     for (const stage of flow.stages)
       if (stage.stations.includes(id))
@@ -18,7 +19,12 @@ function injectedMembers(template: MiravoTemplate, id: string): InjectedMembers 
 function withMembers(model: AssetModel, injected: InjectedMembers): AssetModel {
   const members = { ...model.members };
   for (const [name, def] of injected)
-    members[name] = { kind: "variable", data_type: def.dataType, access: "read" };
+    members[name] = {
+      kind: "variable",
+      data_type: def.dataType,
+      access: "read",
+      ...(def.unit ? { unit: EngineeringUnitSchema.parse(def.unit) } : {}),
+    };
   return { ...model, members };
 }
 
@@ -28,14 +34,21 @@ export function assetModel(template: MiravoTemplate, model: AssetModel, id: stri
   return injected ? withMembers(model, injected) : model;
 }
 
-/** The model as its Digital Twin exports it: the union of what every station of this model gets. */
-export function twinModel(template: MiravoTemplate, model: AssetModel, name: string): AssetModel {
+/** Keep the shared model's hierarchy positions stable across filtered exports. */
+export function twinModel(
+  template: MiravoTemplate,
+  model: AssetModel,
+  name: string,
+  published: ReadonlySet<string>,
+): AssetModel {
   const injected = new Map<string, MemberDefinition>();
   for (const area of template.areas)
     for (const line of area.lines)
       for (const asset of line.assets)
         if (asset.model === name && asset.id)
-          for (const [member, def] of injectedMembers(template, asset.id) ?? [])
+          for (const [member, def] of injectedMembers(template, asset.id) ?? []) {
+            if (def.unboundedString && !published.has(member)) continue;
             injected.set(member, def);
+          }
   return injected.size > 0 ? withMembers(model, injected) : model;
 }

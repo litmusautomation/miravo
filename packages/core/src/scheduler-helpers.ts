@@ -57,8 +57,11 @@ export interface SchedulerRuntime {
   getMemberOverride(assetId: string, memberName: string): MemberScalar | undefined;
   getMemberOverridesSnapshot(assetId: string): ReadonlyMap<string, MemberScalar>;
   getObservationChains(assetId: string): ReadonlyMap<string, ObservationChain> | undefined;
-  maintainAsset(assetId: string, options: { readonly reason: "scheduled" }): boolean;
-  resetMembers(assetId: string, memberNames: readonly string[]): void;
+  maintainAsset(
+    assetId: string,
+    options: { readonly reason: "scheduled"; readonly clearFaults?: boolean },
+  ): boolean;
+  resetMembers(assetId: string, memberNames: readonly string[], time?: number): void;
 }
 
 /** Contract for lifecycle operations needed by the scheduler. */
@@ -70,6 +73,7 @@ export interface SchedulerLifecycle {
     bus: EventBus,
   ): void;
   isMaintenanceDue(asset: AssetNode): boolean;
+  repairDelays(assetId: string): ReadonlyMap<string, number> | undefined;
   applyLifecycleEffects(
     value: MemberScalar,
     memberName: string,
@@ -80,12 +84,15 @@ export interface SchedulerLifecycle {
 
 /** Contract for fault operations needed by the scheduler. */
 export interface SchedulerFaultEngine {
+  advanceRepair(assetId: string, fault: string, delay: number, stepSeconds: number): boolean;
+  clearFault(asset: AssetNode, faultName: string, bus: EventBus): boolean;
   evaluateFaults(
     asset: AssetNode,
     model: CompiledModel,
     rng: SeededRNG,
     bus: EventBus,
     elapsedSeconds?: number,
+    repairDelays?: ReadonlyMap<string, number>,
   ): void;
   applyFaultEffects(
     value: MemberScalar,
@@ -180,23 +187,6 @@ function compareNumbers(
   }
 }
 
-function readNumericMemberValue(asset: AssetNode, memberName: string): number | undefined {
-  const value = asset.members.get(memberName)?.value;
-  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
-}
-
-function readProcessOrObservedValue(
-  processValues: ReadonlyMap<string, MemberScalar> | undefined,
-  asset: AssetNode,
-  memberName: string,
-): number | undefined {
-  const processVal = processValues?.get(memberName);
-  if (processVal !== undefined && typeof processVal === "number" && Number.isFinite(processVal)) {
-    return processVal;
-  }
-  return readNumericMemberValue(asset, memberName);
-}
-
 function getActiveFaultCode(asset: AssetNode, model: CompiledModel): string | undefined {
   for (const fault of model.faults ?? []) {
     if (asset.activeFaults.has(fault.name)) {
@@ -212,8 +202,8 @@ export function evaluateBoundMemberValue(
   member: CompiledMember,
   asset: AssetNode,
   model: CompiledModel,
-  processValues?: ReadonlyMap<string, MemberScalar>,
-): MemberScalar {
+  processValues: ReadonlyMap<string, MemberScalar>,
+): MemberScalar | undefined {
   const binding = member.binding;
   if (!binding) {
     throw new MiravoError(
@@ -223,11 +213,22 @@ export function evaluateBoundMemberValue(
   }
 
   switch (binding.type) {
-    case "threshold": {
-      const source = readProcessOrObservedValue(processValues, asset, binding.member);
-      return source === undefined
-        ? false
-        : compareNumbers(source, binding.operator, binding.threshold);
+    case "threshold":
+    case "availability-state": {
+      if (binding.type === "availability-state" && asset.activeFaults.size > 0) {
+        return binding.faulted_state;
+      }
+      const source = processValues.get(binding.member);
+      if (source === undefined) {
+        const input = model.membersByName.get(binding.member);
+        if (input?.generator || input?.binding) return undefined;
+      }
+      const matches =
+        typeof source === "number" &&
+        Number.isFinite(source) &&
+        compareNumbers(source, binding.operator, binding.threshold);
+      if (binding.type === "threshold") return matches;
+      return matches ? binding.running_state : binding.stopped_state;
     }
     case "lifecycle-stage":
       return asset.lifecycleStage;
@@ -242,20 +243,6 @@ export function evaluateBoundMemberValue(
       return asset.activeFaults.size;
     case "active-fault-code":
       return getActiveFaultCode(asset, model) ?? binding.fallback;
-    case "availability-state": {
-      if (asset.activeFaults.size > 0) {
-        return binding.faulted_state;
-      }
-
-      const source = readProcessOrObservedValue(processValues, asset, binding.member);
-      if (source === undefined) {
-        return binding.stopped_state;
-      }
-
-      return compareNumbers(source, binding.operator, binding.threshold)
-        ? binding.running_state
-        : binding.stopped_state;
-    }
     default: {
       const _exhaustive: never = binding;
       throw new MiravoError(

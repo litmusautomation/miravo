@@ -47,6 +47,7 @@ members:
     data_type: String
     access: read
     default: "probe"
+  health_state: { kind: variable, data_type: String, access: read }
   active:
     kind: variable
     data_type: Boolean
@@ -68,6 +69,14 @@ members:
 
     const device = result.desired.devices[0];
     const asset = result.desired.assets[0];
+    const twin = result.desired.models[0]?.leDtJson;
+    expect(JSON.stringify(twin)).not.toContain("health_state");
+    expect(twin).toMatchObject([
+      {
+        staticAttributes: expect.arrayContaining([expect.objectContaining({ key: "label" })]),
+        dynamicAttributes: expect.arrayContaining([expect.objectContaining({ name: "active" })]),
+      },
+    ]);
     expect(device?.assetId).toBe("probe-001");
     expect(device?.deviceName).toBe("probe_001");
     expect(asset?.assetId).toBe("probe-001");

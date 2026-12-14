@@ -8,7 +8,12 @@ import {
 import { formatThrownError, pMap } from "./le-concurrency.ts";
 import type { LEDevice, LEDeviceHub, LEItem, LEItemOutput, LERegister } from "./le-devicehub.ts";
 import { keepDeclaredProperties } from "./le-devicehub-properties.ts";
-import type { LEDigitalTwins, LEInstance, LEModel } from "./le-digital-twins.ts";
+import type {
+  LEDigitalTwins,
+  LEDynamicAttribute,
+  LEInstance,
+  LEModel,
+} from "./le-digital-twins.ts";
 import { getDriverName } from "./le-drivers.ts";
 import { formatEndpoint } from "./le-endpoint.ts";
 import {
@@ -76,6 +81,7 @@ export interface DesiredTag {
 export interface DesiredModel {
   readonly name: string;
   readonly leDtJson: unknown;
+  readonly omittedBindings?: readonly string[];
 }
 
 export interface DesiredAsset {
@@ -174,6 +180,34 @@ function normalizeImportDataType(dataType: unknown): unknown {
   return LE_IMPORT_DATA_TYPE.get(dataType.trim().toLowerCase()) ?? dataType;
 }
 
+function importBinding(attr: Record<string, unknown>) {
+  return {
+    unit: sanitizeImportUnit(String(attr["unit"] ?? "")),
+    dataType: normalizeImportDataType(attr["dataType"]),
+  };
+}
+
+function bindingsMatch(
+  desired: readonly unknown[],
+  actual: readonly LEDynamicAttribute[],
+): boolean {
+  if (!Array.isArray(actual) || desired.length !== actual.length) return false;
+  const byName = new Map(actual.map((attr: LEDynamicAttribute) => [attr.name, attr]));
+  return desired.every((attr) => {
+    if (!isRecord(attr) || typeof attr["name"] !== "string") return false;
+    const binding = byName.get(attr["name"]);
+    if (!binding) return false;
+    byName.delete(attr["name"]);
+    const { unit, dataType } = importBinding(attr);
+    return (
+      binding.topicExpression === attr["topicExpression"] &&
+      binding.unit === unit &&
+      binding.dataType === dataType &&
+      binding.skipParentKey === attr["skipParentKey"]
+    );
+  });
+}
+
 function resolveModelMarkersInImport(modelJson: unknown, owner: MarkerOwner): unknown {
   if (!Array.isArray(modelJson)) return modelJson;
 
@@ -189,11 +223,7 @@ function resolveModelMarkersInImport(modelJson: unknown, owner: MarkerOwner): un
     if (Array.isArray(dynamicAttributes)) {
       nextEntry["dynamicAttributes"] = dynamicAttributes.map((attr) => {
         if (!isRecord(attr)) return attr;
-        return {
-          ...attr,
-          unit: sanitizeImportUnit(String(attr["unit"] ?? "")),
-          dataType: normalizeImportDataType(attr["dataType"]),
-        };
+        return { ...attr, ...importBinding(attr) };
       });
     }
 
@@ -554,6 +584,23 @@ export async function buildApplyPlan(
     for (const model of desired.models) {
       const dtName = model.name;
       const existing = modelsByName.get(dtName) ?? [];
+      const definition = Array.isArray(model.leDtJson) ? model.leDtJson[0] : undefined;
+      const bindings = isRecord(definition) ? definition["dynamicAttributes"] : undefined;
+      if (existing.length === 1 && existing[0] && Array.isArray(bindings)) {
+        const attrs = await dt.listDynamicAttributes(existing[0].ID, operationOptions);
+        if (!bindingsMatch(bindings, attrs)) {
+          const guidance = desired.template
+            ? "For mixed protocols, declare protocol_scope on each asset before the first import of a shared model."
+            : "Use a separate model name for incompatible bindings.";
+          entries.push({
+            action: "blocked",
+            resourceType: "model",
+            name: dtName,
+            blockReason: `DT model "${dtName}" has different or unverifiable bindings. Check the existing bindings and retry with the original protocol. ${guidance}`,
+          });
+          continue;
+        }
+      }
       if (existing.length > 1) {
         const ids = existing.map((m) => m.ID).join(", ");
         entries.push({
@@ -563,13 +610,16 @@ export async function buildApplyPlan(
           blockReason: `duplicate DT models "${dtName}" exist on LE (ids: ${ids}); clean duplicates before apply`,
         });
       } else {
+        const detail = model.omittedBindings?.length
+          ? `(twin omits variables unavailable on some routes: ${model.omittedBindings.join(", ")})`
+          : existing.length === 1
+            ? "(existing model unchanged)"
+            : undefined;
         entries.push({
           action: existing.length === 1 ? "noop" : "create",
           resourceType: "model",
           name: dtName,
-          ...(existing.length === 1
-            ? { detail: "(exists; cleanup and re-apply to change schema)" }
-            : {}),
+          ...(detail ? { detail } : {}),
         });
       }
     }
@@ -739,6 +789,12 @@ export async function executePlan(
   opts: ApplyOptions,
   snapshot: LESnapshot,
 ): Promise<ApplyResult> {
+  const blocked = plan.entries.find((entry) => entry.action === "blocked");
+  if (blocked)
+    throw new MiravoError(
+      blocked.blockReason ?? `Apply blocked for ${blocked.name}.`,
+      "Resolve the blocker and plan the apply again.",
+    );
   const log = opts.onProgress ?? (() => {});
   const onResource = opts.onResourceComplete;
   const operationOptions = opts.signal ? { signal: opts.signal } : undefined;
@@ -748,7 +804,6 @@ export async function executePlan(
   const phaseTotals = new Map<string, number>();
   const phaseCounters = new Map<string, number>();
   for (const entry of plan.entries) {
-    if (entry.action === "blocked") continue;
     phaseTotals.set(entry.resourceType, (phaseTotals.get(entry.resourceType) ?? 0) + 1);
   }
 
@@ -907,7 +962,6 @@ export async function executePlan(
   type PhaseKey = (typeof PHASE_ORDER)[number];
   const groups = new Map<PhaseKey, PlanEntry[]>();
   for (const entry of plan.entries) {
-    if (entry.action === "blocked") continue;
     const list = groups.get(entry.resourceType) ?? [];
     list.push(entry);
     groups.set(entry.resourceType, list);
@@ -1169,9 +1223,8 @@ export async function executePlan(
     if (!model) throw new Error(`Desired model "${entry.name}" not found`);
 
     // LE ImportModel always creates a new model entity — it does not upsert.
-    // Existing models are no-op; schema changes require cleanup and re-apply.
     if (entry.action === "noop") {
-      log(`✓ NOOP DT model ${entry.name} (exists; cleanup and re-apply to change schema)`);
+      log(`✓ NOOP DT model ${entry.name} ${entry.detail ?? ""}`);
       emitProgress("model", entry.name, entry.action, "success");
       return;
     }

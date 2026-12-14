@@ -868,7 +868,7 @@ faults:
       vibration_x: { multiplier: 2.5, onset_s: 50, duration_s: 600 }
       vibration_y: { multiplier: 2.5, onset_s: 50, duration_s: 600 }
       vibration_z: { multiplier: 2.5, onset_s: 50, duration_s: 600 }
-      bearing_temp: { offset: 15, onset_s: 50, duration_s: 600 }
+      bearing_temp: { offset: 15, onset_s: 120, duration_s: 600 }
 
   - name: tool_breakage
     production_effect: stop

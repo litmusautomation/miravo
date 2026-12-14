@@ -43,7 +43,7 @@ import { toLeAliasName } from "./le-names.ts";
 import { buildS7Tags } from "./le-s7-tags.ts";
 import { toModelSchema } from "./le-static-model-schema.ts";
 import { MODBUS_VALUE_TYPE, OPCUA_VALUE_TYPE } from "./le-value-types.ts";
-import { assetModel, twinModel } from "./production-model.ts";
+import { assetModel, injectedMembers, twinModel } from "./production-model.ts";
 
 interface StaticPlannerFilters {
   readonly area?: string | undefined;
@@ -98,11 +98,6 @@ interface SkippedProtocolAsset {
   readonly lineName: string;
 }
 
-interface ProtocolResolution {
-  readonly protocol?: ProtocolName | undefined;
-  readonly skippedProtocols?: readonly ProtocolName[] | undefined;
-}
-
 interface ProtocolPortConfig {
   readonly mqtt?: { readonly port?: number };
   readonly opcua?: { readonly port?: number };
@@ -136,6 +131,10 @@ export async function buildDesiredStateFromTemplate(
   const modelsByName = await loadReferencedModels(template, input.templatePath, input.catalog);
 
   const plannedAssets: PlannedAsset[] = [];
+  const siblings: PlannedAsset[] = [];
+  const selected = new Set<PlannedAsset>();
+  const modelCounts = new Map<string, number>();
+  const selectedNames = new Set<string>();
   const modbusAssets: RegisterAsset[] = [];
   const s7Assets: S7LayoutAsset[] = [];
   const skippedProtocolAssets: SkippedProtocolAsset[] = [];
@@ -144,16 +143,19 @@ export async function buildDesiredStateFromTemplate(
   for (const area of template.areas) {
     for (const line of area.lines) {
       for (const assignment of line.assets) {
-        const protocolResolution = resolveSingleProtocol(
+        const scope = resolveProtocolScope({ template, area, line, asset: assignment });
+        const protocol = resolveSingleProtocol(
           area.name,
           line.name,
           assignment.model,
-          { template, area, line, asset: assignment },
+          scope,
           input.protocol,
           input.onDefaultProtocol,
         );
-        const protocol = protocolResolution.protocol;
-        const scope = resolveProtocolScope({ template, area, line, asset: assignment });
+        modelCounts.set(
+          assignment.model,
+          (modelCounts.get(assignment.model) ?? 0) + assignment.count,
+        );
 
         const model = modelsByName.get(assignment.model);
         if (!model) {
@@ -172,34 +174,34 @@ export async function buildDesiredStateFromTemplate(
           const browsePath = `${buildUNSBasePath(template, area.name, line.name)}/${written.get(assetId) ?? assetId}`;
 
           const members = new Map(
-            Object.entries(assetModel(template, model, assetId).members).map(([name, def]) => [
-              name,
-              { dataType: def.data_type },
-            ]),
+            Object.entries(model.members).map(([name, def]) => [name, { dataType: def.data_type }]),
           );
+          for (const [name, def] of injectedMembers(template, assetId) ?? [])
+            members.set(name, def);
           if (scope === undefined || scope.includes("modbus"))
             modbusAssets.push({ assetId, members });
           if (scope === undefined || scope.includes("s7")) s7Assets.push({ assetId, members });
 
-          if (protocol === undefined) {
-            skippedProtocolAssets.push({
-              assetId: assetId,
-              modelName: assignment.model,
-              protocols: protocolResolution.skippedProtocols ?? [],
-              areaName: area.name,
-              lineName: line.name,
-            });
-            continue;
-          }
-
-          plannedAssets.push({
-            assetId: assetId,
+          const asset = {
+            assetId,
             modelName: assignment.model,
-            protocol,
-            browsePath,
             areaName: area.name,
             lineName: line.name,
-          });
+          };
+          for (const other of scope ?? []) {
+            if (other !== protocol && other !== "sparkplug")
+              siblings.push({ ...asset, browsePath, protocol: other });
+          }
+          if (protocol === undefined) {
+            skippedProtocolAssets.push({ ...asset, protocols: scope ?? [] });
+          } else {
+            const planned = { ...asset, browsePath, protocol };
+            plannedAssets.push(planned);
+            if (matchesFilters(asset, input.filters)) {
+              selected.add(planned);
+              selectedNames.add(asset.modelName);
+            }
+          }
         }
       }
     }
@@ -223,12 +225,15 @@ export async function buildDesiredStateFromTemplate(
   );
   const devices: DesiredDevice[] = [];
   const assets: DesiredAsset[] = [];
-  const selectedModels = new Set<string>();
+  const commonTags = new Map<string, Set<string>>();
   const protocolPortConfig = buildProtocolPortConfig(template);
   const portDecisionByProtocol = new Map<ProtocolName, ProtocolPortDecision>();
 
-  for (const asset of plannedAssets) {
-    if (!matchesFilters(asset, input.filters)) continue;
+  const sharedRoutes = siblings.filter((a) => (modelCounts.get(a.modelName) ?? 0) > 1);
+  for (const asset of [...plannedAssets, ...sharedRoutes]) {
+    if (!selectedNames.has(asset.modelName)) continue;
+    const include = selected.has(asset);
+    if (!include && asset.protocol === "sparkplug") continue;
 
     const model = modelsByName.get(asset.modelName);
     if (!model) continue;
@@ -238,9 +243,21 @@ export async function buildDesiredStateFromTemplate(
         "Sparkplug B is not supported by Litmus Edge export.",
         "Select opcua, modbus, mqtt or s7.",
       );
-    selectedModels.add(asset.modelName);
-    const liveAsset = resolveLiveAssetTags(input.liveManifest, asset);
+    const liveAsset = resolveLiveAssetTags(input.liveManifest, asset, include);
     const browsePath = liveAsset?.browsePath ?? asset.browsePath;
+    const tags = buildTagsForAsset({
+      asset: { ...asset, browsePath },
+      model: assetModel(template, model, asset.assetId),
+      modbusAddressByMember,
+      s7LayoutByMember,
+      liveTagsByMember: liveAsset?.tagsByMember,
+    });
+    const published = new Set(tags.map((tag) => tag.tagName));
+    const shared = commonTags.get(asset.modelName);
+    if (shared) {
+      for (const name of shared) if (!published.has(name)) shared.delete(name);
+    } else commonTags.set(asset.modelName, published);
+    if (!include) continue;
 
     const resolved = resolveProtocolPort(asset.protocol, {
       template: protocolPortConfig,
@@ -267,13 +284,7 @@ export async function buildDesiredStateFromTemplate(
       browsePath,
       endpoint: { host, port: endpointPort },
       properties: buildLeDeviceHubDeviceProperties(asset.protocol, host, endpointPort),
-      tags: buildTagsForAsset({
-        asset: { ...asset, browsePath },
-        model: assetModel(template, model, asset.assetId),
-        modbusAddressByMember,
-        s7LayoutByMember,
-        liveTagsByMember: liveAsset?.tagsByMember,
-      }),
+      tags,
     });
 
     assets.push({
@@ -289,15 +300,16 @@ export async function buildDesiredStateFromTemplate(
   }
 
   const models: DesiredModel[] = [];
-  for (const modelName of selectedModels) {
+  for (const [modelName, published] of commonTags) {
     const model = modelsByName.get(modelName);
     if (!model) continue;
-
+    const schema = toModelSchema(twinModel(template, model, modelName, published));
     models.push({
       name: modelName.toUpperCase(),
-      leDtJson: JSON.parse(
-        buildLeDtJsonFromSchema(toModelSchema(twinModel(template, model, modelName)), template),
-      ) as unknown,
+      omittedBindings: Object.keys(schema.members).filter(
+        (name) => schema.members[name]?.kind === "variable" && !published.has(name),
+      ),
+      leDtJson: JSON.parse(buildLeDtJsonFromSchema(schema, template, published)) as unknown,
     });
   }
 
@@ -372,26 +384,23 @@ function resolveSingleProtocol(
   areaName: string,
   lineName: string,
   modelName: string,
-  ctx: Parameters<typeof resolveProtocolScope>[0],
+  scope: readonly ProtocolName[] | undefined,
   cliProtocol?: ProtocolName | undefined,
   onDefaultProtocol?: ((protocol: ProtocolName, reason: DefaultProtocolReason) => void) | undefined,
-): ProtocolResolution {
-  const scope = resolveProtocolScope(ctx);
-
+): ProtocolName | undefined {
   if (scope === undefined) {
     const resolved = cliProtocol ?? DEFAULT_PROTOCOL;
     if (!cliProtocol) onDefaultProtocol?.(resolved, "no-protocol-config");
-    return { protocol: resolved };
+    return resolved;
   }
 
   if (scope.length > 1) {
     if (cliProtocol) {
-      if (scope.includes(cliProtocol)) return { protocol: cliProtocol };
-      return { skippedProtocols: scope };
+      return scope.includes(cliProtocol) ? cliProtocol : undefined;
     }
     if (scope.includes(DEFAULT_PROTOCOL)) {
       onDefaultProtocol?.(DEFAULT_PROTOCOL, "multiple-protocols");
-      return { protocol: DEFAULT_PROTOCOL };
+      return DEFAULT_PROTOCOL;
     }
     throw new MiravoError(
       `Asset scope for model "${modelName}" at ${areaName}/${lineName} resolved to multiple protocols: ${scope.join(", ")}.`,
@@ -407,9 +416,7 @@ function resolveSingleProtocol(
     );
   }
 
-  if (cliProtocol && protocol !== cliProtocol) return { skippedProtocols: [protocol] };
-
-  return { protocol };
+  return cliProtocol && protocol !== cliProtocol ? undefined : protocol;
 }
 
 function buildProtocolPortConfig(template: MiravoTemplate): ProtocolPortConfig {
@@ -454,6 +461,7 @@ function memberEuRange(
 function resolveLiveAssetTags(
   manifest: Manifest | undefined,
   asset: PlannedAsset,
+  required: boolean,
 ): LiveAssetTags | undefined {
   if (!manifest) return undefined;
 
@@ -464,6 +472,7 @@ function resolveLiveAssetTags(
 
   const modelTags = assetTags.filter((tag) => tag.model === asset.modelName);
   if (modelTags.length === 0) {
+    if (!required) return undefined;
     const actualModels = [...new Set(assetTags.map((tag) => tag.model))].join(", ");
     throw new MiravoError(
       `Running asset "${asset.assetId}" uses model "${actualModels}", not "${asset.modelName}".`,
@@ -473,6 +482,7 @@ function resolveLiveAssetTags(
 
   const protocolTags = modelTags.filter((tag) => tag.protocols[asset.protocol] !== undefined);
   if (protocolTags.length === 0) {
+    if (!required) return undefined;
     const exposedProtocols = [
       ...new Set(modelTags.flatMap((tag) => Object.keys(tag.protocols))),
     ].sort();

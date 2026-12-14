@@ -115,7 +115,13 @@ function mix(R: Pick<RobotSpec, "base">, a: V3, b: V3, u: number, tuck = 0): V3 
   return unCyl(R, [A[0] + d2 * u, rr, A[2] + (B[2] - A[2]) * u]);
 }
 
-function arc(R: Pick<RobotSpec, "base" | "tuck">, a: V3, b: V3, lift: number, s: number): V3 {
+export function arc(
+  R: Pick<RobotSpec, "base" | "tuck">,
+  a: V3,
+  b: V3,
+  lift: number,
+  s: number,
+): V3 {
   const top = Math.max(a[2], b[2]) + lift;
   const h = mix(R, a, b, smooth(clamp01((s - 0.16) / 0.68)), R.tuck);
   const z =

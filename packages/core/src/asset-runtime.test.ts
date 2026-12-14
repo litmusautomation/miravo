@@ -82,6 +82,26 @@ describe("TwinRuntime", () => {
     expect(runtime.getAsset("pump-002")).toBeDefined();
   });
 
+  test("spawn rejects empty and invalid maintenance triggers before creating assets", () => {
+    const { runtime } = createCoreStack();
+    runtime.registerModel(
+      createPumpModel({
+        lifecycle: { stages: [{ name: "new", duration_hours: [1, 1], effects: {} }] },
+        faults: [{ name: "jam", trigger: { rate_per_hour: 0 }, effects: {} }],
+      }),
+    );
+    for (const maintenance of [
+      {},
+      { repair_after_s: {} },
+      { repair_after_s: { jam: NaN } },
+      { after_stage_hours: { new: 0 } },
+      { interval_hours: -1 },
+    ]) {
+      expect(() => runtime.spawn("pump", 1, { maintenance })).toThrow(/maintenance/);
+    }
+    expect(runtime.getAssetCount()).toBe(0);
+  });
+
   test("spawn rejects count less than 1", () => {
     const { runtime } = createCoreStack();
     runtime.registerModel(createPumpModel());

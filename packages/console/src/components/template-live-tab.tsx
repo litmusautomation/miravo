@@ -2,7 +2,7 @@ import type { ModelSchema } from "@miravo/shared";
 import { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
-import { floorHref, hasFloor } from "@/floor/layouts/registry";
+import { floorHref } from "@/floor/layouts/registry";
 import { Section } from "@/floor/ui/asset-panel";
 import { Kpi, StatusRow } from "@/floor/ui/status-kit";
 import { formatCount } from "@/lib/format";
@@ -19,7 +19,6 @@ function TemplateLiveTab({
   readonly schemas: ReadonlyMap<string, ModelSchema>;
 }) {
   const navigate = useNavigate();
-  const floor = hasFloor(templateId);
   const { assets, lines, memberValues, assetDetails } = useEngineStore(
     useShallow((s) => ({
       assets: s.assets,
@@ -37,6 +36,8 @@ function TemplateLiveTab({
     [memberValues, assetDetails],
   );
   const live = summarizeTemplateLive({
+    templateId,
+    assetDetails,
     assetIds,
     assets,
     lines,
@@ -63,7 +64,7 @@ function TemplateLiveTab({
                 note={r.reading ? `${r.state} · ${r.reading}` : r.state}
                 onSelect={() =>
                   void navigate(
-                    floor
+                    live.floor
                       ? `${floorHref(templateId)}?asset=${encodeURIComponent(r.id)}`
                       : `/asset/${encodeURIComponent(r.id)}`,
                   )

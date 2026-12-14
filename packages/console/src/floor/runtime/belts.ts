@@ -2,9 +2,14 @@ import type { StationReading } from "./feed";
 import { ease } from "./math";
 
 export const GAP = 9.5;
-const PUSH_X = 162;
+export const PUSH_X = 162;
+export const EYE_AT = 129;
 export const PITCH = 6;
 export const TEST_STOP = 176.8;
+
+export function rejectOffset(push: number) {
+  return Math.min(1, Math.max(0, (push - 0.3) / 0.7) * 1.6) * 24;
+}
 
 export interface BeltItem {
   x: number;
@@ -34,9 +39,9 @@ export interface BeltState extends BeltGeom {
 
 export function createBelt(
   geom: BeltGeom,
-  ids: { readonly wash: string; readonly test: string },
+  ids: { readonly wash?: string; readonly test: string },
 ): BeltState {
-  const station = geom.id === "wash" ? ids.wash : geom.id === "test" ? ids.test : null;
+  const station = geom.id === "wash" ? (ids.wash ?? null) : geom.id === "test" ? ids.test : null;
   return { ...geom, station, phase: 0, speed: 0, items: [], good: -1, scrap: -1, starved: 0 };
 }
 

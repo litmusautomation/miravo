@@ -53,6 +53,22 @@ export function stationValues(flow: Flow, s: FlowStation, time: number): Map<str
   for (const [name, value] of lotValues(lot, count)) values.set(name, value);
   values.set("last_lot_id", s.previous.lot?.id ?? "");
   values.set("last_lot_count", s.previous.n);
+  if (stage.stock) {
+    const { received, consumed } = stage.stock;
+    values.set("stock_remaining", received - consumed);
+    values.set("stock_received", received);
+    values.set("stock_consumed", consumed);
+  }
+  if (config.mode === "batch" && config.inspection) {
+    const result = s.lastInspection?.result;
+    const reading = result?.readings.at(-1);
+    values.set("inspection_serial_seq", s.lastInspection?.serialSeq ?? 0);
+    values.set("inspection_measured_mm", reading?.measured ?? 0);
+    values.set("inspection_lower_mm", result?.lower ?? 0);
+    values.set("inspection_upper_mm", result?.upper ?? 0);
+    values.set("inspection_attempt", reading?.attempt ?? 0);
+    values.set("inspection_rejected", reading?.decision === "reject" ? 1 : 0);
+  }
   if (stage.tracked) {
     const current = s.work?.serial;
     const last = s.lastSerial;

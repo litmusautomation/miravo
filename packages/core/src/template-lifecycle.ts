@@ -1,4 +1,29 @@
-import type { AssetModel, MiravoTemplate, ValidationIssue } from "@miravo/shared";
+import type { AssetModel, Fault, Lifecycle, MiravoTemplate, ValidationIssue } from "@miravo/shared";
+
+export function maintenanceReferenceIssue(
+  plan: NonNullable<Lifecycle["maintenance"]>,
+  lifecycle: Lifecycle,
+  faults: readonly Fault[] | undefined,
+): ValidationIssue | undefined {
+  const stages = lifecycle.stages.map((stage) => stage.name);
+  for (const name of Object.keys(plan.after_stage_hours ?? {})) {
+    if (!stages.includes(name))
+      return {
+        severity: "error",
+        message: `after_stage_hours "${name}" is not a lifecycle stage.`,
+        fix: `Use one of: ${stages.join(", ")}.`,
+      };
+  }
+  for (const name of Object.keys(plan.repair_after_s ?? {})) {
+    if (!faults?.some((fault) => fault.name === name))
+      return {
+        severity: "error",
+        message: `repair_after_s "${name}" is not a model fault.`,
+        fix: "Use a fault declared by this model or remove the repair.",
+      };
+  }
+  return undefined;
+}
 
 /**
  * Validate per-asset maintenance plans (`assets[].maintenance`) and changeover member
@@ -33,6 +58,9 @@ export function validateTemplateLifecycle(
             message: `${prefix} restores_to "${plan.restores_to}" is not a lifecycle stage.`,
             fix: `Use one of: ${stages.join(", ")}.`,
           });
+        } else if (model.lifecycle) {
+          const issue = maintenanceReferenceIssue(plan, model.lifecycle, model.faults);
+          if (issue) issues.push({ ...issue, message: `${prefix} ${issue.message}` });
         }
       }
     }

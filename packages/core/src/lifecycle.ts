@@ -12,6 +12,8 @@ interface AssetLifecycleState {
   previousStage: string | undefined;
   lastMaintenanceHours: number;
   readonly maintenance: Lifecycle["maintenance"];
+  readonly stageIntervals: ReadonlyMap<string, number> | undefined;
+  readonly repairDelays: ReadonlyMap<string, number> | undefined;
   readonly maintenanceOverride: Lifecycle["maintenance"];
 }
 
@@ -60,13 +62,16 @@ class LifecycleEngine {
       asset.lifecycleStage = firstStage.name;
     }
 
+    const plan = maintenance ?? lifecycle.maintenance;
     this.#states.set(asset.id, {
       stageDurations,
       stageStartHours: 0,
       secondsSinceTransition: LIFECYCLE_TRANSITION_RAMP_S,
       previousStage: undefined,
       lastMaintenanceHours: asset.operatingHours,
-      maintenance: maintenance ?? lifecycle.maintenance,
+      maintenance: plan,
+      stageIntervals: plan?.after_stage_hours && new Map(Object.entries(plan.after_stage_hours)),
+      repairDelays: plan?.repair_after_s && new Map(Object.entries(plan.repair_after_s)),
       maintenanceOverride: maintenance,
     });
   }
@@ -134,12 +139,25 @@ class LifecycleEngine {
     };
   }
 
-  /** True when `maintenance.interval_hours` operating hours have elapsed since the last maintenance. */
+  repairDelays(assetId: string): ReadonlyMap<string, number> | undefined {
+    return this.#states.get(assetId)?.repairDelays;
+  }
+
   isMaintenanceDue(asset: AssetNode): boolean {
     const state = this.#states.get(asset.id);
-    const interval = state?.maintenance?.interval_hours;
-    if (interval === undefined || !state) return false;
-    return asset.operatingHours - state.lastMaintenanceHours >= interval;
+    const plan = state?.maintenance;
+    if (!state || !plan) return false;
+    const stageInterval = state.stageIntervals?.get(asset.lifecycleStage);
+    const due =
+      (plan.interval_hours !== undefined &&
+        asset.operatingHours - state.lastMaintenanceHours >= plan.interval_hours) ||
+      (stageInterval !== undefined &&
+        asset.operatingHours - state.stageStartHours >= stageInterval);
+    if (!due) return false;
+    for (const fault of asset.activeFaults) {
+      if (state.repairDelays?.has(fault)) return false;
+    }
+    return true;
   }
 
   /**
@@ -200,14 +218,17 @@ class LifecycleEngine {
     if (!state) return;
 
     const runningMember = model.lifecycle.running_member;
-    if (
-      countAsRunning ||
-      runningMember === undefined ||
-      (asset.previousProcessValues.get(runningMember) ??
-        asset.members.get(runningMember)?.value) === true
-    ) {
-      asset.operatingHours += elapsedHours;
+    let running = true;
+    if (!countAsRunning && runningMember !== undefined) {
+      const process = asset.previousProcessValues.get(runningMember);
+      if (process === undefined) {
+        const sample = asset.members.get(runningMember);
+        running = sample?.quality === "good" && sample.value === true;
+      } else {
+        running = process === true;
+      }
     }
+    if (running) asset.operatingHours += elapsedHours;
 
     if (state.secondsSinceTransition < LIFECYCLE_TRANSITION_RAMP_S) {
       state.secondsSinceTransition = Math.min(
@@ -227,6 +248,8 @@ class LifecycleEngine {
       const hoursInStage = asset.operatingHours - state.stageStartHours;
 
       if (hoursInStage < duration) break;
+      const deadline = state.stageIntervals?.get(currentStage.name);
+      if (!countAsRunning && deadline !== undefined && deadline <= duration) break;
 
       state.stageStartHours += duration;
       const nextIndex = currentIndex + 1;

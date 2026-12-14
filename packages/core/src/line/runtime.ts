@@ -175,6 +175,12 @@ export class LineRuntime {
   stationRuns(id: string, state: unknown): boolean {
     return this.#plants.stageOf(id)?.config.mode === "hold" ? holdRuns(state) : state === "running";
   }
+  get now(): number {
+    return this.#plants.now;
+  }
+  poweredFlow(id: string): string | undefined {
+    return this.#plants.poweredFlow(id);
+  }
   stationLine(id: string): string | undefined {
     return (
       this.#lines.find((l) => l.stations.some((s) => s.config.asset === id))?.name ??
@@ -412,7 +418,7 @@ export class LineRuntime {
           for (const rule of line.shifts?.changeovers ?? [])
             if (rule.station === node.id && (s.good + s.scrap) % rule.every_parts === 0) {
               s.changeoverUntil = Math.max(s.changeoverUntil, time + rule.minutes * 60);
-              if (rule.resets) this.runtime.resetMembers(node.id, rule.resets);
+              if (rule.resets) this.runtime.resetMembers(node.id, rule.resets, time);
             }
         }
         for (const s of line.stations) {

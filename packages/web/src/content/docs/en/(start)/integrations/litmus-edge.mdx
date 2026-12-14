@@ -44,7 +44,9 @@ Connect your running factory to [Litmus Edge](https://litmus.io/litmus-edge). Fo
 
 This demo runs a machining plant, AcmePrecision Detroit: a six-station Line-1 with its shop air, process cooling and standby power, 11 assets in all. Litmus Edge connects to it over OPC UA (CNCs, robots), Siemens S7 (press, chiller skid), Modbus TCP (compressor, VFD, genset) and MQTT (retrofit sensors on the inspection conveyor and coolant pump). Six Analytics workspaces compute OEE, downtime, energy, asset health and predictive maintenance at the edge.
 
-When the compressor leaks, the robots misgrip and the press loses clamping pressure. Litmus Edge opens one incident that traces the line stop back to the compressor.
+Watch the empty line fill. `robot-pack.last_serial_history` shows the latest successfully packed hub. To [trace the first pack](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#trace-the-first-pack), record the station's `run_id`. Filter a consistent SQLite snapshot by that `runId` and select the earliest good pack by `sequence`. If no snapshot is available, defer the trace without stopping the plant.
+
+The line alternates DET-A and DET-B in lots of 400 starts. A compressor leak can stop the robots and press. Losing the separate Mosquitto broker interrupts two sensor feeds without stopping production.
 
 <Figure caption="Grafana shows line OEE, downtime, asset condition, predictive maintenance and energy views, computed by Litmus Edge from the running Miravo plant.">
   <img
@@ -70,13 +72,14 @@ flowchart TB
     dt["Digital Twins<br/>UNS context per asset"]
     an["Analytics<br/>6 workspaces"]
     ts[("Time-series DB")]
-    int["Integration<br/>PostgreSQL connector"]
+    int["Integration<br/>2 event connectors"]
     dh --> dt --> an
     dh --> ts
     an --> ts
     an --> int
   end
-  plant -- "OPC UA · Modbus · MQTT · S7" --> dh
+  plant -- "OPC UA · Modbus TCP · S7" --> dh
+  plant -- "MQTT" --> mqtt["Mosquitto"] --> dh
   int --> pg[("PostgreSQL<br/>plant events")]
   ts --> gf["Grafana<br/>4 dashboards"]
   pg --> gf
@@ -97,27 +100,24 @@ Run the AcmePrecision Detroit Litmus Edge demo with Docker Compose and give me t
 
 </div>
 
-To run it yourself, use Docker Engine 24 or later and Docker Compose v2. The demo needs about 6 GB of free RAM and runs on amd64 and arm64 (Apple Silicon).
+For the bundled demo, follow the [fresh project prerequisites](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#start-a-fresh-project). Use Docker Engine 24+ and Compose 2.24.4+. Load the licensed Edge image locally (default `litmusedge-std-docker:4.4.2`). Compose never pulls it. Bundled startup on this revision remains unverified. Configure separate passwords and set `LE_ACCEPT_EULA=Y` only with authorization to accept the terms.
+
+From the repository root, choose an unused project name:
 
 ```bash
-git clone --depth 1 https://github.com/litmusautomation/miravo.git && \
-  cd miravo/examples/miravo-litmus-edge-dfd && \
-  docker compose up
+cd examples/miravo-litmus-edge-dfd
+export COMPOSE_PROJECT_NAME=detroit-local-01
+unset DETROIT_HOST COMPOSE_FILE COMPOSE_PROFILES
+docker compose config --quiet
+docker compose up -d --build
+docker compose ps -a
 ```
 
-Compose builds Miravo from the full checkout so its models match the bundled tag addresses. To skip the Miravo build, set `MIRAVO_IMAGE` to an image built from the same revision. Compose uses it locally or pulls it if missing.
+Compose builds Miravo and `le-setup` from the same checkout as the Modbus and S7 maps. Start with fresh project volumes, including PostgreSQL. Wait for `le-setup` to exit with code 0 before opening Grafana. Check the actual bindings with `docker compose port`, for example `docker compose port litmus-edge 443`.
 
-The original demo ran on Litmus Edge 4.4.2. Compose uses the public `latest` image for Edge by default. See the [demo README](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd) to select the image with `LE_IMAGE`.
+For an existing development Edge, use the [appliance overlay and offline address mapping](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#connect-an-assigned-development-appliance) instead. It skips bundled first boot. Run `bun scripts/appliance-template.ts --preflight` in the example directory before Compose publishes ports. Never import the bundled configuration directly into an existing site.
 
-Allow 2 to 3 minutes for initial setup after the images finish downloading and building. Grafana opens on **Plant Overview** and fills in the metrics over the first few minutes.
-
-The bundled export assumes fresh Modbus and S7 maps. The demo uses new `detroit-v2-*` volumes for Miravo, Edge and setup. It keeps the old volumes and reuses the PostgreSQL event store. For an existing plant, use its live addresses instead of importing the fresh map. For the standalone `v0.17.0` demo, use that release's entire example directory, including its matching images and export.
-
-<Callout type="warn" title="Two-hour trial">
-  Follow the renewal instructions in Litmus Edge when the trial expires. To use a license key, set `LITMUS_EDGE_LICENSE_KEY` before starting the demo.
-</Callout>
-
-Sign in to these three services as `admin` with `Miravo@Demo1`.
+Default local addresses:
 
 | Service | URL |
 | --- | --- |
@@ -125,14 +125,14 @@ Sign in to these three services as `admin` with `Miravo@Demo1`.
 | Litmus Edge | https://localhost:8443 |
 | Miravo Console | http://localhost:8080 |
 
-The optional Litmus Edge message broker uses `localhost:4222` over TLS. See the [demo README](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd) to enable it and connect.
+[Verify the live plant](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#verify-the-live-plant) by comparing fresh readings, units and quality on all four protocols. Match display tags such as `DET-L01-OP10` to stable IDs such as `cnc-op10`. The v1 recording shows startup samples, not the health of your run.
 
-If a port is already taken on your host, set `GRAFANA_PORT`, `LE_UI_PORT`, `LE_BROKER_PORT` or `MIRAVO_PORT`, for example `GRAFANA_PORT=3001 docker compose up`.
+The example's `standby-generator` supplies essential loads before utilities. Production waits for stable grid power. Compare demand in kW with energy in kWh over the same period.
 
 <Callout type="success" title="Explore the demo">
   Open **Plant Overview** in Grafana. Then open **DeviceHub**, **Digital Twins**
-  and **Analytics** in Litmus Edge. Trigger `valve_leak` on `compressor-001`
-  in the Miravo Console. Watch the air pressure drop and the incident open.
+  and **Analytics** in Litmus Edge. For a recorded `valve_leak` on `compressor-001`,
+  compare pressure in bar, station stops and recovery.
 </Callout>
 
 <Cards>
@@ -141,7 +141,7 @@ If a port is already taken on your host, set `GRAFANA_PORT`, `LE_UI_PORT`, `LE_B
     href="https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd"
     external
   >
-    The 5-minute demo script, plant model and license notes.
+    Trace the first pack, check the dashboards and recover a project.
   </Card>
 </Cards>
 

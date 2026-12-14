@@ -1,5 +1,8 @@
 import type { AssetDetailSnapshot, ModelSchema } from "@miravo/shared";
-import { isStoppedState, stateLabel, stateTone } from "@/floor/ui/state-tone";
+import { detroitKpis, equipmentStatus } from "@/floor/layouts/acme-detroit/status";
+import { hasFloor } from "@/floor/layouts/registry";
+import { type AssetStatus, qualityFaultsOf } from "@/floor/runtime/status";
+import { isStoppedState, LAMP_TONE, stateLabel, stateTone } from "@/floor/ui/state-tone";
 import type { AssetSummary, LineSummary } from "@/stores/engine-store";
 import { formatAssetName, formatSlugOrSegmentDisplay } from "./format";
 import { headlineReadings } from "./headline-readings";
@@ -13,7 +16,6 @@ type Tone = ReturnType<typeof stateTone>;
 interface LiveRow {
   readonly id: string;
   readonly name: string;
-  readonly stopped: boolean;
   readonly tone: Tone;
   readonly state: string;
   readonly reading: string | null;
@@ -31,11 +33,14 @@ interface LiveKpi {
 }
 
 interface TemplateLive {
+  readonly floor: boolean;
   readonly kpis: readonly LiveKpi[];
   readonly areas: readonly LiveArea[];
 }
 
 interface TemplateLiveInput {
+  readonly templateId?: string;
+  readonly assetDetails?: readonly Pick<AssetDetailSnapshot, "id" | "controls">[];
   readonly assetIds: readonly string[];
   readonly assets: readonly Pick<AssetSummary, "id" | "model" | "browsePath" | "activeFaults">[];
   readonly lines: readonly LineSummary[];
@@ -84,24 +89,43 @@ function summarizeTemplateLive(input: TemplateLiveInput): TemplateLive {
   );
   const mine = input.assets.filter((a) => ids.has(a.id));
 
+  const floor = input.templateId !== undefined && hasFloor(input.templateId, input.assetIds, input);
+  const detroit: AssetStatus[] | null = floor && input.templateId === "acme-detroit" ? [] : null;
   const areas = new Map<string | undefined, LiveRow[]>();
   for (const asset of mine) {
     const members = input.memberValues.get(asset.id);
-    const faulted = asset.activeFaults.length > 0;
     const station = stations.get(asset.id);
-    const availability = members?.get("availability_state")?.value;
-    const command = members?.get("run_command")?.value;
-    let state = station?.state ?? "running";
-    if (faulted) state = "fault";
-    else if (!station && typeof availability === "string") state = availability;
-    else if (!station && command !== undefined && Number(command) === 0) state = "stopped";
+    let state: string;
+    let tone: Tone;
+    if (detroit) {
+      const controls = input.assetDetails?.find((d) => d.id === asset.id)?.controls;
+      const status = equipmentStatus({
+        station: station?.state,
+        faults: asset.activeFaults,
+        quality: qualityFaultsOf(asset.activeFaults, controls?.faults),
+        generator: asset.model === "standby-generator" || asset.model === "diesel-generator",
+        member: (name) => members?.get(name)?.value,
+      });
+      detroit.push(status);
+      state = status[0];
+      if (status[2]) state += ` · ${status[2].map(stateLabel).join(", ")}`;
+      tone = LAMP_TONE[status[1]];
+    } else {
+      const faulted = asset.activeFaults.length > 0;
+      const availability = members?.get("availability_state")?.value;
+      const command = members?.get("run_command")?.value;
+      state = station?.state ?? "running";
+      if (faulted) state = "fault";
+      else if (!station && typeof availability === "string") state = availability;
+      else if (!station && command !== undefined && Number(command) === 0) state = "stopped";
+      tone = stateTone(state, faulted || state === "faulted");
+    }
     const headline = headlineReadings(input.schemas.get(asset.model), 1)[0];
     const raw = headline ? members?.get(headline.member)?.value : undefined;
     const row: LiveRow = {
       id: asset.id,
       name: input.names?.get(asset.id) ?? formatAssetName(asset.browsePath.at(-1) ?? asset.id),
-      stopped: isStoppedState(state),
-      tone: stateTone(state, faulted || state === "faulted"),
+      tone,
       state: stateLabel(state),
       reading: headline && typeof raw === "number" ? formatReading(raw, headline.unit) : null,
     };
@@ -112,10 +136,15 @@ function summarizeTemplateLive(input: TemplateLiveInput): TemplateLive {
   const rows = [...areas.values()].flat();
   const faulted = rows.filter((r) => r.tone === "fault").length;
   const lines = input.lines.filter((l) => l.stations.some((s) => stations.has(s.id)));
-  const stopped = rows.filter((r) => r.stopped).length;
+  const stopped = rows.filter((r) => isStoppedState(r.state)).length;
   const shipped = lines.reduce((n, l) => n + (l.stations.at(-1)?.good ?? 0), 0);
   let kpis: LiveKpi[];
-  if (lines.some((l) => l.stations.some((s) => input.memberValues.get(s.id)?.has("lot_id")))) {
+  if (detroit) {
+    kpis = detroitKpis(detroit);
+    if (lines.length) kpis.push({ label: "Shipped", value: String(shipped) });
+  } else if (
+    lines.some((l) => l.stations.some((s) => input.memberValues.get(s.id)?.has("lot_id")))
+  ) {
     kpis = [
       { label: "Shipped", value: String(shipped) },
       { label: "Stopped", value: String(stopped) },
@@ -139,6 +168,7 @@ function summarizeTemplateLive(input: TemplateLiveInput): TemplateLive {
     ];
   }
   return {
+    floor,
     kpis,
     areas: [...areas].map(([id, r]) => ({
       id: id ?? "",

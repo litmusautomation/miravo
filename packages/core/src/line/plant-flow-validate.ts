@@ -6,19 +6,57 @@ import type {
   PlantStage,
   ValidationIssue,
 } from "@miravo/shared";
-import { MiravoError, NUMERIC_DATA_TYPES } from "@miravo/shared";
+import { MiravoError, NUMERIC_DATA_TYPES, PARAM_REFERENCE_REGEX } from "@miravo/shared";
+import type { CompiledMember } from "../model-compiler.ts";
 import { plantStationMemberDefs, stationMemberDefs } from "./members.ts";
 import { validateFlow } from "./plant-flow-build.ts";
 
-/** What the checks need of a station's model: its fault names and its members. */
+type Signal = MemberDefinition & Pick<CompiledMember, "defaultValue" | "generator">;
+
 interface StationModelView {
   readonly name: string;
   readonly faults: ReadonlySet<string>;
-  readonly defs: ReadonlyMap<string, MemberDefinition>;
+  readonly defs: ReadonlyMap<string, Signal>;
+  readonly parameters: AssetModel["parameters"];
 }
 
-/** Cure control must name faults and an alarm the bound room model really has. */
-export function checkCureControl(stage: PlantStage, model: StationModelView): void {
+function readable(signal: Signal, parameters: AssetModel["parameters"]): boolean {
+  if (signal.access === "write") return false;
+  if (signal.generator || signal.binding) return true;
+  let value = signal.defaultValue;
+  if (typeof value === "string") {
+    const key = value.match(PARAM_REFERENCE_REGEX)?.[1];
+    value = key ? parameters?.[key]?.default : undefined;
+  }
+  return signal.dataType === "Boolean" ? typeof value === "boolean" : Number.isFinite(value);
+}
+
+export function checkFeeder(
+  feeder: { asset: string; member: string },
+  model: StationModelView | undefined,
+): void {
+  const signal = model?.defs.get(feeder.member);
+  if (
+    !signal ||
+    !readable(signal, model?.parameters) ||
+    (signal.dataType !== "Boolean" && !NUMERIC_DATA_TYPES.has(signal.dataType))
+  )
+    throw new MiravoError(
+      `Invalid feeder '${feeder.asset}.${feeder.member}'.`,
+      "Bind power_available to a readable Boolean or numeric member with a default, generator or binding.",
+    );
+}
+
+export function checkStageInputs(stage: PlantStage, model: StationModelView): void {
+  if (stage.mode === "batch" && stage.machining) {
+    const member = stage.machining.wear_pct_member;
+    const signal = model.defs.get(member);
+    if (!signal || !NUMERIC_DATA_TYPES.has(signal.dataType) || !readable(signal, model.parameters))
+      throw new MiravoError(
+        `Machining stage '${stage.id}' requires a readable numeric member for wear; check '${member}' (${signal?.dataType ?? "missing"}).`,
+        `Set wear_pct_member to a readable numeric member of '${model.name}' with a default, generator or binding.`,
+      );
+  }
   if (stage.mode !== "hold" || !stage.control) return;
   const where = `cure control of hold '${stage.id}' (model '${model.name}')`;
   for (const name of stage.control.faults)
@@ -45,6 +83,7 @@ export function checkCureControl(stage: PlantStage, model: StationModelView): vo
 function viewOf(model: AssetModel): StationModelView {
   return {
     name: model.model.name,
+    parameters: model.parameters,
     faults: new Set((model.faults ?? []).map((f) => f.name)),
     defs: new Map(
       Object.entries(model.members).map(([name, member]) => [
@@ -55,6 +94,9 @@ function viewOf(model: AssetModel): StationModelView {
           access: member.access,
           unit: member.unit,
           euRange: undefined,
+          defaultValue: member.default,
+          generator: member.kind === "variable" ? member.generator : undefined,
+          binding: member.kind === "variable" ? member.binding : undefined,
         },
       ]),
     ),
@@ -96,12 +138,13 @@ export function validateTemplateFlows(
   };
   for (const flow of template.flows ?? []) {
     check(() => validateFlow(flow));
+    const feeder = flow.power_available;
+    if (feeder) check(() => checkFeeder(feeder, stationModel(feeder.asset)));
     for (const stage of flow.stages)
       for (const id of stage.stations) {
         const model = stationModel(id);
         if (!model) continue;
-        if (stage.mode === "hold" && id === stage.stations[0])
-          check(() => checkCureControl(stage, model));
+        check(() => checkStageInputs(stage, model));
         check(() => plantStationMemberDefs(model.defs, stage, !!flow.serials));
       }
   }

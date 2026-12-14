@@ -1,6 +1,6 @@
 import type { LoadedTemplate, PersistedAsset } from "@miravo/shared";
 import { MiravoError, parseGeneratedAssetName } from "@miravo/shared";
-import type { AssetRuntime } from "./asset-runtime.ts";
+import { type AssetRuntime, removeForTemplate } from "./asset-runtime.ts";
 import { getLoadedTemplates } from "./engine-introspection.ts";
 import type { EventBus } from "./event-bus.ts";
 import type { Scheduler } from "./scheduler.ts";
@@ -135,13 +135,13 @@ export class TemplateRegistry {
   /** Drop one asset a template loaded but the saved state no longer has. */
   dropAsset(assetId: string): void {
     this.runtime.lines.remove(assetId);
-    this.runtime.remove(assetId);
+    this.runtime[removeForTemplate](assetId);
     this.scheduler.removeAsset(assetId);
   }
 
   /** Replace a freshly loaded asset with its persisted state. */
   restoreOver(saved: PersistedAsset): void {
-    this.runtime.remove(saved.id);
+    this.runtime[removeForTemplate](saved.id);
     this.scheduler.removeAsset(saved.id);
     this.runtime.restoreAsset(saved);
   }
@@ -149,7 +149,7 @@ export class TemplateRegistry {
   /** Remove every asset and template and reset all id counters (factory reset and restore). */
   clear(): void {
     for (const [id] of [...this.runtime.getAssets()]) {
-      this.runtime.remove(id);
+      this.runtime[removeForTemplate](id);
       this.scheduler.removeAsset(id);
     }
     this.#templates.clear();

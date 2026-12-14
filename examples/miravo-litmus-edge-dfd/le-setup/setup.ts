@@ -1,7 +1,17 @@
+import { ensureDevicesRunning } from "./device-activation.js";
 import { basicAuth, LEClient } from "./http.js";
+import {
+  bindDetroitIdentity,
+  bundledTarget,
+  bundledToken,
+  type DetroitExport,
+  loadPlantIdentity,
+  withSetupLock,
+} from "./identity.js";
 import { bootstrapAuth } from "./le-bootstrap.js";
 import { waitForLE } from "./le-readiness.js";
 import { importTemplate } from "./le-template.js";
+import { waitForEdgeHistory, waitForPlant } from "./observations.js";
 import { log, retry } from "./retry.js";
 
 interface Config {
@@ -17,41 +27,6 @@ interface Config {
 }
 
 const LICENSE_KEY_RE = /^\d{4}-\d{4}-\d{4}-\d{4}$/;
-
-const OPCUA_DRIVER_NAME = "OPC UA Client Advanced";
-const START_BATCH_SIZE = 10;
-const DEVICE_LOG_CONCURRENCY = 10;
-const OPCUA_HEAL_ATTEMPTS = 5;
-const OPCUA_HEAL_CYCLE_MS = 3_000;
-const OPCUA_HEAL_CONCURRENCY = 5;
-const OPCUA_STATE_SAMPLE_LIMIT = 3;
-const OPCUA_CONNECT_POLL_MS = 1_000;
-const OPCUA_CONNECT_TIMEOUT_MS = 8_000;
-
-interface Analytics2 {
-  Processors?: Array<{ ID: string; InputEvents?: string[] }>;
-  Positions?: Array<{ ID: string; GroupName: string }>;
-}
-
-interface DriverGroup {
-  ID: string;
-  Name: string;
-  Drivers: Array<{ ID: string; Name: string }> | null;
-}
-
-interface LEDeviceSummary {
-  ID: string;
-  Name: string;
-  DriverID: string;
-}
-
-interface LERegisterSummary {
-  ID: string;
-}
-
-function getFirstGraphQLError(errors?: Array<{ message: string }>): string | null {
-  return errors && errors.length > 0 ? errors[0].message : null;
-}
 
 function loadConfig(): Config {
   return {
@@ -80,7 +55,9 @@ async function main(): Promise<void> {
   log("setup", "le-setup starting");
 
   const config = loadConfig();
-  const baseUrl = `https://${config.leHost}:${config.lePort}`;
+  const baseUrl = bundledTarget(config.leHost, config.lePort);
+  if (Bun.env.LE_ACCEPT_EULA !== "Y")
+    throw new Error("Bundled bootstrap requires prior EULA approval. Check LE_ACCEPT_EULA.");
 
   log("setup", "configuration loaded", {
     baseUrl,
@@ -107,16 +84,22 @@ async function main(): Promise<void> {
   if (!(await templateFile.exists()))
     throw new Error(`template file not found: ${config.templatePath}`);
 
-  const template = JSON.parse(await templateFile.text()) as Record<string, unknown>;
-  const a2 = template.analytics2 as Analytics2 | undefined;
+  const project = Bun.env.DETROIT_PROJECT ?? "";
+  const identity = await loadPlantIdentity(project);
+  const source = (await templateFile.json()) as DetroitExport & Record<string, unknown>;
+  const template = bindDetroitIdentity(source, identity);
 
   const client = new LEClient({ baseUrl, timeoutMs: 90_000 });
 
   await waitForLE(client);
 
-  const { apiToken } = await bootstrapAuth(client, config.leAdminPassword, config.leApiKeyName);
-
-  if (config.licenseKey) {
+  const apiToken = await bundledToken(
+    project,
+    identity,
+    async () => (await bootstrapAuth(client, config.leAdminPassword, config.leApiKeyName)).apiToken,
+  );
+  const resuming = await Bun.file("/data/detroit-template-v1").exists();
+  if (config.licenseKey && !resuming) {
     await activateLicense(client, apiToken, config.licenseKey);
   }
 
@@ -125,16 +108,20 @@ async function main(): Promise<void> {
     waitForStatsService(client, apiToken),
   ]);
 
-  await importTemplate(client, apiToken, template, config.plantEventsPassword);
-
-  const [devicesStarted, groupsReady] = await Promise.all([
-    ensureDevicesRunning(client, apiToken),
-    waitForAnalyticsGroups(client, apiToken, a2),
-  ]);
-
-  await releaseGroupLocks(client, apiToken, a2);
+  await waitForPlant(template);
+  const { devices, groupsReady } = await importTemplate(
+    client,
+    apiToken,
+    template,
+    config.plantEventsPassword,
+    project,
+  );
+  if (config.licenseKey && resuming) await activateLicense(client, apiToken, config.licenseKey);
+  await waitForPlant(template);
+  const devicesStarted = await ensureDevicesRunning(client, apiToken, devices);
 
   await ensureTsdbReader(client, apiToken, config.tsdbUser, config.tsdbPassword);
+  await waitForEdgeHistory(config.tsdbUser, config.tsdbPassword);
 
   try {
     await Bun.write("/data/.env", `EDGE_API_TOKEN=${apiToken}\n`);
@@ -163,11 +150,15 @@ async function main(): Promise<void> {
 async function activateLicense(client: LEClient, apiToken: string, key: string): Promise<void> {
   const auth = basicAuth(apiToken);
 
-  const { data: existing } = await client.get<Array<{ key?: string; status?: string }>>(
+  const licenses = await client.get<Array<{ key?: string; status?: string }>>(
     "/lic/v2/licenses",
     auth,
   );
-  const alreadyActive = (existing ?? []).some((l) => l.status === "OK");
+  if (licenses.status !== 200 || !Array.isArray(licenses.data))
+    throw new Error(
+      "Cannot confirm active licenses. Check Edge license permissions before retrying.",
+    );
+  const alreadyActive = licenses.data.some((l) => l.status === "OK");
   if (alreadyActive) {
     log("license", "license already active — skipping activation");
     return;
@@ -185,7 +176,7 @@ async function activateLicense(client: LEClient, apiToken: string, key: string):
     return;
   }
 
-  const errMsg = data?.error?.Msg ?? `status=${status}`;
+  const errMsg = `status=${status}`;
   log("license", `WARNING: license activation failed — ${errMsg} (setup will continue)`);
 }
 
@@ -206,8 +197,7 @@ async function waitForAnalyticsService(client: LEClient, apiToken: string): Prom
         auth,
       );
       if (status !== 200) throw new Error(`analytics service not ready (status=${status})`);
-      const error = getFirstGraphQLError(errors);
-      if (error) throw new Error(`analytics not ready: ${error}`);
+      if (errors?.length) throw new Error("Analytics not ready. Check GetGroups permissions.");
     },
     { maxAttempts: 15, initialDelayMs: 2_000, maxDelayMs: 10_000, label: "analytics/service" },
   );
@@ -224,9 +214,9 @@ async function waitForStatsService(client: LEClient, apiToken: string): Promise<
   const auth = basicAuth(apiToken);
   await retry(
     async () => {
-      const { status, data, raw } = await client.get<{ is_enabled?: boolean }>("/stats/tsdb", auth);
+      const { status, data } = await client.get<{ is_enabled?: boolean }>("/stats/tsdb", auth);
       if (status !== 200) {
-        throw new Error(`stats service not ready (status=${status}${raw ? ` — ${raw}` : ""})`);
+        throw new Error(`stats service not ready (status=${status})`);
       }
       if (typeof data !== "object" || data === null || !("is_enabled" in data)) {
         throw new Error("stats service returned an unexpected payload");
@@ -265,16 +255,18 @@ async function ensureTsdbReader(
           auth,
         );
         if (created.status >= 300)
-          throw new Error(
-            `could not create database user ${user} (status=${created.status} ${created.raw ?? ""})`,
-          );
+          throw new Error(`could not create database user ${user} (status=${created.status})`);
         return;
       }
-      const reset = await client.put(
-        `/stats/users/${encodeURIComponent(user)}/password?password=${encodeURIComponent(password)}`,
-        undefined,
-        auth,
-      );
+      const reset = await client
+        .put(
+          `/stats/users/${encodeURIComponent(user)}/password?password=${encodeURIComponent(password)}`,
+          undefined,
+          auth,
+        )
+        .catch(() => {
+          throw new Error("Database password update not confirmed. Check Stats service health.");
+        });
       if (reset.status >= 300)
         throw new Error(
           `could not reset the password of database user ${user} (status=${reset.status})`,
@@ -296,485 +288,16 @@ async function ensureTsdbReader(
   log("tsdb/reader", `database user ${user} can read tsdata`);
 }
 
-/**
- * Wait for the DM template import to finish processing analytics2.
- * DM processes analytics2 asynchronously — groups appear seconds after upload.
- * Returns the number of groups confirmed present.
- */
-async function waitForAnalyticsGroups(
-  client: LEClient,
-  apiToken: string,
-  a2: Analytics2 | undefined,
-): Promise<number> {
-  if (!a2?.Positions?.length) return 0;
-
-  const auth = basicAuth(apiToken);
-  const expected = new Set(a2.Positions.map((p) => p.GroupName));
-
-  await retry(
-    async () => {
-      const { data } = await client.gql<{ GetGroups?: string[] }>(
-        "/analytics/v3",
-        "{ GetGroups }",
-        undefined,
-        auth,
-      );
-      const present = new Set(data?.GetGroups ?? []);
-      const missing = [...expected].filter((g) => !present.has(g));
-      if (missing.length > 0)
-        throw new Error(`analytics groups not yet ready: ${missing.join(", ")}`);
-      log("analytics", `all ${expected.size} groups ready`);
-    },
-    { maxAttempts: 12, initialDelayMs: 5_000, maxDelayMs: 15_000, label: "analytics/ready" },
+setTimeout(() => {
+  log(
+    "setup",
+    "FATAL: setup exceeded 10 minutes. Check the last logged phase and rerun le-setup after restoring service health.",
   );
+  process.exit(1);
+}, 600_000).unref();
 
-  return expected.size;
-}
-
-/**
- * Release the CHECKIN lock the DM analytics2 import places on every group.
- * CHECKOUT with Force:true releases the guest lock so the admin can edit in the UI.
- */
-async function releaseGroupLocks(
-  client: LEClient,
-  apiToken: string,
-  a2: Analytics2 | undefined,
-): Promise<void> {
-  if (!a2?.Positions?.length) return;
-
-  const auth = basicAuth(apiToken);
-  const groups = [...new Set(a2.Positions.map((p) => p.GroupName))];
-
-  const results = await Promise.allSettled(
-    groups.map((group) =>
-      retry(
-        async () => {
-          const { errors } = await client.gql(
-            "/analytics/v3",
-            `mutation($i: SetGroupTopicsRequest!) { SetGroupLockStatus(input: $i) }`,
-            { i: { Mode: "CHECKOUT", GroupName: group, Force: true } },
-            auth,
-          );
-          const error = getFirstGraphQLError(errors);
-          if (error) throw new Error(`CHECKOUT ${group}: ${error}`);
-        },
-        {
-          maxAttempts: 3,
-          initialDelayMs: 500,
-          maxDelayMs: 2_000,
-          label: `locks/checkout/${group}`,
-        },
-      ),
-    ),
-  );
-
-  const failedGroups = groups.filter((_, i) => results[i].status === "rejected");
-  if (failedGroups.length > 0) {
-    log(
-      "analytics/locks",
-      `released ${groups.length - failedGroups.length}/${groups.length} group locks` +
-        ` — could not unlock: ${failedGroups.join(", ")} (release manually in the UI)`,
-    );
-  } else {
-    log("analytics/locks", `released all ${groups.length} group locks`);
-  }
-}
-
-/**
- * Ensure every imported device is running, and every OPC UA device is also
- * connected, without bouncing healthy drivers.
- *
- * Template import already tries to start all devices. Most finish fine.
- * The only known startup race that needs a stop/start heal is OPC UA PKI
- * initialization, so we mirror the CLI apply logic here:
- * - probe every device
- * - plain StartDevices for stopped non-OPC UA devices
- * - Stop → wait → Start heal cycle for unhealthy OPC UA devices
- *
- * Returns the number of devices verified.
- */
-async function ensureDevicesRunning(client: LEClient, apiToken: string): Promise<number> {
-  const auth = basicAuth(apiToken);
-  const devices = await listDevices(client, auth);
-  if (devices.length === 0) return 0;
-
-  const opcuaDriverId = await resolveDriverIdByName(client, auth, OPCUA_DRIVER_NAME);
-  const opcuaDevices =
-    opcuaDriverId === null ? [] : devices.filter((device) => device.DriverID === opcuaDriverId);
-  const opcuaProbeRegisterIds = new Map<string, string[]>();
-  const verifiedMessage = `all ${devices.length} devices running; all ${opcuaDevices.length} OPC UA devices connected`;
-
-  await retry(
-    async () => {
-      const stopped = await findStoppedDevices(client, auth, devices);
-      if (stopped.length > 0) {
-        const stoppedOpcua: LEDeviceSummary[] = [];
-        const stoppedOther: LEDeviceSummary[] = [];
-        for (const device of stopped) {
-          if (device.DriverID === opcuaDriverId) {
-            stoppedOpcua.push(device);
-          } else {
-            stoppedOther.push(device);
-          }
-        }
-
-        if (stoppedOther.length > 0) {
-          log(
-            "devices",
-            `starting ${stoppedOther.length} non-OPC UA device(s) still stopped after import`,
-          );
-          await startStoppedDevices(client, auth, stoppedOther, "devices/start");
-        }
-
-        if (stoppedOpcua.length > 0) {
-          log(
-            "devices",
-            `healing ${stoppedOpcua.length} OPC UA device(s) still stopped after import`,
-          );
-          await healOpcuaDevices(client, auth, stoppedOpcua, opcuaProbeRegisterIds);
-        }
-      } else {
-        const disconnectedOpcua = await findDisconnectedOpcuaDevices(
-          client,
-          auth,
-          opcuaDevices,
-          opcuaProbeRegisterIds,
-        );
-        if (disconnectedOpcua.length === 0) {
-          log("devices/verify", verifiedMessage);
-          return;
-        }
-        log(
-          "devices",
-          `healing ${disconnectedOpcua.length} OPC UA device(s) still disconnected after import`,
-        );
-        await healOpcuaDevices(client, auth, disconnectedOpcua, opcuaProbeRegisterIds);
-      }
-
-      const remaining = await findStoppedDevices(client, auth, devices);
-      if (remaining.length > 0) {
-        throw new Error(`${remaining.length} device(s) still not running`);
-      }
-
-      const remainingDisconnectedOpcua = await findDisconnectedOpcuaDevices(
-        client,
-        auth,
-        opcuaDevices,
-        opcuaProbeRegisterIds,
-      );
-      if (remainingDisconnectedOpcua.length > 0) {
-        throw new Error(`${remainingDisconnectedOpcua.length} OPC UA device(s) still disconnected`);
-      }
-
-      log("devices/verify", verifiedMessage);
-    },
-    { maxAttempts: 5, initialDelayMs: 2_000, maxDelayMs: 8_000, label: "devices/verify" },
-  );
-
-  return devices.length;
-}
-
-async function startDevicesInParallel(
-  client: LEClient,
-  auth: string,
-  ids: string[],
-): Promise<Array<{ message: string }>> {
-  const results = await Promise.all(
-    chunkItems(ids, START_BATCH_SIZE).map((chunk) =>
-      client.gql(
-        "/devicehub/v2",
-        `mutation($i: StartDevicesRequest!) { StartDevices(input: $i) }`,
-        { i: { IDs: chunk } },
-        auth,
-      ),
-    ),
-  );
-  return results.flatMap((result) => result.errors ?? []);
-}
-
-async function listDevices(client: LEClient, auth: string): Promise<LEDeviceSummary[]> {
-  const { data, errors } = await client.gql<{ ListDevices: LEDeviceSummary[] }>(
-    "/devicehub/v2",
-    "{ ListDevices(input: {}) { ID Name DriverID } }",
-    undefined,
-    auth,
-  );
-  const error = getFirstGraphQLError(errors);
-  if (error) throw new Error(`ListDevices: ${error}`);
-  return data?.ListDevices ?? [];
-}
-
-async function loadOpcuaProbeRegisterIds(
-  client: LEClient,
-  auth: string,
-  device: LEDeviceSummary,
-): Promise<string[]> {
-  const { data, errors } = await client.gql<{
-    ListRegisters?: { Registers?: LERegisterSummary[] };
-  }>(
-    "/devicehub/v2",
-    `query($i: ListRegistersRequest!) {
-      ListRegisters(input: $i) {
-        Registers { ID }
-      }
-    }`,
-    { i: { DeviceID: device.ID, Limit: OPCUA_STATE_SAMPLE_LIMIT } },
-    auth,
-  );
-  const error = getFirstGraphQLError(errors);
-  if (error) throw new Error(`ListRegisters (${device.Name}): ${error}`);
-  return (data?.ListRegisters?.Registers ?? []).map((register) => register.ID);
-}
-
-async function resolveDriverIdByName(
-  client: LEClient,
-  auth: string,
-  driverName: string,
-): Promise<string | null> {
-  const { data, errors } = await client.gql<{ ListDriverGroups: DriverGroup[] }>(
-    "/devicehub/v2",
-    "{ ListDriverGroups(input: {}) { ID Name Drivers { ID Name } } }",
-    undefined,
-    auth,
-  );
-  const error = getFirstGraphQLError(errors);
-  if (error) throw new Error(`ListDriverGroups: ${error}`);
-
-  for (const group of data?.ListDriverGroups ?? []) {
-    for (const driver of group.Drivers ?? []) {
-      if (driver.Name === driverName) return driver.ID;
-    }
-  }
-
-  return null;
-}
-
-async function findStoppedDevices(
-  client: LEClient,
-  auth: string,
-  devices: LEDeviceSummary[],
-): Promise<LEDeviceSummary[]> {
-  const stopped: LEDeviceSummary[] = [];
-
-  for (const chunk of chunkItems(devices, DEVICE_LOG_CONCURRENCY)) {
-    const results = await Promise.all(
-      chunk.map((device) =>
-        client.gql<{ DownloadDeviceLog: string | null }>(
-          "/devicehub/v2",
-          `query($i:DownloadDeviceLogRequest!){ DownloadDeviceLog(input:$i) }`,
-          { i: { DevID: device.ID, ShowColorFormatting: false } },
-          auth,
-        ),
-      ),
-    );
-
-    chunk.forEach((device, index) => {
-      if (results[index].errors?.some((e) => /not found/i.test(e.message))) {
-        stopped.push(device);
-      }
-    });
-  }
-
-  return stopped;
-}
-
-async function findDisconnectedOpcuaDevices(
-  client: LEClient,
-  auth: string,
-  devices: LEDeviceSummary[],
-  probeRegisterIdsByDevice: Map<string, string[]>,
-): Promise<LEDeviceSummary[]> {
-  const disconnected: LEDeviceSummary[] = [];
-
-  for (const chunk of chunkItems(devices, OPCUA_HEAL_CONCURRENCY)) {
-    const results = await Promise.all(
-      chunk.map(async (device) => {
-        const running = await isDeviceRunning(client, auth, device);
-        const connected = running
-          ? await isOpcuaDeviceConnected(client, auth, device, probeRegisterIdsByDevice)
-          : false;
-        return { device, running, connected };
-      }),
-    );
-
-    for (const result of results) {
-      if (result.running && !result.connected) disconnected.push(result.device);
-    }
-  }
-
-  return disconnected;
-}
-
-async function isDeviceRunning(
-  client: LEClient,
-  auth: string,
-  device: LEDeviceSummary,
-): Promise<boolean> {
-  const result = await client.gql<{ DownloadDeviceLog: string | null }>(
-    "/devicehub/v2",
-    `query($i:DownloadDeviceLogRequest!){ DownloadDeviceLog(input:$i) }`,
-    { i: { DevID: device.ID, ShowColorFormatting: false } },
-    auth,
-  );
-  return !result.errors?.some((error) => /not found/i.test(error.message));
-}
-
-async function isOpcuaDeviceConnected(
-  client: LEClient,
-  auth: string,
-  device: LEDeviceSummary,
-  probeRegisterIdsByDevice: Map<string, string[]>,
-): Promise<boolean> {
-  let probeRegisterIds = probeRegisterIdsByDevice.get(device.ID) ?? [];
-  if (probeRegisterIds.length === 0) {
-    probeRegisterIds = await loadOpcuaProbeRegisterIds(client, auth, device);
-    probeRegisterIdsByDevice.set(device.ID, probeRegisterIds);
-  }
-  if (probeRegisterIds.length === 0) return false;
-
-  const readStates = async (registerIds: string[]): Promise<boolean> => {
-    const { data, errors } = await client.gql<{
-      RegistersStates?: Array<{ ID: string; State: "Unknown" | "OK" | "Failed" }>;
-    }>(
-      "/devicehub/v2",
-      `query($i: RegistersStatesRequest!) {
-        RegistersStates(input: $i) { ID State }
-      }`,
-      { i: { DeviceID: device.ID, IDs: registerIds } },
-      auth,
-    );
-    const error = getFirstGraphQLError(errors);
-    if (error) throw new Error(error);
-    return (data?.RegistersStates ?? []).some((register) => register.State === "OK");
-  };
-
-  try {
-    return await readStates(probeRegisterIds);
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    if (!/not found/i.test(message)) throw err;
-
-    const refreshedProbeRegisterIds = await loadOpcuaProbeRegisterIds(client, auth, device);
-    probeRegisterIdsByDevice.set(device.ID, refreshedProbeRegisterIds);
-    if (refreshedProbeRegisterIds.length === 0) return false;
-    return readStates(refreshedProbeRegisterIds);
-  }
-}
-
-async function startStoppedDevices(
-  client: LEClient,
-  auth: string,
-  devices: LEDeviceSummary[],
-  label: string,
-): Promise<void> {
-  const errors = await startDevicesInParallel(
-    client,
-    auth,
-    devices.map((device) => device.ID),
-  );
-  const real = errors.filter((error) => !/already started/i.test(error.message));
-  const first = getFirstGraphQLError(real);
-  if (first) throw new Error(`${label}: ${first}`);
-}
-
-async function healOpcuaDevices(
-  client: LEClient,
-  auth: string,
-  devices: LEDeviceSummary[],
-  probeRegisterIdsByDevice: Map<string, string[]>,
-): Promise<void> {
-  for (const chunk of chunkItems(devices, OPCUA_HEAL_CONCURRENCY)) {
-    await Promise.all(
-      chunk.map((device) => healOpcuaDevice(client, auth, device, probeRegisterIdsByDevice)),
-    );
-  }
-}
-
-async function healOpcuaDevice(
-  client: LEClient,
-  auth: string,
-  device: LEDeviceSummary,
-  probeRegisterIdsByDevice: Map<string, string[]>,
-): Promise<void> {
-  let lastStatus = "";
-
-  for (let attempt = 1; attempt <= OPCUA_HEAL_ATTEMPTS; attempt++) {
-    try {
-      const result = await client.gql(
-        "/devicehub/v2",
-        `mutation($i: StopDevicesRequest!) { StopDevices(input: $i) }`,
-        { i: { IDs: [device.ID] } },
-        auth,
-      );
-      const error = getFirstGraphQLError(result.errors);
-      if (error && !/already stopped|not started|not running|not found/i.test(error)) {
-        throw new Error(error);
-      }
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      if (!/already stopped|not started|not running|not found/i.test(message)) throw err;
-    }
-
-    await Bun.sleep(OPCUA_HEAL_CYCLE_MS);
-
-    try {
-      await startStoppedDevices(client, auth, [device], `StartDevices (${device.Name})`);
-    } catch (err) {
-      lastStatus = err instanceof Error ? err.message : String(err);
-    }
-
-    try {
-      await pollOpcuaDeviceConnected(client, auth, device, probeRegisterIdsByDevice);
-      return;
-    } catch (err) {
-      lastStatus = err instanceof Error ? err.message : String(err);
-    }
-  }
-
-  throw new Error(
-    `OPC UA device "${device.Name}" stayed unhealthy after ${OPCUA_HEAL_ATTEMPTS} heal attempts: ${lastStatus || "unknown error"}`,
-  );
-}
-
-async function pollOpcuaDeviceConnected(
-  client: LEClient,
-  auth: string,
-  device: LEDeviceSummary,
-  probeRegisterIdsByDevice: Map<string, string[]>,
-): Promise<void> {
-  const deadline = Date.now() + OPCUA_CONNECT_TIMEOUT_MS;
-
-  for (;;) {
-    const running = await isDeviceRunning(client, auth, device);
-    if (running) {
-      const connected = await isOpcuaDeviceConnected(
-        client,
-        auth,
-        device,
-        probeRegisterIdsByDevice,
-      );
-      if (connected) return;
-    }
-
-    const remaining = deadline - Date.now();
-    if (remaining <= 0) break;
-    await Bun.sleep(Math.min(OPCUA_CONNECT_POLL_MS, remaining));
-  }
-
-  throw new Error(`device "${device.Name}" did not reach connected state`);
-}
-
-function chunkItems<T>(items: T[], size: number): T[][] {
-  const chunks: T[][] = [];
-  for (let i = 0; i < items.length; i += size) chunks.push(items.slice(i, i + size));
-  return chunks;
-}
-
-main().catch((err) => {
+withSetupLock(main).catch((err) => {
   const msg = err instanceof Error ? err.message : String(err);
   log("setup", `FATAL: ${msg}`);
-  if (err instanceof Error && err.stack) {
-    console.error(err.stack);
-  }
   process.exit(1);
 });

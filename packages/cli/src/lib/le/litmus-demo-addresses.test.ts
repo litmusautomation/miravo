@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { cp, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { ContentCatalog } from "@miravo/core";
@@ -129,9 +129,8 @@ afterAll(() => rm(scratchRoot, { recursive: true, force: true }));
 
 async function planSite(site: string, sourceHostname: string, protocol?: AddressedProtocol) {
   const bundleDir = join(scratchRoot, site);
-  await mkdir(bundleDir, { recursive: true });
+  await cp(join(DEMO_DIR, "miravo", site), bundleDir, { recursive: true });
   const templatePath = join(bundleDir, `${site}.miravo.yaml`);
-  await copyFile(join(DEMO_DIR, "miravo", site, `${site}.miravo.yaml`), templatePath);
 
   const { desired } = await buildDesiredStateFromTemplate({
     templatePath,
@@ -238,6 +237,24 @@ describe("Litmus demo le-template.json addresses", () => {
     },
   );
 
+  test("fresh projects migrate press state from DB2 byte 1928 to 4040 without replacing its register", async () => {
+    const template = (await Bun.file(LE_TEMPLATE_PATH).json()) as {
+      devicehub: { Devs: CommittedDevice[] };
+    };
+    const legacy = structuredClone(template);
+    const press = legacy.devicehub.Devs.find(
+      (d) => markerOf(d).assetId === "acme-detroit-press-op40",
+    );
+    const state = press?.Registers.find((r) => r.tag_name === "state");
+    if (!state) throw new Error("Missing press state");
+    expect(asObject(state.settings)).toMatchObject({ DB: "2", address: "4040" });
+    const file = join(scratchRoot, "legacy.json");
+    Object.assign(state, { settings: { ...asObject(state.settings), address: "1928" } });
+    await Bun.write(file, JSON.stringify(legacy));
+    await Bun.$`bun ${join(DEMO_DIR, "scripts/refresh-registers.ts")} ${file}`.quiet();
+    expect(await Bun.file(file).json()).toEqual(template);
+  });
+
   test("twin folders, transformations and instance bindings follow the plant plan", async () => {
     const desired = await planSite(TEMPLATE_ID, "localhost");
     const { dtwin } = (await Bun.file(LE_TEMPLATE_PATH).json()) as {
@@ -247,6 +264,15 @@ describe("Litmus demo le-template.json addresses", () => {
     expect(dtwin.instances).toHaveLength(desired.assets.length);
     for (const plan of desired.models) {
       const [planned] = plan.leDtJson as [TwinModel];
+      const assets = desired.assets.filter((a) => a.dtModelName === plan.name);
+      const names = planned.dynamicAttributes.map((a) => a.name).sort();
+      expect(planned.transformationBackup.map((t) => t.Name).sort()).toEqual(names);
+      expect(
+        planned.hierarchyNodes
+          .filter((n) => n.attributeType === "dynamic")
+          .map((n) => n.name)
+          .sort(),
+      ).toEqual(names);
       const model = dtwin.models.find((m) => m.name === plan.name);
       if (!model) throw new Error(`Missing twin model ${plan.name}`);
       checkBindings(model, planned);
@@ -264,7 +290,7 @@ describe("Litmus demo le-template.json addresses", () => {
           attributeType: "dynamic",
         });
       }
-      for (const asset of desired.assets.filter((a) => a.dtModelName === model.name)) {
+      for (const asset of assets) {
         const instance = dtwin.instances.find((i) => i.name === asset.dtInstanceName);
         if (!instance) throw new Error(`Missing twin instance ${asset.dtInstanceName}`);
         expect(instance.modelId).toBe(model.id);
@@ -301,17 +327,19 @@ describe("Litmus demo le-template.json addresses", () => {
     expect(await Bun.file(file).json()).toEqual(template);
   });
 
-  test("every device has the planned tags and dials its controller through a Miravo alias", async () => {
+  test("every planned tag uses the plant controller or dedicated MQTT broker", async () => {
+    interface PlantService {
+      networks?: { plant?: { aliases?: string[] } };
+    }
     const compose = parseYAML(await Bun.file(join(DEMO_DIR, "docker-compose.yml")).text()) as {
-      services: {
-        miravo: {
+      services: Record<string, PlantService> & {
+        miravo: PlantService & {
           extends: { file: string; service: string };
           environment: Record<string, string>;
-          networks: Record<string, { aliases: string[] }>;
         };
       };
     };
-    const { extends: source, environment, networks } = compose.services.miravo;
+    const { extends: source, environment } = compose.services.miravo;
     const images = parseYAML(await Bun.file(join(DEMO_DIR, source.file)).text()) as {
       services: { miravo: { build: string; pull_policy: string }; "miravo-prebuilt": object };
     };
@@ -350,6 +378,13 @@ describe("Litmus demo le-template.json addresses", () => {
         else if (Key === "networkAddress" || Key === "Address") dialed.add(Value);
     }
     expect(planned.size).toBe(0);
-    expect([...dialed].sort()).toEqual([...(networks["plant"]?.aliases ?? [])].sort());
+    const broker = "mqtt.det.acme.internal";
+    expect(dialed.has(broker)).toBe(true);
+    for (const host of dialed) {
+      const owners = Object.entries(compose.services)
+        .filter(([, service]) => service.networks?.plant?.aliases?.includes(host))
+        .map(([name]) => name);
+      expect(owners, host).toEqual([host === broker ? "mqtt" : "miravo"]);
+    }
   });
 });

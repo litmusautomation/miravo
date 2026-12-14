@@ -65,7 +65,11 @@ function buildMiravoMarkerPlaceholders(modelId: string): StaticAttr[] {
   ];
 }
 
-export function buildLeDtJsonFromSchema(schema: ModelSchema, template?: MiravoTemplate): string {
+export function buildLeDtJsonFromSchema(
+  schema: ModelSchema,
+  template?: MiravoTemplate,
+  published?: ReadonlySet<string>,
+): string {
   const modelId = crypto.randomUUID();
 
   // Placeholders must live on the model — instances inherit static attrs
@@ -95,7 +99,8 @@ export function buildLeDtJsonFromSchema(schema: ModelSchema, template?: MiravoTe
       unit: m.unit ?? "",
     }));
 
-  const dynamicAttributes = variables.map((v) => ({
+  const bound = published ? variables.filter((v) => published.has(v.name)) : variables;
+  const dynamicAttributes = bound.map((v) => ({
     id: v.id,
     modelId,
     parentId: ZERO,
@@ -109,12 +114,13 @@ export function buildLeDtJsonFromSchema(schema: ModelSchema, template?: MiravoTe
     topicExpression: `devicehub.alias.{device}.${v.name}`,
   }));
 
-  const hierarchyNodes = buildHierarchy(
-    modelId,
-    schema.members,
-    staticAttributes,
-    dynamicAttributes,
+  const nodes = buildHierarchy(modelId, schema.members, staticAttributes, variables).filter(
+    (node) =>
+      !published || node["attributeType"] !== "dynamic" || published.has(String(node["name"])),
   );
+
+  const parents = new Set(nodes.map((node) => node["parentId"]));
+  const hierarchyNodes = nodes.filter((node) => !node["isFolder"] || parents.has(node["id"]));
 
   return JSON.stringify(
     [
@@ -128,8 +134,8 @@ export function buildLeDtJsonFromSchema(schema: ModelSchema, template?: MiravoTe
         staticAttributes,
         hierarchyNodes,
         transformationBackup:
-          variables.length > 0
-            ? variables.map((v) => ({
+          bound.length > 0
+            ? bound.map((v) => ({
                 ID: v.transformId,
                 ModelID: modelId,
                 InstanceID: ZERO,

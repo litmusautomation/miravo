@@ -5,6 +5,18 @@
 -- updated: an event is open from its 'open' row until a 'closed' row with the
 -- same event_id arrives. Times are Unix epoch milliseconds, as published.
 
+\set ON_ERROR_STOP on
+\getenv writer_password PLANT_EVENTS_PASSWORD
+\getenv reader_password POSTGRES_READER_PASSWORD
+
+BEGIN;
+CREATE ROLE acme LOGIN PASSWORD :'writer_password';
+CREATE ROLE acme_reader LOGIN PASSWORD :'reader_password';
+REVOKE ALL ON DATABASE postgres, template1, acme FROM PUBLIC;
+GRANT CONNECT ON DATABASE acme TO acme, acme_reader;
+REVOKE ALL ON SCHEMA public FROM PUBLIC;
+GRANT USAGE ON SCHEMA public TO acme, acme_reader;
+
 CREATE TABLE downtime_events (
     id          BIGSERIAL PRIMARY KEY,
     inserted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -60,3 +72,8 @@ SELECT DISTINCT ON (event_id)
     lost_parts
 FROM correlation_events
 ORDER BY event_id, id DESC;
+
+GRANT SELECT, INSERT ON downtime_events, correlation_events TO acme;
+GRANT USAGE ON SEQUENCE downtime_events_id_seq, correlation_events_id_seq TO acme;
+GRANT SELECT ON downtime, correlations TO acme_reader;
+COMMIT;

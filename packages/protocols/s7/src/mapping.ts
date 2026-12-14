@@ -18,6 +18,7 @@ export interface S7DataBlock {
   readonly assetId: string;
   readonly byteLength: number;
   readonly members: readonly S7Member[];
+  readonly reserved?: { readonly offset: number; readonly length: number } | undefined;
 }
 
 const TABLES = new Map([
@@ -127,6 +128,7 @@ export class S7MappingStore {
             asset = { db: next };
           }
           const members: S7Member[] = [];
+          let reserved: S7DataBlock["reserved"];
           for (const [memberName, def] of [...node.memberDefs].sort(([a], [b]) =>
             compareS7Ids(a, b),
           )) {
@@ -157,6 +159,10 @@ export class S7MappingStore {
               throw new Error(
                 "S7 persisted mapping has incompatible scalar lengths. Restore its original version or choose a new mappingId.",
               );
+            if (def.unboundedString) {
+              reserved = allocation;
+              continue;
+            }
             members.push({
               memberName,
               dataType: def.dataType,
@@ -170,6 +176,7 @@ export class S7MappingStore {
             dbNumber: asset.db,
             assetId,
             members,
+            reserved,
             byteLength: Math.max(0, ...members.map((m) => m.byteOffset + m.byteLength)),
           });
         }

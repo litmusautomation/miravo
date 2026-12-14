@@ -56,7 +56,7 @@ In the Console, open [**Assets**](/docs/console/assets) and select `cnc-001`. To
 
 ## Failure modes
 
-- Bearing wear. All three vibration readings rise, the bearing heats up and the station runs at reduced capacity.
+- Bearing wear. During `bearing_wear` the station runs at reduced capacity. The vibration effect ramps up on all three axes over 50 simulated seconds. The bearing temperature effect takes 120 seconds. Both belong to the same 600-second fault.
 - Tool breakage. X and Z vibration and power spike. Feed and production stop.
 - Thermal overload. Power and spindle load fall.
 - Coolant overtemperature. The sump interlock engages at 37 °C and releases at 34 °C. `coolant_overtemp` stops production for 60 simulated seconds per activation.

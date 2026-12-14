@@ -166,7 +166,10 @@ export class S7Adapter implements ProtocolAdapter {
     const signature = JSON.stringify(
       [...graph.assets]
         .filter(([, n]) => !n.protocolScope || n.protocolScope.includes("s7"))
-        .map(([id, n]) => [id, [...n.memberDefs].map(([name, d]) => [name, d.dataType, d.access])]),
+        .map(([id, n]) => [
+          id,
+          [...n.memberDefs].map(([name, d]) => [name, d.dataType, d.access, d.unboundedString]),
+        ]),
     );
     if (signature !== this.#signature) {
       const blocks = store.allocate(graph);

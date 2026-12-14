@@ -4,20 +4,13 @@ import { useMemo, useRef } from "react";
 import { AdminRoutes, fetchJSON } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
 import { useEngineStore } from "@/stores/engine-store";
+import { type LineSummary, ownedLine } from "./layouts/layout";
 import type { BufferReading, FloorFeed, StationReading } from "./runtime/feed";
 import { faultControlsOf, qualityFaultsOf } from "./runtime/status";
 
-type LineSummary = NonNullable<EngineStateSnapshot["lines"]>[number];
 type MemberValue = number | string | boolean;
 
 const STATE_POLL_MS = 1_500;
-
-function ownedLine(
-  lines: readonly LineSummary[] | undefined,
-  owned: ReadonlySet<string>,
-): LineSummary | undefined {
-  return lines?.find((l) => l.stations.some((st) => owned.has(st.id)));
-}
 
 /**
  * The floor's line, station counts and buffer levels together from one engine tick (every
@@ -32,7 +25,7 @@ export function coherentLine(
   return ownedLine(ticked, owned) ?? polled;
 }
 
-function useFloorFeed(template: LoadedTemplate): {
+function useFloorFeed(template: Pick<LoadedTemplate, "assetIds">): {
   readonly feed: FloorFeed;
   readonly line: LineSummary | undefined;
   readonly speed: number;
@@ -51,14 +44,15 @@ function useFloorFeed(template: LoadedTemplate): {
   });
 
   const owned = useMemo(() => new Set(template.assetIds), [template.assetIds]);
-  const line = ownedLine(stateQuery.data?.lines, owned);
+  const polled = ownedLine(stateQuery.data?.lines, owned);
+  const line = useEngineStore((s) => coherentLine(s.lines, polled, owned));
 
-  const latest = useRef({ line, owned, speed: stateQuery.data?.config.timeMultiplier, details });
-  latest.current = { line, owned, speed: stateQuery.data?.config.timeMultiplier, details };
+  const latest = useRef({ polled, owned, speed: stateQuery.data?.config.timeMultiplier, details });
+  latest.current = { polled, owned, speed: stateQuery.data?.config.timeMultiplier, details };
 
   const feed = useMemo<FloorFeed>(() => {
     const lineNow = (): LineSummary | undefined =>
-      coherentLine(useEngineStore.getState().lines, latest.current.line, latest.current.owned);
+      coherentLine(useEngineStore.getState().lines, latest.current.polled, latest.current.owned);
     const live = (id: string, member: string): MemberValue | undefined => {
       const value = useEngineStore.getState().memberValues.get(id)?.get(member)?.value;
       if (value !== undefined) return value;
@@ -66,6 +60,7 @@ function useFloorFeed(template: LoadedTemplate): {
       return detail?.members[member]?.value ?? undefined;
     };
     return {
+      value: live,
       num(id, member, fallback = 0) {
         const v = live(id, member);
         return typeof v === "number" ? v : typeof v === "boolean" ? Number(v) : fallback;

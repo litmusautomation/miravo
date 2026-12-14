@@ -33,6 +33,8 @@ interface AssetNode {
   /** Resolved drawing kind and headline members. */
   readonly display: AssetDisplay;
   readonly templateBindings?: Readonly<Record<string, InputBindings>> | undefined;
+  /** A resumed asset cannot supply other assets until it has evaluated again. */
+  quarantine?: "quarantined" | "recovering" | undefined;
   members: Map<string, MemberValue>;
   parameters: Readonly<Record<string, number | string | boolean>>;
   operatingHours: number;

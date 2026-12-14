@@ -20,7 +20,7 @@ export function buildS7Tags(input: {
   readonly assetId: string;
   readonly browsePath: string;
   readonly members: readonly S7TagMember[];
-  readonly layoutByMember: ReadonlyMap<string, S7LayoutMember>;
+  readonly layoutByMember?: ReadonlyMap<string, S7LayoutMember>;
   readonly liveTagsByMember?: ReadonlyMap<string, ManifestTag> | undefined;
 }): readonly DesiredTag[] {
   const tags: DesiredTag[] = [];
@@ -28,7 +28,8 @@ export function buildS7Tags(input: {
     const liveTag = input.liveTagsByMember?.get(member.memberName);
     if (input.liveTagsByMember && !liveTag) continue;
     const live = liveTag?.protocols["s7"];
-    const planned = input.layoutByMember.get(`${input.assetId}/${member.memberName}`);
+    const planned = input.layoutByMember?.get(`${input.assetId}/${member.memberName}`);
+    if (input.layoutByMember && !planned) continue;
     const dbNumber = integerProperty(live?.["dbNumber"]) ?? planned?.dbNumber;
     const byteOffset = integerProperty(live?.["byteOffset"]) ?? planned?.byteOffset;
     const dataType = liveTag?.dataType ?? member.dataType;

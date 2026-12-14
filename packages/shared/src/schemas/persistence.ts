@@ -44,6 +44,7 @@ export const PersistedAssetSchema = z.object({
         remaining: z.number(),
         pendingSample: z.boolean(),
         elapsed: z.number(),
+        repairElapsed: z.number().nonnegative().optional(),
         recovering: z.boolean(),
         recoveryElapsed: z.number(),
         recoverySeconds: z.number(),

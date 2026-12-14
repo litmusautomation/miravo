@@ -1,4 +1,4 @@
-import type { MemberChanged, MemberDefinition, MiravoTemplate, PlantStage } from "@miravo/shared";
+import type { MemberChanged, MemberDefinition, MiravoTemplate } from "@miravo/shared";
 import { MiravoError } from "@miravo/shared";
 import type { EventBus } from "../event-bus.ts";
 import type { SchedulerRuntime } from "../scheduler-helpers.ts";
@@ -18,12 +18,19 @@ import {
   stationsOf,
   unitsOf,
 } from "./plant-flow-types.ts";
-import { checkCureControl } from "./plant-flow-validate.ts";
+import { checkFeeder, checkStageInputs } from "./plant-flow-validate.ts";
 import { publishMembers } from "./publish.ts";
 import type { LineSummary } from "./runtime.ts";
 
 /** Buffer levels and capacities publish as integers the state schema accepts, which stops at 2^53 - 1. */
 const wholeUnits = (units: number): number => Math.min(Math.round(units), Number.MAX_SAFE_INTEGER);
+
+function readSignal(runtime: SchedulerRuntime, id: string, member: string) {
+  const node = runtime.getAssets().get(id);
+  if (!node || node.quarantine) return undefined;
+  const sample = node.members.get(member);
+  return sample?.quality === "good" ? sample.value : undefined;
+}
 
 /** One lot's ledger per stage, with the units it still has in buffers and rooms. */
 export interface LotReport {
@@ -62,6 +69,9 @@ export class PlantFlowRuntime {
   isStation(id: string): boolean {
     return this.#stationOf(id) !== undefined;
   }
+  poweredFlow(id: string): string | undefined {
+    return this.#flows.find((f) => f.config.power_available?.asset === id)?.name;
+  }
   stationFlow(id: string): string | undefined {
     return this.#flows.find((f) => stationsOf(f).some((s) => s.id === id))?.name;
   }
@@ -73,26 +83,28 @@ export class PlantFlowRuntime {
     return stage ? plantStationMemberDefs(defs, stage.config, stage.tracked) : undefined;
   }
 
-  #validateControl(template: MiravoTemplate, stage: PlantStage): void {
-    const id = stage.stations[0];
-    const bound = template.areas
-      .flatMap((area) => area.lines.flatMap((line) => line.assets))
-      .find((a) => a.id === id);
-    const model = bound && this.runtime.getModel(bound.model);
-    if (!bound || !model) return;
-    checkCureControl(stage, {
-      name: bound.model,
-      faults: new Set((model.faults ?? []).map((f) => f.name)),
-      defs: model.memberDefs,
-    });
-  }
-
   validate(template: MiravoTemplate, known: Set<string>): void {
+    const assets = template.areas.flatMap((area) => area.lines.flatMap((line) => line.assets));
+    const modelOf = (id: string) => {
+      const asset = assets.find((a) => a.id === id);
+      const model = asset && this.runtime.getModel(asset.model);
+      return (
+        model && {
+          name: model.name,
+          parameters: model.parameters,
+          faults: new Set((model.faults ?? []).map((f) => f.name)),
+          defs: model.membersByName,
+        }
+      );
+    };
     for (const flow of template.flows ?? []) {
       validateFlow(flow);
-      for (const stage of flow.stages) this.#validateControl(template, stage);
+      const feeder = flow.power_available;
+      if (feeder) checkFeeder(feeder, modelOf(feeder.asset));
       for (const stage of flow.stages)
         for (const id of stage.stations) {
+          const model = modelOf(id);
+          if (model) checkStageInputs(stage, model);
           if (known.has(id))
             throw new MiravoError(
               `Station '${id}' already belongs to a line or flow.`,
@@ -110,6 +122,11 @@ export class PlantFlowRuntime {
     const runtime = this.runtime;
     return {
       completed: (event) => this.bus.emit("flow:serial", event),
+      readNumber(id, member) {
+        const value = readSignal(runtime, id, member);
+        return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+      },
+      resetMembers: (id, names, time) => runtime.resetMembers(id, names, time),
       effectsOf(id, baseScrap) {
         const node = runtime.getAssets().get(id);
         return node
@@ -125,9 +142,9 @@ export class PlantFlowRuntime {
         return !!active && names.some((name) => active.has(name));
       },
       isOn(id, member) {
-        const value = runtime.getAssets().get(id)?.members.get(member)?.value;
+        const value = readSignal(runtime, id, member);
         if (typeof value === "boolean") return value;
-        return typeof value !== "number" || Number.isNaN(value) || value > 0.5;
+        return typeof value !== "number" || !Number.isFinite(value) || value > 0.5;
       },
     };
   }
@@ -173,8 +190,15 @@ export class PlantFlowRuntime {
     for (const flow of this.#flows) {
       const stations = stationsOf(flow);
       if (stations.some((s) => !this.runtime.hasAsset(s.id))) continue;
+      const feeder = flow.config.power_available;
+      const signal = feeder && readSignal(this.runtime, feeder.asset, feeder.member);
+      const powered =
+        !feeder ||
+        signal === true ||
+        (typeof signal === "number" && Number.isFinite(signal) && signal > 0.5);
       for (const s of stations) {
         s.effects = flow.env.effectsOf(s.id, s.stage.config.scrap_rate);
+        if (!powered) s.effects = { ...s.effects, stop: "power_loss" };
         const control = s.stage.config.mode === "hold" ? s.stage.config.control : undefined;
         s.uncontrolled =
           !!control &&

@@ -6,6 +6,7 @@
     ".": {
       "entry": [
         "tests/**/*.test.ts",
+        "examples/miravo-litmus-edge-dfd/scripts/evidence.ts",
         ".agents/skills/*/scripts/{probe,inventory,simulate,media}.{mjs,ts}"
       ],
       "ignoreDependencies": ["lefthook", "@playwright/test"]

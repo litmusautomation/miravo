@@ -215,6 +215,7 @@ export interface MemberValue {
 
 export interface MemberDefinition {
   readonly kind: MemberKind;
+  readonly unboundedString?: boolean;
   readonly dataType: MemberDataType;
   readonly access: MemberAccess;
   readonly unit: string | undefined;

@@ -7,6 +7,7 @@ import {
   trailerOf,
 } from "./plant-flow-dock.ts";
 import { inControl, settleHold } from "./plant-flow-hold.ts";
+import { checkDimension, wearStop } from "./plant-flow-inspection.ts";
 import {
   advanceQa,
   closeCounted,
@@ -74,6 +75,11 @@ function scrapOf(flow: Flow, s: FlowStation, units: number): number {
 /** Resolve everything that happens at `time` without time passing, until nothing changes. */
 export function settle(flow: Flow, time: number): void {
   const calendar = calendarAt(flow.shifts, time);
+  const stock = flow.stages[0]?.stock;
+  if (stock && stock.refillAt <= time + EPS) {
+    stock.received += stock.lotSize;
+    stock.refillAt = Infinity;
+  }
   for (let pass = 0; pass < 100_000; pass++) {
     let changed = advanceQa(flow, time);
     for (let i = flow.stages.length - 1; i >= 0; i--) {
@@ -108,6 +114,11 @@ function settleStation(flow: Flow, s: FlowStation, time: number, calendar: Calen
   let changed = bankEarned(flow, s, time);
   changed = releaseSpentRun(flow, s, time) || changed;
   changed = retireCompleted(s, time) || changed;
+  const stop = s.minorStop;
+  if (stop && s.phase === "cycle" && stop.remaining <= EPS) {
+    stop.until = time + stop.duration();
+    stop.remaining = stop.interval();
+  }
   const gate = gateOf(flow, s, time, calendar);
   if (gate.state !== "running") {
     setState(s, gate.state, gate.reason);
@@ -142,7 +153,10 @@ function gateOf(flow: Flow, s: FlowStation, time: number, calendar: Calendar) {
   return resolveState({
     scheduled: calendar.scheduled,
     planned,
-    fault: s.effects.stop,
+    fault:
+      s.effects.stop ||
+      wearStop(flow, s) ||
+      (s.minorStop && time < s.minorStop.until - EPS ? "minor_stop" : ""),
     blocked: false,
     starved: false,
   });
@@ -166,8 +180,14 @@ function startWork(flow: Flow, s: FlowStation, time: number): Work | undefined {
     const size = Math.max(1, Math.round(config.emit));
     const quota = flow.config.serials?.pieces_per_lot;
     let lot = s.openLot;
+    if (!lot && startClean(s, peekScheduled(flow), time)) return undefined;
+    const stock = stage.stock;
+    if (stock) {
+      if (stock.consumed >= stock.received) return undefined;
+      stock.consumed++;
+      if (stock.consumed === stock.received) stock.refillAt = time + stock.transferSeconds;
+    }
     if (!lot) {
-      if (startClean(s, peekScheduled(flow), time)) return undefined;
       flow.sourceLots++;
       lot = newLot(flow, nextScheduled(flow), time, 0);
       ledgerOf(lot, stage).firstIn = time;
@@ -231,7 +251,13 @@ function bankEarned(flow: Flow, s: FlowStation, time: number): boolean {
   let changed = false;
   if (s.stage.config.mode === "batch") {
     if (s.phase === "cycle" && s.progress >= 1 - EPS) {
-      const scrap = scrapOf(flow, s, w.planned);
+      const decision = checkDimension(flow, s, w, time);
+      if (decision === "unavailable") return false;
+      if (decision === "recheck") {
+        s.progress = 0;
+        return true;
+      }
+      const scrap = decision === "reject" ? 1 : scrapOf(flow, s, w.planned);
       s.scrap += scrap;
       ledgerOf(w.lot, s.stage).scrapCycle += scrap;
       w.pending = w.planned - scrap;
@@ -259,6 +285,13 @@ function bankEarned(flow: Flow, s: FlowStation, time: number): boolean {
   return expirePending(s, time) || changed;
 }
 
+function minorStops(flow: Flow, id: string, config: NonNullable<BatchStage["minor_stops"]>) {
+  const rng = flow.env.fork(id, "plant-flow-stops");
+  const draw = (mean: number) => Math.max(2 * EPS, -Math.log(1 - (rng?.next() ?? 0.5)) * mean);
+  const interval = () => draw(3600 / config.rate_per_hour);
+  return { interval, duration: () => draw(config.mean_s), remaining: interval(), until: 0 };
+}
+
 function settleBatch(flow: Flow, s: FlowStation, time: number): boolean {
   const stage = s.stage;
   const config = stage.config as BatchStage;
@@ -271,6 +304,7 @@ function settleBatch(flow: Flow, s: FlowStation, time: number): boolean {
     s.phase = "cycle";
     s.progress = 0;
     s.started = time;
+    if (config.minor_stops) s.minorStop ??= minorStops(flow, s.id, config.minor_stops);
     s.cycleRng ??= flow.env.fork(s.id, "plant-flow-cycle");
     s.factor =
       config.cycle_cv > 0 ? 1 + Math.abs(s.cycleRng?.nextGaussian(0, config.cycle_cv) ?? 0) : 1;
@@ -403,7 +437,10 @@ export function advance(flow: Flow, span: number): void {
       const w = s.work;
       if (s.state !== "running" || !w) continue;
       if (stage.config.mode === "batch") {
-        if (s.phase === "cycle") s.progress += span / cycleLength(s);
+        if (s.phase === "cycle") {
+          s.progress += span / cycleLength(s);
+          if (s.minorStop) s.minorStop.remaining -= span;
+        }
       } else if (stage.config.mode === "rate") {
         const out = outRatePerS(s) * span;
         if (w.run) {
@@ -425,6 +462,7 @@ export function nextEvent(flow: Flow, time: number): number {
   };
   for (const stage of flow.stages) {
     const config = stage.config;
+    if (stage.stock) consider(stage.stock.refillAt);
     const expiry = config.buffer?.expiry_s;
     if (expiry)
       for (const run of stage.buffer) if (run.claims === 0) consider(run.waitingSince + expiry);
@@ -435,14 +473,17 @@ export function nextEvent(flow: Flow, time: number): number {
     const drain = new Map<Run, number>();
     for (const s of stage.stations) {
       consider(s.cleanUntil);
+      if (s.minorStop) consider(s.minorStop.until);
       const trailer = trailerOf(stage);
       if (trailer) consider(nextTrailerEvent(flow, trailer, time));
       const w = s.work;
       const potLife = w && w.pending > 0 ? pendingExpiry(s, w.lot) : undefined;
       if (w && potLife) consider(w.readyAt + potLife);
       if (s.state !== "running" || !w) continue;
-      if (config.mode === "batch" && s.phase === "cycle")
+      if (config.mode === "batch" && s.phase === "cycle") {
         consider(time + (1 - s.progress) * cycleLength(s));
+        if (s.minorStop) consider(time + s.minorStop.remaining);
+      }
       if (config.mode === "rate") {
         const rate = outRatePerS(s);
         if (w.pending === 0 && rate > 0) consider(time + Math.max(0, 1 - w.acc) / rate);

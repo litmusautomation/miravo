@@ -155,6 +155,33 @@ describe("cross-asset input ports", () => {
     expect(a).toEqual([0, 1, 2, 3, 4, 5]);
   });
 
+  test("ports follow unobserved process values but use the default through source failure and quarantine", () => {
+    const s = createStack();
+    const { runtime, scheduler } = s.stack;
+    runtime.registerModel({
+      schema_version: "2",
+      model: { name: "feeder" },
+      members: {
+        permit: { kind: "variable", data_type: "Double", access: "readwrite", default: 1 },
+        level: {
+          kind: "variable",
+          data_type: "Double",
+          access: "read",
+          generator: { type: "expression", expression: "1 / permit", min: null, max: null },
+          observation_effects: [{ type: "gap", probability: 1, duration: 10 }],
+        },
+      },
+    });
+    runtime.spawn("feeder", 1, { assetName: "src" });
+    runtime.spawn("reader", 1, { assetName: "rd", inputBindings: FROM_SOURCE });
+    scheduler.tick();
+    runtime.setMemberValue("src", "permit", 2);
+    expect(trace(s, "rd", "echo", 2)).toEqual([1, 0.5]);
+    runtime.setMemberValue("src", "permit", 0);
+    expect(trace(s, "rd", "echo", 6)).toEqual([0.5, -1, -1, -1, -1, -1]);
+    expect(scheduler.isQuarantined("src")).toBe(true);
+  });
+
   test("unbound port reads its default every tick", () => {
     const s = createStack();
     s.stack.runtime.spawn("source", 1, { assetName: "src" });

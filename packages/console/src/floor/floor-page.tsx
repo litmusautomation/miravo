@@ -63,6 +63,7 @@ function Notice({
 function FloorPage() {
   const { templateId = "" } = useParams<{ templateId: string }>();
   const template = useEngineStore((s) => s.templates.find((t) => t.templateId === templateId));
+  const floor = useEngineStore((s) => template && hasFloor(templateId, template.assetIds, s));
   if (!template) {
     return (
       <Notice
@@ -71,17 +72,17 @@ function FloorPage() {
       />
     );
   }
-  if (!hasFloor(templateId)) {
+  if (!floor) {
     return (
       <Notice
         title="No floor for this template"
-        body="Floors are hand-drawn for the built-in templates only. Browse its assets instead."
+        body="This template has no matching floor layout. Browse its assets instead."
         to={factoryAssetsHref({ template: templateId })}
         action="Open assets"
       />
     );
   }
-  return <TemplateFloor template={template} entry={use(loadFloor(templateId))} />;
+  return <TemplateFloor key={templateId} template={template} entry={use(loadFloor(templateId))} />;
 }
 
 function TemplateFloor({
@@ -114,12 +115,26 @@ function TemplateFloor({
     return () => clearInterval(timer);
   }, [showsOverview]);
 
+  const arrival = useRef(selected);
+  const inspectTab = useRef<HTMLButtonElement>(null);
   const select = (key: string | null) => {
+    arrival.current = null;
     void setSelected(key);
     setTab("inspect");
   };
   const asideRef = useRef<HTMLElement>(null);
   const inspector = useInspectorPanel();
+  useEffect(() => {
+    if (!thing || thing.key !== arrival.current) return;
+    inspector.expand();
+    const frame = requestAnimationFrame(() => {
+      arrival.current = null;
+      if (!matchMedia("(max-width: 63.999rem)").matches) return;
+      inspectTab.current?.focus({ preventScroll: true });
+      asideRef.current?.scrollIntoView({ block: "start", behavior: "instant" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [thing, inspector.expand]);
   const selectOnFloor = (key: string | null) => {
     select(key);
     if (!key) return;
@@ -201,7 +216,7 @@ function TemplateFloor({
                   variant="line"
                   className="sticky top-0 z-10 h-10! w-full shrink-0 justify-start gap-0.5 border-b border-border/50 bg-background px-3 lg:static"
                 >
-                  <TabsTrigger value="inspect" className="px-2.5 text-xs">
+                  <TabsTrigger ref={inspectTab} value="inspect" className="px-2.5 text-xs">
                     {thing ? "Inspector" : (entry.tab ?? "Line")}
                   </TabsTrigger>
                   <TabsTrigger value="activity" className="px-2.5 text-xs">
