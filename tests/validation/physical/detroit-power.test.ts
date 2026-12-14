@@ -6,6 +6,7 @@ import {
   buildRuntimeTemplateBundleMap,
   createRuntimeTemplateLoader,
 } from "../../../packages/cli/src/commands/start/template-loader.ts";
+import { loadAssetModel } from "../../../packages/core/src/config-loader.ts";
 import { ContentCatalog, createEngine } from "../../../packages/core/src/index.ts";
 import { allocateRegisterBlocks } from "../../../packages/protocols/modbus/src/register-allocator.ts";
 import { bootTemplate, type TemplateStack } from "../template-stack.ts";
@@ -153,6 +154,41 @@ test("scoped Detroit outage stops the flow without shifting the legacy backup pl
   }
 });
 
+test.each([50, 60])(
+  "rated load stays qualified at %i Hz until a degraded governor trips",
+  async (hz) => {
+    const model = await loadAssetModel(resolve(path, "../standby-generator.asset.yaml"));
+    const { runtime, scheduler } = createEngine({
+      factoryName: "rated",
+      seed: 42,
+      tickIntervalMs: 1000,
+      persistence: { enabled: false },
+    });
+    if (!model.inputs?.chiller_kw) throw new Error("Restore the chiller feeder.");
+    model.inputs.chiller_kw.default = 395;
+    for (const fault of model.faults ?? []) {
+      if (fault.name === "governor_fault") fault.trigger.rate_per_hour = 360000;
+    }
+    runtime.registerModel(model);
+    runtime.spawn("standby-generator", 1, {
+      assetName: gen,
+      variation: 0,
+      parameterOverrides: { rated_frequency_hz: hz, essential_kw: 5 },
+    });
+    expect(runtime.setMemberValue(gen, "grid_available", false)).toBe(true);
+    advance({ scheduler }, 25);
+    const node = runtime.getAsset(gen);
+    for (let i = 0; i < 30; i++) {
+      scheduler.tick();
+      expect(node?.members.get("load_actual")?.value).toBe(400);
+      expect(node?.members.get("utility_permit")?.value).toBe(1);
+    }
+    expect(runtime.maintainAsset(gen, { reason: "manual", stage: "degraded" })).toBe(true);
+    scheduler.tick();
+    expect(node?.activeFaults.has("governor_fault")).toBe(true);
+  },
+);
+
 test("a 60 kVA set keeps the utility feeder closed through a multi-step compressor pickup", async () => {
   const s = await boot();
   const meter = (key: string) => s.read(gen, key);
@@ -191,6 +227,7 @@ test("a 50 kVA set reserved for 40 kW essential service cannot energize utilitie
   const s = await boot();
   expect(s.runtime.setParameter(gen, "rated_power_kva", 50).success).toBe(true);
   expect(s.runtime.setParameter(gen, "essential_kw", 40).success).toBe(true);
+  expect(s.runtime.triggerFault("compressor-001", "valve_leak")).toBe("triggered");
   expect(s.runtime.setMemberValue(gen, "grid_available", false)).toBe(true);
   for (let t = 0; t < 60; t++) {
     s.scheduler.tick();
@@ -203,6 +240,15 @@ test("a 50 kVA set reserved for 40 kW essential service cannot energize utilitie
   expect(s.read("vfd-001", "output_frequency")).toBe(0);
   expect(s.read("chiller-001", "cooling_permit")).toBe(0);
   expect(s.read("compressor-001", "motor_current")).toBe(0);
+  expect(s.read("vfd-001", "dc_bus_voltage")).toBeLessThan(10);
+  expect(s.runtime.setMemberValue(gen, "grid_available", true)).toBe(true);
+  advance(s, 17);
+  const charging = s.read("vfd-001", "dc_bus_voltage");
+  expect(charging).toBeGreaterThan(100);
+  expect(charging).toBeLessThan(400);
+  advance(s, 15);
+  expect(s.read("vfd-001", "dc_bus_voltage")).toBeGreaterThan(500);
+  expect(s.read("compressor-001", "motor_current")).toBeGreaterThan(2);
   expect(s.errors).toEqual([]);
 });
 

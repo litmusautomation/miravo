@@ -122,9 +122,10 @@ members:
       initial_state: off
       input: { generator: { type: expression, expression: "$port.air_bar" } }
 
+  # Fault triggers only compare members to constants. 0.8 pu leaves 2 Hz of the 2.5 Hz protection band.
   protection_ok: {
     kind: variable, data_type: Double, access: read, unit: pu,
-    generator: { type: expression, expression: "1" }
+    generator: { type: expression, expression: "1 - $prev.at_speed * clamp(($param.rated_frequency_hz - $prev.frequency_live) / 2.5, 0, 1)" }
   }
 
   start_request:
@@ -134,7 +135,7 @@ members:
     unit: pu
     generator:
       type: expression
-      expression: "available * protection_ok * max(run_command, $prev.standby_request)"
+      expression: "available * (1 - floor(1 - protection_ok)) * max(run_command, $prev.standby_request)"
 
   # The starter interlock drops out of the circuit once the engine fires.
   run_seconds:
@@ -172,6 +173,7 @@ members:
 
   frequency_live:
     kind: variable
+    default: 0
     data_type: Double
     access: read
     unit: Hz
@@ -181,7 +183,7 @@ members:
       damping_ratio: 0.5
       initial_value: "$param.rated_frequency_hz"
       initial_velocity: 0
-      gain: -0.01
+      gain: "-0.6 / ($param.rated_power_kva * 0.8)"
       bias: "$param.rated_frequency_hz"
       min: "$param.rated_frequency_hz - 2.5"
       max: "$param.rated_frequency_hz + 2"
@@ -458,7 +460,7 @@ faults:
       coolant_temperature: { offset: 15, duration_s: 240 }
       load_reference: { multiplier: 0.9, duration_s: 240 }
   - name: governor_fault
-    trigger: { lifecycle_stage: degraded, condition: "frequency < 49.5 AND load_actual > 5", rate_per_hour: 1.08 }
+    trigger: { lifecycle_stage: degraded, condition: "protection_ok < 0.8 AND load_actual > 5", rate_per_hour: 1.08 }
     effects:
       protection_ok: { multiplier: 0, duration_s: 300 }
       frequency: { spike: 1.03, duration_s: 300 }

@@ -335,18 +335,22 @@ members:
               input:
                 generator:
                   type: expression
-                  expression: "1.35 * $param.rated_voltage + min(2 * max(output_frequency - frequency_reference, 0), 120)"
+                  expression: "1.35 * $param.rated_voltage * $port.power_available + min(2 * max(output_frequency - frequency_reference, 0), 120)"
         - weight: 1.0
           input:
             generator:
-              # Supply voltage wander (grid sag and surge)
-              type: mean-reverting-noise
-              mean: 0
-              tau: 600
-              sigma: 8
-              initial_value: 0
-              min: -25
-              max: 25
+              type: gate
+              enabled_member: running
+              disabled_value: 0
+              input:
+                generator:
+                  type: mean-reverting-noise
+                  mean: 0
+                  tau: 600
+                  sigma: 8
+                  initial_value: 0
+                  min: -25
+                  max: 25
       min: 0
       max: 1000
     observation_effects:
