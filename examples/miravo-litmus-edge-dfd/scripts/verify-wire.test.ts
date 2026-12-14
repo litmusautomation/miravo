@@ -26,7 +26,18 @@ test("commissioning requires an explicit simulation host and matches the offline
   expect(() => wireRoutes(source, { DETROIT_HOST: host, DETROIT_OPCUA_PORT: "1502" })).toThrow(
     "distinct port",
   );
-  const routes = await commissioningRoutes({ DETROIT_HOST: host, DETROIT_MQTT_PORT: "2883" });
+  const env = { DETROIT_HOST: host, DETROIT_MQTT_PORT: "2883" };
+  const routes = await commissioningRoutes(env);
+  expect(routes).toEqual(wireRoutes(source, env));
+  const stale = structuredClone(source);
+  const pressure = stale.devicehub.Devs.flatMap((d) => d.Registers).find(
+    (r) => r.meta.asset === "compressor-001" && r.tag_name === "header_pressure",
+  );
+  if (!pressure?.settings) throw new Error("Missing compressor pressure");
+  pressure.settings.address = "14";
+  await expect(commissioningRoutes(env, new Blob([JSON.stringify(stale)]))).rejects.toThrow(
+    "register plan",
+  );
   expect(routes.map((route) => `${route.protocol}://${route.host}:${route.port}`)).toEqual([
     "opcua://127.0.0.1:14840",
     "modbus://127.0.0.1:1502",
