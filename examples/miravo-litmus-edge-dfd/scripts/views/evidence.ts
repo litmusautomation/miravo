@@ -2,12 +2,19 @@ import { cellValue, color, units, viewLink } from "./model.ts";
 import { dashboard, field, panel, status, tone } from "./panels.ts";
 import { incidentWindow, routes, scoped, sensors, symptoms, trend } from "./sql.ts";
 
+const incidentSummary = scoped(`${incidentWindow}
+SELECT count(*) AS "Recorded", count(*) FILTER (WHERE status = 'open') AS "Still open",
+       (SELECT count(*) FROM equipment a WHERE EXISTS (
+          SELECT FROM incidents i WHERE a.asset = ANY(i.affected_ids)
+       )) AS "Affected assets"
+FROM incidents HAVING EXISTS (SELECT FROM windows)`);
+
 const incidentEvidence = scoped(`${incidentWindow}
-SELECT i.started_at AS "First observation", i.status AS "At range end",
-       e.tag AS "Candidate source", i.ended_at AS "Closure observed", i.root_signal AS "Observed signal",
+SELECT i.status AS "At range end", coalesce(e.tag, i.root_asset) AS "Candidate source",
+       i.started_at AS "First observation", string_agg(a.tag, ', ' ORDER BY a.position) AS "Affected equipment",
+       i.ended_at AS "Closure observed", i.root_signal AS "Observed signal",
        CASE WHEN i.root_signal = 'header_pressure' THEN i.root_value END AS "Header pressure",
-       string_agg(a.tag, ', ' ORDER BY a.position) AS "Affected equipment",
-       i.summary AS "Edge report", i.uncertainty AS "Evidence limit", i.event_id AS "Incident ID", i.root_asset AS "Asset ID"
+       i.uncertainty AS "Evidence limit", i.summary AS "Edge report", i.event_id AS "Incident ID", i.root_asset AS "Asset ID"
 FROM incidents i
 LEFT JOIN equipment e ON e.asset = i.root_asset
 LEFT JOIN equipment a ON a.asset = ANY(i.affected_ids)
@@ -15,17 +22,19 @@ GROUP BY i.started_at, i.ended_at, e.tag, i.status, i.root_signal, i.root_value,
 ORDER BY i.started_at DESC, i.event_id LIMIT 180`);
 
 const symptomLog = scoped(`${symptoms}
-SELECT span_start AS "First in range", coalesce(tag, station) AS "Station", category AS "State",
-       replace(reason, '_', ' ') AS "Observed reason", status AS "At range end",
-       extract(epoch FROM span_end - span_start)::double precision AS "Verified duration", station AS "Asset ID"
+SELECT coalesce(tag, station) AS "Station", category AS "State", span_start AS "First in range",
+       replace(reason, '_', ' ') AS "Observed reason",
+       extract(epoch FROM span_end - span_start)::double precision AS "Verified duration",
+       status AS "At range end", station AS "Asset ID"
 FROM stops ORDER BY span_start DESC, station, event_id LIMIT 160`);
 
 const delivery = scoped(`${routes}
 SELECT display_tag AS "Equipment", quality AS "SQL delivery", round(age_s, 1) AS "Age (s)",
-       driver_status AS "Source health", name AS "Name", protocol AS "Driver", observed_at AS "Observed",
-       expected_s AS "Expected cadence", route AS "SQL origin",
-       'acme_detroit_' || replace(asset, '-', '_') AS "Twin / DeviceHub alias", asset AS "Asset ID"
-FROM routes ORDER BY position`);
+       driver_status AS "Source health", protocol AS "Driver", name AS "Name", asset AS "Asset ID",
+       observed_at AS "Observed", expected_s AS "Expected cadence", route AS "SQL origin",
+       'acme_detroit_' || replace(asset, '-', '_') AS "Twin / DeviceHub alias"
+FROM routes ORDER BY CASE quality WHEN 'bad' THEN 1 WHEN 'stale' THEN 2
+  WHEN 'recent' THEN 4 WHEN 'fresh' THEN 4 ELSE 3 END, position`);
 
 const routeSummary = scoped(`${routes}
 SELECT count(*) FILTER (WHERE quality IN ('fresh','recent')) AS "Recent",
@@ -58,43 +67,42 @@ const coolantEvidence = trend({
   ],
 });
 
-const instant = (name: string) => field(name, { unit: units.instant });
-const elapsed = (name: string) => field(name, { unit: units.seconds });
-const rootLink = field("Asset ID", { links: [viewLink("routes", { asset: cellValue })] });
+const instant = (name: string) => field(name, { unit: units.instant, "custom.width": 215 });
+const elapsed = (name: string) => field(name, { unit: units.seconds, "custom.width": 160 });
+const rootLink = field("Asset ID", {
+  "custom.width": 165,
+  links: [viewLink("routes", { asset: cellValue })],
+});
+const assetCell = `\${__data.fields["Asset ID"]:percentencode}`;
 
 export const incidents = dashboard(
   "incidents",
   "Read the pressure change and station symptoms in time order. A correlation is evidence for an investigation, not a confirmed cause.",
   [
-    panel("table", {
+    panel("stat", {
       width: 24,
-      height: 9,
-      title: "Correlated incidents",
-      sql: incidentEvidence,
+      height: 4,
+      title: "Edge reports · check delivery if empty",
+      readout: true,
+      decimals: 0,
+      sql: incidentSummary,
       description:
-        "Newest 180 recorded occurrences intersecting the selected shifts. A late open does not override a confirmed closure. Affected equipment comes from Edge reports; unsupported lost-piece estimates are omitted.",
-      fields: [
-        instant("First observation"),
-        instant("Closure observed"),
-        status("At range end"),
-        field("Header pressure", { unit: units.bar, decimals: 2 }),
-        rootLink,
-      ],
-      links: ["maintenance", "routes"],
+        "Reports overlapping the selection, those still open at range end, and distinct known equipment named as affected. Check SQL delivery before interpreting an empty log.",
+      links: ["routes"],
     }),
     panel("timeseries", {
-      width: 11,
-      height: 10,
+      width: 24,
+      height: 7,
       title: "AC01 pressure evidence",
       unit: units.bar,
       decimals: 2,
       sql: sensors(
         "compressor-001",
-        [{ tag: "header_pressure", label: "Observed header pressure" }],
+        [{ tag: "header_pressure", label: "Header pressure · gaps mean no samples" }],
         ["cnc-op10", "cnc-op20", "robot-transfer", "press-op40", "conveyor-inspect", "robot-pack"],
       ),
       fields: [
-        field("Observed header pressure", {
+        field("Header pressure · gaps mean no samples", {
           links: [viewLink("energy", { asset: "compressor-001" })],
         }),
       ],
@@ -103,16 +111,46 @@ export const incidents = dashboard(
       links: ["energy"],
     }),
     panel("table", {
-      width: 13,
-      height: 10,
+      width: 24,
+      height: 6,
+      title: "Correlated incidents",
+      sql: incidentEvidence,
+      description:
+        "Newest 180 Edge reports in the selected shifts. A late open cannot override a closure. Select a candidate to check delivery. No report does not rule out a fault.",
+      fields: [
+        status("At range end", 125),
+        field("Candidate source", {
+          "custom.width": 155,
+          links: [viewLink("routes", { asset: assetCell })],
+        }),
+        instant("First observation"),
+        field("Affected equipment", { "custom.width": 210, "custom.wrapText": true }),
+        instant("Closure observed"),
+        field("Observed signal", { "custom.width": 170 }),
+        field("Header pressure", { unit: units.bar, decimals: 2, "custom.width": 150 }),
+        ...["Evidence limit", "Edge report", "Incident ID"].map((name) =>
+          field(name, { "custom.width": 320, "custom.wrapText": true }),
+        ),
+        rootLink,
+      ],
+      links: ["maintenance", "routes"],
+    }),
+    panel("table", {
+      width: 24,
+      height: 7,
       title: "Independent station symptoms",
       sql: symptomLog,
       description:
         "Newest 160 station transitions clipped to each selected Detroit shift. A source selection includes overlapping stops at its reported affected stations. Compare their UTC timestamps with pressure and incident closure; this register contains no inferred stop for a communication outage.",
       fields: [
+        field("Station", {
+          "custom.width": 140,
+          links: [viewLink("routes", { asset: assetCell })],
+        }),
+        status("State", 145),
         instant("First in range"),
-        status("State"),
-        status("At range end"),
+        field("Observed reason", { "custom.width": 180, "custom.wrapText": true }),
+        status("At range end", 125),
         elapsed("Verified duration"),
         rootLink,
       ],
@@ -128,12 +166,15 @@ export const edge = dashboard(
     panel("stat", {
       width: 24,
       height: 4,
-      title: "Delivery at the last matching shift slice",
+      title: "SQL delivery by device · last selected shift",
+      readout: true,
+      decimals: 0,
+      nullText: "Unknown",
       sql: routeSummary,
       description:
         "Device counts as of the last selected shift slice. Stale means at least three missed expected reporting intervals. Counts describe observations, not physical line state or driver connection.",
       fields: [
-        field("Recent", { color: tone(color.good) }),
+        field("Recent", { color: tone(color.measure) }),
         field("Stale", { color: tone(color.warn) }),
         field("Bad", { color: tone(color.bad) }),
         field("Missing or unknown", { color: tone(color.unknown) }),
@@ -147,12 +188,21 @@ export const edge = dashboard(
       description:
         "One row per device from the selected run and final shift slice. Observed and Expected cadence describe the SQL route, not a direct DeviceHub heartbeat. Source health is separate and remains unknown unless measured. Use the Twin / DeviceHub alias in Edge; use Asset ID to keep context in Grafana.",
       fields: [
-        status("SQL delivery"),
-        status("Source health"),
-        field("Age (s)", { decimals: 1 }),
+        field("Equipment", {
+          "custom.width": 140,
+          links: [viewLink("routes", { asset: assetCell })],
+        }),
+        status("SQL delivery", 145),
+        field("Age (s)", { decimals: 1, "custom.width": 85 }),
+        status("Source health", 135),
+        field("Driver", { "custom.width": 110 }),
+        field("Name", { "custom.width": 220 }),
+        field("SQL origin", { "custom.width": 360 }),
+        field("Twin / DeviceHub alias", { "custom.width": 290 }),
         instant("Observed"),
         elapsed("Expected cadence"),
         field("Asset ID", {
+          "custom.width": 165,
           links: [
             viewLink("routes", { asset: cellValue }),
             viewLink("energy", { asset: cellValue }),
@@ -164,7 +214,9 @@ export const edge = dashboard(
     }),
     panel("timeseries", {
       width: 12,
+      height: 7,
       title: "MQTT / CV01 delivery coverage",
+      fields: [field("CV01 health proxy present", { min: 0, max: 1 })],
       unit: units.percent,
       decimals: 0,
       sql: mqttEvidence,
@@ -173,7 +225,9 @@ export const edge = dashboard(
     }),
     panel("timeseries", {
       width: 12,
+      height: 7,
       title: "MQTT / P01 delivery coverage",
+      fields: [field("P01 health proxy present", { min: 0, max: 1 })],
       unit: units.percent,
       decimals: 0,
       sql: coolantEvidence,
