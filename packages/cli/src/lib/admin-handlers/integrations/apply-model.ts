@@ -338,7 +338,12 @@ async function buildDesiredStateFromModel(
     },
   ];
   const models: DesiredModel[] = [
-    { name: dtModelName, leDtJson: JSON.parse(buildLeDtJsonFromSchema(modelSchema)) as unknown },
+    {
+      name: dtModelName,
+      leDtJson: JSON.parse(
+        buildLeDtJsonFromSchema(modelSchema, undefined, new Set(tags.map((tag) => tag.tagName))),
+      ) as unknown,
+    },
   ];
   const assets: DesiredAsset[] = [
     {

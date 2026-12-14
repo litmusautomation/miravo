@@ -222,7 +222,7 @@ export async function buildDesiredStateFromTemplate(
   );
   const devices: DesiredDevice[] = [];
   const assets: DesiredAsset[] = [];
-  const selectedModels = new Set<string>();
+  const selectedModels = new Map<string, Set<string>>();
   const protocolPortConfig = buildProtocolPortConfig(template);
   const portDecisionByProtocol = new Map<ProtocolName, ProtocolPortDecision>();
 
@@ -237,7 +237,6 @@ export async function buildDesiredStateFromTemplate(
         "Sparkplug B is not supported by Litmus Edge export.",
         "Select opcua, modbus, mqtt or s7.",
       );
-    selectedModels.add(asset.modelName);
     const liveAsset = resolveLiveAssetTags(input.liveManifest, asset);
     const browsePath = liveAsset?.browsePath ?? asset.browsePath;
 
@@ -258,6 +257,19 @@ export async function buildDesiredStateFromTemplate(
     const plantName = asset.browsePath.slice(asset.browsePath.lastIndexOf("/") + 1);
     const host = resolveSourceHost(input.sourceHostname, plantName, asset.protocol);
 
+    const tags = buildTagsForAsset({
+      asset: { ...asset, browsePath },
+      model: assetModel(template, model, asset.assetId),
+      modbusAddressByMember,
+      s7LayoutByMember,
+      liveTagsByMember: liveAsset?.tagsByMember,
+    });
+    const published = new Set(tags.map((tag) => tag.tagName));
+    const shared = selectedModels.get(asset.modelName);
+    if (shared) {
+      for (const name of shared) if (!published.has(name)) shared.delete(name);
+    } else selectedModels.set(asset.modelName, published);
+
     devices.push({
       assetId: asset.assetId,
       modelName: asset.modelName,
@@ -266,13 +278,7 @@ export async function buildDesiredStateFromTemplate(
       browsePath,
       endpoint: { host, port: endpointPort },
       properties: buildLeDeviceHubDeviceProperties(asset.protocol, host, endpointPort),
-      tags: buildTagsForAsset({
-        asset: { ...asset, browsePath },
-        model: assetModel(template, model, asset.assetId),
-        modbusAddressByMember,
-        s7LayoutByMember,
-        liveTagsByMember: liveAsset?.tagsByMember,
-      }),
+      tags,
     });
 
     assets.push({
@@ -287,20 +293,14 @@ export async function buildDesiredStateFromTemplate(
     });
   }
 
-  const s7DeviceIds = new Set(devices.filter((d) => d.protocol === "s7").map((d) => d.assetId));
   const models: DesiredModel[] = [];
-  for (const modelName of selectedModels) {
+  for (const [modelName, published] of selectedModels) {
     const model = modelsByName.get(modelName);
     if (!model) continue;
-
+    const schema = toModelSchema(twinModel(template, model, modelName, published));
     models.push({
       name: modelName.toUpperCase(),
-      leDtJson: JSON.parse(
-        buildLeDtJsonFromSchema(
-          toModelSchema(twinModel(template, model, modelName, s7DeviceIds)),
-          template,
-        ),
-      ) as unknown,
+      leDtJson: JSON.parse(buildLeDtJsonFromSchema(schema, template, published)) as unknown,
     });
   }
 

@@ -34,12 +34,12 @@ export function assetModel(template: MiravoTemplate, model: AssetModel, id: stri
   return injected ? withMembers(model, injected) : model;
 }
 
-/** The model as its Digital Twin exports it: the union of what every station of this model gets. */
+/** Keep the shared model's hierarchy positions stable across filtered exports. */
 export function twinModel(
   template: MiravoTemplate,
   model: AssetModel,
   name: string,
-  s7Assets: ReadonlySet<string>,
+  published: ReadonlySet<string>,
 ): AssetModel {
   const injected = new Map<string, MemberDefinition>();
   for (const area of template.areas)
@@ -47,7 +47,7 @@ export function twinModel(
       for (const asset of line.assets)
         if (asset.model === name && asset.id)
           for (const [member, def] of injectedMembers(template, asset.id) ?? []) {
-            if (member === "last_serial_history" && s7Assets.has(asset.id)) continue;
+            if (def.unboundedString && !published.has(member)) continue;
             injected.set(member, def);
           }
   return injected.size > 0 ? withMembers(model, injected) : model;
