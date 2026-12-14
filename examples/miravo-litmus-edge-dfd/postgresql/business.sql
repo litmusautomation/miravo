@@ -53,6 +53,16 @@ CREATE TABLE IF NOT EXISTS business_receipts (
   previous_state text NOT NULL,
   PRIMARY KEY (serial_id, station)
 );
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT FROM pg_constraint WHERE conrelid = 'business_receipts'::regclass
+                 AND conname = 'business_receipts_history_array') THEN
+    UPDATE business_receipts SET history = (history #>> '{}')::jsonb
+    WHERE jsonb_typeof(history) = 'string';
+    ALTER TABLE business_receipts ADD CONSTRAINT business_receipts_history_array
+      CHECK (jsonb_typeof(history) = 'array');
+  END IF;
+END $$;
 CREATE INDEX IF NOT EXISTS business_receipts_order ON business_receipts(order_id);
 CREATE TABLE IF NOT EXISTS business_proposals (
   run_id text NOT NULL,

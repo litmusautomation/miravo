@@ -17,7 +17,7 @@ async function record(tx: SQL, row: Completion) {
   if (!order) return;
   const { station, previous, history } = receipt(row, Number(order.quantity));
   await tx`INSERT INTO business_receipts(source_seq,order_id,serial_id,station,disposition,occurred_at,history,previous_state)
- SELECT ${row.sequence},${order.order_id},${row.serialId},${station},${row.disposition},${row.recordedAt},${history}::jsonb,
+ SELECT ${row.sequence},${order.order_id},${row.serialId},${station},${row.disposition},${row.recordedAt},${history}::text::jsonb,
  CASE WHEN ${previous}::text IS NULL THEN 'reserved'
  WHEN EXISTS(SELECT FROM business_receipts WHERE serial_id=${row.serialId} AND station=${previous} AND order_id=${order.order_id} AND disposition='good' AND previous_state<>'gap') THEN ${previous}::text ELSE 'gap' END
  ON CONFLICT(serial_id,station) DO NOTHING`;
