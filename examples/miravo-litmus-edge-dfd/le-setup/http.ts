@@ -54,6 +54,7 @@ export class LEClient {
 
     const resp = await fetch(`${this.baseUrl}${path}`, {
       method: "PUT",
+      redirect: "error",
       headers,
       body: formData,
       signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
@@ -92,6 +93,7 @@ export class LEClient {
   ): Promise<{ status: number; text: string }> {
     const resp = await fetch(`${this.baseUrl}${path}`, {
       method,
+      redirect: "error",
       headers: auth ? { Authorization: auth } : {},
       signal: AbortSignal.timeout(this.timeoutMs),
       tls: TLS_OPTS,
@@ -110,6 +112,7 @@ export class LEClient {
 
     const init: RequestInit = {
       method,
+      redirect: "error",
       headers,
       signal: AbortSignal.timeout(this.timeoutMs),
       // @ts-expect-error — Bun extension for self-signed certs

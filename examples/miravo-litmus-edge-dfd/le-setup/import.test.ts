@@ -4,7 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ensureDevicesRunning } from "./device-activation.js";
 import { LEClient } from "./http.js";
-import { bindDetroitIdentity } from "./identity.js";
+import {
+  bindDetroitIdentity,
+  bundledTarget,
+  bundledToken,
+  loadPlantIdentity,
+  withSetupLock,
+} from "./identity.js";
 import { importTemplate } from "./le-template.js";
 import source from "./le-template.json";
 
@@ -84,6 +90,9 @@ class Edge extends LEClient {
   pendingSamples = 0;
   checkouts = 0;
   checkoutInterrupted = false;
+  lockOwner = "guest";
+  keepLock = false;
+  unlocked = new Set<string>();
   omitWriter = false;
   rejectInventory = false;
   sessions = 0;
@@ -149,10 +158,21 @@ class Edge extends LEClient {
           : [],
       };
     else if (query.includes("GetGroups")) data = { GetGroups: this.groups };
-    else if (query.includes("SetGroupLockStatus")) {
+    else if (query.includes("GetGroupLockStatus")) {
+      const group = String(vars?.input);
+      if (!this.groups.includes(group)) throw new Error("Unknown workspace");
+      data = {
+        GetGroupLockStatus: this.unlocked.has(group)
+          ? null
+          : { GroupName: group, LockedBy: this.lockOwner },
+      };
+    } else if (query.includes("SetGroupLockStatus")) {
       this.checkouts++;
       if (this.checkoutInterrupted) throw new Error("response lost");
-      data = { SetGroupLockStatus: true };
+      if (!vars?.i) throw new Error("Missing lock input");
+      const { GroupName, Mode } = vars.i as { GroupName: string; Mode: string };
+      if (!this.keepLock && Mode === "CHECKOUT") this.unlocked.add(GroupName);
+      data = { SetGroupLockStatus: null };
     } else if (query.includes("ListStaticAttributes"))
       data = {
         ListStaticAttributes: twins
@@ -197,6 +217,55 @@ function project() {
     importTemplate(edge, token, content, password, name, home);
   return { edge, run, home };
 }
+
+test("bundled bootstrap needs the local Edge and matching owner before any auth changes", async () => {
+  expect(() => bundledTarget("external", "443")).toThrow("LE_HOST");
+  expect(() => bundledTarget("litmus-edge", "8443")).toThrow("LE_PORT");
+  const { home } = project();
+  const edge = project().home;
+  let mutations = 0;
+  const bootstrap = async () => {
+    mutations++;
+    return token;
+  };
+  const run = () => bundledToken("detroit", plant, bootstrap, home, edge);
+  const marker = join(edge, ".detroit-owner");
+  await expect(run()).rejects.toThrow("ownership mismatch");
+  await Bun.write(marker, `other:bundled:${plant}`);
+  await expect(run()).rejects.toThrow("ownership mismatch");
+  expect(mutations).toBe(0);
+  await Bun.write(marker, `detroit:bundled:${plant}`);
+  expect(await run()).toBe(token);
+  await Bun.write(join(home, "detroit-template-v1"), "pending");
+  expect(await run()).toBe(token);
+  await Bun.write(join(home, ".env"), "EDGE_API_TOKEN=published");
+  expect(await run()).toBe("published");
+  await Bun.write(marker, `other:bundled:${plant}`);
+  await expect(run()).rejects.toThrow("ownership mismatch");
+  expect(mutations).toBe(1);
+});
+
+test("setup excludes another process until the last phase exits, including on failure", async () => {
+  const { home } = project();
+  const run = () => withSetupLock(async () => 1, home);
+  await expect(
+    withSetupLock(async () => {
+      await expect(run()).rejects.toThrow("already running");
+      throw new Error("history unavailable");
+    }, home),
+  ).rejects.toThrow("history unavailable");
+  expect(await run()).toBe(1);
+});
+
+test("an orphaned receipt prevents a new bootstrap claim", async () => {
+  const { home } = project();
+  const bootstrap = project().home;
+  await Bun.write(join(home, "miravo-id"), plant);
+  await Bun.write(join(home, "detroit-owner"), `detroit:bundled:${plant}`);
+  await Bun.write(join(bootstrap, "detroit-template-v1"), "interrupted");
+  await expect(loadPlantIdentity("detroit", home, bootstrap)).rejects.toThrow("ownership");
+  expect(readdirSync(bootstrap)).toEqual(["detroit-template-v1"]);
+});
 
 test("an unrecorded partial import cannot be adopted even with a matching device marker", async () => {
   const { edge, run } = project();
@@ -312,7 +381,9 @@ test("a denied connector read blocks import and a missing writer after upload bl
   edge.omitWriter = true;
   await expect(run()).rejects.toThrow("connector count");
   expect(edge.checkouts).toBe(0);
-  await expect(run()).rejects.toThrow("Analytics");
+  await expect(run()).rejects.toThrow("connector count");
+  edge.connectors = connectorInventory(template);
+  expect((await run()).groupsReady).toBe(6);
   expect(edge.sessions).toBe(1);
 });
 
@@ -380,6 +451,22 @@ test("offline writers cannot pass rerun verification", async () => {
   expect(edge.sessions).toBe(1);
   expect(edge.checkouts).toBe(6);
 }, 20000);
+
+test("checkout requires a guest import lock and confirmed release", async () => {
+  const { edge, run } = project();
+  edge.lockOwner = "operator";
+  await expect(run()).rejects.toThrow("Analytics");
+  expect(edge.checkouts).toBe(0);
+  edge.lockOwner = "guest";
+  edge.keepLock = true;
+  await expect(run()).rejects.toThrow("Analytics");
+  expect(edge.checkouts).toBe(1);
+  edge.keepLock = false;
+  edge.unlocked.add(template.analytics2.Positions[0].GroupName);
+  expect((await run()).groupsReady).toBe(6);
+  expect(edge.checkouts).toBe(6);
+  expect(edge.sessions).toBe(1);
+});
 
 test("interrupted checkout blocks success and never forces another checkout", async () => {
   const { edge, run } = project();

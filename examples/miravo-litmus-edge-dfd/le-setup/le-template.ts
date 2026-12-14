@@ -108,7 +108,7 @@ async function verifyGroups(
   client: LEClient,
   apiToken: string,
   groups: Set<string>,
-  uploaded: boolean,
+  pending: { fd: number; attempted: Set<number> } | undefined,
 ) {
   const auth = basicAuth(apiToken);
   await retry(
@@ -133,18 +133,47 @@ async function verifyGroups(
     },
     { maxAttempts: 12, initialDelayMs: 5000, maxDelayMs: 15000, label: "analytics/ready" },
   );
-  if (!uploaded) return;
-  // DM places a guest CHECKIN lock on each newly imported workspace.
-  for (const group of groups) {
+  if (!pending) return;
+  async function locked(group: string) {
+    const { status, errors, data } = await client.gql<{
+      GetGroupLockStatus: { GroupName: string; LockedBy: string } | null;
+    }>(
+      "/analytics/v3",
+      "query($input: String!) { GetGroupLockStatus(input: $input) { GroupName LockedBy } }",
+      { input: group },
+      auth,
+    );
+    if (status !== 200 || errors?.length) throw new FatalError(analyticsRecovery);
+    const lock = data?.GetGroupLockStatus;
+    if (lock === null) return false;
+    if (lock?.GroupName !== group || lock.LockedBy !== "guest")
+      throw new FatalError(analyticsRecovery);
+    return true;
+  }
+  for (const [index, group] of [...groups].entries()) {
+    if (!(await locked(group))) continue;
+    if (pending.attempted.has(index)) throw new FatalError(analyticsRecovery);
+    record(pending.fd, `checkout:${index}`);
     const { status, errors, data } = await client.gql<{ SetGroupLockStatus: unknown }>(
       "/analytics/v3",
       `mutation($i: SetGroupTopicsRequest!) { SetGroupLockStatus(input: $i) }`,
-      { i: { Mode: "CHECKOUT", GroupName: group, Force: true } },
+      { i: { Mode: "CHECKOUT", GroupName: group } },
       auth,
     );
-    if (status !== 200 || errors?.length || !data?.SetGroupLockStatus)
+    if (
+      status !== 200 ||
+      errors?.length ||
+      data?.SetGroupLockStatus === undefined ||
+      data.SetGroupLockStatus === false ||
+      (await locked(group))
+    )
       throw new FatalError(analyticsRecovery);
   }
+}
+
+function record(fd: number, line: string) {
+  writeFileSync(fd, `${line}\n`);
+  fsyncSync(fd);
 }
 
 /** Integration creates duplicate connectors on replay. Never remove an uncertain attempt. */
@@ -157,18 +186,15 @@ export async function importTemplate(
   home = "/data",
 ) {
   const groups = analyticsGroups(template);
-  async function verify(uploaded: boolean) {
-    const devices = await retry(() => ownedResources(client, apiToken, template, "after"), {
-      maxAttempts: 5,
-      initialDelayMs: 1000,
-      maxDelayMs: 5000,
-      label: "ownership",
-    });
+  const policy = { maxAttempts: 5, initialDelayMs: 1000, maxDelayMs: 5000, label: "ownership" };
+  async function verify(uploaded: boolean, pending?: { fd: number; attempted: Set<number> }) {
+    const devices = await retry(() => ownedResources(client, apiToken, template, "after"), policy);
     try {
-      await verifyGroups(client, apiToken, groups, uploaded);
+      await verifyGroups(client, apiToken, groups, pending);
+      if (pending) record(pending.fd, "analytics-ready");
     } catch {
       throw new FatalError(
-        uploaded ? analyticsRecovery : `Cannot confirm Analytics workspaces. ${recovery}`,
+        pending ? analyticsRecovery : `Cannot confirm Analytics workspaces. ${recovery}`,
       );
     }
     return { devices, uploaded, groupsReady: groups.size };
@@ -180,16 +206,33 @@ export async function importTemplate(
     .digest("hex");
   if (await receipt.exists()) {
     const saved = await receipt.text();
-    if (saved === `${digest}\nuploaded\n` || saved === `${digest}\ncompleted\n`)
-      throw new FatalError(analyticsRecovery);
-    if (saved !== `${digest}\nuploaded\nanalytics-ready\n`)
+    const [key, phase, ...steps] = saved.split("\n");
+    if (
+      key !== digest ||
+      steps.pop() !== "" ||
+      !["uploaded", "completed", "acknowledged"].includes(phase)
+    )
       throw new FatalError(`Interrupted import or changed Detroit identity/template. ${recovery}`);
+    const ready = steps.at(-1) === "analytics-ready";
+    if (ready) steps.pop();
+    if (steps.some((step) => !/^checkout:[0-5]$/.test(step)))
+      throw new FatalError(analyticsRecovery);
     log("template", "Upload already confirmed; verifying active Edge resources without replay");
-    return verify(false);
+    if (ready) return verify(false);
+    // Older receipts did not fence individual mutations, so only reconcile them read-only.
+    const attempted = new Set(
+      phase === "acknowledged" ? steps.map((step) => Number(step.slice(9))) : [...groups].keys(),
+    );
+    const fd = openSync(`${home}/detroit-template-v1`, "a");
+    try {
+      return await verify(false, { fd, attempted });
+    } finally {
+      closeSync(fd);
+    }
   }
   if (await Bun.file(`${home}/.env`).exists())
     throw new FatalError(`Missing import receipt for initialized project. ${recovery}`);
-  await ownedResources(client, apiToken, template, "before");
+  await retry(() => ownedResources(client, apiToken, template, "before"), policy);
   let fd: number;
   try {
     fd = openSync(`${home}/detroit-template-v1`, "wx", 0o600);
@@ -199,24 +242,21 @@ export async function importTemplate(
     );
   }
   try {
-    writeFileSync(fd, `${digest}\n`);
-    fsyncSync(fd);
+    record(fd, digest);
     const directory = openSync(home, "r");
     try {
       fsyncSync(directory);
     } finally {
       closeSync(directory);
     }
-    await upload(client, basicAuth(apiToken), bytes);
-    writeFileSync(fd, "uploaded\n");
-    fsyncSync(fd);
-    const result = await verify(true);
-    writeFileSync(fd, "analytics-ready\n");
-    fsyncSync(fd);
-    return result;
-  } catch (error) {
-    if (error instanceof FatalError) throw error;
-    throw new FatalError(`Import outcome uncertain. ${recovery}`);
+    try {
+      await upload(client, basicAuth(apiToken), bytes);
+      record(fd, "acknowledged");
+    } catch (error) {
+      if (error instanceof FatalError) throw error;
+      throw new FatalError(`Import outcome uncertain. ${recovery}`);
+    }
+    return await verify(true, { fd, attempted: new Set() });
   } finally {
     closeSync(fd);
   }
