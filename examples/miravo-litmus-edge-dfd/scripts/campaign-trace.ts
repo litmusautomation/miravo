@@ -63,11 +63,14 @@ export class Recovery {
   recoveredSerial: number | null = null;
   sample(pressFault: boolean, second: number, pressure: number) {
     if (pressure < 6.5) this.lowAt ??= second;
+    if (pressure < 6.5 || (pressFault && this.clearedAt !== null)) {
+      this.restoredAt = null;
+      this.resumedAt = null;
+      this.recoveredSerial = null;
+    }
     if (pressFault) {
       this.stoppedAt ??= second;
       this.clearedAt = null;
-      this.resumedAt = null;
-      this.recoveredSerial = null;
     } else if (this.stoppedAt) this.clearedAt ??= second;
     if (this.stoppedAt && pressure >= 6.5) this.restoredAt ??= second;
   }

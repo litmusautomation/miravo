@@ -63,9 +63,20 @@ export async function boot(seed?: number) {
   const digest = new Bun.CryptoHasher("sha256")
     .update(JSON.stringify([template, ...validation.models.values()]))
     .digest("hex");
+  const ids = [...runtime.getAssets().keys()];
   return {
     engine,
-    errors,
+    tick() {
+      engine.scheduler.tick();
+      if (errors.length) throw errors[0];
+      for (const id of ids)
+        if (engine.scheduler.isQuarantined(id))
+          throw new Error(`Resolve the ${id} quarantine before continuing.`);
+    },
+    inject(asset: string, fault: string) {
+      if (runtime.triggerFault(asset, fault) !== "triggered")
+        throw new Error(`Restore the ${asset} ${fault} drill.`);
+    },
     seed: effectiveSeed,
     digest,
     shifts: shifts.pattern.map((s) => `${s.start}-${s.end}`),
@@ -81,7 +92,7 @@ interface Options {
 
 async function run(options: Options) {
   const { seconds, out, scenario } = options;
-  const { engine, errors, seed, digest, shifts } = await boot(options.seed);
+  const { engine, tick, inject, seed, digest, shifts } = await boot(options.seed);
   const { graph, runtime, scheduler } = engine;
   const ledger = new Ledger(shifts, seconds);
   const recovery = new Recovery();
@@ -96,7 +107,6 @@ async function run(options: Options) {
     if (typeof value !== "string") throw new Error(`Restore ${id}.${key}.`);
     return value;
   };
-  const ids = [...runtime.getAssets().keys()];
   let utilities = new Utilities(engine);
   let peakHeapBytes = 0;
   let trace: Awaited<ReturnType<typeof makeTrace>> | undefined;
@@ -129,17 +139,9 @@ async function run(options: Options) {
   const days = [];
   try {
     for (second = 1; second <= seconds; second++) {
-      if (
-        scenario === "leak" &&
-        second === intervention + 1 &&
-        !runtime.triggerFault("compressor-001", "valve_leak")
-      )
-        throw new Error("Restore the compressor valve_leak drill.");
-      scheduler.tick();
-      if (errors.length) throw errors[0];
-      for (const id of ids)
-        if (scheduler.isQuarantined(id))
-          throw new Error(`Resolve the ${id} quarantine before continuing.`);
+      if (scenario === "leak" && second === intervention + 1)
+        inject("compressor-001", "valve_leak");
+      tick();
       ledger.start(read, text, second);
       const line = runtime.lines.summary()[0];
       if (line?.line !== "detroit") throw new Error("Restore the Detroit serial flow.");
@@ -253,7 +255,7 @@ export async function campaign(args: string[]) {
     seed: seed === undefined ? undefined : Number(seed),
     seconds: pair ? traceSeconds : duration * (minutes !== undefined ? 60 : daySeconds),
   };
-  await mkdir(out);
+  await mkdir(out, { mode: 0o700 });
   if (!pair) return [await run(options)];
   const control = await run({ ...options, scenario: "control" });
   const leak = await run({ ...options, scenario: "leak" });

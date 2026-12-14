@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { campaign } from "../../../examples/miravo-litmus-edge-dfd/scripts/campaign.ts";
+import { boot, campaign } from "../../../examples/miravo-litmus-edge-dfd/scripts/campaign.ts";
 import { Ledger } from "../../../examples/miravo-litmus-edge-dfd/scripts/campaign-ledger.ts";
 import { Recovery } from "../../../examples/miravo-litmus-edge-dfd/scripts/campaign-trace.ts";
 import { recordingSchema } from "../../../examples/miravo-litmus-edge-dfd/scripts/evidence.ts";
@@ -13,6 +13,7 @@ test("paired Detroit recordings isolate pressure loss and recovery without expos
     const out = join(root, "paired");
     const [control, leak] = await campaign(["--out", out, "--pair", "--seed", "20261015"]);
     if (!control || !leak) throw new Error("Produce both matched reports.");
+    expect((await stat(out)).mode & 0o777).toBe(0o700);
     expect(control.runId).not.toBe(leak.runId);
     expect(control.shipped).toBeGreaterThan(leak.shipped);
     expect(leak.firstPackSeconds).toBeGreaterThan(170);
@@ -118,6 +119,27 @@ test("draining downstream WIP after recharge does not prove a press restart", ()
   expect(recovery.recoveredSerial).toBe(4);
   recovery.sample(true, 600, 7);
   expect(() => recovery.verify(true)).toThrow("air response");
+  expect(recovery.restoredAt).toBe(600);
+  recovery.sample(false, 610, 6);
+  recovery.shipped(5, 611, 620);
+  expect(() => recovery.verify(true)).toThrow("air response");
+  recovery.sample(false, 630, 7);
+  recovery.shipped(6, 631, 660);
+  recovery.verify(true);
+  recovery.sample(false, 661, 6);
+  expect(() => recovery.verify(true)).toThrow("air response");
+  expect(recovery.recoveredSerial).toBeNull();
+});
+
+test("each drill requires a new fault activation", async () => {
+  const run = await boot(20261015);
+  for (const [asset, fault] of [
+    ["compressor-001", "valve_leak"],
+    ["cnc-op10", "bearing_wear"],
+  ] as const) {
+    run.inject(asset, fault);
+    expect(() => run.inject(asset, fault)).toThrow(fault);
+  }
 });
 
 function blank(started: number, finished: number) {

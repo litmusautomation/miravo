@@ -7,7 +7,7 @@ const source = "cnc-op10";
 
 export async function trace(scenario: "healthy" | "bearing" | "scheduled" | "early-insert") {
   const short = scenario === "healthy" || scenario === "bearing";
-  const { engine, errors, seed, digest, shifts } = await boot(short ? 20261015 : 20261017);
+  const { engine, tick, inject, seed, digest, shifts } = await boot(short ? 20261015 : 20261017);
   const { bus, scheduler, runtime, graph } = engine;
   const members = graph.getNode(source)?.members;
   function read(key: string) {
@@ -40,7 +40,7 @@ export async function trace(scenario: "healthy" | "bearing" | "scheduled" | "ear
   const seconds = short ? 2200 : 24000;
   while (time() < seconds) {
     if (scenario === "bearing") {
-      if (time() === 250) runtime.triggerFault(source, "bearing_wear");
+      if (time() === 250) inject(source, "bearing_wear");
       if (time() === 380 && !runtime.setMemberValue(source, "run_command", false))
         throw new Error("Stop OP10 before servicing the bearing.");
       if (time() === 680) {
@@ -63,8 +63,7 @@ export async function trace(scenario: "healthy" | "bearing" | "scheduled" | "ear
       inserts.push({ second: time(), reason: "break" });
     }
     const previous = time();
-    scheduler.tick();
-    if (errors.length) throw errors[0];
+    tick();
     if (time() !== previous + 1)
       throw new Error("Run the Detroit comparison at one second per tick.");
     if (short)
