@@ -15,6 +15,61 @@ export function inventory(t: typeof source) {
   }));
 }
 
+export function connectorInventory(t: typeof source) {
+  return t.cc.instances.map((c) => ({
+    InstanceID: c.id,
+    ProviderID: c.providerId,
+    Enabled: c.enabled,
+    Online: true,
+    System: false,
+    Config: c.config,
+  }));
+}
+
+export function subscriptionInventory(t: typeof source) {
+  return new Map(
+    t.cc.instances.map((c) => [
+      c.id,
+      {
+        Subscriptions: c.topics.map((topic) => ({
+          TopicID: topic.id,
+          Enabled: topic.enabled,
+          IsLocalToRemote: topic.isLocalToRemote,
+          LocalName: topic.localName,
+          RemoteName: topic.remoteName,
+        })),
+        TotalCount: c.topics.length,
+        Last: true,
+      },
+    ]),
+  );
+}
+
+export function workspaceInventory(t: typeof source) {
+  const { Workspaces, Positions, Processors } = t.analytics2;
+  return new Map(
+    Workspaces.map(({ ID, Name }) => {
+      const ids = new Set(Positions.filter((p) => p.WorkspaceID === ID).map((p) => p.ID));
+      return [
+        ID,
+        {
+          GetWorkspace: { ID, Name },
+          GetWorkspaceProcessors: Processors.filter((p) => ids.has(p.ID)).map((p) => ({
+            ID: p.ID,
+            Function: p.FunctionName,
+            Active: p.IsActive,
+            EventInputs: p.InputEvents,
+            Parameters: Object.entries(p.Config.settings).map(([Key, v]) => ({
+              Key,
+              Value: String(v),
+            })),
+          })),
+        },
+      ];
+    }),
+  );
+}
+
 export class DeviceHub extends LEClient {
   constructor() {
     super({ baseUrl: "https://unused.invalid" });

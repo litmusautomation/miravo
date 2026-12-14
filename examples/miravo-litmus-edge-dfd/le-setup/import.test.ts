@@ -3,7 +3,13 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ensureDevicesRunning } from "./device-activation.js";
-import { DeviceHub, inventory } from "./devicehub.fixture.js";
+import {
+  connectorInventory,
+  DeviceHub,
+  inventory,
+  subscriptionInventory,
+  workspaceInventory,
+} from "./devicehub.fixture.js";
 import {
   bindDetroitIdentity,
   bundledTarget,
@@ -23,52 +29,8 @@ afterEach(() => {
   for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true });
 });
 
-test("identity binding encodes twin units without changing DeviceHub engineering units", () => {
-  for (const group of ["models", "instances"] as const) {
-    const units = template.dtwin[group].flatMap((t) => t.dynamicAttributes.map((a) => a.unit));
-    expect(units).toContain("pct");
-    expect(units).toContain("mmPers");
-    expect(units.some((u) => /[%/]/.test(u))).toBe(false);
-    expect(
-      source.dtwin[group].some((t) => t.dynamicAttributes.some((a) => a.unit === "mm/s")),
-    ).toBe(true);
-  }
-  expect(template.devicehub.Devs.map(({ Registers }) => Registers)).toEqual(
-    source.devicehub.Devs.map(({ Registers }) => Registers),
-  );
-});
-
-function connectorInventory(t: typeof template) {
-  return t.cc.instances.map((c) => ({
-    InstanceID: c.id,
-    ProviderID: c.providerId,
-    Enabled: c.enabled,
-    Online: true,
-    System: false,
-    Config: c.config,
-  }));
-}
-
-function subscriptionInventory(t: typeof template) {
-  return new Map(
-    t.cc.instances.map((c) => [
-      c.id,
-      {
-        Subscriptions: c.topics.map((topic) => ({
-          TopicID: topic.id,
-          Enabled: topic.enabled,
-          IsLocalToRemote: topic.isLocalToRemote,
-          LocalName: topic.localName,
-          RemoteName: topic.remoteName,
-        })),
-        TotalCount: c.topics.length,
-        Last: true,
-      },
-    ]),
-  );
-}
-
 class Edge extends DeviceHub {
+  workspaces: ReturnType<typeof workspaceInventory> = new Map();
   connectors: ReturnType<typeof connectorInventory> = [];
   subscriptions: ReturnType<typeof subscriptionInventory> = new Map();
   omitSubscription = false;
@@ -79,6 +41,7 @@ class Edge extends DeviceHub {
   keepLock = false;
   unlocked = new Set<string>();
   omitWriter = false;
+  missing?: ReturnType<typeof connectorInventory>[number];
   rejectInventory = false;
   outage = "";
   sessions = 0;
@@ -97,11 +60,12 @@ class Edge extends DeviceHub {
     this.imported = true;
     this.subscriptions = subscriptionInventory(uploaded);
     if (this.omitSubscription) this.subscriptions.delete(uploaded.cc.instances[1].id);
+    this.workspaces = workspaceInventory(uploaded);
     this.groups = uploaded.analytics2.Workspaces.map((w) => w.Name);
     this.connectors.push(
       ...connectorInventory(uploaded).filter((c) => JSON.parse(c.Config).password === password),
     );
-    if (this.omitWriter) this.connectors.pop();
+    if (this.omitWriter) this.missing = this.connectors.pop();
     if (this.outcome === "lost") throw new Error(`response lost: ${password}`);
     const cc =
       this.outcome === "failed"
@@ -144,6 +108,8 @@ class Edge extends DeviceHub {
           ? template.dtwin.models.map((m) => ({ ID: m.id, Name: m.name }))
           : [],
       };
+    else if (query.includes("GetWorkspaceProcessors"))
+      data = this.workspaces.get(String(vars?.workspaceID));
     else if (query.includes("GetGroups")) data = { GetGroups: this.groups };
     else if (query.includes("GetGroupLockStatus")) {
       const group = String(vars?.input);
@@ -175,8 +141,8 @@ function project() {
   const home = mkdtempSync(join(tmpdir(), "detroit-import-"));
   homes.push(home);
   const edge = new Edge();
-  const run = (content = template, name = "detroit") =>
-    importTemplate(edge, token, content, password, name, home);
+  const run = (content = template, name = "detroit", owner = plant) =>
+    importTemplate(edge, token, content, owner, password, name, home);
   return { edge, run, home };
 }
 
@@ -262,7 +228,7 @@ test("both enabled connector routes must be present before a session is created"
   await expect(run(changed)).rejects.toThrow("two enabled Detroit PostgreSQL routes");
   expect(edge.sessions).toBe(0);
   await run();
-  expect(edge.connectors).toHaveLength(2);
+  expect(edge.connectors).toHaveLength(16);
 });
 
 test("rerun verifies only the eleven owned devices without duplicating connectors or bouncing drivers", async () => {
@@ -273,7 +239,7 @@ test("rerun verifies only the eleven owned devices without duplicating connector
   const second = await run();
   expect(second.uploaded).toBe(false);
   expect(edge.sessions).toBe(1);
-  expect(edge.connectors).toHaveLength(2);
+  expect(edge.connectors).toHaveLength(16);
   expect(edge.checkouts).toBe(6);
   for (const result of [first, second])
     expect(await ensureDevicesRunning(edge, token, result.devices)).toBe(11);
@@ -293,7 +259,7 @@ for (const outcome of ["lost", "failed", "missing"] as const) {
     edge.outcome = "ok";
     await expect(run()).rejects.toThrow("Interrupted import");
     expect(edge.sessions).toBe(1);
-    expect(edge.connectors).toHaveLength(2);
+    expect(edge.connectors).toHaveLength(16);
   });
 }
 
@@ -302,14 +268,16 @@ test("concurrent setup cannot submit two sessions", async () => {
   const outcomes = await Promise.allSettled([run(), run()]);
   expect(outcomes.some((r) => r.status === "fulfilled")).toBe(true);
   expect(edge.sessions).toBe(1);
-  expect(edge.connectors).toHaveLength(2);
+  expect(edge.connectors).toHaveLength(16);
 });
 
 test("a receipt never authorizes another project, plant, export or changed live inventory", async () => {
   const { edge, run } = project();
   await run();
   await expect(run(template, "other")).rejects.toThrow("identity/template");
-  await expect(run(bindDetroitIdentity(source, crypto.randomUUID()))).rejects.toThrow(
+  const other = crypto.randomUUID();
+  await expect(run(template, "detroit", other)).rejects.toThrow("ownership mismatch");
+  await expect(run(bindDetroitIdentity(source, other), "detroit", other)).rejects.toThrow(
     "identity/template",
   );
   const changed = structuredClone(template);
@@ -325,6 +293,16 @@ test("a receipt never authorizes another project, plant, export or changed live 
   edge.devices[0].ID = crypto.randomUUID();
   await expect(run()).rejects.toThrow("ownership mismatch");
   expect(edge.sessions).toBe(1);
+});
+
+test("a two-writer receipt cannot authorize a history upgrade or another upload", async () => {
+  const { edge, run, home } = project();
+  const key = new Bun.CryptoHasher("sha256")
+    .update(JSON.stringify(["detroit", template]))
+    .digest("hex");
+  await Bun.write(join(home, "detroit-template-v1"), `${key}\nacknowledged\nanalytics-ready\n`);
+  await expect(run()).rejects.toThrow("identity/template");
+  expect(edge.sessions).toBe(0);
 });
 
 test("a connector alone blocks the first import before session creation", async () => {
@@ -344,7 +322,8 @@ test("a denied connector read blocks import and a missing writer after upload bl
   await expect(run()).rejects.toThrow("connector count");
   expect(edge.checkouts).toBe(0);
   await expect(run()).rejects.toThrow("connector count");
-  edge.connectors = connectorInventory(template);
+  if (!edge.missing) throw new Error("Expected missing history writer");
+  edge.connectors.push(edge.missing);
   expect((await run()).groupsReady).toBe(6);
   expect(edge.sessions).toBe(1);
 });
@@ -352,16 +331,18 @@ test("a denied connector read blocks import and a missing writer after upload bl
 test("connector drift cannot hide behind owned twins or trigger another upload", async () => {
   const { edge, run } = project();
   await run();
-  const [first, second] = edge.connectors;
+  const [first, second, ...rest] = edge.connectors.toReversed();
   for (const changed of [
     [],
     [{ ...first, Enabled: false }],
     [{ ...first, InstanceID: "other" }],
     [{ ...first, Config: second.Config }],
     [{ ...first, Config: "invalid" }],
+    [{ ...first, Config: JSON.stringify({ ...JSON.parse(first.Config), password: "foreign" }) }],
+    [{ ...first, Config: JSON.stringify({ ...JSON.parse(first.Config), unexpected: true }) }],
     [first, first],
   ]) {
-    edge.connectors = [second, ...changed];
+    edge.connectors = [second, ...rest, ...changed];
     await expect(run()).rejects.toThrow("connector");
   }
   expect(edge.sessions).toBe(1);
@@ -375,7 +356,7 @@ test("missing subscription after upload blocks checkout without replay", async (
   expect(edge.sessions).toBe(1);
 });
 
-test("reruns reject changed or incomplete subscriptions even with both writers online", async () => {
+test("reruns reject changed or incomplete subscriptions even with all writers online", async () => {
   const { edge, run } = project();
   await run();
   for (const [id, page] of edge.subscriptions) {
@@ -423,6 +404,27 @@ test("offline writers cannot pass rerun verification", async () => {
   expect(edge.sessions).toBe(1);
   expect(edge.checkouts).toBe(6);
 }, 20000);
+
+test("a completed receipt cannot hide live publisher drift or authorize replay", async () => {
+  const { edge, run } = project();
+  await run();
+  const workspace = [...edge.workspaces.values()].find((w) => w.GetWorkspace.Name === "energy");
+  const writer = workspace?.GetWorkspaceProcessors.find((p) => p.Function === "DataHub Publish");
+  if (!workspace || !writer) throw new Error("Missing energy publisher");
+  const original = { ...writer };
+  const Parameters = writer.Parameters.map((p) =>
+    p.Key === "topic" ? { ...p, Value: "other" } : p,
+  );
+  for (const change of [{ Active: false }, { ID: "other" }, { EventInputs: [] }, { Parameters }]) {
+    Object.assign(writer, original, change);
+    await expect(run()).rejects.toThrow("publisher");
+  }
+  Object.assign(writer, original);
+  workspace.GetWorkspace.ID = crypto.randomUUID();
+  await expect(run()).rejects.toThrow("publisher");
+  expect(edge.sessions).toBe(1);
+  expect(edge.checkouts).toBe(6);
+});
 
 test("checkout requires a guest import lock and confirmed release", async () => {
   const { edge, run } = project();

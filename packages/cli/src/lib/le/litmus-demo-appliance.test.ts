@@ -102,21 +102,25 @@ test("external TSDB preview changes only the eleven routes and two masked connec
 const id = crypto.randomUUID();
 const password = `test-"\\${crypto.randomUUID()}`;
 
-async function uploadFixture(runtime: string = id, secret = password) {
+async function uploadFixture(
+  runtime: string = id,
+  secret = password,
+  options: Record<string, string> = externalHistory,
+) {
   const dir = await mkdtempDisposable(join(tmpdir(), "detroit-upload-"));
   const output = join(dir.path, "import.json");
+  const env = {
+    DETROIT_HOST: host,
+    DETROIT_MIRAVO_ID: runtime,
+    POSTGRES_PASSWORD: secret,
+    ...options,
+  };
   const render = () =>
     Bun.$`bun ${script} --upload-output ${output}`
-      .env({
-        PATH: Bun.env["PATH"],
-        DETROIT_HOST: host,
-        ...externalHistory,
-        DETROIT_MIRAVO_ID: runtime,
-        POSTGRES_PASSWORD: secret,
-      })
+      .env({ PATH: Bun.env["PATH"], ...env })
       .quiet()
       .nothrow();
-  return { output, render, [Symbol.asyncDispose]: () => dir.remove() };
+  return { env, output, render, [Symbol.asyncDispose]: () => dir.remove() };
 }
 
 test.each([
@@ -134,7 +138,7 @@ test.each([
   expect(await Bun.file(fixture.output).exists()).toBe(false);
 });
 
-test("external TSDB upload binds owners, encodes twin units and fills the two event passwords", async () => {
+test("external TSDB upload preserves both event writers and all fourteen native history routes", async () => {
   await using fixture = await uploadFixture();
   const { output, render } = fixture;
   const result = await render();
@@ -157,7 +161,14 @@ test("external TSDB upload binds owners, encodes twin units and fills the two ev
       attr.unit = attr.unit === "%" ? "pct" : attr.unit.split("/").join("Per");
     }
   }
+  await using native = await uploadFixture(id, password, {});
+  expect((await native.render()).exitCode).toBe(0);
+  const reference = await Bun.file(native.output).json();
+  expect(reference.cc.instances).toHaveLength(16);
+  expect(cc.instances).toHaveLength(2);
+  cc.instances.push(...reference.cc.instances.slice(2));
   expect(upload).toEqual({ devicehub, dtwin, analytics2, stats, cc });
+  expect(upload).toEqual(reference);
   expect((await render()).exitCode).not.toBe(0);
 });
 
@@ -168,47 +179,35 @@ interface Connector {
 }
 
 test("the native upload adds project-scoped history routes without exposing credentials in the preview", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "detroit-history-"));
-  const output = join(dir, "upload.json");
   const password = crypto.randomUUID();
-  const env = {
-    DETROIT_HOST: host,
-    DETROIT_MIRAVO_ID: crypto.randomUUID(),
-    POSTGRES_PASSWORD: password,
-    DETROIT_POSTGRES_PORT: "25432",
-  };
-  try {
-    const preview = renderApplianceTemplate(source, env);
-    expect(preview).not.toContain(password);
-    const expected: Connector[] = JSON.parse(preview).cc.instances;
-    const other: Connector[] = JSON.parse(
-      renderApplianceTemplate(source, { ...env, DETROIT_MIRAVO_ID: crypto.randomUUID() }),
-    ).cc.instances;
-    await Bun.$`bun ${script} --upload-output ${output}`
-      .env({ PATH: Bun.env["PATH"], ...env })
-      .quiet();
-    const upload = await Bun.file(output).json();
-    for (const connector of expected) {
-      const config = JSON.parse(connector.config);
-      expect(config).toMatchObject({
-        username: "acme",
-        database: "acme",
-        hostname: host,
-        port: 25432,
-        password: "***",
-        createTable: false,
-      });
-      connector.config = JSON.stringify({ ...config, password });
-    }
-    expect(upload.cc.instances).toEqual(expected);
-    const ids = (connectors: Connector[]) =>
-      new Set(connectors.flatMap((c) => [c.id, ...c.topics.map((t) => t.id)]));
-    expect(ids(expected).size).toBe(32);
-    const others = ids(other);
-    for (const id of ids(expected.slice(2))) expect(others.has(id)).toBe(false);
-  } finally {
-    await rm(dir, { recursive: true, force: true });
+  await using fixture = await uploadFixture(id, password, { DETROIT_POSTGRES_PORT: "25432" });
+  const { env } = fixture;
+  const preview = renderApplianceTemplate(source, env);
+  expect(preview).not.toContain(password);
+  const expected: Connector[] = JSON.parse(preview).cc.instances;
+  const other: Connector[] = JSON.parse(
+    renderApplianceTemplate(source, { ...env, DETROIT_MIRAVO_ID: crypto.randomUUID() }),
+  ).cc.instances;
+  expect((await fixture.render()).exitCode).toBe(0);
+  const upload = await Bun.file(fixture.output).json();
+  for (const connector of expected) {
+    const config = JSON.parse(connector.config);
+    expect(config).toMatchObject({
+      username: "acme",
+      database: "acme",
+      hostname: host,
+      port: 25432,
+      password: "***",
+      createTable: false,
+    });
+    connector.config = JSON.stringify({ ...config, password });
   }
+  expect(upload.cc.instances).toEqual(expected);
+  const ids = (connectors: Connector[]) =>
+    new Set(connectors.flatMap((c) => [c.id, ...c.topics.map((t) => t.id)]));
+  expect(ids(expected).size).toBe(32);
+  const others = ids(other);
+  for (const id of ids(expected.slice(2))) expect(others.has(id)).toBe(false);
 });
 
 test("native history covers only dashboard publishers and keeps the sensor axes separate", () => {

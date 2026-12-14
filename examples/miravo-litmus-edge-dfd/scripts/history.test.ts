@@ -1,7 +1,34 @@
 import { expect, test } from "bun:test";
 import { Script } from "node:vm";
+import { historyConnectors } from "../le-setup/history.ts";
+import { bindDetroitIdentity } from "../le-setup/identity.ts";
 import source from "../le-setup/le-template.json";
 import { renderApplianceTemplate } from "./appliance-template.ts";
+
+test("both modes require the original event mapping and unambiguous history publishers", () => {
+  const owner = crypto.randomUUID();
+  for (const change of ["subscription", "mapping", "publisher", "workspace", "alias"]) {
+    const modified = structuredClone(source);
+    const event = modified.cc.instances[0];
+    const { Processors, Positions } = modified.analytics2;
+    const publisher = Processors.find((p) => p.Config.settings.topic === "acme.detroit.kpi.energy");
+    const position = Positions.find((p) => p.ID === publisher?.ID);
+    const device = modified.devicehub.Devs.find((d) => d.Dev.name === "acme_detroit_cnc_op10");
+    if (!publisher || !position || !device || !event) throw new Error("Incomplete Detroit export");
+    if (change === "subscription") event.topics[0].id = crypto.randomUUID();
+    if (change === "mapping") event.config = event.config.replace("{{.station}}", "{{.line}}");
+    if (change === "publisher") publisher.IsActive = false;
+    if (change === "workspace") position.WorkspaceID = crypto.randomUUID();
+    if (change === "alias")
+      device.Registers = device.Registers.filter((r) => r.tag_name !== "vibration_y");
+    expect(() => historyConnectors(bindDetroitIdentity(modified, owner), owner)).toThrow(
+      /routes|publisher/,
+    );
+    expect(() =>
+      renderApplianceTemplate(JSON.stringify(modified), { DETROIT_HOST: "192.0.2.10" }),
+    ).toThrow(/routes|publisher|sanitized/);
+  }
+});
 
 interface Processor {
   ID: string;
