@@ -9,7 +9,7 @@ WITH kpis(name, fields, label) AS (
       'kw_plant', 'kw_production', 'kw_utilities', 'kwh_plant', 'kwh_production',
       'kwh_utilities', 'kwh_per_good_part', 'kw_cnc_op10', 'kw_cnc_op20',
       'kw_robot_transfer', 'kw_press_op40', 'kw_conveyor_inspect', 'kw_robot_pack',
-      'kw_compressor_001', 'kw_chiller_001', 'kw_vfd_001'], NULL),
+      'kw_compressor_001', 'kw_chiller_001', 'kw_vfd_001', 'meter_epoch_ms'], NULL),
     ('asset_health', ARRAY[
       'health_min', 'health_cnc_op10', 'health_cnc_op20', 'health_press_op40',
       'health_conveyor_inspect', 'health_compressor_001', 'health_pump_coolant',

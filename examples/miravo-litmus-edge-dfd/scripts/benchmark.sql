@@ -37,16 +37,6 @@ SELECT :epoch_ms + s::bigint*1000, CASE WHEN s%600=0 THEN '5' ELSE '2' END,
 FROM generate_series(0,:last_s,:stride) s CROSS JOIN unnest(ARRAY[
     'cnc-op10/vibration_rms','cnc-op20/vibration_rms','compressor-001/vibration',
     'pump-coolant/vibration_radial','chiller-001/supply_temp','press-op40/oil_temperature']) source;
-INSERT INTO history_line1_oee (observed_ms,line_oee,line_availability,line_performance,line_quality,
-    good_parts,scrap_parts,parts_per_hour,cnc_op10_availability,cnc_op20_availability,
-    robot_transfer_availability,press_op40_availability,conveyor_inspect_availability,robot_pack_availability)
-SELECT :epoch_ms+s::bigint*1000,'0.75','0.95','0.8','0.99','1','0','60','0.95','0.95','0.95','0.95','0.95','0.95'
-FROM generate_series(0,:last_s,15) s;
-INSERT INTO history_energy (observed_ms,kw_plant,kw_production,kw_utilities,kwh_plant,kwh_production,
-    kwh_utilities,kwh_per_good_part,kw_cnc_op10,kw_cnc_op20,kw_robot_transfer,kw_press_op40,
-    kw_conveyor_inspect,kw_robot_pack,kw_compressor_001,kw_chiller_001,kw_vfd_001)
-SELECT :epoch_ms+s::bigint*1000,'60','40','20',(s/60.0)::text,(s/90.0)::text,(s/180.0)::text,
-       '1','10','10','5','8','2','5','10','8','2' FROM generate_series(0,:last_s,15) s;
 INSERT INTO history_asset_health (observed_ms,health_min,health_cnc_op10,health_cnc_op20,health_press_op40,
     health_conveyor_inspect,health_compressor_001,health_pump_coolant,health_chiller_001,worst_asset)
 SELECT :epoch_ms+s::bigint*1000,'80','80','90','90','90','90','90','90','cnc-op10'
@@ -57,14 +47,12 @@ INSERT INTO history_predictive (observed_ms,cnc_op10_vibration_rms,cnc_op10_tool
     cnc_op20_bearing_hours_to_limit,cnc_op20_tool_hours_to_change)
 SELECT :epoch_ms+s::bigint*1000,'2',(s%3600/45)::text,'0.1',NULL,NULL,'2','20','0.1',NULL,NULL
 FROM generate_series(0,:last_s,30) s;
-SELECT format('ALTER TABLE %s ENABLE TRIGGER expire',tgrelid::regclass)
-FROM pg_trigger WHERE tgname = 'expire' \gexec
 
 INSERT INTO business_orders
 SELECT h+1, :'run', 'synthetic-order-'||h, h+1,
        CASE WHEN h%2=0 THEN 'DET-A' ELSE 'DET-B' END, CASE WHEN h%2=0 THEN 'A1' ELSE 'B1' END,
        CASE WHEN h%2=0 THEN '4140' ELSE '4340' END, CASE WHEN h%8=4 THEN 35 ELSE 50 END,
-       :'anchor'::timestamptz + h*interval '1 hour'
+       :'anchor'::timestamptz + h*interval '1 hour', :'anchor'::timestamptz + h*interval '1 hour'
 FROM generate_series(0,:hours-1) h;
 INSERT INTO business_requests SELECT request_seq,run_id,order_id,product,quantity,planned_at FROM business_orders;
 INSERT INTO business_acceptances SELECT order_id,planned_at+interval '1 second' FROM business_orders;
@@ -93,6 +81,42 @@ SELECT row_number() OVER (ORDER BY at_time,serial), order_id,serial,station,resu
        jsonb_agg(step) OVER path,lag(station,1,'reserved') OVER path
 FROM trace WINDOW path AS (PARTITION BY serial ORDER BY seq) ORDER BY 1;
 
+UPDATE business_cursor SET request_seq = :hours, completion_seq = (SELECT max(source_seq) FROM business_receipts),
+    receipts_through = :'anchor'::timestamptz + :hours * interval '1 hour';
+
+-- Rolling frames include the hourly press stop at :55 and the physical break every eight hours.
+WITH output AS (
+    SELECT (ceil(extract(epoch FROM occurred_at - :'anchor'::timestamptz)/15)*15)::int AS s,
+           count(*) FILTER (WHERE station='robot-pack') AS good,
+           count(*) FILTER (WHERE disposition='scrap') AS scrap
+    FROM business_receipts GROUP BY 1
+), frames AS (
+    SELECT s, sum(coalesce(good,0)) OVER rolling_hour AS packed, sum(coalesce(scrap,0)) OVER rolling_hour AS rejects,
+           sum(CASE WHEN s=0 OR s%28800 > 14400 AND s%28800 <= 15300 THEN 0 ELSE 15 END) OVER rolling_hour AS planned,
+           sum(CASE WHEN s%3600 > 3300 AND s%3600 <= 3360 THEN 15 ELSE 0 END) OVER rolling_hour AS lost
+    FROM generate_series(0,:last_s,15) AS ticks(s) LEFT JOIN output USING (s)
+    WINDOW rolling_hour AS (ORDER BY s ROWS BETWEEN 239 PRECEDING AND CURRENT ROW)
+), energy AS (
+    INSERT INTO history_energy (observed_ms,kw_plant,kw_production,kw_utilities,kwh_plant,kwh_production,
+        kwh_utilities,kwh_per_good_part,kw_cnc_op10,kw_cnc_op20,kw_robot_transfer,kw_press_op40,
+        kw_conveyor_inspect,kw_robot_pack,kw_compressor_001,kw_chiller_001,kw_vfd_001,meter_epoch_ms)
+    SELECT :epoch_ms+s::bigint*1000,'60','40','20',(s/60.0)::text,(s/90.0)::text,(s/180.0)::text,
+           (least(s,3600)/60.0/nullif(packed,0))::text,'10','10','5','8','2','5','10','8','2',:epoch_ms::text
+    FROM frames
+), ratios AS (
+    SELECT *, CASE WHEN lost=0 THEN '1.000001' ELSE ((planned-lost)::numeric/planned)::text END AS availability
+    FROM frames WHERE s >= 60
+)
+INSERT INTO history_line1_oee (observed_ms,line_oee,line_availability,line_performance,line_quality,
+    good_parts,scrap_parts,parts_per_hour,cnc_op10_availability,cnc_op20_availability,
+    robot_transfer_availability,press_op40_availability,conveyor_inspect_availability,robot_pack_availability)
+SELECT :epoch_ms+s::bigint*1000,(45*packed/planned)::text,availability,
+       (45*(packed+rejects)/(planned-lost))::text,(packed/nullif(packed+rejects,0))::text,
+       packed::text,rejects::text,(packed*3600/least(s,3600))::text,
+       '1','1','1',availability,'1','1' FROM ratios;
+SELECT format('ALTER TABLE %s ENABLE TRIGGER expire',tgrelid::regclass)
+FROM pg_trigger WHERE tgname = 'expire' \gexec
+
 CREATE TEMP TABLE transitions ON COMMIT DROP AS
 SELECT order_id, status, at_time, (extract(epoch FROM at_time)*1000)::bigint AS started,
        CASE WHEN status='closed' THEN 60 END AS duration
@@ -107,7 +131,7 @@ SELECT nextval('correlation_events_id_seq'),at_time+coalesce(duration,0)*interva
        status,'Detroit','compressor-001','header_pressure',4,'press-op40','Synthetic air loss',
        started,started+duration*1000,duration,NULL FROM transitions ORDER BY at_time,duration NULLS FIRST;
 INSERT INTO business_proposals
-SELECT :'run','proposal-'||event_id,root_asset,inserted_at,summary,id FROM correlation_events WHERE status='open';
+SELECT :'run','proposal-'||event_id,root_asset,inserted_at,summary,id,inserted_at FROM correlation_events WHERE status='open';
 COMMIT;
 ANALYZE;
 SELECT 'fixture='||json_build_object('server',version(),'bytes',pg_database_size('acme'),

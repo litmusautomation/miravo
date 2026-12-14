@@ -126,6 +126,7 @@ const streams: Stream[] = [
       "kwh_production",
       "kwh_utilities",
       "kwh_per_good_part",
+      "meter_epoch_ms",
       ...[...stations, "compressor_001", "chiller_001", "vfd_001"].map((s) => `kw_${s}`),
     ],
   },
