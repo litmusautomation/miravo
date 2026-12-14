@@ -13,12 +13,15 @@ const usage =
 
 export interface BootOptions {
   isolateFaults?: boolean;
+  isolatePumpFlowGaps?: boolean;
   spindleHours?: number;
 }
 
 export async function boot(seed?: number, options: BootOptions = {}) {
   const template = await loadTemplate(path);
   if (options.spindleHours !== undefined) {
+    if (!Number.isFinite(options.spindleHours) || options.spindleHours < 0)
+      throw new Error("Set spindleHours to a finite, nonnegative age in hours.");
     const spindle = template.areas
       .flatMap((area) => area.lines)
       .flatMap((line) => line.assets)
@@ -35,6 +38,16 @@ export async function boot(seed?: number, options: BootOptions = {}) {
   ]);
   if (!validation.valid)
     throw new Error(validation.issues.map((i) => `${i.message} ${i.fix}`).join("\n"));
+  if (options.isolatePumpFlowGaps) {
+    const flow = validation.models.get("centrifugal-pump")?.members["flow_rate"];
+    const gap =
+      flow?.kind === "variable" && flow.observation_effects?.find((e) => e.type === "gap");
+    if (!gap)
+      throw new Error(
+        "Restore the centrifugal-pump flow_rate gap effect before isolating dropouts.",
+      );
+    gap.probability = 0;
+  }
   const effectiveSeed = seed ?? template.settings?.seed;
   if (
     effectiveSeed === undefined ||

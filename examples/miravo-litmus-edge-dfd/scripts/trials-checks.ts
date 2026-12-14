@@ -2,7 +2,11 @@ import type { Recording } from "./evidence.ts";
 import type { Case } from "./trials.ts";
 import { compareBearing } from "./trials-bearing.ts";
 import { compareDemand } from "./trials-demand.ts";
-import { demandStart, MissingMeasurement, type Run, value } from "./trials-run.ts";
+import { type Channel, demandStart, MissingMeasurement, type Run, value } from "./trials-run.ts";
+
+function requireSamples(r: Run, from: number, through: number, keys: Channel[]) {
+  for (let t = from; t <= through; t++) for (const key of keys) value(r, t, key);
+}
 
 function first(r: Run, after: number, match: (s: Run["samples"][number]) => boolean) {
   return r.samples.find((s) => s.second > after && match(s))?.second ?? null;
@@ -11,7 +15,8 @@ function packed(r: Run, t: number) {
   return value(r, t, "packed");
 }
 function resumed(r: Run, t: number) {
-  return first(r, t, (s) => Number(s.readings.packed) > packed(r, t));
+  const before = packed(r, t);
+  return first(r, t, (s) => packed(r, s.second) > before);
 }
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 function quality(r: Run, a: number, b: number) {
@@ -120,6 +125,7 @@ export function check(id: Case, r: Run, c: Run, recording: Recording, stagger?: 
     case "normal":
     case "ambiguous":
     case "01": {
+      for (const arm of [r, c]) requireSamples(arm, 1, 720, ["pressure", "packed"]);
       const { lowAt, stoppedAt, restoredAt, clearedAt, resumedAt } = r.recovery;
       const normal = !c.recovery.lowAt && !c.recovery.stoppedAt && packed(c, 720) > packed(c, 250);
       const response =
@@ -192,9 +198,13 @@ export function check(id: Case, r: Run, c: Run, recording: Recording, stagger?: 
     }
     case "05":
     case "10": {
+      for (const arm of [r, c]) requireSamples(arm, 1, 2200, ["flow", "sump", "packed"]);
+      const isolated = [r, c].every(
+        (arm) => arm.options?.isolateFaults && arm.options.isolatePumpFlowGaps,
+      );
       const lost = first(r, 250, (s) => s.readings.flow === 0);
       const warm = first(r, 250, (s) => s.inhibited);
-      const restored = first(r, lost ?? Infinity, (s) => Number(s.readings.flow) > 5);
+      const restored = first(r, lost ?? Infinity, (s) => value(r, s.second, "flow") > 5);
       const stable = first(
         r,
         restored ?? Infinity,
@@ -209,7 +219,8 @@ export function check(id: Case, r: Run, c: Run, recording: Recording, stagger?: 
       )?.second;
       return {
         verified: Boolean(
-          lost &&
+          isolated &&
+            lost &&
             warm &&
             warm > lost &&
             restored &&
@@ -221,6 +232,7 @@ export function check(id: Case, r: Run, c: Run, recording: Recording, stagger?: 
             output &&
             !c.samples.some((s) => s.inhibited),
         ),
+        isolated,
         lost,
         cleared,
         warm,
@@ -228,9 +240,10 @@ export function check(id: Case, r: Run, c: Run, recording: Recording, stagger?: 
         stable,
         output,
         limit:
-          id === "10"
+          "Both arms isolate rate-only equipment faults and stochastic pump flow dropouts before startup. Conditional trips, sensor noise and quantization remain. Require continuous flow, sump and pack evidence for all 2200 seconds. " +
+          (id === "10"
             ? "Automatic phase-loss repair only. No operator approval, request or replay test."
-            : "Drive trip cleared in memory.",
+            : "Drive trip cleared in memory."),
       };
     }
     case "06": {
@@ -265,21 +278,34 @@ export function check(id: Case, r: Run, c: Run, recording: Recording, stagger?: 
       return compareDemand(r, c, stagger);
     }
     case "09": {
+      requireSamples(r, 250, 310, [
+        "grid",
+        "generated",
+        "production",
+        "unserved",
+        "fuel",
+        "packed",
+      ]);
       const outage = r.samples.slice(250, 310);
       const essential = first(r, 250, (s) => s.readings.generated === 5);
       const utilities = first(
         r,
         250,
         (s) =>
-          Number(s.readings.generated) > 5 &&
-          Math.abs(Number(s.readings.unserved) - Number(s.readings.production)) < 0.01,
+          s.second <= 310 &&
+          value(r, s.second, "generated") > 5 &&
+          Math.abs(value(r, s.second, "unserved") - value(r, s.second, "production")) < 0.01,
       );
-      const grid = first(r, 310, (s) => Number(s.readings.grid) > 0 && s.readings.unserved === 0);
-      const cool = first(r, grid ?? Infinity, (s) => s.readings.fuelRate === 0);
+      const grid = first(
+        r,
+        310,
+        (s) => value(r, s.second, "grid") > 0 && value(r, s.second, "unserved") === 0,
+      );
+      const cool = first(r, grid ?? Infinity, (s) => value(r, s.second, "fuelRate") === 0);
       const output = grid && resumed(r, grid);
       return {
         verified: Boolean(
-          outage.every((s) => s.readings.grid === 0 && Number(s.readings.unserved) > 0) &&
+          outage.every((s) => s.readings.grid === 0 && value(r, s.second, "unserved") > 0) &&
             packed(r, 310) === packed(r, 250) &&
             essential &&
             essential > 257 &&

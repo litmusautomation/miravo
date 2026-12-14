@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildCatalog } from "./catalog.ts";
 import { type TrialEvidence, trials } from "./trials.ts";
-import { summarize } from "./trials-evidence.ts";
+import { serialReceipts, summarize } from "./trials-evidence.ts";
 
 async function handoff(id: string) {
   const dir = await mkdtemp(join(tmpdir(), "detroit-handoff-"));
@@ -117,6 +117,42 @@ test("demand pairs the maximum with simultaneous readings, not the maxima of oth
   expect(partial).not.toContain("kWh");
 });
 
+test("inspection handoff selects the full recheck, including attempts before the window", () => {
+  const step = {
+    station: "conveyor-inspect",
+    started: 0,
+    finished: 50,
+    disposition: "good",
+    inspection: {
+      lower: 39.98,
+      upper: 40.02,
+      unit: "mm",
+      readings: [
+        { attempt: 1, time: 25, measured: 40.021, decision: "recheck" },
+        { attempt: 2, time: 50, measured: 40.019, decision: "accept" },
+      ],
+    },
+  } as const;
+  const completions = [50, 55].map((handedOff, i) => ({
+    serialId: `serial-${i}`,
+    serialSeq: i + 1,
+    flow: "detroit",
+    runId: "run",
+    lotId: "lot",
+    lotSeq: 1,
+    productId: 1,
+    productCode: "DET-A",
+    station: step.station,
+    disposition: step.disposition,
+    history: [{ ...step, handedOff }],
+  }));
+  for (const from of [50, 55]) {
+    const parts = serialReceipts(completions, from, from + 5);
+    expect(parts).toHaveLength(1);
+    expect(parts[0]?.inspection?.readings.map((x) => x.measured)).toEqual([40.021, 40.019]);
+  }
+});
+
 test("rechecks retain both measurements and only the observed packing receipt for that serial", async () => {
   const evidence = await fixture();
   const first = { at: evidence.from, measured: 40.021 };
@@ -125,6 +161,7 @@ test("rechecks retain both measurements and only the observed packing receipt fo
     lot: "lot-a",
     product: "DET-A",
     serial: "serial-a",
+    started: first.at,
     at: last.at,
     station: "conveyor-inspect",
     disposition: "good",

@@ -272,6 +272,72 @@ test("fresh twin frames cannot renew frozen conveyor health or energy during an 
   expect(poll(77, 86).demand).toMatchObject({ meter_epoch_ms: start + 62000, kwh_plant: 0.312 });
 });
 
+test.each([
+  ["conveyor-inspect", "scheduled_time_s", { vibration_bearing: 1, head_pulley_temp: 45 }],
+  ["pump-coolant", "elapsed_s", { vibration_radial: 1, bearing_temperature: 45 }],
+] as const)(
+  "a duplicate %s poll preserves an unpublished fresh score without renewing it",
+  (asset, key, m) => {
+    const send = processor("health-score");
+    const poll = (t: number, seconds: number) =>
+      send(t * 1000, asset, { ...running, ...m, [key]: seconds });
+    const frame = (t: number) =>
+      send(t * 1000, press, { ...running, oil_temperature: 45, oil_level: 90 })[
+        `health_${asset.replaceAll("-", "_")}`
+      ];
+    frame(1);
+    poll(2, 2);
+    poll(10, 10);
+    poll(10.5, 10);
+    expect(frame(11)).toBe(100);
+    poll(18, 18);
+    poll(20, 18);
+    expect(frame(21)).toBeUndefined();
+  },
+);
+
+test("a frozen conveyor cannot extend an OEE cutoff; restart needs a newly observed minute", () => {
+  const send = processor("oee-calc");
+  const emitted: number[] = [];
+  const order = [...stations.filter((asset) => asset !== "conveyor-inspect"), "conveyor-inspect"];
+  for (let t = 0; t <= 136; t++) {
+    for (const asset of order) {
+      const measured = asset === "conveyor-inspect" && t > 60 && t < 76 ? 60 : t;
+      const row = send(t * 1000, asset, {
+        ...running,
+        scheduled_time_s: measured,
+        time_running_s: measured,
+        good_count: Math.floor(measured / 45),
+        scrap_count: 0,
+        ideal_cycle_time: 45,
+      });
+      if (row.timestamp) emitted.push(t);
+    }
+  }
+  expect(emitted).toEqual([60, 136]);
+});
+
+test("retained conveyor state cannot satisfy the stop delay or prove continuity through a gap", () => {
+  const send = processor("stop-tracker");
+  const poll = (t: number, scheduled: number, state_label: string) =>
+    send(t * 1000, "conveyor-inspect", { ...running, scheduled_time_s: scheduled, state_label });
+  poll(0, 0, "running");
+  for (let t = 1; t <= 32; t++) expect(poll(t, 1, "starved")).toEqual({});
+  const open = poll(33, 33, "down_unplanned");
+  expect(open.status).toBe("open");
+  poll(34, 33, "down_unplanned");
+  poll(35, 33, "down_unplanned");
+  expect(poll(36, 36, "running")).toMatchObject({
+    status: "closed",
+    event_id: open.event_id,
+    duration_s: null,
+    reason: "unobserved:down_unplanned",
+  });
+  poll(37, 37, "down_unplanned");
+  poll(38, 37, "down_unplanned");
+  expect(poll(39, 39, "running")).toMatchObject({ status: "closed", duration_s: 2 });
+});
+
 test("the conveyor needs new clock progress after missing readings, counter reset and run rollover", () => {
   const health = processor("health-score");
   const poll = (t: number, scheduled: unknown, run = running) =>
