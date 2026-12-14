@@ -44,7 +44,7 @@ const demand = trend({
 const loadTones = [
   color.measure,
   color.compare,
-  "#7c9eff",
+  color.good,
   color.accent,
   "#b7c688",
   "#d6a587",
@@ -112,6 +112,9 @@ export const energy = dashboard(
         field(label, {
           color: tone(loadTones[index] ?? color.measure),
           "custom.fillOpacity": 0,
+          ...(asset === "robot-transfer"
+            ? { "custom.lineStyle": { fill: "dash", dash: [6, 4] } }
+            : {}),
           links: [viewLink("routes", { asset })],
         }),
       ),

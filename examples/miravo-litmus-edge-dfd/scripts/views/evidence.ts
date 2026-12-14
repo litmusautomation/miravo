@@ -194,6 +194,7 @@ function coverage(code: string, shade: string) {
     max: 1,
     color: tone(shade),
     "custom.drawStyle": "bars",
+    "custom.barAlignment": 1,
     "custom.fillOpacity": 75,
     "custom.lineWidth": 0,
     "custom.showPoints": "always",

@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { energy } from "./views/energy.ts";
-import { incidents } from "./views/evidence.ts";
+import { edge, incidents } from "./views/evidence.ts";
 import { executive } from "./views/executive.ts";
 import { floor, production } from "./views/production.ts";
 
@@ -78,6 +78,30 @@ test("each shift asks for possible event overlap from its own start but observes
       ]);
     }
   }
+});
+
+function trace(view: typeof production, title: string, series: string) {
+  for (const panel of view.model.panels) {
+    if (!("targets" in panel) || panel.title !== title) continue;
+    const field = panel.fieldConfig.overrides.find(({ matcher }) => matcher.options === series);
+    if (field) return new Map(field.properties.map(({ id, value }) => [id, value]));
+  }
+  throw new Error(`Missing ${title} / ${series} trace.`);
+}
+
+test("MQTT bars start at the reported bucket boundary, never in the previous gap", () => {
+  for (const code of ["CV01", "P01"]) {
+    const title = `MQTT / ${code} delivery coverage`;
+    const series = trace(edge, title, `${code} health proxy present`);
+    expect(series.get("custom.drawStyle")).toBe("bars");
+    expect(series.get("custom.barAlignment")).toBe(1);
+  }
+});
+
+test("finish machining and transfer demand remain distinguishable without color", () => {
+  const style = (code: string) =>
+    trace(energy, "Reported demand by load", code).get("custom.lineStyle") ?? { fill: "solid" };
+  expect(style("OP20")).not.toEqual(style("RB01"));
 });
 
 function energyPeriods(db: Database, title: string) {

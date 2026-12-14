@@ -1178,6 +1178,10 @@
                 "value": "bars"
               },
               {
+                "id": "custom.barAlignment",
+                "value": 1
+              },
+              {
                 "id": "custom.fillOpacity",
                 "value": 75
               },
@@ -1304,6 +1308,10 @@
               {
                 "id": "custom.drawStyle",
                 "value": "bars"
+              },
+              {
+                "id": "custom.barAlignment",
+                "value": 1
               },
               {
                 "id": "custom.fillOpacity",
