@@ -152,13 +152,41 @@ test.each([
   ["05", 380],
   ["10", 884],
 ] as const)(
-  "%s cannot certify cooling through a control flow gap",
+  "%s isolates incidental failures in both cooling arms but never certifies a flow gap",
   async (id, second) => {
-    const { subject, baseline, recording, checks } = await rehearse(id, "20261008");
-    expect(checks).toMatchObject({
-      verified: false,
-      unavailable: [`control: bad flow at second ${second}`],
-    });
+    const { subject, baseline, recording, checks, verified } = await rehearse(id, "20261008");
+    const original = await run(subject.seed, subject.mode, 2200);
+    const control = await run(subject.seed, "control", 2200);
+    expect(control.samples.slice(second - 1, second + 4).map((s) => s.readings.flow)).toEqual([
+      null,
+      null,
+      null,
+      null,
+      null,
+    ]);
+    expect(() => check(id, original, control, recording)).toThrow(
+      `control: bad flow at second ${second}`,
+    );
+    expect(verified).toBe(true);
+    expect(checks.lost).toBeLessThan(checks.warm);
+    expect(checks.warm).toBeLessThan(checks.restored);
+    expect(checks.restored).toBeLessThan(checks.stable);
+    expect(checks.stable).toBeLessThan(checks.output);
+    expect(checks.cleared).toBe(id === "05" ? 1150 : 1451);
+    expect(subject.digest).not.toBe(original.digest);
+    expect(baseline.digest).toBe(subject.digest);
+    for (const arm of [subject, baseline]) {
+      expect(arm.samples).toHaveLength(2200);
+      expect(
+        arm.samples.every((s) =>
+          [s.readings.flow, s.readings.sump, s.readings.packed].every(Number.isFinite),
+        ),
+      ).toBe(true);
+    }
+    baseline.samples[2199]?.bad.push("flow");
+    expect(() => check(id, subject, baseline, recording)).toThrow(
+      "control: bad flow at second 2200",
+    );
     const row = subject.samples[299];
     if (!row) throw new Error("Missing cooling sample.");
     row.readings.sump = Infinity;

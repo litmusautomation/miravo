@@ -153,7 +153,12 @@ export async function trials(args: string[]) {
   for (const trial of order) {
     const { id, mode, control, seconds } = trial;
     const caseSeed = (seed + cases.indexOf(trial)) >>> 0;
-    const options = mode === "bearing" ? bearingOptions : undefined;
+    const options =
+      mode === "bearing"
+        ? bearingOptions
+        : mode === "cooling" || mode === "repair"
+          ? { isolateFaults: true, isolatePumpFlowGaps: true }
+          : undefined;
     const baseline = await run(caseSeed, control, seconds, options);
     const subject = await run(caseSeed, mode, seconds, options);
     const stagger = id === "08" ? await run(caseSeed, "stagger", seconds) : undefined;

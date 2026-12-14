@@ -199,6 +199,9 @@ export function check(id: Case, r: Run, c: Run, recording: Recording, stagger?: 
     case "05":
     case "10": {
       for (const arm of [r, c]) requireSamples(arm, 1, 2200, ["flow", "sump", "packed"]);
+      const isolated = [r, c].every(
+        (arm) => arm.options?.isolateFaults && arm.options.isolatePumpFlowGaps,
+      );
       const lost = first(r, 250, (s) => s.readings.flow === 0);
       const warm = first(r, 250, (s) => s.inhibited);
       const restored = first(r, lost ?? Infinity, (s) => value(r, s.second, "flow") > 5);
@@ -216,7 +219,8 @@ export function check(id: Case, r: Run, c: Run, recording: Recording, stagger?: 
       )?.second;
       return {
         verified: Boolean(
-          lost &&
+          isolated &&
+            lost &&
             warm &&
             warm > lost &&
             restored &&
@@ -228,6 +232,7 @@ export function check(id: Case, r: Run, c: Run, recording: Recording, stagger?: 
             output &&
             !c.samples.some((s) => s.inhibited),
         ),
+        isolated,
         lost,
         cleared,
         warm,
@@ -235,9 +240,10 @@ export function check(id: Case, r: Run, c: Run, recording: Recording, stagger?: 
         stable,
         output,
         limit:
-          id === "10"
+          "Both arms isolate rate-only equipment faults and stochastic pump flow dropouts before startup. Conditional trips, sensor noise and quantization remain. Require continuous flow, sump and pack evidence for all 2200 seconds. " +
+          (id === "10"
             ? "Automatic phase-loss repair only. No operator approval, request or replay test."
-            : "Drive trip cleared in memory.",
+            : "Drive trip cleared in memory."),
       };
     }
     case "06": {
