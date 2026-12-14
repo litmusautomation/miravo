@@ -217,7 +217,7 @@ An identical retry returns `replay: true`. A conflicting reference or serial mea
 
 ### Verify dashboards and event delivery
 
-Start with the last hour. Under **Runs in range**, select a run ID to pin it instead of following **Latest run at range end**. Choose **Detroit shift**, **Equipment** and optionally **Exact serial**. Use **Detroit views** or panel links to carry the resolved run and range. A drill can change a filter. Check the destination equipment and serial. Selecting an incident source can also show overlapping stops at affected stations. Clear the serial and restore **All equipment** before switching investigations. Line totals stay line-wide.
+Start with the last hour. Under **Runs in range**, select a run ID to pin it instead of following **Latest run at range end**. Choose **Detroit shift**, **Equipment** and optionally **Exact serial**. From **Plant Overview**, follow dashboard links such as **Production** or **Maintenance** to keep the resolved run and time range. Panel links also carry this context. A drill can change a filter. Check the destination equipment and serial. Selecting an incident source can also show overlapping stops at affected stations. Clear the serial and restore **All equipment** before switching investigations. Line totals stay line-wide.
 
 | Dashboard | What to check next |
 | --- | --- |
@@ -366,7 +366,11 @@ done
 
 ### Export read-only evidence
 
-Use the example directory and dependencies from [startup](#start-a-fresh-project). Choose a completed UTC interval of at most 15 minutes inside one unambiguous `RUN_UUID`. Set `FROM_UTC` and `TO_UTC` as above, with at most millisecond precision. Export covers the whole plant regardless of dashboard filters. Choose **one** block. Both use `acme_reader` and one read-only, repeatable-read snapshot for the pair.
+Use the example directory and dependencies from [startup](#start-a-fresh-project). Choose a completed UTC interval of at most 15 minutes inside one unambiguous `RUN_UUID`. Set `FROM_UTC` and `TO_UTC` as above, with at most millisecond precision.
+
+The [exporter](./scripts/evidence-bundle.ts) uses a fixed subset independent of dashboard filters. Both files include nine sensor series from OP10, the compressor and the chiller, plus station receipts, quality audits and power readings. Signals outside that subset, such as press oil temperature, are omitted by design. Their absence does not indicate a delivery failure.
+
+Choose **one** block. Both use `acme_reader` and one read-only, repeatable-read snapshot for the pair.
 
 **Bundled:** on the local Docker host, bundle dependencies including `zod`. Check the standalone entry point prints usage. Run it on this project's operations network without publishing PostgreSQL or mounting the checkout:
 
