@@ -14,11 +14,9 @@ datasources:
       timeInterval: 10s
     secureJsonData:
       password: $LE_TSDB_PASSWORD
-    isDefault: true
     editable: false
 
-  # Plant event store: downtime and root-cause events written by the Litmus Edge
-  # Integration PostgreSQL connector.
+  # Shared read-only views of Edge observations and business records.
   - name: Plant Events
     type: grafana-postgresql-datasource
     uid: plant-events
@@ -30,6 +28,10 @@ datasources:
       sslmode: disable
       postgresVersion: 1600
       timescaledb: false
+      maxOpenConns: 12
+      maxIdleConns: 4
+      maxIdleConnsAuto: false
     secureJsonData:
       password: $POSTGRES_READER_PASSWORD
+    isDefault: true
     editable: false

@@ -1,902 +1,1422 @@
 {
-  "id": null,
   "uid": "acme-overview",
   "title": "Plant Overview",
-  "tags": ["acme"],
-  "editable": false,
-  "timezone": "browser",
-  "refresh": "10s",
+  "description": "AcmePrecision Detroit simulation. Check good output, then separate physical constraints from missing observations.",
+  "tags": ["acme", "detroit-simulation"],
+  "timezone": "utc",
   "schemaVersion": 39,
   "version": 1,
+  "editable": false,
+  "graphTooltip": 1,
+  "hideControls": false,
+  "refresh": "30s",
   "time": {
     "from": "now-1h",
     "to": "now"
   },
-  "graphTooltip": 1,
-  "style": "dark",
-  "liveNow": false,
-  "annotations": {
+  "timepicker": {
+    "refresh_intervals": ["30s", "1m", "5m", "15m"]
+  },
+  "templating": {
     "list": [
       {
-        "builtIn": 1,
-        "datasource": {
-          "type": "grafana",
-          "uid": "-- Grafana --"
-        },
-        "enable": true,
-        "hide": true,
-        "iconColor": "rgba(0, 211, 255, 1)",
-        "name": "Annotations & Alerts",
-        "type": "dashboard"
-      },
-      {
+        "name": "run",
+        "label": "Run",
+        "type": "query",
         "datasource": {
           "type": "grafana-postgresql-datasource",
           "uid": "plant-events"
         },
-        "enable": true,
-        "name": "Air incidents",
-        "iconColor": "red",
-        "target": {
-          "refId": "Anno",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT started_at AS time, COALESCE(ended_at, now()) AS \"timeEnd\", summary AS text, 'air-incident' AS tags FROM correlations WHERE $__timeFilter(started_at)"
-        }
+        "definition": "SELECT label AS __text, id AS __value FROM (\n  SELECT 'Latest run at range end' AS label, '@latest' AS id, NULL::timestamptz AS started_at\n  UNION ALL\n  (SELECT left(run_id, 8) || ' · ' || to_char(started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') || ' UTC',\n          run_id, started_at FROM public.ops_runs WHERE run_id IS NOT NULL ORDER BY started_at DESC LIMIT 200)\n) AS runs ORDER BY started_at DESC NULLS FIRST",
+        "query": "SELECT label AS __text, id AS __value FROM (\n  SELECT 'Latest run at range end' AS label, '@latest' AS id, NULL::timestamptz AS started_at\n  UNION ALL\n  (SELECT left(run_id, 8) || ' · ' || to_char(started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') || ' UTC',\n          run_id, started_at FROM public.ops_runs WHERE run_id IS NOT NULL ORDER BY started_at DESC LIMIT 200)\n) AS runs ORDER BY started_at DESC NULLS FIRST",
+        "refresh": 1,
+        "options": [],
+        "current": {
+          "text": "Latest run at range end",
+          "value": "@latest",
+          "selected": true
+        },
+        "skipUrlSync": false
+      },
+      {
+        "name": "resolved_run",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "plant-events"
+        },
+        "definition": "SELECT coalesce((SELECT run_id FROM public.ops_runs WHERE started_at < least($__timeTo()::timestamptz, now())\n    AND (${run:sqlstring} = '@latest' OR run_id = ${run:sqlstring}) ORDER BY started_at DESC LIMIT 1), '@none') AS __value",
+        "query": "SELECT coalesce((SELECT run_id FROM public.ops_runs WHERE started_at < least($__timeTo()::timestamptz, now())\n    AND (${run:sqlstring} = '@latest' OR run_id = ${run:sqlstring}) ORDER BY started_at DESC LIMIT 1), '@none') AS __value",
+        "refresh": 2,
+        "hide": 2,
+        "options": [],
+        "current": {
+          "text": "No matching run",
+          "value": "@none",
+          "selected": true
+        },
+        "skipUrlSync": true
+      },
+      {
+        "name": "shift",
+        "label": "Detroit shift",
+        "type": "custom",
+        "query": "All,Day,Afternoon,Night",
+        "options": [
+          {
+            "text": "All",
+            "value": "All",
+            "selected": true
+          },
+          {
+            "text": "Day",
+            "value": "Day",
+            "selected": false
+          },
+          {
+            "text": "Afternoon",
+            "value": "Afternoon",
+            "selected": false
+          },
+          {
+            "text": "Night",
+            "value": "Night",
+            "selected": false
+          }
+        ],
+        "current": {
+          "text": "All",
+          "value": "All",
+          "selected": true
+        },
+        "skipUrlSync": false
+      },
+      {
+        "name": "asset",
+        "label": "Equipment",
+        "type": "custom",
+        "query": "All equipment : *,DET-L01-OP10 · Rough machining center : cnc-op10,DET-L01-OP20 · Finish machining center : cnc-op20,DET-L01-RB01 · Transfer robot : robot-transfer,DET-L01-OP40 · Assembly press : press-op40,DET-L01-CV01 · Inspection conveyor : conveyor-inspect,DET-L01-RB02 · Packing robot : robot-pack,DET-UTL-AC01 · Shop air compressor : compressor-001,DET-UTL-CH01 · Process chiller : chiller-001,DET-UTL-P01 · Coolant pump : pump-coolant,DET-UTL-VFD01 · Coolant pump drive : vfd-001,DET-UTL-G01 · Standby generator : genset-001",
+        "options": [
+          {
+            "text": "All equipment",
+            "value": "*",
+            "selected": true
+          },
+          {
+            "text": "DET-L01-OP10 · Rough machining center",
+            "value": "cnc-op10",
+            "selected": false
+          },
+          {
+            "text": "DET-L01-OP20 · Finish machining center",
+            "value": "cnc-op20",
+            "selected": false
+          },
+          {
+            "text": "DET-L01-RB01 · Transfer robot",
+            "value": "robot-transfer",
+            "selected": false
+          },
+          {
+            "text": "DET-L01-OP40 · Assembly press",
+            "value": "press-op40",
+            "selected": false
+          },
+          {
+            "text": "DET-L01-CV01 · Inspection conveyor",
+            "value": "conveyor-inspect",
+            "selected": false
+          },
+          {
+            "text": "DET-L01-RB02 · Packing robot",
+            "value": "robot-pack",
+            "selected": false
+          },
+          {
+            "text": "DET-UTL-AC01 · Shop air compressor",
+            "value": "compressor-001",
+            "selected": false
+          },
+          {
+            "text": "DET-UTL-CH01 · Process chiller",
+            "value": "chiller-001",
+            "selected": false
+          },
+          {
+            "text": "DET-UTL-P01 · Coolant pump",
+            "value": "pump-coolant",
+            "selected": false
+          },
+          {
+            "text": "DET-UTL-VFD01 · Coolant pump drive",
+            "value": "vfd-001",
+            "selected": false
+          },
+          {
+            "text": "DET-UTL-G01 · Standby generator",
+            "value": "genset-001",
+            "selected": false
+          }
+        ],
+        "current": {
+          "text": "All equipment",
+          "value": "*",
+          "selected": true
+        },
+        "skipUrlSync": false
+      },
+      {
+        "name": "serial",
+        "label": "Exact serial",
+        "type": "textbox",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": "",
+          "selected": true
+        },
+        "skipUrlSync": false
       }
     ]
   },
-  "templating": {
-    "list": []
-  },
   "links": [
     {
-      "title": "AcmePrecision dashboards",
+      "title": "Detroit views",
       "type": "dashboards",
-      "tags": ["acme"],
-      "asDropdown": false,
-      "includeVars": false,
+      "tags": ["detroit-simulation"],
+      "asDropdown": true,
+      "includeVars": true,
       "keepTime": true,
-      "icon": "external link",
       "targetBlank": false,
-      "url": "",
-      "tooltip": ""
+      "icon": "dashboard",
+      "url": ""
     }
   ],
   "panels": [
     {
       "id": 1,
-      "type": "stat",
-      "title": "Line OEE",
-      "description": "Litmus Edge Analytics: rolling 60-min OEE from station counters (ISO 22400): availability x performance x quality.",
-      "datasource": {
-        "type": "influxdb",
-        "uid": "le-tsdb"
-      },
+      "type": "text",
+      "transparent": true,
       "gridPos": {
         "x": 0,
         "y": 0,
-        "w": 3,
-        "h": 4
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "influxdb",
-            "uid": "le-tsdb"
-          },
-          "rawQuery": true,
-          "resultFormat": "time_series",
-          "query": "SELECT last(\"line_oee\") FROM \"kpi_line1_oee\" WHERE $timeFilter"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percentunit",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "red",
-                "value": null
-              },
-              {
-                "color": "#E0B04A",
-                "value": 0.6
-              },
-              {
-                "color": "green",
-                "value": 0.75
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          },
-          "decimals": 1
-        },
-        "overrides": []
+        "w": 24,
+        "h": 3
       },
       "options": {
-        "reduceOptions": {
-          "calcs": ["lastNotNull"],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "area",
-        "textMode": "value",
-        "justifyMode": "auto",
-        "orientation": "auto"
-      },
-      "transformations": [
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^.*\\.([^.]+)$",
-            "renamePattern": "$1"
-          }
-        }
-      ]
+        "mode": "markdown",
+        "content": "#### AcmePrecision Detroit / Floor\n\n**Simulation · Line 01** · UTC timestamps · Detroit shifts"
+      }
     },
     {
       "id": 2,
-      "type": "stat",
-      "title": "Parts/h",
-      "description": "Litmus Edge Analytics: good parts per hour over the rolling 60-min window, counted at the end of Line-1.",
-      "datasource": {
-        "type": "influxdb",
-        "uid": "le-tsdb"
-      },
       "gridPos": {
-        "x": 3,
-        "y": 0,
-        "w": 3,
+        "x": 0,
+        "y": 3,
+        "w": 14,
         "h": 4
       },
+      "title": "Line 01 / period output",
+      "description": "Line totals for the selected run, range and shift. Good packs are verified terminal dispositions; plan is the accepted-order target. Overall equipment effectiveness (OEE) is availability × performance × quality. A dash means unknown.",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "plant-events"
+      },
+      "links": [
+        {
+          "title": "Production",
+          "url": "/d/acme-line/line-1-oee-downtime?from=${__from}&to=${__to}&var-run=${run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}"
+        },
+        {
+          "title": "Quality",
+          "url": "/d/acme-quality/quality-genealogy?from=${__from}&to=${__to}&var-run=${run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}"
+        }
+      ],
+      "maxDataPoints": 241,
+      "interval": "1s",
       "targets": [
         {
           "refId": "A",
           "datasource": {
-            "type": "influxdb",
-            "uid": "le-tsdb"
+            "type": "grafana-postgresql-datasource",
+            "uid": "plant-events"
           },
+          "editorMode": "code",
+          "format": "table",
           "rawQuery": true,
-          "resultFormat": "time_series",
-          "query": "SELECT last(\"parts_per_hour\") FROM \"kpi_line1_oee\" WHERE $timeFilter"
+          "rawSql": "WITH input AS (\n  SELECT ${run:sqlstring} AS pick, ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE (i.pick = '@latest' AND i.resolved = coalesce((SELECT run_id FROM public.ops_runs WHERE started_at < least(i.to_at, now())\n    AND (i.pick = '@latest' OR run_id = i.pick) ORDER BY started_at DESC LIMIT 1), '@none')\n      OR i.pick = i.resolved)\n    AND greatest(i.from_at, r.started_at) < least(i.to_at, r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\nSELECT p.good AS \"Good packs\", p.target_parts AS \"Plan\", p.oee AS \"OEE\"\nFROM selected s CROSS JOIN LATERAL public.ops_period(s.run_id, s.lo, s.hi, s.shift) p"
         }
       ],
+      "options": {
+        "reduceOptions": {
+          "calcs": ["last"],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "auto",
+        "wideLayout": false,
+        "text": {
+          "titleSize": 14,
+          "valueSize": 22
+        }
+      },
       "fieldConfig": {
         "defaults": {
-          "unit": "none",
+          "noValue": "—",
+          "color": {
+            "mode": "thresholds"
+          },
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "red",
+                "color": "#3fbcf0",
                 "value": null
-              },
-              {
-                "color": "#E0B04A",
-                "value": 30
-              },
-              {
-                "color": "green",
-                "value": 45
               }
             ]
           },
-          "color": {
-            "mode": "thresholds"
+          "custom": {}
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Good packs"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix: pcs"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#49a46e"
+                }
+              }
+            ]
           },
-          "decimals": 1
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": ["lastNotNull"],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "area",
-        "textMode": "value",
-        "justifyMode": "auto",
-        "orientation": "auto"
-      },
-      "transformations": [
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^.*\\.([^.]+)$",
-            "renamePattern": "$1"
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Plan"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix: pcs"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#a6aab0"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "OEE"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
           }
-        }
-      ]
+        ]
+      }
     },
     {
       "id": 3,
-      "type": "stat",
-      "title": "Demand",
-      "description": "Litmus Edge Analytics: instantaneous plant electrical demand, sum of all metered assets (production + utilities).",
-      "datasource": {
-        "type": "influxdb",
-        "uid": "le-tsdb"
-      },
       "gridPos": {
-        "x": 6,
-        "y": 0,
-        "w": 3,
+        "x": 14,
+        "y": 3,
+        "w": 10,
         "h": 4
       },
+      "title": "Evidence at range end",
+      "description": "Age in seconds of the newest line observation at the selected end. One recent observation does not establish coverage for every device. See Edge operations for route-level evidence.",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "plant-events"
+      },
+      "links": [
+        {
+          "title": "Edge operations",
+          "url": "/d/acme-edge/edge-operations?from=${__from}&to=${__to}&var-run=${run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}"
+        }
+      ],
+      "maxDataPoints": 241,
+      "interval": "1s",
       "targets": [
         {
           "refId": "A",
           "datasource": {
-            "type": "influxdb",
-            "uid": "le-tsdb"
+            "type": "grafana-postgresql-datasource",
+            "uid": "plant-events"
           },
+          "editorMode": "code",
+          "format": "table",
           "rawQuery": true,
-          "resultFormat": "time_series",
-          "query": "SELECT last(\"kw_plant\") FROM \"kpi_energy\" WHERE $timeFilter"
+          "rawSql": "WITH input AS (\n  SELECT ${run:sqlstring} AS pick, ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE (i.pick = '@latest' AND i.resolved = coalesce((SELECT run_id FROM public.ops_runs WHERE started_at < least(i.to_at, now())\n    AND (i.pick = '@latest' OR run_id = i.pick) ORDER BY started_at DESC LIMIT 1), '@none')\n      OR i.pick = i.resolved)\n    AND greatest(i.from_at, r.started_at) < least(i.to_at, r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\nSELECT extract(epoch FROM s.hi - p.last_seen)::double precision AS \"Age (s)\",\n       CASE WHEN s.run_id IS NULL THEN 'No run in range' ELSE p.state END AS \"Coverage\"\nFROM input i LEFT JOIN selected s ON true\nLEFT JOIN LATERAL public.ops_period(s.run_id, s.lo, s.hi, s.shift) p ON true"
         }
       ],
+      "options": {
+        "reduceOptions": {
+          "calcs": ["last"],
+          "fields": "/^(Age \\(s\\)|Coverage)$/",
+          "values": false
+        },
+        "orientation": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "auto",
+        "wideLayout": false,
+        "text": {
+          "titleSize": 14,
+          "valueSize": 22
+        }
+      },
       "fieldConfig": {
         "defaults": {
-          "unit": "kwatt",
+          "noValue": "—",
+          "color": {
+            "mode": "thresholds"
+          },
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "#5794F2",
+                "color": "#3fbcf0",
                 "value": null
               }
             ]
           },
-          "color": {
-            "mode": "thresholds"
+          "custom": {}
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Age (s)"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
           },
-          "decimals": 1
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": ["lastNotNull"],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "area",
-        "textMode": "value",
-        "justifyMode": "auto",
-        "orientation": "auto"
-      },
-      "transformations": [
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^.*\\.([^.]+)$",
-            "renamePattern": "$1"
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Coverage"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "running": {
+                        "text": "Running",
+                        "color": "#49a46e",
+                        "index": 0
+                      },
+                      "fresh": {
+                        "text": "Recent delivery",
+                        "color": "#49a46e",
+                        "index": 1
+                      },
+                      "recent": {
+                        "text": "Recent delivery",
+                        "color": "#49a46e",
+                        "index": 2
+                      },
+                      "stale": {
+                        "text": "Stale",
+                        "color": "#f0a646",
+                        "index": 3
+                      },
+                      "warming": {
+                        "text": "Warming up",
+                        "color": "#f0a646",
+                        "index": 4
+                      },
+                      "warming up": {
+                        "text": "Warming up",
+                        "color": "#f0a646",
+                        "index": 5
+                      },
+                      "partial": {
+                        "text": "Partial",
+                        "color": "#f0a646",
+                        "index": 6
+                      },
+                      "bad": {
+                        "text": "Bad quality",
+                        "color": "#fa676e",
+                        "index": 7
+                      },
+                      "missing": {
+                        "text": "Missing",
+                        "color": "#9a9fa3",
+                        "index": 8
+                      },
+                      "No run in range": {
+                        "text": "No run in range",
+                        "color": "#9a9fa3",
+                        "index": 9
+                      },
+                      "unknown": {
+                        "text": "Unknown",
+                        "color": "#9a9fa3",
+                        "index": 10
+                      },
+                      "down_unplanned": {
+                        "text": "Unplanned stop",
+                        "color": "#fa676e",
+                        "index": 11
+                      },
+                      "down_planned": {
+                        "text": "Planned stop",
+                        "color": "#3fbcf0",
+                        "index": 12
+                      },
+                      "starved": {
+                        "text": "Starved",
+                        "color": "#f0a646",
+                        "index": 13
+                      },
+                      "blocked": {
+                        "text": "Blocked",
+                        "color": "#f0a646",
+                        "index": 14
+                      },
+                      "idle": {
+                        "text": "Idle",
+                        "color": "#9a9fa3",
+                        "index": 15
+                      },
+                      "open": {
+                        "text": "Open",
+                        "color": "#f0a646",
+                        "index": 16
+                      },
+                      "closed": {
+                        "text": "Closed",
+                        "color": "#49a46e",
+                        "index": 17
+                      },
+                      "proposed": {
+                        "text": "Proposed",
+                        "color": "#f0a646",
+                        "index": 18
+                      },
+                      "complete": {
+                        "text": "Complete",
+                        "color": "#49a46e",
+                        "index": 19
+                      },
+                      "observed": {
+                        "text": "Observed",
+                        "color": "#49a46e",
+                        "index": 20
+                      },
+                      "receipt_seen": {
+                        "text": "Recent receipt",
+                        "color": "#49a46e",
+                        "index": 21
+                      },
+                      "estimated_power": {
+                        "text": "Current-based estimate",
+                        "color": "#f0a646",
+                        "index": 22
+                      },
+                      "awaiting order": {
+                        "text": "Awaiting order",
+                        "color": "#f0a646",
+                        "index": 23
+                      },
+                      "planned break": {
+                        "text": "Planned break",
+                        "color": "#3fbcf0",
+                        "index": 24
+                      },
+                      "above ideal rate": {
+                        "text": "Above ideal rate",
+                        "color": "#f0a646",
+                        "index": 25
+                      },
+                      "incomplete": {
+                        "text": "Incomplete",
+                        "color": "#f0a646",
+                        "index": 26
+                      },
+                      "interrupted": {
+                        "text": "Interrupted",
+                        "color": "#f0a646",
+                        "index": 27
+                      },
+                      "gap": {
+                        "text": "Evidence gap",
+                        "color": "#f0a646",
+                        "index": 28
+                      },
+                      "unresolved": {
+                        "text": "Unresolved",
+                        "color": "#f0a646",
+                        "index": 29
+                      },
+                      "good": {
+                        "text": "Good",
+                        "color": "#49a46e",
+                        "index": 30
+                      },
+                      "shipped": {
+                        "text": "Shipped",
+                        "color": "#49a46e",
+                        "index": 31
+                      },
+                      "scrap": {
+                        "text": "Scrap",
+                        "color": "#fa676e",
+                        "index": 32
+                      },
+                      "recheck": {
+                        "text": "Recheck",
+                        "color": "#f0a646",
+                        "index": 33
+                      },
+                      "reject": {
+                        "text": "Reject",
+                        "color": "#fa676e",
+                        "index": 34
+                      },
+                      "accept": {
+                        "text": "Accept",
+                        "color": "#49a46e",
+                        "index": 35
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
           }
-        }
-      ]
+        ]
+      }
     },
     {
       "id": 4,
-      "type": "stat",
-      "title": "kWh / part",
-      "description": "Litmus Edge Analytics: plant energy over the rolling window divided by good parts produced.",
-      "datasource": {
-        "type": "influxdb",
-        "uid": "le-tsdb"
-      },
       "gridPos": {
-        "x": 9,
-        "y": 0,
-        "w": 3,
-        "h": 4
+        "x": 0,
+        "y": 7,
+        "w": 16,
+        "h": 9
       },
+      "title": "Line 01 / station evidence",
+      "description": "In process order. A current stop category needs an open physical event and recent SQL delivery. A recent receipt means a piece was recorded within two minutes of the range end; it does not certify that the station is still running. Missing delivery leaves state unknown.",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "plant-events"
+      },
+      "links": [
+        {
+          "title": "Production",
+          "url": "/d/acme-line/line-1-oee-downtime?from=${__from}&to=${__to}&var-run=${run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}"
+        },
+        {
+          "title": "Edge operations",
+          "url": "/d/acme-edge/edge-operations?from=${__from}&to=${__to}&var-run=${run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}"
+        }
+      ],
+      "maxDataPoints": 241,
+      "interval": "1s",
       "targets": [
         {
           "refId": "A",
           "datasource": {
-            "type": "influxdb",
-            "uid": "le-tsdb"
+            "type": "grafana-postgresql-datasource",
+            "uid": "plant-events"
           },
+          "editorMode": "code",
+          "format": "table",
           "rawQuery": true,
-          "resultFormat": "time_series",
-          "query": "SELECT last(\"kwh_per_good_part\") FROM \"kpi_energy\" WHERE $timeFilter"
+          "rawSql": "WITH input AS (\n  SELECT ${run:sqlstring} AS pick, ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE (i.pick = '@latest' AND i.resolved = coalesce((SELECT run_id FROM public.ops_runs WHERE started_at < least(i.to_at, now())\n    AND (i.pick = '@latest' OR run_id = i.pick) ORDER BY started_at DESC LIMIT 1), '@none')\n      OR i.pick = i.resolved)\n    AND greatest(i.from_at, r.started_at) < least(i.to_at, r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\n, routes AS MATERIALIZED (\n  SELECT r.*, e.name, e.position FROM selected s\n  CROSS JOIN LATERAL public.ops_routes(s.run_id, s.lo, s.hi, s.shift) r\n  JOIN equipment e ON e.asset = r.asset\n  WHERE s.asset = '*' OR r.asset = s.asset\n), stops AS MATERIALIZED (\n  SELECT d.*, e.tag, e.name, greatest(d.clipped_start, w.starts_at) AS span_start,\n         CASE WHEN d.clipped_end IS NOT NULL THEN least(d.clipped_end, w.ends_at) END AS span_end,\n         w.ends_at AS window_end\n  FROM selected s CROSS JOIN LATERAL public.ops_downtime(s.run_id, s.lo, s.hi) d\n  LEFT JOIN equipment e ON e.asset = d.station\n  JOIN windows w ON d.clipped_start < w.ends_at AND (d.clipped_end IS NULL OR d.clipped_end > w.starts_at)\n  WHERE (s.asset = '*' OR d.station = s.asset)\n)\nSELECT replace(r.display_tag, 'DET-L01-', '') AS \"Station\",\n  CASE WHEN coalesce(r.quality, 'unknown') NOT IN ('fresh', 'recent') THEN 'unknown'\n       WHEN d.category IS NOT NULL THEN d.category WHEN seen.at IS NOT NULL THEN 'receipt_seen'\n       ELSE 'unknown' END AS \"State\",\n  r.quality AS \"Delivery\", concat_ws(' · ', r.display_tag, r.name) AS \"Equipment\",\n  r.age_s AS \"Age\", seen.at AS \"Last receipt\", r.asset AS \"Asset ID\"\nFROM routes r CROSS JOIN selected s\nLEFT JOIN LATERAL (\n  SELECT st.category FROM stops st\n  WHERE st.station = r.asset AND st.status = 'open' AND st.window_end = s.hi\n  ORDER BY (st.category = 'down_unplanned') DESC, st.started_at DESC LIMIT 1\n) d ON true\nLEFT JOIN LATERAL (\n  SELECT max(p.occurred_at) AS at FROM public.ops_parts p JOIN windows w ON w.ends_at = s.hi\n  WHERE p.run_id = s.run_id AND p.station = r.asset\n    AND p.occurred_at >= greatest(w.starts_at, s.hi - interval '2 minutes') AND p.occurred_at < s.hi\n) seen ON true\nWHERE r.position <= 6 ORDER BY r.position"
         }
       ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "enablePagination": true
+      },
       "fieldConfig": {
         "defaults": {
-          "unit": "none",
+          "noValue": "—",
+          "color": {
+            "mode": "thresholds"
+          },
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
+                "color": "#3fbcf0",
                 "value": null
-              },
-              {
-                "color": "#E0B04A",
-                "value": 0.5
-              },
-              {
-                "color": "red",
-                "value": 1
               }
             ]
           },
-          "color": {
-            "mode": "thresholds"
-          },
-          "decimals": 2
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": ["lastNotNull"],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "area",
-        "textMode": "value",
-        "justifyMode": "auto",
-        "orientation": "auto"
-      },
-      "transformations": [
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^.*\\.([^.]+)$",
-            "renamePattern": "$1"
+          "custom": {
+            "minWidth": 105,
+            "align": "auto"
           }
-        }
-      ]
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Station"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 70
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Edge operations",
+                    "url": "/d/acme-edge/edge-operations?from=${__from}&to=${__to}&var-run=${run:percentencode}&var-shift=${shift:percentencode}&var-asset=${__data.fields[\"Asset ID\"]:percentencode}&var-serial=${serial:percentencode}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "State"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "running": {
+                        "text": "Running",
+                        "color": "#49a46e",
+                        "index": 0
+                      },
+                      "fresh": {
+                        "text": "Recent delivery",
+                        "color": "#49a46e",
+                        "index": 1
+                      },
+                      "recent": {
+                        "text": "Recent delivery",
+                        "color": "#49a46e",
+                        "index": 2
+                      },
+                      "stale": {
+                        "text": "Stale",
+                        "color": "#f0a646",
+                        "index": 3
+                      },
+                      "warming": {
+                        "text": "Warming up",
+                        "color": "#f0a646",
+                        "index": 4
+                      },
+                      "warming up": {
+                        "text": "Warming up",
+                        "color": "#f0a646",
+                        "index": 5
+                      },
+                      "partial": {
+                        "text": "Partial",
+                        "color": "#f0a646",
+                        "index": 6
+                      },
+                      "bad": {
+                        "text": "Bad quality",
+                        "color": "#fa676e",
+                        "index": 7
+                      },
+                      "missing": {
+                        "text": "Missing",
+                        "color": "#9a9fa3",
+                        "index": 8
+                      },
+                      "No run in range": {
+                        "text": "No run in range",
+                        "color": "#9a9fa3",
+                        "index": 9
+                      },
+                      "unknown": {
+                        "text": "Unknown",
+                        "color": "#9a9fa3",
+                        "index": 10
+                      },
+                      "down_unplanned": {
+                        "text": "Unplanned stop",
+                        "color": "#fa676e",
+                        "index": 11
+                      },
+                      "down_planned": {
+                        "text": "Planned stop",
+                        "color": "#3fbcf0",
+                        "index": 12
+                      },
+                      "starved": {
+                        "text": "Starved",
+                        "color": "#f0a646",
+                        "index": 13
+                      },
+                      "blocked": {
+                        "text": "Blocked",
+                        "color": "#f0a646",
+                        "index": 14
+                      },
+                      "idle": {
+                        "text": "Idle",
+                        "color": "#9a9fa3",
+                        "index": 15
+                      },
+                      "open": {
+                        "text": "Open",
+                        "color": "#f0a646",
+                        "index": 16
+                      },
+                      "closed": {
+                        "text": "Closed",
+                        "color": "#49a46e",
+                        "index": 17
+                      },
+                      "proposed": {
+                        "text": "Proposed",
+                        "color": "#f0a646",
+                        "index": 18
+                      },
+                      "complete": {
+                        "text": "Complete",
+                        "color": "#49a46e",
+                        "index": 19
+                      },
+                      "observed": {
+                        "text": "Observed",
+                        "color": "#49a46e",
+                        "index": 20
+                      },
+                      "receipt_seen": {
+                        "text": "Recent receipt",
+                        "color": "#49a46e",
+                        "index": 21
+                      },
+                      "estimated_power": {
+                        "text": "Current-based estimate",
+                        "color": "#f0a646",
+                        "index": 22
+                      },
+                      "awaiting order": {
+                        "text": "Awaiting order",
+                        "color": "#f0a646",
+                        "index": 23
+                      },
+                      "planned break": {
+                        "text": "Planned break",
+                        "color": "#3fbcf0",
+                        "index": 24
+                      },
+                      "above ideal rate": {
+                        "text": "Above ideal rate",
+                        "color": "#f0a646",
+                        "index": 25
+                      },
+                      "incomplete": {
+                        "text": "Incomplete",
+                        "color": "#f0a646",
+                        "index": 26
+                      },
+                      "interrupted": {
+                        "text": "Interrupted",
+                        "color": "#f0a646",
+                        "index": 27
+                      },
+                      "gap": {
+                        "text": "Evidence gap",
+                        "color": "#f0a646",
+                        "index": 28
+                      },
+                      "unresolved": {
+                        "text": "Unresolved",
+                        "color": "#f0a646",
+                        "index": 29
+                      },
+                      "good": {
+                        "text": "Good",
+                        "color": "#49a46e",
+                        "index": 30
+                      },
+                      "shipped": {
+                        "text": "Shipped",
+                        "color": "#49a46e",
+                        "index": 31
+                      },
+                      "scrap": {
+                        "text": "Scrap",
+                        "color": "#fa676e",
+                        "index": 32
+                      },
+                      "recheck": {
+                        "text": "Recheck",
+                        "color": "#f0a646",
+                        "index": 33
+                      },
+                      "reject": {
+                        "text": "Reject",
+                        "color": "#fa676e",
+                        "index": 34
+                      },
+                      "accept": {
+                        "text": "Accept",
+                        "color": "#49a46e",
+                        "index": 35
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "custom.width",
+                "value": 136
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Delivery"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "running": {
+                        "text": "Running",
+                        "color": "#49a46e",
+                        "index": 0
+                      },
+                      "fresh": {
+                        "text": "Recent delivery",
+                        "color": "#49a46e",
+                        "index": 1
+                      },
+                      "recent": {
+                        "text": "Recent delivery",
+                        "color": "#49a46e",
+                        "index": 2
+                      },
+                      "stale": {
+                        "text": "Stale",
+                        "color": "#f0a646",
+                        "index": 3
+                      },
+                      "warming": {
+                        "text": "Warming up",
+                        "color": "#f0a646",
+                        "index": 4
+                      },
+                      "warming up": {
+                        "text": "Warming up",
+                        "color": "#f0a646",
+                        "index": 5
+                      },
+                      "partial": {
+                        "text": "Partial",
+                        "color": "#f0a646",
+                        "index": 6
+                      },
+                      "bad": {
+                        "text": "Bad quality",
+                        "color": "#fa676e",
+                        "index": 7
+                      },
+                      "missing": {
+                        "text": "Missing",
+                        "color": "#9a9fa3",
+                        "index": 8
+                      },
+                      "No run in range": {
+                        "text": "No run in range",
+                        "color": "#9a9fa3",
+                        "index": 9
+                      },
+                      "unknown": {
+                        "text": "Unknown",
+                        "color": "#9a9fa3",
+                        "index": 10
+                      },
+                      "down_unplanned": {
+                        "text": "Unplanned stop",
+                        "color": "#fa676e",
+                        "index": 11
+                      },
+                      "down_planned": {
+                        "text": "Planned stop",
+                        "color": "#3fbcf0",
+                        "index": 12
+                      },
+                      "starved": {
+                        "text": "Starved",
+                        "color": "#f0a646",
+                        "index": 13
+                      },
+                      "blocked": {
+                        "text": "Blocked",
+                        "color": "#f0a646",
+                        "index": 14
+                      },
+                      "idle": {
+                        "text": "Idle",
+                        "color": "#9a9fa3",
+                        "index": 15
+                      },
+                      "open": {
+                        "text": "Open",
+                        "color": "#f0a646",
+                        "index": 16
+                      },
+                      "closed": {
+                        "text": "Closed",
+                        "color": "#49a46e",
+                        "index": 17
+                      },
+                      "proposed": {
+                        "text": "Proposed",
+                        "color": "#f0a646",
+                        "index": 18
+                      },
+                      "complete": {
+                        "text": "Complete",
+                        "color": "#49a46e",
+                        "index": 19
+                      },
+                      "observed": {
+                        "text": "Observed",
+                        "color": "#49a46e",
+                        "index": 20
+                      },
+                      "receipt_seen": {
+                        "text": "Recent receipt",
+                        "color": "#49a46e",
+                        "index": 21
+                      },
+                      "estimated_power": {
+                        "text": "Current-based estimate",
+                        "color": "#f0a646",
+                        "index": 22
+                      },
+                      "awaiting order": {
+                        "text": "Awaiting order",
+                        "color": "#f0a646",
+                        "index": 23
+                      },
+                      "planned break": {
+                        "text": "Planned break",
+                        "color": "#3fbcf0",
+                        "index": 24
+                      },
+                      "above ideal rate": {
+                        "text": "Above ideal rate",
+                        "color": "#f0a646",
+                        "index": 25
+                      },
+                      "incomplete": {
+                        "text": "Incomplete",
+                        "color": "#f0a646",
+                        "index": 26
+                      },
+                      "interrupted": {
+                        "text": "Interrupted",
+                        "color": "#f0a646",
+                        "index": 27
+                      },
+                      "gap": {
+                        "text": "Evidence gap",
+                        "color": "#f0a646",
+                        "index": 28
+                      },
+                      "unresolved": {
+                        "text": "Unresolved",
+                        "color": "#f0a646",
+                        "index": 29
+                      },
+                      "good": {
+                        "text": "Good",
+                        "color": "#49a46e",
+                        "index": 30
+                      },
+                      "shipped": {
+                        "text": "Shipped",
+                        "color": "#49a46e",
+                        "index": 31
+                      },
+                      "scrap": {
+                        "text": "Scrap",
+                        "color": "#fa676e",
+                        "index": 32
+                      },
+                      "recheck": {
+                        "text": "Recheck",
+                        "color": "#f0a646",
+                        "index": 33
+                      },
+                      "reject": {
+                        "text": "Reject",
+                        "color": "#fa676e",
+                        "index": 34
+                      },
+                      "accept": {
+                        "text": "Accept",
+                        "color": "#49a46e",
+                        "index": 35
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "custom.width",
+                "value": 122
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Equipment"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 290
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Age"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dtdurations"
+              },
+              {
+                "id": "custom.width",
+                "value": 88
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Last receipt"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeAsIso"
+              },
+              {
+                "id": "custom.width",
+                "value": 177
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Asset ID"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              }
+            ]
+          }
+        ]
+      }
     },
     {
       "id": 5,
-      "type": "stat",
-      "title": "Min health",
-      "description": "Litmus Edge Analytics: minimum asset health score (0-100) across the 7 monitored assets. Bands: 80+ good, 60 watch, 40 warning, below 40 alarm.",
-      "datasource": {
-        "type": "influxdb",
-        "uid": "le-tsdb"
-      },
       "gridPos": {
-        "x": 12,
-        "y": 0,
-        "w": 3,
-        "h": 4
+        "x": 16,
+        "y": 7,
+        "w": 8,
+        "h": 9
       },
+      "title": "Open incident evidence",
+      "description": "Open correlations as of the selected end. Select a source to inspect its incident history. No recorded incident does not establish that the line is healthy.",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "plant-events"
+      },
+      "links": [
+        {
+          "title": "Incidents",
+          "url": "/d/acme-incidents/incident-evidence?from=${__from}&to=${__to}&var-run=${run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}"
+        }
+      ],
+      "maxDataPoints": 241,
+      "interval": "1s",
       "targets": [
         {
           "refId": "A",
           "datasource": {
-            "type": "influxdb",
-            "uid": "le-tsdb"
+            "type": "grafana-postgresql-datasource",
+            "uid": "plant-events"
           },
+          "editorMode": "code",
+          "format": "table",
           "rawQuery": true,
-          "resultFormat": "time_series",
-          "query": "SELECT last(\"health_min\") FROM \"kpi_asset_health\" WHERE $timeFilter"
+          "rawSql": "WITH input AS (\n  SELECT ${run:sqlstring} AS pick, ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE (i.pick = '@latest' AND i.resolved = coalesce((SELECT run_id FROM public.ops_runs WHERE started_at < least(i.to_at, now())\n    AND (i.pick = '@latest' OR run_id = i.pick) ORDER BY started_at DESC LIMIT 1), '@none')\n      OR i.pick = i.resolved)\n    AND greatest(i.from_at, r.started_at) < least(i.to_at, r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\n, incident_window AS (\n  SELECT i.*, ARRAY(\n    SELECT DISTINCT captures[1]\n    FROM regexp_matches(i.affected_assets, '(?:^|[,;])\\s*([a-z0-9-]+)\\s*(?:\\([^)]*\\)\\s*)?(?=[,;]|$)', 'g') AS matches(captures)\n  ) AS affected_ids\n  FROM selected s CROSS JOIN LATERAL public.ops_incidents(s.run_id, s.lo, s.hi) i\n  WHERE EXISTS (SELECT FROM windows w WHERE i.started_at < w.ends_at\n                AND (i.started_at >= w.starts_at OR coalesce(i.ended_at, s.hi) > w.starts_at))\n), incidents AS (\n  SELECT i.* FROM incident_window i CROSS JOIN selected s\n  WHERE s.asset IN ('*', i.root_asset) OR s.asset = ANY(i.affected_ids)\n), open_incidents AS MATERIALIZED (\n  SELECT coalesce(replace(i.root_signal, '_', ' '), 'Signal unavailable') AS evidence,\n         i.started_at AS first_seen, jsonb_build_object('Source', i.root_asset)::text AS detail\n  FROM incidents i CROSS JOIN selected s\n  WHERE i.status = 'open' AND EXISTS (SELECT FROM windows WHERE ends_at = s.hi)\n  ORDER BY i.started_at DESC LIMIT 30\n)\nSELECT evidence AS \"Evidence\", first_seen AS \"First seen\", detail AS \"Incident detail\" FROM open_incidents\nUNION ALL\nSELECT CASE WHEN NOT EXISTS (SELECT FROM selected) THEN 'No run in range'\n            WHEN NOT EXISTS (SELECT FROM windows w JOIN selected s ON w.ends_at = s.hi)\n              THEN 'No shift slice at range end'\n            ELSE 'No open record; check coverage' END, NULL::timestamptz, '{}'::text\nWHERE NOT EXISTS (SELECT FROM open_incidents)\nORDER BY \"First seen\" DESC NULLS LAST"
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "enablePagination": true
+      },
+      "transformations": [
+        {
+          "id": "extractFields",
+          "options": {
+            "source": "Incident detail",
+            "format": "json",
+            "replace": false
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "indexByName": {
+              "Source": 0,
+              "Evidence": 1,
+              "First seen": 2,
+              "Incident detail": 3
+            }
+          }
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "none",
+          "noValue": "—",
+          "color": {
+            "mode": "thresholds"
+          },
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "red",
+                "color": "#3fbcf0",
                 "value": null
-              },
-              {
-                "color": "#E0B04A",
-                "value": 40
-              },
-              {
-                "color": "#E0B04A",
-                "value": 60
-              },
-              {
-                "color": "green",
-                "value": 80
               }
             ]
           },
-          "color": {
-            "mode": "thresholds"
-          },
-          "decimals": 0
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": ["lastNotNull"],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "area",
-        "textMode": "value",
-        "justifyMode": "auto",
-        "orientation": "auto"
-      },
-      "transformations": [
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^.*\\.([^.]+)$",
-            "renamePattern": "$1"
+          "custom": {
+            "minWidth": 105,
+            "align": "auto"
           }
-        }
-      ]
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Source"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 128
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Incidents",
+                    "url": "/d/acme-incidents/incident-evidence?from=${__from}&to=${__to}&var-run=${run:percentencode}&var-shift=${shift:percentencode}&var-asset=${__value.raw:percentencode}&var-serial=${serial:percentencode}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "First seen"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeAsIso"
+              },
+              {
+                "id": "custom.width",
+                "value": 165
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Incident detail"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              }
+            ]
+          }
+        ]
+      }
     },
     {
       "id": 6,
-      "type": "stat",
-      "title": "Worst asset",
-      "description": "Asset currently holding the lowest health score.",
-      "datasource": {
-        "type": "influxdb",
-        "uid": "le-tsdb"
-      },
-      "gridPos": {
-        "x": 15,
-        "y": 0,
-        "w": 3,
-        "h": 4
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "influxdb",
-            "uid": "le-tsdb"
-          },
-          "rawQuery": true,
-          "resultFormat": "table",
-          "query": "SELECT \"worst_asset\", \"health_min\" FROM \"kpi_asset_health\" WHERE $timeFilter ORDER BY time DESC LIMIT 1"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "#5794F2",
-                "value": null
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": ["lastNotNull"],
-          "fields": "/^worst_asset$/",
-          "values": false
-        },
-        "colorMode": "none",
-        "graphMode": "none",
-        "textMode": "value",
-        "justifyMode": "auto",
-        "orientation": "auto"
-      },
-      "transformations": [
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^.*\\.([^.]+)$",
-            "renamePattern": "$1"
-          }
-        }
-      ]
-    },
-    {
-      "id": 7,
-      "type": "stat",
-      "title": "Open stops",
-      "description": "Count of open downtime events across all stations (PostgreSQL view downtime, status = open).",
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "plant-events"
-      },
-      "gridPos": {
-        "x": 18,
-        "y": 0,
-        "w": 3,
-        "h": 4
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "plant-events"
-          },
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT count(*) AS open_stops FROM downtime WHERE status = 'open'"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "#E0B04A",
-                "value": 1
-              },
-              {
-                "color": "red",
-                "value": 3
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          },
-          "decimals": 0
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": ["lastNotNull"],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "area",
-        "textMode": "value",
-        "justifyMode": "auto",
-        "orientation": "auto"
-      }
-    },
-    {
-      "id": 8,
-      "type": "stat",
-      "title": "Air incident",
-      "description": "Open compressor header pressure incidents correlated to station stops (PostgreSQL view correlations).",
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "plant-events"
-      },
-      "gridPos": {
-        "x": 21,
-        "y": 0,
-        "w": 3,
-        "h": 4
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "plant-events"
-          },
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT count(*) AS active FROM correlations WHERE status = 'open'"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "red",
-                "value": 1
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          },
-          "decimals": 0
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": ["lastNotNull"],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "area",
-        "textMode": "value",
-        "justifyMode": "auto",
-        "orientation": "auto"
-      }
-    },
-    {
-      "id": 9,
-      "type": "timeseries",
-      "title": "Line OEE: A / P / Q",
-      "description": "Litmus Edge Analytics: rolling 60-min OEE from station counters (ISO 22400): availability x performance x quality. Line-1 availability, performance, quality and resulting OEE.",
-      "datasource": {
-        "type": "influxdb",
-        "uid": "le-tsdb"
-      },
       "gridPos": {
         "x": 0,
-        "y": 4,
-        "w": 12,
-        "h": 8
+        "y": 16,
+        "w": 14,
+        "h": 9
       },
+      "title": "Edge rolling effectiveness",
+      "description": "Bucket means of Edge's rolling 60-minute OEE and factors, shown as reported. A rolling sample can include time before the selected range; gaps show no numeric samples. Not a period total. Zoom to inspect gaps shorter than a bucket.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "plant-events"
+      },
+      "links": [
+        {
+          "title": "Production",
+          "url": "/d/acme-line/line-1-oee-downtime?from=${__from}&to=${__to}&var-run=${run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}"
+        }
+      ],
+      "maxDataPoints": 241,
+      "interval": "1s",
       "targets": [
         {
           "refId": "A",
           "datasource": {
-            "type": "influxdb",
-            "uid": "le-tsdb"
+            "type": "grafana-postgresql-datasource",
+            "uid": "plant-events"
           },
+          "editorMode": "code",
+          "format": "time_series",
           "rawQuery": true,
-          "resultFormat": "time_series",
-          "query": "SELECT mean(\"line_availability\") AS \"Availability\", mean(\"line_performance\") AS \"Performance\", mean(\"line_quality\") AS \"Quality\", mean(\"line_oee\") AS \"OEE\" FROM \"kpi_line1_oee\" WHERE $timeFilter GROUP BY time($__interval) fill(null)"
+          "rawSql": "WITH input AS (\n  SELECT ${run:sqlstring} AS pick, ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE (i.pick = '@latest' AND i.resolved = coalesce((SELECT run_id FROM public.ops_runs WHERE started_at < least(i.to_at, now())\n    AND (i.pick = '@latest' OR run_id = i.pick) ORDER BY started_at DESC LIMIT 1), '@none')\n      OR i.pick = i.resolved)\n    AND greatest(i.from_at, r.started_at) < least(i.to_at, r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\n, bucket AS (\n  SELECT lo, hi, make_interval(secs => greatest(15, ceil(extract(epoch FROM hi - lo) / 240))) AS step\n  FROM selected\n), data AS (\n  SELECT date_bin(b.step, h.time, b.lo) AS time,\n    avg(h.line_oee) AS \"OEE\",\n    avg(h.line_availability) AS \"Availability\",\n    avg(h.line_performance) AS \"Performance\",\n    avg(h.line_quality) AS \"Quality\"\n  FROM selected s CROSS JOIN bucket b CROSS JOIN windows w\n  JOIN public.kpi_line1_oee h ON h.time >= w.starts_at AND h.time < w.ends_at\n  \n  GROUP BY 1\n)\nSELECT t.time AS \"time\", d.\"OEE\", d.\"Availability\", d.\"Performance\", d.\"Quality\"\nFROM bucket b CROSS JOIN LATERAL generate_series(b.lo, b.hi, b.step) AS t(time)\nLEFT JOIN data d USING (time)\nWHERE t.time < b.hi\nORDER BY t.time"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 1,
-            "fillOpacity": 0,
-            "showPoints": "never",
-            "spanNulls": true,
-            "lineInterpolation": "linear",
-            "stacking": {
-              "mode": "none",
-              "group": "A"
-            }
-          },
-          "unit": "percentunit",
-          "color": {
-            "mode": "palette-classic"
-          },
-          "min": 0,
-          "max": 1
-        },
-        "overrides": []
-      },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "list",
           "placement": "bottom",
-          "showLegend": true
+          "calcs": []
         },
         "tooltip": {
           "mode": "multi",
           "sort": "none"
         }
       },
-      "transformations": [
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^.*\\.([^.]+)$",
-            "renamePattern": "$1"
-          }
-        }
-      ]
-    },
-    {
-      "id": 10,
-      "type": "timeseries",
-      "title": "Plant kW by area",
-      "description": "Litmus Edge Analytics: electrical demand per area, stacked (production + utilities).",
-      "datasource": {
-        "type": "influxdb",
-        "uid": "le-tsdb"
-      },
-      "gridPos": {
-        "x": 12,
-        "y": 4,
-        "w": 12,
-        "h": 8
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "influxdb",
-            "uid": "le-tsdb"
-          },
-          "rawQuery": true,
-          "resultFormat": "time_series",
-          "query": "SELECT mean(\"kw_production\") AS \"Production\", mean(\"kw_utilities\") AS \"Utilities\" FROM \"kpi_energy\" WHERE $timeFilter GROUP BY time($__interval) fill(null)"
-        }
-      ],
       "fieldConfig": {
         "defaults": {
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 1,
-            "fillOpacity": 60,
-            "showPoints": "never",
-            "spanNulls": true,
-            "lineInterpolation": "linear",
-            "stacking": {
-              "mode": "normal",
-              "group": "A"
-            }
-          },
-          "unit": "kwatt",
+          "unit": "percentunit",
+          "decimals": 1,
+          "noValue": "—",
           "color": {
-            "mode": "palette-classic"
+            "mode": "fixed",
+            "fixedColor": "#3fbcf0"
           },
-          "min": 0
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "transformations": [
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^.*\\.([^.]+)$",
-            "renamePattern": "$1"
-          }
-        }
-      ]
-    },
-    {
-      "id": 11,
-      "type": "bargauge",
-      "title": "Asset health",
-      "description": "Litmus Edge Analytics: health score 0-100 per asset from condition signals vs. limits. Red below 40, amber below 80.",
-      "datasource": {
-        "type": "influxdb",
-        "uid": "le-tsdb"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 12,
-        "w": 8,
-        "h": 9
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "influxdb",
-            "uid": "le-tsdb"
-          },
-          "rawQuery": true,
-          "resultFormat": "time_series",
-          "query": "SELECT last(\"health_cnc_op10\") AS \"CNC OP10\", last(\"health_cnc_op20\") AS \"CNC OP20\", last(\"health_press_op40\") AS \"Press OP40\", last(\"health_conveyor_inspect\") AS \"Inspection\", last(\"health_compressor_001\") AS \"Compressor\", last(\"health_pump_coolant\") AS \"Coolant pump\", last(\"health_chiller_001\") AS \"Chiller\" FROM \"kpi_asset_health\" WHERE $timeFilter"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "min": 0,
-          "max": 100,
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "red",
+                "color": "#3fbcf0",
                 "value": null
-              },
-              {
-                "color": "orange",
-                "value": 40
-              },
-              {
-                "color": "#E0B04A",
-                "value": 60
-              },
-              {
-                "color": "green",
-                "value": 80
               }
             ]
           },
-          "color": {
-            "mode": "thresholds"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "orientation": "horizontal",
-        "displayMode": "basic",
-        "valueMode": "color",
-        "showUnfilled": true,
-        "reduceOptions": {
-          "calcs": ["lastNotNull"],
-          "fields": "",
-          "values": false
-        },
-        "minVizHeight": 14,
-        "namePlacement": "top"
-      },
-      "transformations": [
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^.*\\.([^.]+)$",
-            "renamePattern": "$1"
-          }
-        }
-      ]
-    },
-    {
-      "id": 12,
-      "type": "table",
-      "title": "Recent downtime",
-      "description": "Last 15 downtime events (PostgreSQL view downtime). Open events show live duration.",
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "plant-events"
-      },
-      "gridPos": {
-        "x": 8,
-        "y": 12,
-        "w": 16,
-        "h": 9
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "plant-events"
-          },
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT started_at, station, category, reason, duration_s, status FROM downtime ORDER BY started_at DESC LIMIT 15"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
           "custom": {
-            "align": "auto",
-            "cellOptions": {
-              "type": "auto"
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "auto",
+            "pointSize": 4,
+            "spanNulls": false,
+            "insertNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "axisPlacement": "auto",
+            "scaleDistribution": {
+              "type": "linear"
             }
           }
         },
@@ -904,43 +1424,14 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "category"
+              "options": "Availability"
             },
             "properties": [
               {
-                "id": "mappings",
-                "value": [
-                  {
-                    "type": "value",
-                    "options": {
-                      "down_unplanned": {
-                        "text": "down_unplanned",
-                        "color": "red"
-                      },
-                      "down_planned": {
-                        "text": "down_planned",
-                        "color": "#5794F2"
-                      },
-                      "starved": {
-                        "text": "starved",
-                        "color": "#E0B04A"
-                      },
-                      "blocked": {
-                        "text": "blocked",
-                        "color": "#E0B04A"
-                      },
-                      "idle": {
-                        "text": "idle",
-                        "color": "gray"
-                      }
-                    }
-                  }
-                ]
-              },
-              {
-                "id": "custom.cellOptions",
+                "id": "color",
                 "value": {
-                  "type": "color-text"
+                  "mode": "fixed",
+                  "fixedColor": "#3fbcf0"
                 }
               }
             ]
@@ -948,31 +1439,14 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "status"
+              "options": "Performance"
             },
             "properties": [
               {
-                "id": "mappings",
-                "value": [
-                  {
-                    "type": "value",
-                    "options": {
-                      "open": {
-                        "text": "open",
-                        "color": "red"
-                      },
-                      "closed": {
-                        "text": "closed",
-                        "color": "gray"
-                      }
-                    }
-                  }
-                ]
-              },
-              {
-                "id": "custom.cellOptions",
+                "id": "color",
                 "value": {
-                  "type": "color-text"
+                  "mode": "fixed",
+                  "fixedColor": "#e29b00"
                 }
               }
             ]
@@ -980,109 +1454,54 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "duration_s"
+              "options": "Quality"
             },
             "properties": [
               {
-                "id": "unit",
-                "value": "s"
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#69cfbb"
+                }
               }
             ]
           },
           {
             "matcher": {
               "id": "byName",
-              "options": "duration_s"
+              "options": "OEE"
             },
             "properties": [
               {
-                "id": "displayName",
-                "value": "duration"
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "started_at"
-            },
-            "properties": [
-              {
-                "id": "displayName",
-                "value": "started"
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "started_at"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "time:MMM D, HH:mm:ss"
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "ended_at"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "time:MMM D, HH:mm:ss"
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "ended_at"
-            },
-            "properties": [
-              {
-                "id": "displayName",
-                "value": "ended"
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "inserted_at"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "time:MMM D, HH:mm:ss"
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#49a46e"
+                }
               }
             ]
           }
         ]
-      },
-      "options": {
-        "showHeader": true,
-        "cellHeight": "sm"
       }
     },
     {
-      "id": 13,
+      "id": 7,
+      "gridPos": {
+        "x": 14,
+        "y": 16,
+        "w": 10,
+        "h": 9
+      },
+      "title": "Runs in range",
+      "description": "Pick a run ID to pin this window to one run. Latest follows the boundary at the selected end; no run is carried forward into an empty window.",
       "type": "table",
-      "title": "Air incidents",
-      "description": "Litmus Edge correlation rule: shop-air header pressure drop on the compressor, linked to stations that stopped while it lasted (PostgreSQL view correlations).",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "plant-events"
       },
-      "gridPos": {
-        "x": 0,
-        "y": 21,
-        "w": 24,
-        "h": 6
-      },
+      "links": [],
+      "maxDataPoints": 241,
+      "interval": "1s",
       "targets": [
         {
           "refId": "A",
@@ -1090,167 +1509,92 @@
             "type": "grafana-postgresql-datasource",
             "uid": "plant-events"
           },
+          "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT started_at, root_asset, root_value, affected_assets, duration_s, lost_parts, status, summary FROM correlations ORDER BY started_at DESC LIMIT 10"
+          "rawSql": "WITH input AS (\n  SELECT ${run:sqlstring} AS pick, ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE (i.pick = '@latest' AND i.resolved = coalesce((SELECT run_id FROM public.ops_runs WHERE started_at < least(i.to_at, now())\n    AND (i.pick = '@latest' OR run_id = i.pick) ORDER BY started_at DESC LIMIT 1), '@none')\n      OR i.pick = i.resolved)\n    AND greatest(i.from_at, r.started_at) < least(i.to_at, r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\nSELECT r.started_at AS \"Run started\",\n       CASE WHEN r.ended_at < i.to_at THEN r.ended_at END AS \"Run ended\",\n       r.run_id AS \"Run ID\", CASE WHEN r.run_id = s.run_id THEN 'Selected' END AS \"Selection\"\nFROM input i JOIN public.ops_runs r ON r.started_at < i.to_at AND coalesce(r.ended_at > i.from_at, true)\nLEFT JOIN selected s ON true\nWHERE r.run_id IS NOT NULL\nORDER BY r.started_at DESC LIMIT 200"
         }
       ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "enablePagination": true
+      },
       "fieldConfig": {
         "defaults": {
+          "noValue": "—",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#3fbcf0",
+                "value": null
+              }
+            ]
+          },
           "custom": {
-            "align": "auto",
-            "cellOptions": {
-              "type": "auto"
-            }
+            "minWidth": 105,
+            "align": "auto"
           }
         },
         "overrides": [
           {
             "matcher": {
               "id": "byName",
-              "options": "status"
+              "options": "Run started"
             },
             "properties": [
               {
-                "id": "mappings",
-                "value": [
-                  {
-                    "type": "value",
-                    "options": {
-                      "open": {
-                        "text": "open",
-                        "color": "red"
-                      },
-                      "closed": {
-                        "text": "closed",
-                        "color": "gray"
-                      }
-                    }
-                  }
-                ]
+                "id": "unit",
+                "value": "dateTimeAsIso"
               },
               {
-                "id": "custom.cellOptions",
-                "value": {
-                  "type": "color-text"
-                }
+                "id": "custom.width",
+                "value": 165
               }
             ]
           },
           {
             "matcher": {
               "id": "byName",
-              "options": "duration_s"
+              "options": "Run ended"
             },
             "properties": [
               {
                 "id": "unit",
-                "value": "s"
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "duration_s"
-            },
-            "properties": [
+                "value": "dateTimeAsIso"
+              },
               {
-                "id": "displayName",
-                "value": "duration"
+                "id": "custom.width",
+                "value": 165
               }
             ]
           },
           {
             "matcher": {
               "id": "byName",
-              "options": "started_at"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "time:MMM D, HH:mm:ss"
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "started_at"
-            },
-            "properties": [
-              {
-                "id": "displayName",
-                "value": "started"
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "root_value"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "bar"
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "root_value"
-            },
-            "properties": [
-              {
-                "id": "displayName",
-                "value": "header"
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "summary"
+              "options": "Run ID"
             },
             "properties": [
               {
                 "id": "custom.width",
-                "value": 420
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "inserted_at"
-            },
-            "properties": [
+                "value": 125
+              },
               {
-                "id": "unit",
-                "value": "time:MMM D, HH:mm:ss"
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "ended_at"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "time:MMM D, HH:mm:ss"
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Floor",
+                    "url": "/d/acme-overview/plant-overview?from=${__from}&to=${__to}&var-run=${__value.raw:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}"
+                  }
+                ]
               }
             ]
           }
         ]
-      },
-      "options": {
-        "showHeader": true,
-        "cellHeight": "sm"
       }
     }
   ]

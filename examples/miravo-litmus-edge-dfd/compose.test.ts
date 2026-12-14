@@ -118,7 +118,12 @@ test("Edge writes as acme and the provisioned Grafana datasource receives only r
       datasources: {
         uid: string;
         user: string;
-        jsonData: { database: string };
+        jsonData: {
+          database: string;
+          maxOpenConns: number;
+          maxIdleConns: number;
+          maxIdleConnsAuto: boolean;
+        };
         secureJsonData: { password: string };
       }[];
     };
@@ -126,7 +131,12 @@ test("Edge writes as acme and the provisioned Grafana datasource receives only r
     if (!events) throw new Error("Missing Plant Events datasource");
     expect(db?.POSTGRES_USER).not.toBe("acme");
     expect(events.user).toBe("acme_reader");
-    expect(events.jsonData.database).toBe(db?.POSTGRES_DB);
+    expect(events.jsonData).toMatchObject({
+      database: db?.POSTGRES_DB,
+      maxOpenConns: 12,
+      maxIdleConns: 4,
+      maxIdleConnsAuto: false,
+    });
     expect(events.secureJsonData.password).toBeTruthy();
     expect(events.secureJsonData.password).toBe(db?.POSTGRES_READER_PASSWORD);
     expect(setup?.PLANT_EVENTS_PASSWORD).toBe(db?.PLANT_EVENTS_PASSWORD);
@@ -183,7 +193,10 @@ test("lab database refuses default or reused passwords and preserves incompatibl
   }
 });
 
-test("appliance dashboards default to the native PostgreSQL reader unless a TSDB is supplied", async () => {
+test("appliance shares bundled dashboards, with TSDB available only when supplied", async () => {
+  const bundled = render("det01").services.grafana?.volumes?.find(
+    (v) => v.target === "/var/lib/grafana/dashboards",
+  );
   const custom = { LE_TSDB_USER: "historian", LE_TSDB_PASSWORD: `${crypto.randomUUID()}$suffix` };
   for (const settings of [{}, history, { ...history, ...custom }]) {
     const external = "LE_TSDB_URL" in settings;
@@ -195,12 +208,15 @@ test("appliance dashboards default to the native PostgreSQL reader unless a TSDB
     const dashboards = services.grafana?.volumes?.find(
       (v) => v.target === "/var/lib/grafana/dashboards",
     );
+    expect(dashboards).toMatchObject({
+      source: join(import.meta.dir, "grafana/dashboards"),
+      read_only: true,
+    });
     expect(dashboards?.bind?.create_host_path).not.toBe(true);
+    expect(dashboards?.source).toBe(bundled?.source);
     const mounts = new Map(
       services.grafana?.volumes?.map(({ source, target }) => [target, source]),
     );
-    const root = join(import.meta.dir, "grafana", external ? "" : "appliance");
-    expect(mounts.get("/var/lib/grafana/dashboards")).toBe(join(root, "dashboards"));
     const datasources = mounts.get("/etc/grafana/provisioning/datasources");
     if (!datasources) throw new Error("Missing datasource mount");
     const env = services.grafana?.environment ?? {};
@@ -223,6 +239,8 @@ test("appliance dashboards default to the native PostgreSQL reader unless a TSDB
 
     expect(config.datasources.at(-1)).toMatchObject({
       user: "acme_reader",
+      isDefault: true,
+      jsonData: { maxOpenConns: 12, maxIdleConns: 4, maxIdleConnsAuto: false },
       secureJsonData: { password: passwords.POSTGRES_READER_PASSWORD },
     });
   }

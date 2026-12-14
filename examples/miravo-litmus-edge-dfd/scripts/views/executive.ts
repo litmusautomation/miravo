@@ -1,0 +1,114 @@
+import { units } from "./model.ts";
+import { dashboard, field, panel, status } from "./panels.ts";
+import { scoped } from "./sql.ts";
+
+const compare = scoped(`, focus AS (
+  SELECT s.run_id, w.*,
+         (date_trunc('day', (w.starts_at AT TIME ZONE 'America/Detroit') - clock.shift_offset)
+           + clock.shift_offset) AS local_start
+  FROM selected s CROSS JOIN windows w
+  CROSS JOIN LATERAL (VALUES (CASE w.shift_name WHEN 'Day' THEN interval '6 hours'
+       WHEN 'Afternoon' THEN interval '14 hours' ELSE interval '22 hours' END)) clock(shift_offset)
+  ORDER BY w.ends_at DESC LIMIT 1
+), offset_clock AS (
+  SELECT f.*, starts_at - (local_start AT TIME ZONE 'America/Detroit') AS elapsed_before,
+         ends_at - starts_at AS elapsed_span
+  FROM focus f
+), candidates AS (
+  SELECT f.*, ((local_start - interval '1 day') AT TIME ZONE 'America/Detroit') + elapsed_before AS prior_start
+  FROM offset_clock f
+), equal_span AS (
+  SELECT f.*, q.starts_at AS matched_start, q.ends_at AS matched_end
+  FROM candidates f LEFT JOIN LATERAL public.ops_shifts(f.run_id, f.prior_start, f.prior_start + f.elapsed_span, f.shift_name) q
+    ON q.starts_at = f.prior_start AND q.ends_at = f.prior_start + f.elapsed_span AND q.planned_s = f.planned_s
+), periods AS (
+  SELECT e.run_id, e.shift_name, e.planned_s, w.* FROM equal_span e
+  CROSS JOIN LATERAL (VALUES (1, 'Selected shift slice', e.starts_at, e.ends_at),
+                             (2, 'Previous day / same shift', e.matched_start, e.matched_end)) w(position, label, lo, hi)
+)
+SELECT t.label AS "Window", t.shift_name AS "Shift", t.lo AS "From", t.hi AS "To",
+       CASE WHEN t.lo IS NOT NULL THEN extract(epoch FROM t.hi - t.lo) END AS "Elapsed",
+       CASE WHEN t.lo IS NOT NULL THEN t.planned_s END AS "Planned time", p.good AS "Good packs", p.scrap AS "Scrap",
+       p.downtime_s AS "Unplanned line loss", p.oee AS "OEE", p.energy_cost_usd AS "Estimated energy cost",
+       p.usd_per_good AS "Estimated cost / good", p.energy_coverage AS "Energy coverage",
+       CASE WHEN t.lo IS NULL THEN 'No comparable slice' ELSE p.state END AS "Evidence"
+FROM periods t LEFT JOIN LATERAL public.ops_period(t.run_id, t.lo, t.hi, t.shift_name) p ON true
+ORDER BY t.position`);
+
+const mix = scoped(`SELECT o.product AS "Recipe", o.revision AS "Rev", o.material AS "Material",
+       count(*) AS "Accepted orders", sum(o.quantity) AS "Released quantity"
+FROM selected s JOIN public.ops_orders o ON o.run_id = s.run_id
+WHERE o.accepted_at >= s.lo AND o.accepted_at < s.hi
+  AND EXISTS (SELECT FROM windows w WHERE o.accepted_at >= w.starts_at AND o.accepted_at < w.ends_at)
+GROUP BY o.product, o.revision, o.material ORDER BY "Released quantity" DESC, o.product, o.revision, o.material LIMIT 40`);
+
+const orders =
+  scoped(`SELECT o.planned_at AS "Requested", CASE WHEN o.accepted_at < s.hi THEN o.accepted_at END AS "Accepted",
+       o.lot_seq AS "Lot", o.product AS "Recipe", o.revision AS "Rev", o.material AS "Material",
+       o.quantity AS "Requested quantity", o.order_id AS "Order ID"
+FROM selected s JOIN public.ops_orders o ON o.run_id = s.run_id
+WHERE (o.accepted_at >= s.lo AND o.accepted_at < s.hi OR o.planned_at >= s.lo AND o.planned_at < s.hi)
+  AND EXISTS (SELECT FROM windows w WHERE o.planned_at >= w.starts_at AND o.planned_at < w.ends_at
+                 OR o.accepted_at >= w.starts_at AND o.accepted_at < w.ends_at)
+ORDER BY o.planned_at DESC, o.order_id LIMIT 150`);
+
+export const executive = dashboard(
+  "executive",
+  "Compare equal elapsed slices of the same Detroit shift. Check recipe mix and evidence coverage before attributing a change.",
+  [
+    panel("table", {
+      width: 24,
+      height: 8,
+      title: "Same shift / previous day",
+      sql: compare,
+      description:
+        "The last matching shift slice in range is paired with the same elapsed offsets from the prior civil shift start, within this run. A baseline needs equal elapsed and planned time; shorter, interrupted or unavailable slices are withheld. Mix and output are not normalized. Lost parts require a qualified matched baseline and are not estimated here.",
+      fields: [
+        ...["From", "To"].map((name) => field(name, { unit: units.instant })),
+        ...["Elapsed", "Planned time", "Unplanned line loss"].map((name) =>
+          field(name, { unit: units.seconds }),
+        ),
+        field("OEE", { unit: units.percent, decimals: 1 }),
+        field("Estimated energy cost", { unit: units.usd, decimals: 2 }),
+        field("Estimated cost / good", { unit: units.usdPerGood, decimals: 3 }),
+        status("Energy coverage"),
+        status("Evidence"),
+      ],
+      links: ["production", "energy"],
+    }),
+    panel("stat", {
+      width: 12,
+      title: "Full selection / good and plan",
+      unit: units.parts,
+      decimals: 0,
+      nullText: "Unknown",
+      sql: scoped(`SELECT p.good AS "Good packs", p.target_parts AS "Planned parts",
+       CASE WHEN p.target_parts > 0 AND p.good IS NOT NULL THEN p.target_parts - p.good END AS "Plan minus good"
+FROM selected s CROSS JOIN LATERAL public.ops_period(s.run_id, s.lo, s.hi, s.shift) p`),
+      description:
+        "Whole selected run, range and shift. The plan variance is a signed difference, not a downtime loss or causal estimate. Output and order acceptance can fall in different periods.",
+    }),
+    panel("table", {
+      width: 12,
+      height: 7,
+      title: "Accepted mix / full selection",
+      sql: mix,
+      description:
+        "Order releases accepted within the selected run and Detroit shift windows, grouped by recipe and revision. Released quantity is not the number completed.",
+      links: ["quality"],
+    }),
+    panel("table", {
+      width: 24,
+      title: "Order release register",
+      sql: orders,
+      description:
+        "Newest 150 orders requested or accepted in the selected shift windows. Acceptance is an observed handoff, not completion. Later acknowledgments are not shown in historical views.",
+      fields: [
+        field("Requested", { unit: units.instant }),
+        field("Accepted", { unit: units.instant }),
+        field("Requested quantity", { unit: units.parts }),
+      ],
+      links: ["quality", "production"],
+    }),
+  ],
+);
