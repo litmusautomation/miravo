@@ -61,7 +61,7 @@ cd "$ROOT"
 echo "$*" >>args
 topic=det01.incidents.v1
 case "$*" in
-  'redpanda start '*) echo "$*";;
+  'redpanda start '*) printf '%s\\0' "$@" >listeners; echo "$*";;
   'topic list')
     if [ "$RPK_USER" = detroitEdge ]; then [ ! -f wrong ] && [ "$RPK_PASS" = "$(tail -1 keys)" ] || exit 1; fi
     echo 'NAME PARTITIONS REPLICAS'
@@ -122,11 +122,22 @@ test("rejects invalid passwords and addresses and confines auxiliary listeners t
   const { root, run } = fixture();
   for (const STREAM_HOST of ["0.0.0.0", "1.2.3.256", "1.2", "hostname"])
     expect(run("start", { STREAM_HOST })).toContain("IPv4");
-  const internal = run("start");
-  expect(internal).not.toContain("19092");
-  for (const listener of ["admin", "pandaproxy", "schema-registry", "rpc"])
-    expect(internal).toMatch(new RegExp(`${listener}[^=]*[= ][^0-9]*127\\.0\\.0\\.1`));
-  expect(run("start", { STREAM_HOST: "192.0.2.1" })).toContain("lab://192.0.2.1:19092");
+  for (const STREAM_HOST of ["", "192.0.2.1"]) {
+    const output = run("start", { STREAM_HOST });
+    if (STREAM_HOST) expect(output).toContain("lab://192.0.2.1:19092");
+    else expect(output).not.toContain("19092");
+    const argv = readFileSync(`${root}/listeners`, "utf8").split("\0");
+    for (const [flag, address] of [
+      ["--pandaproxy-addr", "127.0.0.1:8082"],
+      ["--schema-registry-addr", "127.0.0.1:8081"],
+      ["--rpc-addr", "127.0.0.1:33145"],
+      ["--advertise-rpc-addr", "127.0.0.1:33145"],
+    ]) {
+      expect(argv.flatMap((arg, i) => (arg === flag ? [argv[i + 1]] : []))).toEqual([address]);
+    }
+    const admin = argv.indexOf("redpanda.admin=[{address: 127.0.0.1, port: 9644}]");
+    expect(argv[admin - 1]).toBe("--set");
+  }
   writeFileSync(`${root}/keys`, `${"a".repeat(64)}\n`.repeat(2));
   expect(run("start")).toContain("distinct");
 });
