@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdtemp, rm, stat } from "node:fs/promises";
+import { mkdtemp, mkdtempDisposable, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -99,12 +99,13 @@ test("external TSDB preview changes only the eleven routes and two masked connec
   }
 });
 
-test("external TSDB upload binds owners, encodes twin units and fills the two event passwords", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "detroit-upload-"));
-  const output = join(dir, "import.json");
-  const id = crypto.randomUUID();
-  const password = `test-"\\${crypto.randomUUID()}`;
-  const render = (runtime: string, secret: string) =>
+const id = crypto.randomUUID();
+const password = `test-"\\${crypto.randomUUID()}`;
+
+async function uploadFixture(runtime: string = id, secret = password) {
+  const dir = await mkdtempDisposable(join(tmpdir(), "detroit-upload-"));
+  const output = join(dir.path, "import.json");
+  const render = () =>
     Bun.$`bun ${script} --upload-output ${output}`
       .env({
         PATH: Bun.env["PATH"],
@@ -115,44 +116,49 @@ test("external TSDB upload binds owners, encodes twin units and fills the two ev
       })
       .quiet()
       .nothrow();
-  try {
-    for (const [runtime, secret] of [
-      ["", password],
-      ["invalid", password],
-      [id, ""],
-      [id, "***"],
-      [id, " Miravo@Demo1 "],
-    ] as const) {
-      const result = await render(runtime, secret);
-      expect(result.exitCode).not.toBe(0);
-      expect(result.text() + result.stderr.toString()).not.toContain(password);
-      expect(await Bun.file(output).exists()).toBe(false);
-    }
-    const result = await render(id, password);
-    expect(result.exitCode).toBe(0);
-    expect(result.text() + result.stderr.toString()).toBe("");
-    if (process.platform !== "win32") expect((await stat(output)).mode & 0o777).toBe(0o600);
-    const upload = await Bun.file(output).json();
-    const routed = expected([14840, 1502, 1102, 11883, 15432]);
-    const shipped = "b61f2973-e31d-4ee3-bdbd-eddef372177b";
-    const bound: Template = JSON.parse(JSON.stringify(routed).replaceAll(shipped, id));
-    for (const connector of bound.cc.instances) {
-      const config =
-        typeof connector.config === "string" ? JSON.parse(connector.config) : connector.config;
-      expect(config).toMatchObject({ username: "acme", database: "acme", password: "***" });
-      connector.config = JSON.stringify({ ...config, password });
-    }
-    const { devicehub, dtwin, analytics2, stats, cc } = bound;
-    for (const twin of [...dtwin.models, ...dtwin.instances]) {
-      for (const attr of twin.dynamicAttributes) {
-        attr.unit = attr.unit === "%" ? "pct" : attr.unit.split("/").join("Per");
-      }
-    }
-    expect(upload).toEqual({ devicehub, dtwin, analytics2, stats, cc });
-    expect((await render(id, password)).exitCode).not.toBe(0);
-  } finally {
-    await rm(dir, { recursive: true, force: true });
+  return { output, render, [Symbol.asyncDispose]: () => dir.remove() };
+}
+
+test.each([
+  ["missing runtime ID", "", password, "DETROIT_MIRAVO_ID"],
+  ["invalid runtime ID", "invalid", password, "Invalid Detroit runtime identity"],
+  ["empty password", id, "", "POSTGRES_PASSWORD"],
+  ["masked password", id, "***", "POSTGRES_PASSWORD"],
+  ["padded demo password", id, " Miravo@Demo1 ", "POSTGRES_PASSWORD"],
+] as const)("external TSDB upload rejects %s", async (_, runtime, secret, reason) => {
+  await using fixture = await uploadFixture(runtime, secret);
+  const result = await fixture.render();
+  expect(result.exitCode).not.toBe(0);
+  expect(result.stderr.toString()).toContain(reason);
+  expect(result.text() + result.stderr.toString()).not.toContain(password);
+  expect(await Bun.file(fixture.output).exists()).toBe(false);
+});
+
+test("external TSDB upload binds owners, encodes twin units and fills the two event passwords", async () => {
+  await using fixture = await uploadFixture();
+  const { output, render } = fixture;
+  const result = await render();
+  expect(result.exitCode).toBe(0);
+  expect(result.text() + result.stderr.toString()).toBe("");
+  if (process.platform !== "win32") expect((await stat(output)).mode & 0o777).toBe(0o600);
+  const upload = await Bun.file(output).json();
+  const routed = expected([14840, 1502, 1102, 11883, 15432]);
+  const shipped = "b61f2973-e31d-4ee3-bdbd-eddef372177b";
+  const bound: Template = JSON.parse(JSON.stringify(routed).replaceAll(shipped, id));
+  for (const connector of bound.cc.instances) {
+    const config =
+      typeof connector.config === "string" ? JSON.parse(connector.config) : connector.config;
+    expect(config).toMatchObject({ username: "acme", database: "acme", password: "***" });
+    connector.config = JSON.stringify({ ...config, password });
   }
+  const { devicehub, dtwin, analytics2, stats, cc } = bound;
+  for (const twin of [...dtwin.models, ...dtwin.instances]) {
+    for (const attr of twin.dynamicAttributes) {
+      attr.unit = attr.unit === "%" ? "pct" : attr.unit.split("/").join("Per");
+    }
+  }
+  expect(upload).toEqual({ devicehub, dtwin, analytics2, stats, cc });
+  expect((await render()).exitCode).not.toBe(0);
 });
 
 interface Connector {
@@ -295,19 +301,17 @@ test("published ports override every route without changing mixed Edge encodings
   expect(JSON.parse(rendered)).toEqual(mixEncodings(expected([24840, 2502, 2102, 21883, 25432])));
 });
 
-test("preflight refuses wildcard or unassigned bindings and conflicting ports before Compose", async () => {
-  for (const [address, port, key] of [
-    ["0.0.0.0", "15432", "DETROIT_HOST"],
-    [host, "15432", "assigned"],
-    [host, "1502", "DETROIT_POSTGRES_PORT"],
-  ] as const) {
-    const result = await Bun.$`bun ${script} --preflight`
-      .env({ PATH: Bun.env["PATH"], DETROIT_HOST: address, DETROIT_POSTGRES_PORT: port })
-      .quiet()
-      .nothrow();
-    expect(result.exitCode).not.toBe(0);
-    expect(result.stderr.toString()).toContain(key);
-  }
+test.each([
+  ["wildcard bindings", "0.0.0.0", "15432", "DETROIT_HOST"],
+  ["unassigned bindings", host, "15432", "assigned"],
+  ["conflicting ports", host, "1502", "DETROIT_POSTGRES_PORT"],
+] as const)("preflight refuses %s before Compose", async (_, address, port, key) => {
+  const result = await Bun.$`bun ${script} --preflight`
+    .env({ PATH: Bun.env["PATH"], DETROIT_HOST: address, DETROIT_POSTGRES_PORT: port })
+    .quiet()
+    .nothrow();
+  expect(result.exitCode).not.toBe(0);
+  expect(result.stderr.toString()).toContain(key);
 });
 
 test.each([
