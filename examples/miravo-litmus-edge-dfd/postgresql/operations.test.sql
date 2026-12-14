@@ -110,10 +110,12 @@ BEGIN
         RAISE EXCEPTION 'Unsupported or empty range returned evidence';
     END IF;
     IF NOT EXISTS (SELECT FROM ops_downtime('two', t + interval '74 seconds', t + interval '76 seconds')
-                   WHERE event_id = 'conflict' AND status = 'unknown' AND duration_s IS NULL)
+                   WHERE event_id = 'conflict' AND status = 'unknown' AND duration_s IS NULL
+                     AND station = 'robot' AND category = 'down_unplanned')
        OR NOT EXISTS (SELECT FROM ops_incidents('two', t + interval '74 seconds', t + interval '76 seconds')
                       WHERE event_id = 'conflict' AND status = 'unknown' AND duration_s IS NULL
-                        AND estimated_lost_parts IS NULL) THEN
+                        AND root_asset = 'compressor' AND affected_assets = 'robot'
+                        AND ended_at IS NULL AND estimated_lost_parts IS NULL) THEN
         RAISE EXCEPTION 'Disputed overlap must remain visible without a measured duration or estimate';
     END IF;
     IF EXISTS (SELECT FROM ops_downtime('two', t + interval '80 seconds', t + interval '90 seconds'))
@@ -131,9 +133,8 @@ BEGIN
     END IF;
     IF NOT EXISTS (SELECT FROM ops_downtime('one', t + interval '55 seconds', t + interval '59 seconds')
                    WHERE event_id = 'restart' AND status = 'unknown' AND duration_s IS NULL)
-       OR NOT EXISTS (SELECT FROM ops_incidents('one', t + interval '55 seconds', t + interval '59 seconds')
-                      WHERE event_id = 'restart' AND status = 'unknown' AND root_value IS NULL
-                        AND duration_s IS NULL AND estimated_lost_parts IS NULL) THEN
+       OR EXISTS (SELECT FROM ops_incidents('one', t + interval '55 seconds', t + interval '59 seconds')
+                  WHERE event_id = 'restart') THEN
         RAISE EXCEPTION 'Cross-run close without an open cannot establish pre-restart state';
     END IF;
     IF has_table_privilege('acme_reader', 'downtime_events', 'SELECT')
@@ -196,8 +197,7 @@ BEGIN
     END LOOP;
     IF NOT EXISTS (SELECT FROM ops_downtime('one', a, b) WHERE event_id = 'at-anchor'
                    AND status = 'unknown' AND duration_s IS NULL AND clipped_end IS NULL)
-       OR NOT EXISTS (SELECT FROM ops_incidents('one', a, b) WHERE event_id = 'at-anchor'
-                      AND status = 'unknown' AND duration_s IS NULL AND root_value IS NULL)
+       OR EXISTS (SELECT FROM ops_incidents('one', a, b) WHERE event_id = 'at-anchor')
        OR EXISTS (SELECT FROM ops_line_loss('one', a, b)) THEN
         RAISE EXCEPTION 'Close at next run anchor confirmed loss in the previous run';
     END IF;
@@ -342,6 +342,36 @@ BEGIN
         AND status = 'closed' AND duration_s = 4 AND estimated_lost_parts = 2
         AND uncertainty = 'correlation only') <> 1 THEN
         RAISE EXCEPTION 'Identical replays or a future root change invalidated a confirmed incident';
+    END IF;
+END $$;
+RESET ROLE;
+
+INSERT INTO downtime_events
+    (site, area, line, station, category, reason, event_id, status, started_ms, ended_ms)
+VALUES ('Detroit', 'Production', 'Line-1', 'press', 'down_planned', 'unobserved:changeover',
+        'setup-gap', 'closed', 1704067200000, 1704067230000);
+SET LOCAL ROLE acme_reader;
+DO $$
+DECLARE
+    a timestamptz := '2024-01-01 00:00:00+00';
+    b timestamptz := a + interval '30 seconds';
+BEGIN
+    IF EXISTS (SELECT FROM ops_incidents('unfunded', a, a + interval '110 seconds')
+               WHERE event_id = 'during-shortage') THEN
+        RAISE EXCEPTION 'Close-only incident appeared at its exclusive cutoff';
+    END IF;
+    IF NOT EXISTS (SELECT FROM ops_incidents('two', a, b + interval '50 seconds')
+                   WHERE event_id = 'conflict' AND status = 'unknown' AND root_asset = 'compressor'
+                     AND root_signal = 'header_pressure' AND root_value = 4.1 AND affected_assets = 'robot'
+                     AND summary = 'reported recovery' AND ended_at IS NULL AND duration_s IS NULL
+                     AND estimated_lost_parts IS NULL) THEN
+        RAISE EXCEPTION 'Disputed closes lost their observed incident evidence';
+    END IF;
+    IF NOT EXISTS (SELECT FROM ops_downtime('one', a, b) WHERE event_id = 'setup-gap'
+                   AND area = 'Production' AND line = 'Line-1' AND station = 'press'
+                   AND category = 'down_planned' AND reason IS NULL AND status = 'unknown'
+                   AND ended_at IS NULL AND clipped_end IS NULL AND duration_s IS NULL) THEN
+        RAISE EXCEPTION 'Blind planned stop lost its classification or exposed future recovery';
     END IF;
 END $$;
 ROLLBACK;

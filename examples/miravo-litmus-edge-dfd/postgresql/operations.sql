@@ -102,6 +102,7 @@ RETURNS TABLE (
                  OR count(DISTINCT valid_end) FILTER (WHERE visible_close) > 1 AS disputed,
                bool_or(visible_close AND duration_s IS NULL AND summary LIKE 'unobserved:%') AS interrupted
         FROM transitions GROUP BY site, event_id, started_ms
+        HAVING bool_or(status = 'open' OR visible_close)
     ), events AS (
         SELECT *, false AS mixed_roots FROM public.ops_occurrences WHERE stream = 'stop'
         UNION ALL
@@ -126,8 +127,7 @@ RETURNS TABLE (
         WHERE e.started_at < p_to AND e.site = 'Detroit'
     )
     SELECT s.stream, s.site, s.event_id, s.open_id,
-           CASE WHEN recovered OR (confirmed AND s.stream = 'stop' AND s.open_id IS NULL)
-                THEN s.close_id END,
+           CASE WHEN recovered OR s.open_id IS NULL THEN s.close_id END,
            CASE WHEN recovered AND confirmed THEN 'closed'
                 WHEN s.mixed_roots OR s.open_id IS NULL OR run_end <= p_to THEN 'unknown'
                 WHEN s.close_id IS NULL OR s.first_close_at >= hi THEN 'open'
@@ -151,11 +151,13 @@ RETURNS TABLE (
     category text, reason text, started_at timestamptz, ended_at timestamptz,
     clipped_start timestamptz, clipped_end timestamptz, duration_s double precision, uncertainty text
 ) LANGUAGE sql STABLE STRICT SECURITY DEFINER SET search_path = pg_catalog SET jit = off AS $$
-    SELECT p_run, w.site, w.event_id, w.status, d.area, d.line, d.station, d.category, d.reason,
+    SELECT p_run, w.site, w.event_id, w.status, d.area, d.line, d.station, d.category,
+           CASE WHEN w.open_id IS NOT NULL OR w.ended_at IS NOT NULL OR w.clipped_end IS NOT NULL
+                THEN d.reason END,
            w.started_at, w.ended_at, w.clipped_start, w.clipped_end,
            extract(epoch FROM w.clipped_end - w.clipped_start)::double precision, w.uncertainty
     FROM public.ops_event_window(p_run, p_from, p_to) w
-    LEFT JOIN public.downtime_events d ON d.id = coalesce(w.close_id, w.open_id)
+    JOIN public.downtime_events d ON d.id = coalesce(w.close_id, w.open_id)
     WHERE w.stream = 'stop'
 $$;
 
@@ -171,7 +173,7 @@ RETURNS TABLE (
            CASE WHEN w.status = 'closed' AND w.started_at >= p_from THEN c.lost_parts END,
            concat_ws('; ', 'correlation only', w.uncertainty)
     FROM public.ops_event_window(p_run, p_from, p_to) w
-    LEFT JOIN public.correlation_events c ON c.id = coalesce(w.close_id, w.open_id)
+    JOIN public.correlation_events c ON c.id = coalesce(w.close_id, w.open_id)
     WHERE w.stream = 'incident'
 $$;
 
