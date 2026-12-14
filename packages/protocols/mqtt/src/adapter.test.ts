@@ -1525,6 +1525,54 @@ describeIfTcp("MQTTAdapter delta pipeline", () => {
     return retained;
   }
 
+  test("a retained reconnect stays idle during a publication hold and resumes from the latest graph", async () => {
+    const broker = new EmbeddedBroker();
+    await broker.start(0, "127.0.0.1");
+    const external = `mqtt://127.0.0.1:${broker.port}`;
+    let probes = 0;
+    const adapter = new MQTTAdapter(undefined, {
+      getStream: () => {
+        probes++;
+        return createMockStream();
+      },
+    });
+    adapters.add(adapter);
+    try {
+      await adapter.start(
+        createTestConfig({
+          embedded: false,
+          external,
+          payload: "plain",
+          reconnect: { initialDelayMs: 20, maxDelayMs: 50 },
+        }),
+      );
+      const constant = { topic: "line/run_id", value: "run-1" };
+      await adapter.onTick(createTestSnapshot([constant, { topic: "pump/rpm", value: 42 }]));
+      await waitUntil(() => adapter.getMetrics().messagesPublished === 2);
+      const release = adapter.pausePublication();
+      const original = adapter.getClient();
+      original?.stream.destroy();
+      await adapter.onTick(createTestSnapshot([constant, { topic: "line/count", value: 1 }]));
+      await waitUntil(() => adapter.getClient() !== original && adapter.getMetrics().connected);
+      const idle = probes;
+      await Bun.sleep(150);
+      expect(probes).toBe(idle);
+      expect(adapter.getMetrics().messagesAttempted).toBe(2);
+      release();
+      await adapter.onTick(createTestSnapshot([constant, { topic: "line/count", value: 2 }]));
+      await waitUntil(() => adapter.getMetrics().messagesPublished === 5);
+      expect(await readRetained(external)).toEqual(
+        new Map([
+          ["line/run_id", "run-1"],
+          ["line/count", "2"],
+        ]),
+      );
+    } finally {
+      await cleanupAdaptersAndClients(adapters, clients);
+      await broker.stop();
+    }
+  });
+
   for (const [deltaDriven, rbe] of [
     [true, false],
     [true, true],

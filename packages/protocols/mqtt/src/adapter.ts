@@ -386,6 +386,13 @@ class MQTTAdapter implements ProtocolAdapter {
     }
 
     await this.#drain(graph);
+    if (
+      !this.#reconnectInFlight &&
+      !this.#publicationHold &&
+      this.#pendingDeletes.size &&
+      this.#client?.connected
+    )
+      this.#drainRetainedDeletes(this.#client);
   }
 
   async #drain(graph: AssetGraphSnapshot): Promise<void> {
@@ -1553,7 +1560,7 @@ class MQTTAdapter implements ProtocolAdapter {
         this.#populateFromProjection(this.#lastGraph);
         this.#coldStartSeeded = true;
         this.#cursor = 0;
-        await this.#restoreRetained(client, this.#lastGraph);
+        if (!this.#publicationHold) await this.#restoreRetained(client, this.#lastGraph);
       }
     } catch (err) {
       if (this.#reconnectInFlight !== attempt) return;
@@ -1587,22 +1594,28 @@ class MQTTAdapter implements ProtocolAdapter {
     }
   }
 
-  async #restoreRetained(client: MqttClient, graph: AssetGraphSnapshot): Promise<void> {
+  #drainRetainedDeletes(client: MqttClient): boolean {
+    if (this.#pendingPublishes.size) return false;
+    const stream = this.#dependencies.getStream(client);
+    if (!stream || this.#isBackpressured(stream)) return false;
     const batchSize = this.#publishBatchSize ?? this.#dependencies.publishBatchSize;
-    while (this.#client === client && client.connected) {
+    let sent = 0;
+    for (const topic of this.#pendingDeletes) {
+      this.#pendingDeletes.delete(topic);
+      this.#publishRetainedTombstone(topic);
+      if (++sent === batchSize) break;
+    }
+    return true;
+  }
+
+  async #restoreRetained(client: MqttClient, graph: AssetGraphSnapshot): Promise<void> {
+    while (!this.#publicationHold && this.#client === client && client.connected) {
       await this.#drain(graph);
-      if (this.#client !== client || !client.connected) return;
+      if (this.#publicationHold || this.#client !== client || !client.connected) return;
       if (!this.#pendingPublishes.size && !this.#pendingDeletes.size) return;
-      const stream = this.#dependencies.getStream(client);
-      if (!stream || this.#isBackpressured(stream) || this.#pendingPublishes.size) {
+      if (!this.#drainRetainedDeletes(client)) {
         await Bun.sleep(50);
         continue;
-      }
-      let sent = 0;
-      for (const topic of this.#pendingDeletes) {
-        this.#pendingDeletes.delete(topic);
-        this.#publishRetainedTombstone(topic);
-        if (++sent === batchSize) break;
       }
       if (!this.#pendingDeletes.size) return;
       await this.#dependencies.yieldToEventLoop();
