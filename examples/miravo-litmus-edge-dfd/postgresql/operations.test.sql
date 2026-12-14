@@ -33,7 +33,7 @@ BEGIN
 END $$;
 RESET ROLE;
 
-TRUNCATE business_orders CASCADE;
+TRUNCATE business_orders, business_requests CASCADE;
 INSERT INTO business_orders
     (request_seq, run_id, order_id, lot_seq, product, revision, material, quantity, planned_at)
 SELECT row_number() OVER (ORDER BY offset_s, run_id), run_id, run_id || '-' || n, n,
@@ -182,6 +182,33 @@ BEGIN
                       AND status = 'unknown' AND duration_s IS NULL AND root_value IS NULL)
        OR EXISTS (SELECT FROM ops_line_loss('one', a, b)) THEN
         RAISE EXCEPTION 'Close at next run anchor confirmed loss in the previous run';
+    END IF;
+END $$;
+RESET ROLE;
+
+INSERT INTO business_requests (request_seq, run_id, order_id, product, quantity, planned_at)
+VALUES (1, 'one', 'one-1', 'DET-A', 5, '2024-01-01 00:00:00+00'),
+       (4, 'unfunded', 'unfunded-1', 'DET-A', 5, '2024-01-01 00:01:40+00');
+INSERT INTO correlation_events
+    (site, root_asset, root_signal, event_id, status, started_ms, ended_ms,
+     root_value, affected_assets, summary)
+VALUES ('Detroit', 'compressor', 'header_pressure', 'during-shortage', 'closed',
+        1704067300000, 1704067310000, 4.1, 'robot', 'recovery');
+SET LOCAL ROLE acme_reader;
+DO $$
+DECLARE
+    t timestamptz := '2024-01-01 00:00:00+00';
+    finish timestamptz := t + interval '3 minutes';
+BEGIN
+    IF (SELECT ended_at FROM ops_runs WHERE run_id = 'one') IS DISTINCT FROM t + interval '60 seconds'
+       OR (SELECT ended_at FROM ops_runs WHERE run_id = 'two') IS DISTINCT FROM t + interval '100 seconds'
+       OR (SELECT ended_at FROM ops_runs WHERE run_id = 'unfunded') IS DISTINCT FROM t + interval '120 seconds' THEN
+        RAISE EXCEPTION 'Request and legacy anchors must delimit one interval per run';
+    END IF;
+    IF EXISTS (SELECT FROM ops_incidents('two', t, finish) WHERE event_id = 'during-shortage')
+       OR (SELECT count(*) FROM ops_incidents('unfunded', t, finish)
+           WHERE event_id = 'during-shortage' AND duration_s = 10) <> 1 THEN
+        RAISE EXCEPTION 'Incident at an unfunded request boundary must belong only to its run';
     END IF;
 END $$;
 ROLLBACK;

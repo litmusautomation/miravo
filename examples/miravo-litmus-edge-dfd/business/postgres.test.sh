@@ -36,6 +36,8 @@ psql < ../postgresql/init.sql
 for _ in 1 2; do
   { printf '\\getenv business_password PGPASSWORD\n'; cat ../postgresql/business.sql; } | psql
 done
+psql < ../postgresql/operations.sql
+psql < ../postgresql/operations.test.sql
 fixture() {
   docker run -i --rm --network none -v "$project-journal:/journal" -v "$project-out:/out" "$project" bun -
 }
@@ -197,4 +199,33 @@ repaired() { [ "$(psql -c 'SELECT completion_seq FROM business_cursor')" = 17 ];
 wait_for repaired
 [ "$(psql -c "SELECT count(*) FROM ops_business_audit WHERE previous_state='reserved' AND state='released' AND run_id='77efcf3d-c08c-40e3-bc43-2cc45259c47d'")" = 1 ]
 [ "$(psql -c "SELECT available,reserved,consumed FROM ops_inventory WHERE material='4140'")" = '0|99996|5' ]
+fixture <<'JS'
+import {Database} from 'bun:sqlite';
+new Database('/journal/plant.sqlite').exec(`INSERT INTO order_requests VALUES(8,'f03e8015-f127-40ce-8846-3bd41541edc2','detroit',1,'DET-A',2,'2025-01-07T00:00:00.000Z',NULL,NULL)`);
+JS
+unfunded() { [ "$(psql -c 'SELECT max(request_seq) FROM business_requests')" = 8 ]; }
+wait_for unfunded
+psql -c "INSERT INTO correlation_events(event_id,status,site,root_asset,root_signal,root_value,affected_assets,summary,started_ms) VALUES('case-4','open','Detroit','compressor-001','pressure',5,'press-op40','Check air',1736208000000)"
+fixture <<'JS'
+import {Database} from 'bun:sqlite';
+new Database('/journal/plant.sqlite').exec(`INSERT INTO order_requests VALUES(9,'b8cebd70-7438-48e0-a70a-c602e0289b77','detroit',1,'DET-B',2,'2025-01-08T00:00:00.000Z',NULL,NULL)`);
+JS
+successor() { [ "$(psql -c 'SELECT request_seq FROM business_cursor')" = 9 ]; }
+wait_for successor
+attributed() {
+  [ "$(psql -c "SELECT count(*),min(run_id) FROM ops_service WHERE occurred_at='2025-01-07 00:00:00+00'")" = '1|f03e8015-f127-40ce-8846-3bd41541edc2' ]
+}
+attributed
+psql <<'SQL'
+UPDATE business_stock SET opening=opening+2 WHERE material='4140';
+INSERT INTO correlation_events(event_id,status,site,root_asset,root_signal,root_value,affected_assets,summary,started_ms,ended_ms)
+SELECT 'case-4','closed','Detroit','compressor-001','pressure',7,'press-op40','Recovered',1736208000000,1736208003000 FROM generate_series(1,2);
+INSERT INTO correlation_events(event_id,status,site,root_asset,root_signal,root_value,affected_assets,summary,started_ms)
+VALUES('case-5','open','Detroit','compressor-001','pressure',5,'press-op40','Check air',1736294400000);
+SQL
+processed_close() { [ "$(psql -c "SELECT count(*) FROM ops_service WHERE run_id='b8cebd70-7438-48e0-a70a-c602e0289b77'")" = 1 ]; }
+wait_for processed_close
+attributed
+[ "$(psql -c "SELECT count(*) FROM ops_orders WHERE run_id='f03e8015-f127-40ce-8846-3bd41541edc2'")" = 0 ]
+[ "$(psql -c "SELECT available,reserved,consumed FROM ops_inventory WHERE material='4140'")" = '2|99996|5' ]
 echo 'Business restart, replay, stock, gaps, service and permissions passed.'

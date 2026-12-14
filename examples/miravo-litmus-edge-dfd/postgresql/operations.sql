@@ -53,8 +53,12 @@ WHERE e.stream = 'incident' AND (NOT e.invalid_close OR e.overlap_end IS NOT NUL
 -- Equal anchors make assignment ambiguous. Keep the boundary but do not
 -- assign its observations to either run. Pre-order events remain in M01.
 CREATE OR REPLACE VIEW public.ops_runs AS
-WITH anchors AS (
-    SELECT run_id, min(planned_at) AS first_at FROM public.ops_orders
+WITH boundaries AS (
+    SELECT run_id, planned_at FROM public.business_requests
+    UNION ALL
+    SELECT run_id, planned_at FROM public.ops_orders
+), anchors AS (
+    SELECT run_id, min(planned_at) AS first_at FROM boundaries
     WHERE planned_at IS NOT NULL GROUP BY run_id
 )
 SELECT CASE WHEN count(*) = 1 THEN min(run_id) END AS run_id, first_at AS started_at,

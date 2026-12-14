@@ -41,10 +41,11 @@ async function propose(tx: SQL) {
   await tx`INSERT INTO business_proposals(run_id,request_id,asset,occurred_at,reason,source_id)
  SELECT r.run_id, r.request_id, e.root_asset, to_timestamp(e.started_ms/1000.0),e.summary,e.id
  FROM correlation_events e CROSS JOIN LATERAL (
- SELECT run_id, 'service:' || run_id || ':' || e.started_ms || ':' || e.event_id AS request_id FROM business_requests
+ SELECT run_id, request_seq, 'service:' || run_id || ':' || e.started_ms || ':' || e.event_id AS request_id FROM business_requests
  WHERE planned_at<=to_timestamp(e.started_ms/1000.0) ORDER BY planned_at DESC,request_seq DESC LIMIT 1
  ) r WHERE e.site='Detroit' AND e.started_ms<=extract(epoch FROM now())*1000
- AND EXISTS(SELECT FROM business_orders o WHERE o.run_id=r.run_id)
+ AND (EXISTS(SELECT FROM business_orders o WHERE o.run_id=r.run_id)
+      OR EXISTS(SELECT FROM business_requests newer WHERE newer.request_seq>r.request_seq AND newer.run_id<>r.run_id))
  AND NOT EXISTS(SELECT FROM business_proposals p WHERE p.request_id=r.request_id)
  ORDER BY e.id LIMIT 64 ON CONFLICT DO NOTHING`;
 }
