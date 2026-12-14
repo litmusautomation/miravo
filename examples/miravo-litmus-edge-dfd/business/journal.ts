@@ -70,8 +70,13 @@ const route = [
   "conveyor-inspect",
   "robot-pack",
 ];
+function stationId(value: string) {
+  return value.replace(/^acme-detroit-/, "");
+}
+
 export function receipt(row: Completion, quantity: number) {
-  const index = route.indexOf(row.station);
+  const station = stationId(row.station);
+  const index = route.indexOf(station);
   const start = (row.lotSeq - 1) * quantity;
   if (
     index < 0 ||
@@ -85,15 +90,11 @@ export function receipt(row: Completion, quantity: number) {
     );
   }
   const history = JSON.parse(row.history);
-  if (
-    !Array.isArray(history) ||
-    history.at(-1)?.station !== row.station ||
-    history.at(-1)?.disposition !== row.disposition
-  )
+  if (!Array.isArray(history) || !history.length || history.at(-1)?.disposition !== row.disposition)
     throw new Error(`Invalid history at receipt ${row.sequence}. Check the serial journal.`);
   const measured = history.map(
     ({ station, disposition, started, finished, handedOff, machining, inspection }) => ({
-      station,
+      station: stationId(station),
       disposition,
       started,
       finished,
@@ -119,7 +120,12 @@ export function receipt(row: Completion, quantity: number) {
       },
     }),
   );
-  return { previous: route[index - 1] ?? null, history: JSON.stringify(measured) };
+  if (
+    measured.at(-1)?.station !== station ||
+    measured.some((step) => !route.includes(step.station))
+  )
+    throw new Error(`Invalid station history at receipt ${row.sequence}. Check the Detroit route.`);
+  return { station, previous: route[index - 1] ?? null, history: JSON.stringify(measured) };
 }
 
 export function snapshot(db: Database, request: number, completion: number) {

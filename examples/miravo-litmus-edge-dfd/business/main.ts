@@ -15,9 +15,9 @@ async function record(tx: SQL, row: Completion) {
     await tx`SELECT order_id,quantity FROM business_orders JOIN business_acceptances USING(order_id)
  WHERE run_id=${row.runId} AND lot_seq=${row.lotSeq} AND product=${row.productCode} AND accepted_at<=${row.recordedAt}`;
   if (!order) return;
-  const { previous, history } = receipt(row, Number(order.quantity));
+  const { station, previous, history } = receipt(row, Number(order.quantity));
   await tx`INSERT INTO business_receipts(source_seq,order_id,serial_id,station,disposition,occurred_at,history,previous_state)
- SELECT ${row.sequence},${order.order_id},${row.serialId},${row.station},${row.disposition},${row.recordedAt},${history}::jsonb,
+ SELECT ${row.sequence},${order.order_id},${row.serialId},${station},${row.disposition},${row.recordedAt},${history}::jsonb,
  CASE WHEN ${previous}::text IS NULL THEN 'reserved'
  WHEN EXISTS(SELECT FROM business_receipts WHERE serial_id=${row.serialId} AND station=${previous} AND order_id=${order.order_id} AND disposition='good' AND previous_state<>'gap') THEN ${previous}::text ELSE 'gap' END
  ON CONFLICT(serial_id,station) DO NOTHING`;
@@ -66,13 +66,15 @@ async function cycle(sql: SQL, db: Database) {
         await tx`INSERT INTO business_acceptances VALUES (${orderId},${row.acceptedAt}) ON CONFLICT DO NOTHING`;
       } else if (caughtUp && row === requests.at(-1)) pending = order;
     }
-    for (const row of completions) {
-      if (row.version === 1 && row.flow === "detroit") await record(tx, row);
-      completion = row.sequence;
+    if (caughtUp && !shortage) {
+      for (const row of completions) {
+        if (row.version === 1 && row.flow === "detroit") await record(tx, row);
+        completion = row.sequence;
+      }
+      await propose(tx);
     }
     if (request !== Number(cursor.request_seq) || completion !== Number(cursor.completion_seq))
       await tx`UPDATE business_cursor SET request_seq=${request},completion_seq=${completion}`;
-    if (caughtUp && !shortage) await propose(tx);
     return { pending, shortage };
   });
 }

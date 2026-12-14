@@ -59,6 +59,14 @@ test("inspection retains both measured attempts, never hidden dimensions or a se
     ]),
   };
   expect(JSON.parse(receipt(row, 400).history)).toEqual([step]);
+  const station = `acme-detroit-${step.station}`;
+  const live = receipt({ ...row, station, history: JSON.stringify([{ ...step, station }]) }, 400);
+  expect(live.station).toBe("conveyor-inspect");
+  expect(live.previous).toBe("press-op40");
+  expect(JSON.parse(live.history)).toEqual([step]);
+  expect(() => receipt({ ...row, station: `acme-detroit-${station}` }, 400)).toThrow(
+    "Unexpected serial",
+  );
   expect(() => receipt({ ...row, serialSeq: 400, serialId: `${runId}:400` }, 400)).toThrow(
     "Unexpected serial",
   );

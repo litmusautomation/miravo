@@ -66,7 +66,7 @@ if(material!=='4140'||revision!=='A1'||orderId!==`DET-${runId}-1`) throw Error('
 db.transaction(()=>{
  db.run(`UPDATE order_requests SET orderId=?, acceptedAt='2025-01-01T00:00:01.000Z'`,[orderId]);
  const history=[];
- for(const station of ['cnc-op10','cnc-op20','robot-transfer','press-op40','conveyor-inspect','robot-pack']){
+ for(const station of ['acme-detroit-cnc-op10','acme-detroit-cnc-op20','acme-detroit-robot-transfer','acme-detroit-press-op40','acme-detroit-conveyor-inspect','acme-detroit-robot-pack']){
   history.push({station,disposition:'good'});
   db.run(`INSERT INTO completions VALUES(NULL,1,'detroit',?,1,'DET-A',?,1,?,'good','2025-01-01T00:01:00.000Z',?)`,[runId,runId+':1',station,JSON.stringify(history)]);
  }
@@ -83,6 +83,7 @@ balanced() {
   [ "$(psql -c "SET ROLE acme_reader; SELECT ops_orders.status,ops_orders.consumed,ops_orders.shipped,ops_orders.scrapped,(SELECT count(*) FROM ops_service),(SELECT count(*) FROM ops_parts),ops_inventory.available,ops_inventory.reserved,ops_inventory.on_hand FROM ops_orders JOIN ops_inventory USING(material)")" = 'complete|2|1|1|1|7|99998|0|99998' ]
 }
 wait_for balanced
+[ "$(psql -c "SET ROLE acme_reader; SELECT string_agg(step->>'station', ',' ORDER BY n) FROM ops_parts CROSS JOIN LATERAL jsonb_array_elements(history) WITH ORDINALITY AS steps(step,n) WHERE station='robot-pack'")" = 'cnc-op10,cnc-op20,robot-transfer,press-op40,conveyor-inspect,robot-pack' ]
 docker stop -t 1 "$worker" >/dev/null
 psql -c 'UPDATE business_cursor SET completion_seq=0'
 docker start "$worker" >/dev/null
