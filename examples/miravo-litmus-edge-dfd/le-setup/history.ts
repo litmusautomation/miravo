@@ -204,15 +204,54 @@ export interface PublisherExport {
   };
 }
 
-const groups = new Map([
-  ["events.downtime", "downtime-events"],
-  ["events.correlation", "air-cascade"],
-  ["kpi.line1.oee", "line1-oee"],
-  ["kpi.energy", "energy"],
-  ["kpi.predictive", "predictive"],
-  ["kpi.health", "condition-health"],
-  ["kpi.anomaly", "condition-health"],
-]);
+export const publishers = [
+  {
+    topic: "acme.detroit.events.downtime",
+    group: "downtime-events",
+    id: "DA5E771D-E3DB-4151-98FE-5A6105DDE98F",
+    input: "1DA10D38-846C-4F47-9454-18901EA94F71",
+  },
+  {
+    topic: "acme.detroit.events.correlation",
+    group: "air-cascade",
+    id: "575E1BA8-4140-44EB-9445-261F1DB6A6ED",
+    input: "5430F8EA-7238-4542-BA92-4B38909A6C0B",
+  },
+  {
+    topic: "acme.detroit.kpi.line1.oee",
+    group: "line1-oee",
+    id: "3564403B-C906-4E1B-AC96-B1C010C441FB",
+    input: "608E1E08-E44F-471C-A604-273F9A4FEDD1",
+  },
+  {
+    topic: "acme.detroit.kpi.energy",
+    group: "energy",
+    id: "59D87D30-EBE0-48B3-B080-EFA63D58E804",
+    input: "E3946437-9964-4F0F-BDBD-D334E4071089",
+  },
+  {
+    topic: "acme.detroit.kpi.predictive",
+    group: "predictive",
+    id: "B34C21F2-E8F1-428B-B8F8-4221EEB46FDE",
+    input: "F16EB72D-817E-4AA1-AAA8-9923C50F29AD",
+  },
+  {
+    topic: "acme.detroit.kpi.health",
+    group: "condition-health",
+    id: "7D0915A7-3156-48A7-BC68-54A29C84B01A",
+    input: "B4C2E514-9ED7-4EDA-BA80-D6C5977E16A2",
+  },
+  {
+    topic: "acme.detroit.kpi.anomaly",
+    group: "condition-health",
+    id: "5F90B040-A422-4480-9474-A86F46ED18DE",
+    input: "DC02A108-0BF4-48C4-880F-1F8185237678",
+  },
+] as const;
+
+export function publisherSettings(topic: string) {
+  return { topic, dynamic_topic: false, single_topic: true, use_destination_topic: false };
+}
 
 export function historyConnectors(
   { devicehub, analytics2, cc }: PublisherExport,
@@ -239,27 +278,43 @@ export function historyConnectors(
     }
   }
   const { Processors, Positions, Workspaces } = analytics2;
-  for (const processor of Processors) {
-    if (processor.IsActive !== true || processor.FunctionName !== "DataHub Publish") continue;
-    const topic = processor.Config.settings.topic;
-    const group =
-      topic?.startsWith("acme.detroit.") && groups.get(topic.slice("acme.detroit.".length));
-    if (!topic || !group)
-      throw new Error(
-        "Missing Detroit publisher or unexpected topic. Restore le-setup/le-template.json.",
-      );
-    const positions = Positions.filter((p) => p.ID === processor.ID);
+  const invalid = new Error(
+    "Missing Detroit publisher or incorrect input, topic or workspace. Restore le-setup/le-template.json.",
+  );
+  if (Processors.filter((p) => p.FunctionName === "DataHub Publish").length !== publishers.length)
+    throw invalid;
+  for (const { topic, group, id, input } of publishers) {
     const workspace = Workspaces.filter((w) => w.Name === group);
+    const workspaceId = workspace[0]?.ID;
     if (
-      positions.length !== 1 ||
-      positions[0]?.GroupName !== group ||
+      !workspaceId ||
       workspace.length !== 1 ||
-      !workspace[0]?.ID ||
-      positions[0].WorkspaceID !== workspace[0].ID
+      Workspaces.filter((w) => w.ID === workspaceId).length !== 1
     )
-      throw new Error(
-        "Detroit Analytics publisher ownership mismatch. Restore le-setup/le-template.json.",
-      );
+      throw invalid;
+    for (const [key, fn] of [
+      [id, "DataHub Publish"],
+      [input, "Switch"],
+    ] as const) {
+      const positions = Positions.filter((p) => p.ID === key);
+      const matches = Processors.filter((p) => p.ID === key);
+      const processor = matches[0];
+      if (
+        positions.length !== 1 ||
+        positions[0]?.GroupName !== group ||
+        positions[0].WorkspaceID !== workspaceId ||
+        matches.length !== 1 ||
+        processor?.FunctionName !== fn ||
+        processor.IsActive !== true
+      )
+        throw invalid;
+      if (
+        key === id &&
+        (!Bun.deepEquals(processor.InputEvents, [input], true) ||
+          !Bun.deepEquals(processor.Config.settings, publisherSettings(topic), true))
+      )
+        throw invalid;
+    }
     publish(topic);
   }
   for (const topic of [

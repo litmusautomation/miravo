@@ -45,6 +45,31 @@ export function subscriptionInventory(t: typeof source) {
   );
 }
 
+export function workspaceInventory(t: typeof source) {
+  const { Workspaces, Positions, Processors } = t.analytics2;
+  return new Map(
+    Workspaces.map(({ ID, Name }) => {
+      const ids = new Set(Positions.filter((p) => p.WorkspaceID === ID).map((p) => p.ID));
+      return [
+        ID,
+        {
+          GetWorkspace: { ID, Name },
+          GetWorkspaceProcessors: Processors.filter((p) => ids.has(p.ID)).map((p) => ({
+            ID: p.ID,
+            Function: p.FunctionName,
+            Active: p.IsActive,
+            EventInputs: p.InputEvents,
+            Parameters: Object.entries(p.Config.settings).map(([Key, v]) => ({
+              Key,
+              Value: String(v),
+            })),
+          })),
+        },
+      ];
+    }),
+  );
+}
+
 export class DeviceHub extends LEClient {
   constructor() {
     super({ baseUrl: "https://unused.invalid" });

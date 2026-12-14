@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
+import { publisherSettings, publishers } from "./history.js";
 import { basicAuth, type LEClient } from "./http.js";
 import type { DetroitExport, ExportedConnector } from "./identity.js";
 import { FatalError } from "./retry.js";
@@ -318,6 +319,65 @@ export async function ownedResources(
   if (devices.length !== 11 || new Set(devices.map((d) => d.ID)).size !== 11)
     mismatch("device set");
   return devices;
+}
+
+interface WorkspaceInventory {
+  GetWorkspace: Resource | null;
+  GetWorkspaceProcessors: {
+    ID: string;
+    Function: string;
+    Active: boolean;
+    EventInputs: string[];
+    Parameters: { Key: string; Value: string }[];
+  }[];
+}
+
+export async function verifyPublishers(client: LEClient, auth: string, workspaces: Resource[]) {
+  for (const { ID, Name } of workspaces) {
+    const { status, errors, data } = await client.gql<WorkspaceInventory>(
+      "/analytics/v3",
+      `query($workspaceID: String!) {
+      GetWorkspace(input: $workspaceID) { ID Name }
+      GetWorkspaceProcessors(workspaceID: $workspaceID) {
+        ID Function Active EventInputs Parameters { Key Value }
+      }
+    }`,
+      { workspaceID: ID },
+      auth,
+    );
+    const processors = data?.GetWorkspaceProcessors;
+    const expected = publishers.filter((p) => p.group === Name);
+    if (
+      status !== 200 ||
+      errors?.length ||
+      data?.GetWorkspace?.ID !== ID ||
+      data.GetWorkspace.Name !== Name ||
+      !Array.isArray(processors) ||
+      processors.filter((p) => p.Function === "DataHub Publish").length !== expected.length
+    )
+      mismatch(`Analytics publisher inventory in ${Name}`);
+    for (const { id, input, topic } of expected) {
+      const writers = processors.filter((p) => p.ID === id);
+      const writer = writers[0];
+      const inputs = processors.filter((p) => p.ID === input);
+      if (
+        writers.length !== 1 ||
+        writer?.Function !== "DataHub Publish" ||
+        writer.Active !== true ||
+        !isDeepStrictEqual(writer.EventInputs, [input]) ||
+        !Array.isArray(writer.Parameters) ||
+        inputs.length !== 1 ||
+        inputs[0]?.Function !== "Switch" ||
+        inputs[0].Active !== true
+      )
+        mismatch(`Analytics publisher binding for ${topic}`);
+      for (const [key, value] of Object.entries(publisherSettings(topic))) {
+        const rows = writer.Parameters.filter((p) => p.Key === key);
+        if (rows.length !== 1 || rows[0]?.Value !== String(value))
+          mismatch(`Analytics publisher parameters for ${topic}`);
+      }
+    }
+  }
 }
 
 export function analyticsGroups({ analytics2 }: DetroitExport) {

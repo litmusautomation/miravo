@@ -2,7 +2,7 @@ import { closeSync, fsyncSync, openSync, writeFileSync } from "node:fs";
 import { historyConnectors } from "./history.js";
 import { basicAuth, type LEClient } from "./http.js";
 import { type DetroitExport, validateRuntimeId } from "./identity.js";
-import { analyticsGroups, ownedResources } from "./ownership.js";
+import { analyticsGroups, ownedResources, verifyPublishers } from "./ownership.js";
 import { FatalError, log, retry } from "./retry.js";
 
 interface Component {
@@ -78,6 +78,7 @@ async function verifyGroups(
   client: LEClient,
   apiToken: string,
   groups: Set<string>,
+  workspaces: DetroitExport["analytics2"]["Workspaces"],
   pending: { fd: number; attempted: Set<number> } | undefined,
 ) {
   const auth = basicAuth(apiToken);
@@ -103,6 +104,7 @@ async function verifyGroups(
     },
     { maxAttempts: 12, initialDelayMs: 5000, maxDelayMs: 15000, label: "analytics/ready" },
   );
+  await verifyPublishers(client, auth, workspaces);
   if (!pending) return;
   async function locked(group: string) {
     const { status, errors, data } = await client.gql<{
@@ -165,9 +167,10 @@ export async function importTemplate(
   async function verify(uploaded: boolean, pending?: { fd: number; attempted: Set<number> }) {
     const devices = await retry(() => ownedResources(client, apiToken, template, "after"), policy);
     try {
-      await verifyGroups(client, apiToken, groups, pending);
+      await verifyGroups(client, apiToken, groups, template.analytics2.Workspaces, pending);
       if (pending) record(pending.fd, "analytics-ready");
-    } catch {
+    } catch (error) {
+      if (error instanceof FatalError) throw error;
       throw new FatalError(
         pending ? analyticsRecovery : `Cannot confirm Analytics workspaces. ${recovery}`,
       );

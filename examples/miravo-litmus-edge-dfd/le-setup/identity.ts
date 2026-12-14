@@ -46,6 +46,7 @@ export interface DetroitExport {
     Processors: {
       ID: string;
       FunctionName: string;
+      InputEvents: string[];
       IsActive: boolean;
       Config: { settings: { topic?: string } };
     }[];

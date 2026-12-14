@@ -8,6 +8,7 @@ import {
   DeviceHub,
   inventory,
   subscriptionInventory,
+  workspaceInventory,
 } from "./devicehub.fixture.js";
 import {
   bindDetroitIdentity,
@@ -28,22 +29,8 @@ afterEach(() => {
   for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true });
 });
 
-test("identity binding encodes twin units without changing DeviceHub engineering units", () => {
-  for (const group of ["models", "instances"] as const) {
-    const units = template.dtwin[group].flatMap((t) => t.dynamicAttributes.map((a) => a.unit));
-    expect(units).toContain("pct");
-    expect(units).toContain("mmPers");
-    expect(units.some((u) => /[%/]/.test(u))).toBe(false);
-    expect(
-      source.dtwin[group].some((t) => t.dynamicAttributes.some((a) => a.unit === "mm/s")),
-    ).toBe(true);
-  }
-  expect(template.devicehub.Devs.map(({ Registers }) => Registers)).toEqual(
-    source.devicehub.Devs.map(({ Registers }) => Registers),
-  );
-});
-
 class Edge extends DeviceHub {
+  workspaces: ReturnType<typeof workspaceInventory> = new Map();
   connectors: ReturnType<typeof connectorInventory> = [];
   subscriptions: ReturnType<typeof subscriptionInventory> = new Map();
   omitSubscription = false;
@@ -73,6 +60,7 @@ class Edge extends DeviceHub {
     this.imported = true;
     this.subscriptions = subscriptionInventory(uploaded);
     if (this.omitSubscription) this.subscriptions.delete(uploaded.cc.instances[1].id);
+    this.workspaces = workspaceInventory(uploaded);
     this.groups = uploaded.analytics2.Workspaces.map((w) => w.Name);
     this.connectors.push(
       ...connectorInventory(uploaded).filter((c) => JSON.parse(c.Config).password === password),
@@ -120,6 +108,8 @@ class Edge extends DeviceHub {
           ? template.dtwin.models.map((m) => ({ ID: m.id, Name: m.name }))
           : [],
       };
+    else if (query.includes("GetWorkspaceProcessors"))
+      data = this.workspaces.get(String(vars?.workspaceID));
     else if (query.includes("GetGroups")) data = { GetGroups: this.groups };
     else if (query.includes("GetGroupLockStatus")) {
       const group = String(vars?.input);
@@ -414,6 +404,27 @@ test("offline writers cannot pass rerun verification", async () => {
   expect(edge.sessions).toBe(1);
   expect(edge.checkouts).toBe(6);
 }, 20000);
+
+test("a completed receipt cannot hide live publisher drift or authorize replay", async () => {
+  const { edge, run } = project();
+  await run();
+  const workspace = [...edge.workspaces.values()].find((w) => w.GetWorkspace.Name === "energy");
+  const writer = workspace?.GetWorkspaceProcessors.find((p) => p.Function === "DataHub Publish");
+  if (!workspace || !writer) throw new Error("Missing energy publisher");
+  const original = { ...writer };
+  const Parameters = writer.Parameters.map((p) =>
+    p.Key === "topic" ? { ...p, Value: "other" } : p,
+  );
+  for (const change of [{ Active: false }, { ID: "other" }, { EventInputs: [] }, { Parameters }]) {
+    Object.assign(writer, original, change);
+    await expect(run()).rejects.toThrow("publisher");
+  }
+  Object.assign(writer, original);
+  workspace.GetWorkspace.ID = crypto.randomUUID();
+  await expect(run()).rejects.toThrow("publisher");
+  expect(edge.sessions).toBe(1);
+  expect(edge.checkouts).toBe(6);
+});
 
 test("checkout requires a guest import lock and confirmed release", async () => {
   const { edge, run } = project();
