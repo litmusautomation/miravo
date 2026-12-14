@@ -11,6 +11,7 @@ import type {
 import { ADMIN_API_PREFIX } from "@miravo/shared/admin";
 import type { z } from "zod";
 import { checkContentType, errorResponse, jsonResponse, yamlResponse } from "./admin-responses.ts";
+import type { PresenterRuntime } from "./detroit-presenter/runtime.ts";
 import type { Session, SessionStore } from "./session-store.ts";
 import {
   extractBearerToken,
@@ -66,6 +67,7 @@ interface AdminRouteContext {
   readonly controlToken: string;
   readonly controlLocalOnly: boolean;
   readonly engine: AdminEngine;
+  readonly presenter?: PresenterRuntime;
   readonly auth: AdminAuthContext;
   readonly wsHub: WSHub | null;
   readonly eventLog?: EventLog | undefined;

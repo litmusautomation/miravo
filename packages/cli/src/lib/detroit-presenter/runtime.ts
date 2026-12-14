@@ -1,0 +1,110 @@
+import { join } from "node:path";
+import { type Engine, type MiravoEvents, resolveMiravoHome } from "@miravo/core";
+import type { MQTTAdapter } from "@miravo/mqtt";
+import type { DetroitPresenterState } from "@miravo/shared";
+import { controlLog } from "../../logger.ts";
+import { PresenterConflict } from "./conflict.ts";
+import { DetroitPresenter } from "./index.ts";
+import { isDetroitRun } from "./plant.ts";
+
+export function disabledPresenter(): DetroitPresenterState {
+  return {
+    enabled: false,
+    runId: null,
+    session: null,
+    mqtt: false,
+    ownsSession: false,
+    serverTime: Date.now(),
+  };
+}
+
+const sensors = new Set(["acme-detroit-conveyor-inspect", "acme-detroit-pump-coolant"]);
+
+export function openDetroitPresenter(
+  engine: Engine,
+  runId: string,
+  getMqtt: () => MQTTAdapter | null,
+) {
+  if (!isDetroitRun(engine, runId)) return;
+  let held: MQTTAdapter | null = null;
+  function mqttAvailable() {
+    const adapter = getMqtt();
+    if (!adapter || (held && held !== adapter) || !adapter.getMetrics().connected) return false;
+    let count = 0;
+    for (const node of engine.graph.getNodes().values()) {
+      if (node.protocolScope && !node.protocolScope.includes("mqtt")) continue;
+      if (!sensors.has(node.id)) return false;
+      count++;
+    }
+    return count === sensors.size;
+  }
+  const manager = new DetroitPresenter({
+    engine,
+    runId,
+    path: join(resolveMiravoHome(), "detroit-presenter.sqlite"),
+    mqttAvailable,
+    mqtt() {
+      const adapter = getMqtt();
+      if (!adapter || !mqttAvailable())
+        throw new PresenterConflict("Reconnect Detroit MQTT before triggering the drill.");
+      const release = adapter.pausePublication();
+      held = adapter;
+      return () => {
+        release();
+        held = null;
+      };
+    },
+  });
+  let closed = false;
+  function tick() {
+    try {
+      manager.tick();
+    } catch (error) {
+      controlLog.error("Presenter failed. Check audit storage and restart Miravo.", error);
+      close();
+    }
+  }
+  const timer = setInterval(tick, 1000);
+  function onStateChange({ to }: MiravoEvents["engine:state-changed"]) {
+    if (to === "paused") tick();
+  }
+  function close() {
+    if (closed) return;
+    closed = true;
+    clearInterval(timer);
+    engine.bus.off("engine:state-changed", onStateChange);
+    engine.bus.off("asset:created", close);
+    engine.bus.off("asset:removed", close);
+    engine.bus.off("engine:reset", close);
+    try {
+      manager.close();
+    } catch (error) {
+      controlLog.error("Presenter close failed. Inspect the simulation and audit storage.", error);
+    }
+  }
+  engine.bus.on("engine:state-changed", onStateChange);
+  engine.bus.on("asset:created", close);
+  engine.bus.on("asset:removed", close);
+  engine.bus.on("engine:reset", close);
+  return {
+    close,
+    state(operator: string, command?: unknown): DetroitPresenterState {
+      if (closed) return disabledPresenter();
+      if (!isDetroitRun(engine, runId)) {
+        manager.tick();
+        return disabledPresenter();
+      }
+      const session = command === undefined ? manager.status() : manager.command(operator, command);
+      return {
+        enabled: true,
+        runId,
+        session,
+        mqtt: mqttAvailable(),
+        ownsSession: session?.operator === operator,
+        serverTime: Date.now(),
+      };
+    },
+  };
+}
+
+export type PresenterRuntime = ReturnType<typeof openDetroitPresenter>;

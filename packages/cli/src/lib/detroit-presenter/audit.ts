@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import { chmodSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
+import { PresenterConflict } from "./conflict.ts";
 import type { PresenterCommand, PresenterSession } from "./index.ts";
 
 export class PresenterAudit {
@@ -60,7 +61,9 @@ export class PresenterAudit {
       );
     if (!result.changes) {
       this.rejected(at, operator, command);
-      throw new Error("Duplicate request. Refresh the session before sending another command.");
+      throw new PresenterConflict(
+        "Duplicate request. Refresh the session before sending another command.",
+      );
     }
   }
   rejected(at: number, operator: string, command: PresenterCommand) {

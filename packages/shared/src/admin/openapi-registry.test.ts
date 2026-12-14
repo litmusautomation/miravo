@@ -50,6 +50,37 @@ describe("admin OpenAPI registry", () => {
     }
   });
 
+  test("Detroit drills require admin auth and bind approval to a session, proposal and asset", () => {
+    const document = generateAdminOpenApiDocument();
+    const paths = document["paths"] as Record<string, Record<string, { security: unknown }>>;
+    const presenter = paths[`${ADMIN_API_PREFIX}/detroit/presenter`];
+    for (const method of ["get", "post"]) {
+      expect(presenter?.[method]?.security).toEqual([
+        { AdminSessionCookie: [] },
+        { AdminBasicAuth: [] },
+      ]);
+    }
+    const { schemas } = document["components"] as {
+      schemas: Record<
+        string,
+        {
+          oneOf: {
+            properties: { action: { enum: string[] } };
+            required: string[];
+            additionalProperties: boolean;
+          }[];
+        }
+      >;
+    };
+    const approve = schemas["DetroitPresenterCommand"]?.oneOf.find((branch) =>
+      branch.properties.action.enum.includes("approve"),
+    );
+    expect(approve?.additionalProperties).toBe(false);
+    expect(approve?.required).toEqual(
+      expect.arrayContaining(["runId", "requestId", "sessionId", "proposalId", "asset"]),
+    );
+  });
+
   test("integration SSE responses include the shared stream event schema", () => {
     const document = generateAdminOpenApiDocument();
     const components = document["components"] as

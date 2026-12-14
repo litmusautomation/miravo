@@ -44,6 +44,7 @@ import {
   handleCatalogTemplates,
   handleCatalogTemplateYaml,
 } from "./admin-handlers/catalog.ts";
+import { handleDetroitPresenter } from "./admin-handlers/detroit-presenter.ts";
 import {
   handleAssetDetail,
   handleBootstrap,
@@ -137,6 +138,7 @@ interface AdminServerAuth {
 
 interface AdminServerOptions {
   readonly engine: AdminEngine;
+  readonly presenter?: AdminRouteContext["presenter"];
   readonly network: AdminServerNetworkOptions;
   readonly protocols: AdminServerProtocolOptions;
   readonly ws?: AdminServerWSOptions | undefined;
@@ -217,6 +219,8 @@ const routes: readonly RouteEntry[] = [
   route("GET", "/state", handleState),
   route("GET", "/bootstrap", handleBootstrap),
   route("POST", "/commands", handleCommandRequest, { omitBody: true }),
+  route("GET", "/detroit/presenter", handleDetroitPresenter),
+  route("POST", "/detroit/presenter", handleDetroitPresenter),
   route("POST", "/shutdown", handleShutdown),
   route("GET", "/assets/:id", handleAssetDetail),
   route("GET", "/models/:name", handleModelDetail),
@@ -411,6 +415,7 @@ async function buildContext(
     controlToken,
     controlLocalOnly: isLoopbackHost(options.network.host),
     engine: options.engine,
+    presenter: options.presenter,
     auth: options.auth,
     wsHub,
     eventLog: options.eventLog,

@@ -16,6 +16,10 @@ import { ADMIN_API_PREFIX } from "./constants.ts";
 import { AssetDetailSchema } from "./schemas/asset-detail.ts";
 import { CatalogModelSchema } from "./schemas/catalog-model.ts";
 import { CatalogTemplateDetailSchema, CatalogTemplateSchema } from "./schemas/catalog-template.ts";
+import {
+  DetroitPresenterCommandSchema,
+  DetroitPresenterStateSchema,
+} from "./schemas/detroit-presenter.ts";
 import { EventLogResultSchema } from "./schemas/event-log.ts";
 import {
   IntegrationApplyRequestSchema,
@@ -216,6 +220,25 @@ const AdminEndpoints = [
     body: EngineCommandSchema,
     response: { kind: "json", schema: CommandResultSchema },
     description: "Execute an engine command.",
+  },
+  {
+    method: "GET",
+    path: adminPath("/detroit/presenter"),
+    operationId: "detroitPresenter",
+    auth: "required",
+    response: { kind: "json", schema: DetroitPresenterStateSchema },
+    description:
+      "Read the current Detroit simulation drill. Disabled outside an opted-in authenticated Detroit run.",
+  },
+  {
+    method: "POST",
+    path: adminPath("/detroit/presenter"),
+    operationId: "detroitPresenterCommand",
+    auth: "required",
+    body: DetroitPresenterCommandSchema,
+    response: { kind: "json", schema: DetroitPresenterStateSchema },
+    description:
+      "Submit a single-use simulated drill command for the current Detroit run and operator.",
   },
   {
     method: "POST",
