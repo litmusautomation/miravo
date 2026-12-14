@@ -80,7 +80,7 @@ SELECT 'case-1',s,'Detroit','compressor-001','pressure',5,'press-op40','Low pres
 FROM unnest(ARRAY['closed','open','open']) s;
 SQL
 balanced() {
-  [ "$(psql -c "SET ROLE acme_reader; SELECT status,consumed,shipped,scrapped,(SELECT count(*) FROM ops_service),(SELECT count(*) FROM ops_parts),available,reserved,on_hand FROM ops_orders JOIN ops_inventory USING(material)")" = 'complete|2|1|1|1|7|99998|0|99998' ]
+  [ "$(psql -c "SET ROLE acme_reader; SELECT ops_orders.status,ops_orders.consumed,ops_orders.shipped,ops_orders.scrapped,(SELECT count(*) FROM ops_service),(SELECT count(*) FROM ops_parts),ops_inventory.available,ops_inventory.reserved,ops_inventory.on_hand FROM ops_orders JOIN ops_inventory USING(material)")" = 'complete|2|1|1|1|7|99998|0|99998' ]
 }
 wait_for balanced
 docker stop -t 1 "$worker" >/dev/null
