@@ -107,4 +107,43 @@ unresolved() {
   [ "$(psql -c "SELECT string_agg(status || ':' || shipped, ',' ORDER BY planned_at) FROM ops_orders")" = 'complete:1,gap:0,interrupted:0,reserved:0' ]
 }
 wait_for unresolved
+fixture <<'JS'
+import {Database} from 'bun:sqlite';
+const db=new Database('/journal/plant.sqlite');
+const {runId}=db.query('SELECT runId FROM order_requests WHERE sequence=4').get();
+db.transaction(()=>{
+ db.run(`UPDATE order_requests SET orderId=?,acceptedAt='2025-01-04T00:00:01.000Z' WHERE sequence=4`,[`DET-${runId}-1`]);
+ db.run(`INSERT INTO order_requests VALUES(5,?,'detroit',2,'DET-B',100000,'2025-01-04T00:02:00.000Z',NULL,NULL)`,[runId]);
+ const history=[];
+ for(const station of ['cnc-op10','cnc-op20','robot-transfer','press-op40','conveyor-inspect']){
+  history.push({station,disposition:'good'});
+  db.run(`INSERT INTO completions VALUES(NULL,1,'detroit',?,1,'DET-A',?,1,?,'good','2025-01-04T00:01:00.000Z',?)`,[runId,runId+':1',station,JSON.stringify(history)]);
+ }
+})();
+JS
+shortage() { docker logs "$worker" 2>&1 | grep -q 'Insufficient 4340 stock'; }
+wait_for shortage
+[ "$(psql -c 'SELECT completion_seq FROM business_cursor')" = 14 ]
+psql -c "INSERT INTO correlation_events(event_id,status,site,root_asset,root_signal,root_value,affected_assets,summary,started_ms) VALUES('case-2','open','Detroit','compressor-001','pressure',5,'press-op40','Low pressure',1735949000000)"
+fixture <<'JS'
+import {Database} from 'bun:sqlite';
+const db=new Database('/journal/plant.sqlite');
+const {runId}=db.query('SELECT runId FROM order_requests WHERE sequence=4').get();
+db.run(`INSERT INTO completions VALUES(16,1,'detroit',?,1,'DET-A',?,2,'cnc-op10','scrap','2025-01-04T00:04:00.000Z',?)`,[runId,runId+':2',JSON.stringify([{station:'cnc-op10',disposition:'scrap'}])]);
+JS
+gap() { docker logs "$worker" 2>&1 | grep -q 'Missing completion sequence 15'; }
+wait_for gap
+[ "$(psql -c 'SELECT request_seq,completion_seq FROM business_cursor')" = '4|14' ]
+if docker exec "$worker" bun main.ts --health; then exit 1; fi
+fixture <<'JS'
+import {Database} from 'bun:sqlite';
+const db=new Database('/journal/plant.sqlite');
+const {runId,history}=db.query('SELECT runId,history FROM completions WHERE sequence=14').get();
+db.run(`INSERT INTO completions VALUES(15,1,'detroit',?,1,'DET-A',?,1,'robot-pack','good','2025-01-04T00:03:00.000Z',?)`,[runId,runId+':1',JSON.stringify([...JSON.parse(history),{station:'robot-pack',disposition:'good'}])]);
+JS
+drained() {
+  [ "$(psql -c "SELECT status,consumed,shipped,scrapped,(SELECT count(*) FROM ops_service),(SELECT count(*) FROM ops_orders) FROM ops_orders ORDER BY planned_at DESC LIMIT 1")" = 'complete|2|1|1|2|4' ]
+}
+wait_for drained
+if released; then exit 1; fi
 echo 'Business restart, replay, stock, gaps, service and permissions passed.'

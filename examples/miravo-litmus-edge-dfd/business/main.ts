@@ -66,8 +66,16 @@ async function cycle(sql: SQL, db: Database) {
         await tx`INSERT INTO business_acceptances VALUES (${orderId},${row.acceptedAt}) ON CONFLICT DO NOTHING`;
       } else if (caughtUp && row === requests.at(-1)) pending = order;
     }
-    if (caughtUp && !shortage) {
+    if (caughtUp) {
       for (const row of completions) {
+        if (
+          shortage &&
+          requests.some(
+            (order) =>
+              order.sequence > request && order.runId === row.runId && order.lotSeq === row.lotSeq,
+          )
+        )
+          break;
         if (row.version === 1 && row.flow === "detroit") await record(tx, row);
         completion = row.sequence;
       }
@@ -101,14 +109,14 @@ async function main() {
     try {
       db ??= new Database(journal, { readonly: true });
       const { pending, shortage } = await cycle(sql, db);
-      if (shortage)
-        throw new Error(
-          `Insufficient ${shortage} stock. Reconcile reservations and replenish before release.`,
-        );
       if (pending) {
         await Bun.write(`${release}.next`, JSON.stringify(pending));
         await rename(`${release}.next`, release);
       } else await rm(release, { force: true });
+      if (shortage)
+        throw new Error(
+          `Insufficient ${shortage} stock. Reconcile reservations and replenish before release.`,
+        );
       await Bun.write(heartbeat, String(Date.now()));
       await Bun.sleep(1000);
     } catch (error) {

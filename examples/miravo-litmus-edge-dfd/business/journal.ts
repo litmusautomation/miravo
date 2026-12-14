@@ -137,14 +137,42 @@ export function snapshot(db: Database, request: number, completion: number) {
       .all(request);
     if (request && requests[0]?.sequence !== request)
       throw new Error("Missing order cursor. Restore the matching journal volume.");
+    let expected = request || 1;
+    for (const row of requests) {
+      if (row.sequence !== expected)
+        throw new Error(
+          `Missing order sequence ${expected}. Restore the matching journal before replay.`,
+        );
+      expected++;
+    }
+    if (completion && !db.query("SELECT 1 FROM completions WHERE sequence = ?").get(completion)) {
+      throw new Error(
+        `Missing completion cursor ${completion}. Restore the matching journal volume.`,
+      );
+    }
     const completions =
-      requests.length === 33
+      requests.length === 33 || !requests.length
         ? []
         : db
             .query<Completion, [number]>(
               `SELECT sequence,version,flow,runId,lotSeq,productCode,serialId,serialSeq,station,disposition,recordedAt,history FROM completions WHERE sequence > ? ORDER BY sequence LIMIT 128`,
             )
             .all(completion);
+    const first = db
+      .query<Pick<Request, "requestedAt">, []>(
+        "SELECT requestedAt FROM order_requests ORDER BY sequence LIMIT 1",
+      )
+      .get();
+    let previous = completion;
+    for (const row of completions) {
+      const legacy = first && row.recordedAt < first.requestedAt;
+      if (!legacy && row.sequence !== previous + 1) {
+        throw new Error(
+          `Missing completion sequence ${previous + 1} through ${row.sequence - 1}. Restore the missing journal rows to resume replay.`,
+        );
+      }
+      previous = row.sequence;
+    }
     return { requests: requests.slice(0, 32), completions, caughtUp: requests.length < 33 };
   })();
 }
