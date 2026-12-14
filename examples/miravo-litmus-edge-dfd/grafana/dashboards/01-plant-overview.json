@@ -1234,8 +1234,8 @@
         "w": 13,
         "h": 9
       },
-      "title": "Litmus Edge · rolling OEE (60m)",
-      "description": "Bucket means of Edge's rolling 60-minute OEE and factors, shown as reported. A rolling sample can include time before the selected range; gaps show no numeric samples. Not a period total. Zoom to inspect gaps shorter than a bucket.",
+      "title": "Litmus Edge · rolling OEE",
+      "description": "Bucket means of rolling Edge OEE and factors. The window grows to 60 minutes and can restart after a minute of consistent observations following an uncertain stop. A rolling sample can include time before the selected range; gaps show no numeric samples. Not a period total. Zoom to inspect gaps shorter than a bucket.",
       "type": "timeseries",
       "datasource": {
         "type": "grafana-postgresql-datasource",

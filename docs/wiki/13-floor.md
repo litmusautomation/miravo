@@ -49,6 +49,10 @@ flowchart LR
 - **Snapshot.** `RuntimeSnapshot.assetDetails[]`: `display: { headline }` (empty when the model declares none), `members[].range` from `eu_range`, `inputs[]` with `flow` and `medium` (`medium` is present whenever `flow` is). `LoadedTemplate.pipes` is `{ from, to, medium }[]` and `LoadedTemplate.connections` is the engine-built connection list (see [`06-admin-http-server.md`](06-admin-http-server.md)). The REST `AssetDetail` lists all configured port bindings in `inputs[].sources` and retains the first in `inputs[].binding`.
 - **Console floors** (`packages/console/src/floor/`): see the Floor entry in [`04-cli.md`](04-cli.md) for the layers. A floor reads the engine store (`assetDetails`, `lines`, `timeMultiplier`), never YAML or `/api/state` polling beyond `use-floor-feed.ts`.
 
+## Detroit presenter
+
+The Detroit floor exposes the presenter at `/floor/acme-detroit#presenter` when the authenticated simulator enables it. The console queries the current session and submits actions to `/api/detroit/presenter`. The server owns deadlines, cancellation and simulated repair approval. See the [walkthrough](../../examples/miravo-litmus-edge-dfd/README.md#present-the-line-in-five-minutes).
+
 ## Couplings
 
 A connection is `{ from, to, medium }` in flow direction. It comes from each `inputs[]` entry with `flow` (`in`: bound asset to this asset; `out`: the reverse), in the binding's medium or else the port's, and from each `LoadedTemplate.pipes` entry. A pair of assets, a medium and a direction gives one connection, regardless of its source. A loop is two connections. A binding with `pipe: false` and an input with no `flow` (a signal) give none. Mark `flow` only where the two assets are physically joined.

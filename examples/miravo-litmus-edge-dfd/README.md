@@ -215,9 +215,22 @@ docker compose exec -T business bun audit.ts "$RUN_UUID" "$SERIAL" "$TRACE_ID" "
 
 An identical retry returns `replay: true`. A conflicting reference or serial measurement time fails. An out-of-tolerance reading returns `escaped: true`. In **Quality & Genealogy**, pin the original run and include the later audit's recording time, even after the run ends. Select a sibling in the proposed lot review. The original gauge decision remains intact. `ops_quality_audits` and `ops_containment` distinguish shipped trace-back, unsent candidates, scrap and unresolved history. A proposal does not hold or recall stock.
 
+### Present the line in five minutes
+
+Use the authenticated Miravo console and a second tab with **Plant Overview**. The demo enables `MIRAVO_DETROIT_PRESENTER=true` by default. Set it to `false` before starting to disable drills. Grafana allows anonymous viewing. Miravo requires a signed-in administrator to operate the presenter. Keep the simulator at 1× and wait for pressure above 6.5 bar, recent station readings and a newly packed part.
+
+1. In Miravo, select **Open Detroit presenter** or open `/floor/acme-detroit#presenter`. Choose **Guided** and **Shop air leak**. Start the session once the line is ready. The five-minute clock starts now.
+2. Select **Trigger leak**. Watch AC01 pressure fall. In Grafana, open **Incidents**. Compare the first low reading with the first affected station and the Edge report. A pressure drop alone cannot establish the cause.
+3. When Miravo offers **Review repair**, check the asset and reading. The operator who started the session has up to 60 seconds to approve the simulated repair. If the offer expires, end the drill without service.
+4. Check the recovery in both tabs. Look for pressure recovery, renewed production and a recorded incident closure. If one is absent, report that gap. A local repair does not close an Edge incident or a business work order.
+
+For a second session, select **MQTT outage**. Miravo pauses publication to the site broker. Track inspection and pump delivery in **Edge operations** while other stations continue. End the drill and check for new deliveries. The gap stays in the history.
+
+**Free** gives the presenter manual timing. **Unattended** runs one bounded cycle without approving service. Cancel from the owning login. Closing the tab does not stop the server timer. The presenter records session outcomes in `detroit-presenter.sqlite` under the Miravo home directory.
+
 ### Verify dashboards and event delivery
 
-For a presentation, open the Grafana home URL with `/?kiosk` to focus on the line. Press **Esc** for filters and navigation. The overview separates the selected period from Litmus Edge’s rolling 60-minute values. A missing period OEE can coexist with a rolling sample. **Avail. gap** means the period lacks verified availability. Check **Production** for the stop history and **Edge operations** for delivery gaps before diagnosing downtime.
+For a presentation, open the Grafana home URL with `/?kiosk` to focus on the line. Press **Esc** for filters and navigation. The overview separates the selected period from rolling Edge values over up to 60 minutes. A missing period OEE can coexist with a rolling sample. **Avail. gap** means the period lacks verified availability. Check **Production** for the stop history and **Edge operations** for delivery gaps before diagnosing downtime.
 
 Start with the last hour. Under **Runs in range**, select a run ID to pin it instead of following **Latest run at range end**. Choose **Detroit shift** and **Equipment**. For a single part, open **Quality** and set **Exact serial** there. From **Plant Overview**, follow dashboard links such as **Production** or **Maintenance** to keep the resolved run and time range. Panel links also carry this context. A drill can change a filter. Check the destination equipment and serial. Selecting an incident source can also show overlapping stops at affected stations. Clear the serial on **Quality** and restore **All equipment** before switching investigations. Line totals stay line-wide.
 

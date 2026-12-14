@@ -214,14 +214,14 @@ export const floor = dashboard(
     }),
     panel("timeseries", {
       width: 13,
-      title: "Litmus Edge · rolling OEE (60m)",
+      title: "Litmus Edge · rolling OEE",
       height: 9,
       unit: units.percent,
       decimals: 1,
       sql: rollingOee,
       fields: oeeFields,
       description:
-        "Bucket means of Edge's rolling 60-minute OEE and factors, shown as reported. A rolling sample can include time before the selected range; gaps show no numeric samples. Not a period total.",
+        "Bucket means of rolling Edge OEE and factors. The window grows to 60 minutes and can restart after a minute of consistent observations following an uncertain stop. A rolling sample can include time before the selected range; gaps show no numeric samples. Not a period total.",
       links: ["production"],
     }),
     panel("timeseries", {
@@ -403,7 +403,7 @@ export const production = dashboard(
       sql: rollingOee,
       fields: oeeFields,
       description:
-        "Means of 60-minute rolling Edge samples. Individual points can include production before the selected period. Missing bins remain gaps.",
+        "Means of Edge samples over rolling windows of up to 60 minutes. Individual points can include production before the selected period. Missing bins remain gaps.",
     }),
   ],
 );

@@ -57,6 +57,10 @@ Shutdown invariants:
 
 `journal_dir=$(mktemp -d) && MIRAVO_SERIAL_JOURNAL="$journal_dir/serial.sqlite" miravo start -t smart-factory` opts into synchronous SQLite capture of `flow:serial`. Use an absolute path. New parent directories use `0700` and new files `0600`. Existing permissions do not change. The journal has a 1,048,576-page limit and no automatic rotation. The version 1 `completions` table orders station outcomes by `sequence`, with a unique `(runId, serialId, station)` and cumulative JSON `history`. `recordedAt` is UTC receipt time. `simulationSeconds` is handoff time or, for scrap, finish time. Filter by run before tracing a piece. The journal is separate from engine persistence and Edge history. A failed insert pauses scheduling and requests shutdown with exit code 4. Check space and permissions and reconcile the final sequence before restarting.
 
+### Detroit presenter
+
+Set `MIRAVO_DETROIT_PRESENTER=true` with the serial journal and a single running Detroit template at 1×. The authenticated admin API serves presenter state and actions at `/api/detroit/presenter`. The CLI advances the session independently of browser connections and closes it on shutdown. The audit database lives beside the journal directory in the example. Anonymous mode disables the presenter.
+
 ### Detroit order handoff
 
 The [Detroit Compose example](../../examples/miravo-litmus-edge-dfd/README.md) sets `MIRAVO_ORDER_RELEASE` and `MIRAVO_SERIAL_JOURNAL` to distinct absolute file paths. `start/order-release.ts` requires one template with a single serial flow named `detroit` scheduled for DET-A or DET-B. Preserve the six-station route, recipe dimensions and gauge limits. Keep the release and its `.next` file separate from the journal and SQLite sidecars. Use regular files without links. Leave `MIRAVO_ORDER_RELEASE` unset for standalone scheduling, even when recording completions.

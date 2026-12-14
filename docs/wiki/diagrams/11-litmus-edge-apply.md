@@ -152,6 +152,8 @@ S7 reserves the generated `last_serial_history` slot but omits the tag. Rebuild 
 
 ```mermaid
 flowchart LR
+    UI[Detroit presenter] -->|authenticated drill| P
+    UI -->|session outcomes| AUD[(Presenter audit)]
     P[Miravo: one coupled plant] -->|OPC UA, S7, Modbus TCP| D[Edge DeviceHub]
     P -->|plain MQTT| M[Mosquitto] --> D
     P -->|lot requests and completions| J[(SQLite journal)]
