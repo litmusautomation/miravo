@@ -79,7 +79,7 @@ import {
   resolveFactoryName,
 } from "./engine-setup.ts";
 import { startPeriodicSummary, subscribeToEvents } from "./events.ts";
-import { orderTemplateGuard } from "./order-release.ts";
+import { guardPresenterStorage, orderTemplateGuard } from "./order-release.ts";
 import { discardedNotice, restoredNotice } from "./persistence-notice.ts";
 import { computeProtocolCoverage } from "./protocol-coverage.ts";
 import { resolveDetachAdapterConfigs } from "./protocol-plans.ts";
@@ -982,7 +982,18 @@ async function startAction(options: StartOptions): Promise<void> {
       eng.bus.off("engine:restored", onRestored);
       eng.bus.off("engine:template-state-discarded", onTemplateStateDiscarded);
     }
-    if (detroitRun) presenter = openDetroitPresenter(eng, detroitRun, () => lastCreatedMqttAdapter);
+    if (detroitRun && journalPath) {
+      const audit = resolve(resolveMiravoHome(), "detroit-presenter.sqlite");
+      try {
+        guardPresenterStorage(audit, journalPath, releasePath);
+        presenter = openDetroitPresenter(eng, detroitRun, () => lastCreatedMqttAdapter, audit);
+      } catch (error) {
+        controlLog.error(
+          `Presenter disabled. Check audit storage at ${audit} and restart Miravo.`,
+          error,
+        );
+      }
+    }
     try {
       const resolved = await resolveAdminPassword();
       let currentHash = resolved.passwordHash;

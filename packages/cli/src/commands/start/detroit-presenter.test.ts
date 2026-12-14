@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { EmbeddedBroker } from "@miravo/mqtt";
 import { DetroitPresenterStateSchema, EngineMetricsSnapshotSchema } from "@miravo/shared";
 import { parseDocument } from "yaml";
+import { PresenterAudit } from "../../lib/detroit-presenter/audit.ts";
 
 const source = resolve(
   import.meta.dir,
@@ -47,6 +48,7 @@ async function boot(
   env: Record<string, string>,
   run: (url: string) => Promise<void>,
   path = template,
+  args: string[] = [],
 ) {
   const child = Bun.spawn({
     cmd: [
@@ -61,6 +63,7 @@ async function boot(
       "--auto-ports",
       "--tick",
       "100",
+      ...args,
     ],
     env: {
       MIRAVO_HOME: home,
@@ -145,6 +148,7 @@ test("Detroit admin routes authenticate and bind strict commands to the initiati
     previousRun = initial.runId;
     const request = start(initial.runId);
     expect((await post(api, request, {})).status).toBe(401);
+    expect((await post(api, request, basic)).status).toBe(401);
     const first = await login(url);
     expect((await post(api, { ...request, operator: "admin" }, first)).status).toBe(400);
     const sent = Date.now();
@@ -187,9 +191,87 @@ test("Detroit admin routes authenticate and bind strict commands to the initiati
     const next = await state(url + presenter);
     expect(next).toMatchObject({ enabled: true, session: null, mqtt: true });
     expect(next.runId).not.toBe(previousRun);
-    expect((await post(url + presenter, start(previousRun), basic)).status).toBe(409);
+    expect((await post(url + presenter, start(previousRun), await login(url))).status).toBe(409);
   });
 }, 30_000);
+
+test.each(["corrupt audit", "same path", "journal sidecar", "order path"])(
+  "%s disables only the presenter and leaves serial requests and admin routes available",
+  async (problem) => {
+    const audit = join(home, "detroit-presenter.sqlite");
+    const journal =
+      problem === "same path"
+        ? audit
+        : problem === "journal sidecar"
+          ? `${audit}-wal`
+          : join(home, "serial.sqlite");
+    const release = problem === "order path" ? audit : join(home, "current.json");
+    if (problem === "corrupt audit") await Bun.write(audit, "not a database");
+    await boot({ MIRAVO_SERIAL_JOURNAL: journal, MIRAVO_ORDER_RELEASE: release }, async (url) => {
+      expect(await state(url + presenter)).toEqual(disabled);
+      expect((await metrics(url, basic)).connected).toBe(true);
+      using db = new Database(journal, { readonly: true });
+      expect(db.query("SELECT flow FROM order_requests").all()).toEqual([{ flow: "detroit" }]);
+    });
+  },
+  20_000,
+);
+
+test("Detroit booted at 2× allows a new session after returning to 1×", async () => {
+  await boot(
+    {},
+    async (url) => {
+      const api = url + presenter;
+      const headers = await login(url);
+      expect(await state(api)).toEqual(disabled);
+      const resume = await post(
+        `${url}/api/commands`,
+        { type: "setSpeed", multiplier: 1 },
+        headers,
+      );
+      expect(await resume.json()).toMatchObject({ success: true });
+      const current = await state(api);
+      expect(current.enabled).toBe(true);
+      expect(await (await post(api, start(current.runId), headers)).json()).toMatchObject({
+        ownsSession: true,
+        session: { phase: "normal" },
+      });
+    },
+    template,
+    ["--speed", "2"],
+  );
+}, 20_000);
+
+test("an HTTP audit failure releases the hold and disables only the presenter", async () => {
+  const path = join(home, "detroit-presenter.sqlite");
+  new PresenterAudit(path).close();
+  {
+    using db = new Database(path);
+    db.exec(`CREATE TRIGGER fail_cancel BEFORE INSERT ON presenter_audit
+      WHEN NEW.event='cancelled' BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END`);
+  }
+  await boot({}, async (url) => {
+    const api = url + presenter;
+    const headers = await login(url);
+    const { runId } = await state(api);
+    const { session } = DetroitPresenterStateSchema.parse(
+      await (await post(api, start(runId), headers)).json(),
+    );
+    const act = (action: string) =>
+      post(
+        api,
+        { runId, action, sessionId: session?.sessionId, requestId: crypto.randomUUID() },
+        headers,
+      );
+    expect((await act("trigger")).status).toBe(200);
+    expect((await metrics(url, headers)).publishing).toBe(false);
+    const result = await act("cancel");
+    expect(result.status).toBe(500);
+    expect(await result.text()).toContain("audit storage");
+    expect((await metrics(url, headers)).publishing).toBe(true);
+    expect(await state(api)).toEqual(disabled);
+  });
+}, 20_000);
 
 test("a paused Detroit run refuses unattended MQTT drills", async () => {
   await boot({}, async (url) => {
@@ -288,7 +370,8 @@ test.each([
       env,
       async (url) => {
         expect(await state(url + presenter)).toEqual(disabled);
-        const response = await post(url + presenter, start(crypto.randomUUID()), basic);
+        const headers = missing === "authentication" ? basic : await login(url);
+        const response = await post(url + presenter, start(crypto.randomUUID()), headers);
         if (missing === "authentication") expect(response.status).toBe(401);
         else expect(await response.json()).toEqual(disabled);
         expect(await Bun.file(join(home, "detroit-presenter.sqlite")).exists()).toBe(false);

@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { chmodSync, mkdirSync } from "node:fs";
+import { chmodSync, closeSync, mkdirSync, openSync } from "node:fs";
 import { dirname } from "node:path";
 import { PresenterConflict } from "./conflict.ts";
 import type { PresenterCommand, PresenterSession } from "./index.ts";
@@ -9,9 +9,10 @@ export class PresenterAudit {
   private readonly pending = new Map<number | bigint, string>();
   constructor(path: string) {
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-    this.db = new Database(path, { create: true, strict: true });
+    closeSync(openSync(path, "a", 0o600));
+    chmodSync(path, 0o600);
+    this.db = new Database(path, { readwrite: true, strict: true });
     try {
-      chmodSync(path, 0o600);
       this.db.exec(`
         PRAGMA locking_mode=EXCLUSIVE;
         PRAGMA synchronous=FULL;
@@ -31,19 +32,23 @@ export class PresenterAudit {
   }
   latest(at: number): PresenterSession | null {
     const row = this.db
-      .query<{ snapshot: string; event: string }, []>(
-        "SELECT snapshot,event FROM presenter_audit WHERE snapshot IS NOT NULL AND event!='failed' ORDER BY sequence DESC LIMIT 1",
+      .query<{ snapshot: string; unresolved: number }, []>(
+        `SELECT latest.snapshot, EXISTS(
+          SELECT 1 FROM presenter_audit WHERE session_id=latest.session_id AND event='unknown'
+        ) AS unresolved FROM presenter_audit latest
+        WHERE latest.snapshot IS NOT NULL AND latest.event!='failed'
+        ORDER BY latest.sequence DESC LIMIT 1`,
       )
       .get();
     if (!row) return null;
     const session: PresenterSession = JSON.parse(row.snapshot);
-    if (row.event === "unknown") {
+    if (row.unresolved) {
       session.phase = "interrupted";
       session.restoredAt = null;
       if (session.service) session.service = "cancelled";
       session.reason =
         "Action outcome unknown after restart. Inspect the simulator; do not replay the command.";
-      this.record(at, session);
+      if (JSON.stringify(session) !== row.snapshot) this.record(at, session);
     }
     return session;
   }

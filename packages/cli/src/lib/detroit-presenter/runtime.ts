@@ -1,11 +1,11 @@
-import { join } from "node:path";
-import { type Engine, type MiravoEvents, resolveMiravoHome } from "@miravo/core";
+import type { Engine, MiravoEvents } from "@miravo/core";
 import type { MQTTAdapter } from "@miravo/mqtt";
 import type { DetroitPresenterState } from "@miravo/shared";
+import { ZodError } from "zod";
 import { controlLog } from "../../logger.ts";
 import { PresenterConflict } from "./conflict.ts";
 import { DetroitPresenter } from "./index.ts";
-import { isDetroitRun } from "./plant.ts";
+import { hasDetroitRun, isDetroitRun } from "./plant.ts";
 
 export function disabledPresenter(): DetroitPresenterState {
   return {
@@ -24,8 +24,9 @@ export function openDetroitPresenter(
   engine: Engine,
   runId: string,
   getMqtt: () => MQTTAdapter | null,
+  path: string,
 ) {
-  if (!isDetroitRun(engine, runId)) return;
+  if (!hasDetroitRun(engine, runId)) return;
   let held: MQTTAdapter | null = null;
   function mqttAvailable() {
     const adapter = getMqtt();
@@ -41,7 +42,7 @@ export function openDetroitPresenter(
   const manager = new DetroitPresenter({
     engine,
     runId,
-    path: join(resolveMiravoHome(), "detroit-presenter.sqlite"),
+    path,
     mqttAvailable,
     mqtt() {
       const adapter = getMqtt();
@@ -56,12 +57,15 @@ export function openDetroitPresenter(
     },
   });
   let closed = false;
+  function fail(error: unknown) {
+    controlLog.error("Presenter failed. Check audit storage and restart Miravo.", error);
+    close();
+  }
   function tick() {
     try {
       manager.tick();
     } catch (error) {
-      controlLog.error("Presenter failed. Check audit storage and restart Miravo.", error);
-      close();
+      fail(error);
     }
   }
   const timer = setInterval(tick, 1000);
@@ -74,8 +78,8 @@ export function openDetroitPresenter(
     closed = true;
     clearInterval(timer);
     engine.bus.off("runtime:changed", onRuntimeChange);
-    engine.bus.off("asset:created", close);
-    engine.bus.off("asset:removed", close);
+    engine.bus.off("asset:created", tick);
+    engine.bus.off("asset:removed", tick);
     engine.bus.off("engine:reset", close);
     try {
       manager.close();
@@ -84,26 +88,32 @@ export function openDetroitPresenter(
     }
   }
   engine.bus.on("runtime:changed", onRuntimeChange);
-  engine.bus.on("asset:created", close);
-  engine.bus.on("asset:removed", close);
+  engine.bus.on("asset:created", tick);
+  engine.bus.on("asset:removed", tick);
   engine.bus.on("engine:reset", close);
   return {
     close,
     state(operator: string, command?: unknown): DetroitPresenterState {
       if (closed) return disabledPresenter();
-      if (!isDetroitRun(engine, runId)) {
-        manager.tick();
-        return disabledPresenter();
+      try {
+        if (!isDetroitRun(engine, runId)) {
+          manager.tick();
+          return disabledPresenter();
+        }
+        const session =
+          command === undefined ? manager.status() : manager.command(operator, command);
+        return {
+          enabled: true,
+          runId,
+          session,
+          mqtt: mqttAvailable(),
+          ownsSession: session?.operator === operator,
+          serverTime: Date.now(),
+        };
+      } catch (error) {
+        if (!(error instanceof PresenterConflict || error instanceof ZodError)) fail(error);
+        throw error;
       }
-      const session = command === undefined ? manager.status() : manager.command(operator, command);
-      return {
-        enabled: true,
-        runId,
-        session,
-        mqtt: mqttAvailable(),
-        ownsSession: session?.operator === operator,
-        serverTime: Date.now(),
-      };
     },
   };
 }
