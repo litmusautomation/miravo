@@ -1,0 +1,1022 @@
+{
+  "uid": "acme-executive",
+  "title": "Shift Comparison",
+  "description": "AcmePrecision Detroit simulation. Compare equal elapsed slices of the same Detroit shift. Check recipe mix and evidence coverage before attributing a change.",
+  "tags": ["acme", "detroit-simulation"],
+  "timezone": "utc",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "graphTooltip": 1,
+  "hideControls": false,
+  "refresh": "30s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "timepicker": {
+    "refresh_intervals": ["30s", "1m", "5m", "15m"]
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "run",
+        "label": "Run",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "plant-events"
+        },
+        "definition": "SELECT label AS __text, id AS __value FROM (\n  SELECT 'Latest run at range end' AS label, '@latest' AS id, NULL::timestamptz AS started_at\n  UNION ALL\n  (SELECT left(run_id, 8) || ' · ' || to_char(started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') || ' UTC',\n          run_id, started_at FROM public.ops_runs WHERE run_id IS NOT NULL ORDER BY started_at DESC LIMIT 200)\n) AS runs ORDER BY started_at DESC NULLS FIRST",
+        "query": "SELECT label AS __text, id AS __value FROM (\n  SELECT 'Latest run at range end' AS label, '@latest' AS id, NULL::timestamptz AS started_at\n  UNION ALL\n  (SELECT left(run_id, 8) || ' · ' || to_char(started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') || ' UTC',\n          run_id, started_at FROM public.ops_runs WHERE run_id IS NOT NULL ORDER BY started_at DESC LIMIT 200)\n) AS runs ORDER BY started_at DESC NULLS FIRST",
+        "refresh": 1,
+        "options": [],
+        "current": {
+          "text": "Latest run at range end",
+          "value": "@latest",
+          "selected": true
+        },
+        "skipUrlSync": false
+      },
+      {
+        "name": "resolved_run",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "plant-events"
+        },
+        "definition": "SELECT coalesce((SELECT run_id FROM public.ops_runs WHERE started_at < least($__timeTo()::timestamptz, now())\n    AND (${run:sqlstring} = '@latest' OR run_id = ${run:sqlstring}) ORDER BY started_at DESC LIMIT 1), '@none') AS __value",
+        "query": "SELECT coalesce((SELECT run_id FROM public.ops_runs WHERE started_at < least($__timeTo()::timestamptz, now())\n    AND (${run:sqlstring} = '@latest' OR run_id = ${run:sqlstring}) ORDER BY started_at DESC LIMIT 1), '@none') AS __value",
+        "refresh": 2,
+        "hide": 2,
+        "options": [],
+        "current": {
+          "text": "No matching run",
+          "value": "@none",
+          "selected": true
+        },
+        "skipUrlSync": true
+      },
+      {
+        "name": "shift",
+        "label": "Detroit shift",
+        "type": "custom",
+        "query": "All,Day,Afternoon,Night",
+        "options": [
+          {
+            "text": "All",
+            "value": "All",
+            "selected": true
+          },
+          {
+            "text": "Day",
+            "value": "Day",
+            "selected": false
+          },
+          {
+            "text": "Afternoon",
+            "value": "Afternoon",
+            "selected": false
+          },
+          {
+            "text": "Night",
+            "value": "Night",
+            "selected": false
+          }
+        ],
+        "current": {
+          "text": "All",
+          "value": "All",
+          "selected": true
+        },
+        "skipUrlSync": false
+      },
+      {
+        "name": "asset",
+        "label": "Equipment",
+        "type": "custom",
+        "query": "All equipment : *,DET-L01-OP10 · Rough machining center : cnc-op10,DET-L01-OP20 · Finish machining center : cnc-op20,DET-L01-RB01 · Transfer robot : robot-transfer,DET-L01-OP40 · Assembly press : press-op40,DET-L01-CV01 · Inspection conveyor : conveyor-inspect,DET-L01-RB02 · Packing robot : robot-pack,DET-UTL-AC01 · Shop air compressor : compressor-001,DET-UTL-CH01 · Process chiller : chiller-001,DET-UTL-P01 · Coolant pump : pump-coolant,DET-UTL-VFD01 · Coolant pump drive : vfd-001,DET-UTL-G01 · Standby generator : genset-001",
+        "options": [
+          {
+            "text": "All equipment",
+            "value": "*",
+            "selected": true
+          },
+          {
+            "text": "DET-L01-OP10 · Rough machining center",
+            "value": "cnc-op10",
+            "selected": false
+          },
+          {
+            "text": "DET-L01-OP20 · Finish machining center",
+            "value": "cnc-op20",
+            "selected": false
+          },
+          {
+            "text": "DET-L01-RB01 · Transfer robot",
+            "value": "robot-transfer",
+            "selected": false
+          },
+          {
+            "text": "DET-L01-OP40 · Assembly press",
+            "value": "press-op40",
+            "selected": false
+          },
+          {
+            "text": "DET-L01-CV01 · Inspection conveyor",
+            "value": "conveyor-inspect",
+            "selected": false
+          },
+          {
+            "text": "DET-L01-RB02 · Packing robot",
+            "value": "robot-pack",
+            "selected": false
+          },
+          {
+            "text": "DET-UTL-AC01 · Shop air compressor",
+            "value": "compressor-001",
+            "selected": false
+          },
+          {
+            "text": "DET-UTL-CH01 · Process chiller",
+            "value": "chiller-001",
+            "selected": false
+          },
+          {
+            "text": "DET-UTL-P01 · Coolant pump",
+            "value": "pump-coolant",
+            "selected": false
+          },
+          {
+            "text": "DET-UTL-VFD01 · Coolant pump drive",
+            "value": "vfd-001",
+            "selected": false
+          },
+          {
+            "text": "DET-UTL-G01 · Standby generator",
+            "value": "genset-001",
+            "selected": false
+          }
+        ],
+        "current": {
+          "text": "All equipment",
+          "value": "*",
+          "selected": true
+        },
+        "skipUrlSync": false
+      },
+      {
+        "name": "serial",
+        "label": "Exact serial",
+        "type": "textbox",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": "",
+          "selected": true
+        },
+        "skipUrlSync": false
+      }
+    ]
+  },
+  "links": [
+    {
+      "title": "Detroit views",
+      "type": "dashboards",
+      "tags": ["detroit-simulation"],
+      "asDropdown": true,
+      "includeVars": true,
+      "keepTime": true,
+      "targetBlank": false,
+      "icon": "dashboard",
+      "url": ""
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "type": "text",
+      "transparent": true,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 5
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "#### AcmePrecision Detroit / Executive\n\nCompare equal elapsed slices of the same Detroit shift. Check recipe mix and evidence coverage before attributing a change.\n\n**Simulation · Line 01** · UTC timestamps · Detroit civil shifts"
+      }
+    },
+    {
+      "id": 2,
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 24,
+        "h": 8
+      },
+      "title": "Same shift / previous day",
+      "description": "The last matching shift slice in range is paired with the same elapsed offsets from the prior civil shift start, within this run. A baseline needs equal elapsed and planned time; shorter, interrupted or unavailable slices are withheld. Mix and output are not normalized. Lost parts require a qualified matched baseline and are not estimated here.",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "plant-events"
+      },
+      "links": [
+        {
+          "title": "Production",
+          "url": "/d/acme-line/line-1-oee-downtime?from=${__from}&to=${__to}&var-run=${run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}"
+        },
+        {
+          "title": "Energy",
+          "url": "/d/acme-energy/energy-utilities?from=${__from}&to=${__to}&var-run=${run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}"
+        }
+      ],
+      "maxDataPoints": 241,
+      "interval": "1s",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "plant-events"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH input AS (\n  SELECT ${run:sqlstring} AS pick, ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE (i.pick = '@latest' AND i.resolved = coalesce((SELECT run_id FROM public.ops_runs WHERE started_at < least(i.to_at, now())\n    AND (i.pick = '@latest' OR run_id = i.pick) ORDER BY started_at DESC LIMIT 1), '@none')\n      OR i.pick = i.resolved)\n    AND greatest(i.from_at, r.started_at) < least(i.to_at, r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\n, focus AS (\n  SELECT s.run_id, w.*,\n         (date_trunc('day', (w.starts_at AT TIME ZONE 'America/Detroit') - clock.shift_offset)\n           + clock.shift_offset) AS local_start\n  FROM selected s CROSS JOIN windows w\n  CROSS JOIN LATERAL (VALUES (CASE w.shift_name WHEN 'Day' THEN interval '6 hours'\n       WHEN 'Afternoon' THEN interval '14 hours' ELSE interval '22 hours' END)) clock(shift_offset)\n  ORDER BY w.ends_at DESC LIMIT 1\n), offset_clock AS (\n  SELECT f.*, starts_at - (local_start AT TIME ZONE 'America/Detroit') AS elapsed_before,\n         ends_at - starts_at AS elapsed_span\n  FROM focus f\n), candidates AS (\n  SELECT f.*, ((local_start - interval '1 day') AT TIME ZONE 'America/Detroit') + elapsed_before AS prior_start\n  FROM offset_clock f\n), equal_span AS (\n  SELECT f.*, q.starts_at AS matched_start, q.ends_at AS matched_end\n  FROM candidates f LEFT JOIN LATERAL public.ops_shifts(f.run_id, f.prior_start, f.prior_start + f.elapsed_span, f.shift_name) q\n    ON q.starts_at = f.prior_start AND q.ends_at = f.prior_start + f.elapsed_span AND q.planned_s = f.planned_s\n), periods AS (\n  SELECT e.run_id, e.shift_name, e.planned_s, w.* FROM equal_span e\n  CROSS JOIN LATERAL (VALUES (1, 'Selected shift slice', e.starts_at, e.ends_at),\n                             (2, 'Previous day / same shift', e.matched_start, e.matched_end)) w(position, label, lo, hi)\n)\nSELECT t.label AS \"Window\", t.shift_name AS \"Shift\", t.lo AS \"From\", t.hi AS \"To\",\n       CASE WHEN t.lo IS NOT NULL THEN extract(epoch FROM t.hi - t.lo) END AS \"Elapsed\",\n       CASE WHEN t.lo IS NOT NULL THEN t.planned_s END AS \"Planned time\", p.good AS \"Good packs\", p.scrap AS \"Scrap\",\n       p.downtime_s AS \"Unplanned line loss\", p.oee AS \"OEE\", p.energy_cost_usd AS \"Estimated energy cost\",\n       p.usd_per_good AS \"Estimated cost / good\", p.energy_coverage AS \"Energy coverage\",\n       CASE WHEN t.lo IS NULL THEN 'No comparable slice' ELSE p.state END AS \"Evidence\"\nFROM periods t LEFT JOIN LATERAL public.ops_period(t.run_id, t.lo, t.hi, t.shift_name) p ON true\nORDER BY t.position"
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "enablePagination": true
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "—",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#3fbcf0",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "minWidth": 105,
+            "align": "auto"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "From"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeAsIso"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "To"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeAsIso"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Elapsed"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dtdurations"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Planned time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dtdurations"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Unplanned line loss"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dtdurations"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "OEE"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Estimated energy cost"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "currencyUSD"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Estimated cost / good"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix: USD/pc"
+              },
+              {
+                "id": "decimals",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Energy coverage"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "running": {
+                        "text": "Running",
+                        "color": "#49a46e",
+                        "index": 0
+                      },
+                      "fresh": {
+                        "text": "Recent delivery",
+                        "color": "#49a46e",
+                        "index": 1
+                      },
+                      "recent": {
+                        "text": "Recent delivery",
+                        "color": "#49a46e",
+                        "index": 2
+                      },
+                      "stale": {
+                        "text": "Stale",
+                        "color": "#f0a646",
+                        "index": 3
+                      },
+                      "warming": {
+                        "text": "Warming up",
+                        "color": "#f0a646",
+                        "index": 4
+                      },
+                      "warming up": {
+                        "text": "Warming up",
+                        "color": "#f0a646",
+                        "index": 5
+                      },
+                      "partial": {
+                        "text": "Partial",
+                        "color": "#f0a646",
+                        "index": 6
+                      },
+                      "bad": {
+                        "text": "Bad quality",
+                        "color": "#fa676e",
+                        "index": 7
+                      },
+                      "missing": {
+                        "text": "Missing",
+                        "color": "#9a9fa3",
+                        "index": 8
+                      },
+                      "unknown": {
+                        "text": "Unknown",
+                        "color": "#9a9fa3",
+                        "index": 9
+                      },
+                      "down_unplanned": {
+                        "text": "Unplanned stop",
+                        "color": "#fa676e",
+                        "index": 10
+                      },
+                      "down_planned": {
+                        "text": "Planned stop",
+                        "color": "#3fbcf0",
+                        "index": 11
+                      },
+                      "starved": {
+                        "text": "Starved",
+                        "color": "#f0a646",
+                        "index": 12
+                      },
+                      "blocked": {
+                        "text": "Blocked",
+                        "color": "#f0a646",
+                        "index": 13
+                      },
+                      "idle": {
+                        "text": "Idle",
+                        "color": "#9a9fa3",
+                        "index": 14
+                      },
+                      "open": {
+                        "text": "Open",
+                        "color": "#f0a646",
+                        "index": 15
+                      },
+                      "closed": {
+                        "text": "Closed",
+                        "color": "#49a46e",
+                        "index": 16
+                      },
+                      "proposed": {
+                        "text": "Proposed",
+                        "color": "#f0a646",
+                        "index": 17
+                      },
+                      "complete": {
+                        "text": "Complete",
+                        "color": "#49a46e",
+                        "index": 18
+                      },
+                      "observed": {
+                        "text": "Observed",
+                        "color": "#49a46e",
+                        "index": 19
+                      },
+                      "receipt_seen": {
+                        "text": "Recent receipt",
+                        "color": "#49a46e",
+                        "index": 20
+                      },
+                      "estimated_power": {
+                        "text": "Current-based estimate",
+                        "color": "#f0a646",
+                        "index": 21
+                      },
+                      "awaiting order": {
+                        "text": "Awaiting order",
+                        "color": "#f0a646",
+                        "index": 22
+                      },
+                      "planned break": {
+                        "text": "Planned break",
+                        "color": "#3fbcf0",
+                        "index": 23
+                      },
+                      "above ideal rate": {
+                        "text": "Above ideal rate",
+                        "color": "#f0a646",
+                        "index": 24
+                      },
+                      "incomplete": {
+                        "text": "Incomplete",
+                        "color": "#f0a646",
+                        "index": 25
+                      },
+                      "interrupted": {
+                        "text": "Interrupted",
+                        "color": "#f0a646",
+                        "index": 26
+                      },
+                      "gap": {
+                        "text": "Evidence gap",
+                        "color": "#f0a646",
+                        "index": 27
+                      },
+                      "unresolved": {
+                        "text": "Unresolved",
+                        "color": "#f0a646",
+                        "index": 28
+                      },
+                      "good": {
+                        "text": "Good",
+                        "color": "#49a46e",
+                        "index": 29
+                      },
+                      "shipped": {
+                        "text": "Shipped",
+                        "color": "#49a46e",
+                        "index": 30
+                      },
+                      "scrap": {
+                        "text": "Scrap",
+                        "color": "#fa676e",
+                        "index": 31
+                      },
+                      "recheck": {
+                        "text": "Recheck",
+                        "color": "#f0a646",
+                        "index": 32
+                      },
+                      "reject": {
+                        "text": "Reject",
+                        "color": "#fa676e",
+                        "index": 33
+                      },
+                      "accept": {
+                        "text": "Accept",
+                        "color": "#49a46e",
+                        "index": 34
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Evidence"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "running": {
+                        "text": "Running",
+                        "color": "#49a46e",
+                        "index": 0
+                      },
+                      "fresh": {
+                        "text": "Recent delivery",
+                        "color": "#49a46e",
+                        "index": 1
+                      },
+                      "recent": {
+                        "text": "Recent delivery",
+                        "color": "#49a46e",
+                        "index": 2
+                      },
+                      "stale": {
+                        "text": "Stale",
+                        "color": "#f0a646",
+                        "index": 3
+                      },
+                      "warming": {
+                        "text": "Warming up",
+                        "color": "#f0a646",
+                        "index": 4
+                      },
+                      "warming up": {
+                        "text": "Warming up",
+                        "color": "#f0a646",
+                        "index": 5
+                      },
+                      "partial": {
+                        "text": "Partial",
+                        "color": "#f0a646",
+                        "index": 6
+                      },
+                      "bad": {
+                        "text": "Bad quality",
+                        "color": "#fa676e",
+                        "index": 7
+                      },
+                      "missing": {
+                        "text": "Missing",
+                        "color": "#9a9fa3",
+                        "index": 8
+                      },
+                      "unknown": {
+                        "text": "Unknown",
+                        "color": "#9a9fa3",
+                        "index": 9
+                      },
+                      "down_unplanned": {
+                        "text": "Unplanned stop",
+                        "color": "#fa676e",
+                        "index": 10
+                      },
+                      "down_planned": {
+                        "text": "Planned stop",
+                        "color": "#3fbcf0",
+                        "index": 11
+                      },
+                      "starved": {
+                        "text": "Starved",
+                        "color": "#f0a646",
+                        "index": 12
+                      },
+                      "blocked": {
+                        "text": "Blocked",
+                        "color": "#f0a646",
+                        "index": 13
+                      },
+                      "idle": {
+                        "text": "Idle",
+                        "color": "#9a9fa3",
+                        "index": 14
+                      },
+                      "open": {
+                        "text": "Open",
+                        "color": "#f0a646",
+                        "index": 15
+                      },
+                      "closed": {
+                        "text": "Closed",
+                        "color": "#49a46e",
+                        "index": 16
+                      },
+                      "proposed": {
+                        "text": "Proposed",
+                        "color": "#f0a646",
+                        "index": 17
+                      },
+                      "complete": {
+                        "text": "Complete",
+                        "color": "#49a46e",
+                        "index": 18
+                      },
+                      "observed": {
+                        "text": "Observed",
+                        "color": "#49a46e",
+                        "index": 19
+                      },
+                      "receipt_seen": {
+                        "text": "Recent receipt",
+                        "color": "#49a46e",
+                        "index": 20
+                      },
+                      "estimated_power": {
+                        "text": "Current-based estimate",
+                        "color": "#f0a646",
+                        "index": 21
+                      },
+                      "awaiting order": {
+                        "text": "Awaiting order",
+                        "color": "#f0a646",
+                        "index": 22
+                      },
+                      "planned break": {
+                        "text": "Planned break",
+                        "color": "#3fbcf0",
+                        "index": 23
+                      },
+                      "above ideal rate": {
+                        "text": "Above ideal rate",
+                        "color": "#f0a646",
+                        "index": 24
+                      },
+                      "incomplete": {
+                        "text": "Incomplete",
+                        "color": "#f0a646",
+                        "index": 25
+                      },
+                      "interrupted": {
+                        "text": "Interrupted",
+                        "color": "#f0a646",
+                        "index": 26
+                      },
+                      "gap": {
+                        "text": "Evidence gap",
+                        "color": "#f0a646",
+                        "index": 27
+                      },
+                      "unresolved": {
+                        "text": "Unresolved",
+                        "color": "#f0a646",
+                        "index": 28
+                      },
+                      "good": {
+                        "text": "Good",
+                        "color": "#49a46e",
+                        "index": 29
+                      },
+                      "shipped": {
+                        "text": "Shipped",
+                        "color": "#49a46e",
+                        "index": 30
+                      },
+                      "scrap": {
+                        "text": "Scrap",
+                        "color": "#fa676e",
+                        "index": 31
+                      },
+                      "recheck": {
+                        "text": "Recheck",
+                        "color": "#f0a646",
+                        "index": 32
+                      },
+                      "reject": {
+                        "text": "Reject",
+                        "color": "#fa676e",
+                        "index": 33
+                      },
+                      "accept": {
+                        "text": "Accept",
+                        "color": "#49a46e",
+                        "index": 34
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 3,
+      "gridPos": {
+        "x": 0,
+        "y": 13,
+        "w": 12,
+        "h": 4
+      },
+      "title": "Full selection / good and plan",
+      "description": "Whole selected run, range and shift. The plan variance is a signed difference, not a downtime loss or causal estimate. Output and order acceptance can fall in different periods.",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "plant-events"
+      },
+      "links": [],
+      "maxDataPoints": 241,
+      "interval": "1s",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "plant-events"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH input AS (\n  SELECT ${run:sqlstring} AS pick, ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE (i.pick = '@latest' AND i.resolved = coalesce((SELECT run_id FROM public.ops_runs WHERE started_at < least(i.to_at, now())\n    AND (i.pick = '@latest' OR run_id = i.pick) ORDER BY started_at DESC LIMIT 1), '@none')\n      OR i.pick = i.resolved)\n    AND greatest(i.from_at, r.started_at) < least(i.to_at, r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\nSELECT p.good AS \"Good packs\", p.target_parts AS \"Planned parts\",\n       CASE WHEN p.target_parts > 0 AND p.good IS NOT NULL THEN p.target_parts - p.good END AS \"Plan minus good\"\nFROM selected s CROSS JOIN LATERAL public.ops_period(s.run_id, s.lo, s.hi, s.shift) p"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": ["last"],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "auto",
+        "wideLayout": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: pcs",
+          "decimals": 0,
+          "noValue": "Unknown",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#3fbcf0",
+                "value": null
+              }
+            ]
+          },
+          "custom": {}
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 4,
+      "gridPos": {
+        "x": 12,
+        "y": 13,
+        "w": 12,
+        "h": 7
+      },
+      "title": "Accepted mix / full selection",
+      "description": "Order releases accepted within the selected run and Detroit shift windows, grouped by recipe and revision. Released quantity is not the number completed.",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "plant-events"
+      },
+      "links": [
+        {
+          "title": "Quality",
+          "url": "/d/acme-quality/quality-genealogy?from=${__from}&to=${__to}&var-run=${run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}"
+        }
+      ],
+      "maxDataPoints": 241,
+      "interval": "1s",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "plant-events"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH input AS (\n  SELECT ${run:sqlstring} AS pick, ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE (i.pick = '@latest' AND i.resolved = coalesce((SELECT run_id FROM public.ops_runs WHERE started_at < least(i.to_at, now())\n    AND (i.pick = '@latest' OR run_id = i.pick) ORDER BY started_at DESC LIMIT 1), '@none')\n      OR i.pick = i.resolved)\n    AND greatest(i.from_at, r.started_at) < least(i.to_at, r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\nSELECT o.product AS \"Recipe\", o.revision AS \"Rev\", o.material AS \"Material\",\n       count(*) AS \"Accepted orders\", sum(o.quantity) AS \"Released quantity\"\nFROM selected s JOIN public.ops_orders o ON o.run_id = s.run_id\nWHERE o.accepted_at >= s.lo AND o.accepted_at < s.hi\n  AND EXISTS (SELECT FROM windows w WHERE o.accepted_at >= w.starts_at AND o.accepted_at < w.ends_at)\nGROUP BY o.product, o.revision, o.material ORDER BY \"Released quantity\" DESC, o.product, o.revision, o.material LIMIT 40"
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "enablePagination": true
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "—",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#3fbcf0",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "minWidth": 105,
+            "align": "auto"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 5,
+      "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 24,
+        "h": 9
+      },
+      "title": "Order release register",
+      "description": "Newest 150 orders requested or accepted in the selected shift windows. Acceptance is an observed handoff, not completion. Later acknowledgments are not shown in historical views.",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "plant-events"
+      },
+      "links": [
+        {
+          "title": "Quality",
+          "url": "/d/acme-quality/quality-genealogy?from=${__from}&to=${__to}&var-run=${run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}"
+        },
+        {
+          "title": "Production",
+          "url": "/d/acme-line/line-1-oee-downtime?from=${__from}&to=${__to}&var-run=${run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}"
+        }
+      ],
+      "maxDataPoints": 241,
+      "interval": "1s",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "plant-events"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH input AS (\n  SELECT ${run:sqlstring} AS pick, ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE (i.pick = '@latest' AND i.resolved = coalesce((SELECT run_id FROM public.ops_runs WHERE started_at < least(i.to_at, now())\n    AND (i.pick = '@latest' OR run_id = i.pick) ORDER BY started_at DESC LIMIT 1), '@none')\n      OR i.pick = i.resolved)\n    AND greatest(i.from_at, r.started_at) < least(i.to_at, r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\nSELECT o.planned_at AS \"Requested\", CASE WHEN o.accepted_at < s.hi THEN o.accepted_at END AS \"Accepted\",\n       o.lot_seq AS \"Lot\", o.product AS \"Recipe\", o.revision AS \"Rev\", o.material AS \"Material\",\n       o.quantity AS \"Requested quantity\", o.order_id AS \"Order ID\"\nFROM selected s JOIN public.ops_orders o ON o.run_id = s.run_id\nWHERE (o.accepted_at >= s.lo AND o.accepted_at < s.hi OR o.planned_at >= s.lo AND o.planned_at < s.hi)\n  AND EXISTS (SELECT FROM windows w WHERE o.planned_at >= w.starts_at AND o.planned_at < w.ends_at\n                 OR o.accepted_at >= w.starts_at AND o.accepted_at < w.ends_at)\nORDER BY o.planned_at DESC, o.order_id LIMIT 150"
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "enablePagination": true
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "—",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#3fbcf0",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "minWidth": 105,
+            "align": "auto"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Requested"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeAsIso"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Accepted"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeAsIso"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Requested quantity"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix: pcs"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

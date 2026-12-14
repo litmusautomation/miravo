@@ -47,7 +47,7 @@ services:
       LE_TSDB_PASSWORD: ${LE_TSDB_URL:+${LE_TSDB_PASSWORD:-Miravo@Demo1}}
     volumes:
       - type: bind
-        source: ./grafana/appliance/${LE_TSDB_URL:+../}dashboards
+        source: ./grafana/dashboards
         target: /var/lib/grafana/dashboards
         read_only: true
         bind: { create_host_path: false }
