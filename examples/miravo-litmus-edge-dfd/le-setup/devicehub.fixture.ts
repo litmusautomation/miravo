@@ -15,6 +15,36 @@ export function inventory(t: typeof source) {
   }));
 }
 
+export function connectorInventory(t: typeof source) {
+  return t.cc.instances.map((c) => ({
+    InstanceID: c.id,
+    ProviderID: c.providerId,
+    Enabled: c.enabled,
+    Online: true,
+    System: false,
+    Config: c.config,
+  }));
+}
+
+export function subscriptionInventory(t: typeof source) {
+  return new Map(
+    t.cc.instances.map((c) => [
+      c.id,
+      {
+        Subscriptions: c.topics.map((topic) => ({
+          TopicID: topic.id,
+          Enabled: topic.enabled,
+          IsLocalToRemote: topic.isLocalToRemote,
+          LocalName: topic.localName,
+          RemoteName: topic.remoteName,
+        })),
+        TotalCount: c.topics.length,
+        Last: true,
+      },
+    ]),
+  );
+}
+
 export class DeviceHub extends LEClient {
   constructor() {
     super({ baseUrl: "https://unused.invalid" });

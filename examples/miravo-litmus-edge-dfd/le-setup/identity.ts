@@ -8,7 +8,7 @@ import {
   writeFileSync,
 } from "node:fs";
 
-const exportId = "b61f2973-e31d-4ee3-bdbd-eddef372177b";
+export const exportId = "b61f2973-e31d-4ee3-bdbd-eddef372177b";
 const site = "acme-detroit";
 
 interface Twin {
@@ -40,7 +40,16 @@ export interface DetroitExport {
     }[];
   };
   dtwin: { instances: (Twin & { modelId: string; topic: string })[]; models: Twin[] };
-  analytics2: { Positions: { GroupName: string }[]; Workspaces: { Name: string }[] };
+  analytics2: {
+    Positions: { ID: string; WorkspaceID: string; GroupName: string }[];
+    Workspaces: { ID: string; Name: string }[];
+    Processors: {
+      ID: string;
+      FunctionName: string;
+      IsActive: boolean;
+      Config: { settings: { topic?: string } };
+    }[];
+  };
   cc: { instances: ExportedConnector[] };
 }
 
@@ -76,7 +85,7 @@ export function validateRuntimeId(id: string) {
   }
 }
 
-function assetMarker(id: string, name: string) {
+export function assetMarker(id: string, name: string) {
   requireExport(/^acme_detroit_[a-z0-9_]+$/.test(name));
   return `${id}:${site}:${name.replaceAll("_", "-")}`;
 }

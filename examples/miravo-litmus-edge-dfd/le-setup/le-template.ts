@@ -1,6 +1,7 @@
 import { closeSync, fsyncSync, openSync, writeFileSync } from "node:fs";
+import { historyConnectors } from "./history.js";
 import { basicAuth, type LEClient } from "./http.js";
-import type { DetroitExport } from "./identity.js";
+import { type DetroitExport, validateRuntimeId } from "./identity.js";
 import { analyticsGroups, ownedResources } from "./ownership.js";
 import { FatalError, log, retry } from "./retry.js";
 
@@ -11,7 +12,7 @@ interface Component {
 }
 
 const recovery =
-  "Check the Edge import report and both PostgreSQL connectors. Restore matching volumes or use a fresh bundled project (-p NAME). Do not delete the receipt or replay the upload.";
+  "Check the Edge import report and all 16 PostgreSQL connectors. Restore matching volumes or use a fresh bundled project (-p NAME). Do not delete the receipt or replay the upload.";
 
 function prepareUpload(template: DetroitExport & Record<string, unknown>, password: string) {
   const copy = structuredClone(template);
@@ -24,44 +25,13 @@ function prepareUpload(template: DetroitExport & Record<string, unknown>, passwo
     delete device.settings.SessionCertificate;
     delete device.settings.SessionPrivateKey;
   }
-  const connectors = copy.cc?.instances;
-  const invalid = new FatalError(
-    "Restore the two enabled Detroit PostgreSQL routes with masked passwords and set PLANT_EVENTS_PASSWORD.",
-  );
-  if (!password || connectors?.length !== 2 || new Set(connectors.map((c) => c.id)).size !== 2)
-    throw invalid;
-  const routes = new Set(["downtime", "correlation"]);
-  for (const connector of connectors) {
-    let config: Record<string, unknown>;
-    try {
-      config = JSON.parse(connector.config);
-    } catch {
-      throw invalid;
-    }
-    const topic = connector.topics?.[0];
-    const route = topic?.localName?.split(".").at(-1);
-    if (
-      !connector.id ||
-      connector.enabled !== true ||
-      connector.providerId !== "postgresql" ||
-      connector.topics?.length !== 1 ||
-      topic?.enabled !== true ||
-      topic.isLocalToRemote !== true ||
-      !route ||
-      !routes.delete(route) ||
-      topic.localName !== `acme.detroit.events.${route}` ||
-      topic.remoteName !== `${route}_events` ||
-      config?.table !== topic.remoteName ||
-      config.hostname !== "postgresql" ||
-      config.port !== 5432 ||
-      config.database !== "acme" ||
-      config.username !== "acme" ||
-      config.password !== "***"
-    )
-      throw invalid;
+  if (!password.trim() || password.trim() === "***")
+    throw new FatalError("Set PLANT_EVENTS_PASSWORD to the project database password.");
+  for (const connector of copy.cc.instances) {
+    const config = JSON.parse(connector.config);
     connector.config = JSON.stringify({ ...config, password });
   }
-  return new TextEncoder().encode(JSON.stringify(copy));
+  return copy;
 }
 
 function checkComponents(data: unknown) {
@@ -180,12 +150,17 @@ function record(fd: number, line: string) {
 export async function importTemplate(
   client: LEClient,
   apiToken: string,
-  template: DetroitExport & Record<string, unknown>,
+  source: DetroitExport & Record<string, unknown>,
+  identity: string,
   connectorPassword: string,
   project: string,
   home = "/data",
 ) {
-  const groups = analyticsGroups(template);
+  validateRuntimeId(identity);
+  const groups = analyticsGroups(source);
+  const instances = [...source.cc.instances, ...historyConnectors(source, identity)];
+  const masked = { ...source, cc: { ...source.cc, instances } };
+  const template = prepareUpload(masked, connectorPassword);
   const policy = { maxAttempts: 5, initialDelayMs: 1000, maxDelayMs: 5000, label: "ownership" };
   async function verify(uploaded: boolean, pending?: { fd: number; attempted: Set<number> }) {
     const devices = await retry(() => ownedResources(client, apiToken, template, "after"), policy);
@@ -199,19 +174,14 @@ export async function importTemplate(
     }
     return { devices, uploaded, groupsReady: groups.size };
   }
-  const bytes = prepareUpload(template, connectorPassword);
   const receipt = Bun.file(`${home}/detroit-template-v1`);
   const digest = new Bun.CryptoHasher("sha256")
-    .update(JSON.stringify([project, template]))
+    .update(JSON.stringify([project, masked]))
     .digest("hex");
   if (await receipt.exists()) {
     const saved = await receipt.text();
     const [key, phase, ...steps] = saved.split("\n");
-    if (
-      key !== digest ||
-      steps.pop() !== "" ||
-      !["uploaded", "completed", "acknowledged"].includes(phase)
-    )
+    if (key !== digest || steps.pop() !== "" || phase !== "acknowledged")
       throw new FatalError(`Interrupted import or changed Detroit identity/template. ${recovery}`);
     const ready = steps.at(-1) === "analytics-ready";
     if (ready) steps.pop();
@@ -219,10 +189,7 @@ export async function importTemplate(
       throw new FatalError(analyticsRecovery);
     log("template", "Upload already confirmed; verifying active Edge resources without replay");
     if (ready) return verify(false);
-    // Older receipts did not fence individual mutations, so only reconcile them read-only.
-    const attempted = new Set(
-      phase === "acknowledged" ? steps.map((step) => Number(step.slice(9))) : [...groups].keys(),
-    );
+    const attempted = new Set(steps.map((step) => Number(step.slice(9))));
     const fd = openSync(`${home}/detroit-template-v1`, "a");
     try {
       return await verify(false, { fd, attempted });
@@ -250,6 +217,7 @@ export async function importTemplate(
       closeSync(directory);
     }
     try {
+      const bytes = new TextEncoder().encode(JSON.stringify(template));
       await upload(client, basicAuth(apiToken), bytes);
       record(fd, "acknowledged");
     } catch (error) {

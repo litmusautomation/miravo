@@ -113,6 +113,7 @@ async function main(): Promise<void> {
     client,
     apiToken,
     template,
+    identity,
     config.plantEventsPassword,
     project,
   );

@@ -202,10 +202,9 @@ async function checkConnectors(
     }
     if (!config || typeof config !== "object" || Array.isArray(config))
       mismatch("connector settings");
-    for (const [key, value] of Object.entries(JSON.parse(connector.config))) {
-      if (key !== "password" && !isDeepStrictEqual(Reflect.get(config, key), value))
-        mismatch("connector settings");
-    }
+    const expectedConfig = JSON.parse(connector.config);
+    if (Reflect.get(config, "password") === "***") expectedConfig.password = "***";
+    if (!isDeepStrictEqual(config, expectedConfig)) mismatch("connector settings");
     if (live.Online !== true)
       throw new Error(
         "PostgreSQL connector not online. Check Integration and PostgreSQL health; do not reimport.",
