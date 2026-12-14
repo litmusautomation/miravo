@@ -138,14 +138,23 @@ LANGUAGE sql STABLE STRICT SECURITY DEFINER SET search_path = pg_catalog AS $$
         FROM windows w JOIN public.kpi_line1_oee k ON k.time >= w.a AND k.time < w.b
         GROUP BY w.a, w.b, w.startup, k.time
     ), readiness AS (
-        SELECT *, min(t) FILTER (WHERE present) OVER (PARTITION BY a) AS first_value_at FROM samples
+        SELECT *, min(t) FILTER (WHERE present) OVER (PARTITION BY a) AS first_value_at,
+               lag(t) OVER (PARTITION BY a ORDER BY t) AS prev FROM samples
+    ), legacy_start AS (
+        -- M01 emitted timestamped frames every 15s but required strictly more than 60s of planned time.
+        SELECT first_value_at FROM readiness
+        WHERE startup AND t <= first_value_at AND first_value_at - a <= interval '90 seconds'
+        GROUP BY a, first_value_at
+        HAVING min(t) - a <= interval '15 seconds' AND count(*) >= 5
+           AND max(prev) - min(t) <= interval '60 seconds' AND first_value_at - min(t) > interval '60 seconds'
+           AND bool_and(prev IS NULL OR (t - prev >= interval '15 seconds' AND t - prev < interval '30 seconds'))
     ), line_frames AS (
-        SELECT *, lag(t) OVER (PARTITION BY a ORDER BY t) AS prev FROM readiness
-        WHERE NOT startup OR t >= coalesce(first_value_at, a + interval '75 seconds')
+        SELECT * FROM readiness WHERE NOT startup OR t >= coalesce(first_value_at, a + interval '75 seconds')
     ), line_status AS (
         SELECT max(t) AS seen, count(DISTINCT a) = (SELECT count(*) FROM windows)
-               AND bool_and(valid AND CASE WHEN startup AND prev IS NULL THEN t - a <= interval '75 seconds'
-                                           ELSE t - coalesce(prev, a) < interval '45 seconds' END)
+               AND bool_and(valid AND CASE WHEN startup AND t = first_value_at
+                    THEN t - a <= interval '75 seconds' OR t IN (SELECT first_value_at FROM legacy_start)
+                    ELSE t - coalesce(prev, a) < interval '45 seconds' END)
                AND count(DISTINCT a) FILTER (WHERE b - t < interval '45 seconds') = (SELECT count(*) FROM windows)
                AS covered FROM line_frames
     ), readings AS (

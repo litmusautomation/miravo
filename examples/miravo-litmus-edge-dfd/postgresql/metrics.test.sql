@@ -160,6 +160,26 @@ BEGIN
     END IF;
 END $$;
 RESET ROLE;
+INSERT INTO history_line1_oee (observed_ms, line_availability, cnc_op10_availability)
+SELECT 1000 * extract(epoch FROM '2024-11-03 11:00Z'::timestamptz) + s * 1000,
+       CASE WHEN s = 151 THEN '1' END, CASE WHEN s > 1 THEN '1' END
+FROM unnest(ARRAY[1, 16, 31, 46, 61, 151]) s;
+SET LOCAL ROLE acme_reader;
+DO $$
+DECLARE
+    t timestamptz := '2024-11-03 11:00Z';
+BEGIN
+    IF NOT EXISTS (SELECT FROM ops_period('next', t, t + interval '120 seconds', 'Day')
+                   WHERE availability = 1 AND performance = 0 AND state = 'observed') THEN
+        RAISE EXCEPTION 'Observed legacy startup cadence with first ready frame at +76s was rejected';
+    END IF;
+    IF NOT EXISTS (SELECT FROM ops_period('next', t, t + interval '160 seconds', 'Day')
+                   WHERE availability IS NULL AND state = 'unknown') THEN
+        RAISE EXCEPTION 'Observed startup excused a later 45-second gap';
+    END IF;
+END $$;
+RESET ROLE;
+DELETE FROM history_line1_oee WHERE time = '2024-11-03 11:00:31Z';
 INSERT INTO history_energy (observed_ms, kwh_plant, kw_plant, kw_vfd_001, kw_press_op40,
                             kw_cnc_op10, kw_cnc_op20, kw_robot_transfer, kw_robot_pack,
                             kw_conveyor_inspect, kw_compressor_001, kw_chiller_001)
@@ -174,6 +194,10 @@ DO $$
 DECLARE
     m record;
 BEGIN
+    IF NOT EXISTS (SELECT FROM ops_period('next', '2024-11-03 11:00Z', '2024-11-03 11:02Z', 'Day')
+                   WHERE availability IS NULL AND state = 'unknown') THEN
+        RAISE EXCEPTION 'Interrupted legacy startup counted as continuous evidence';
+    END IF;
     SELECT * INTO STRICT m FROM ops_period('first', '2024-03-09 11:00Z', '2024-03-09 11:02Z', 'Day');
     IF m.energy_coverage IS DISTINCT FROM 'partial' OR m.kwh IS DISTINCT FROM 0.6
        OR m.energy_cost_usd IS NOT NULL OR m.usd_per_good IS NOT NULL THEN
