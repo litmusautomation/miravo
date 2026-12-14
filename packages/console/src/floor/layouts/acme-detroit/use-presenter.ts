@@ -1,18 +1,14 @@
+import type { DetroitPresenterCommand, DetroitPresenterState } from "@miravo/shared";
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useShallow } from "zustand/react/shallow";
-import { requestJSON } from "@/lib/api";
+import { AdminRoutes, requestJSON } from "@/lib/api";
 import { getErrorDescription, getErrorMessage } from "@/lib/get-error-message";
 import { queryKeys } from "@/lib/query-keys";
 import { commandBlockedReason } from "@/lib/runtime-link";
 import { useEngineStore } from "@/stores/engine-store";
 import { presenterView } from "./presenter-actions";
-import {
-  AdminRoutes,
-  type DetroitPresenterCommand,
-  type DetroitPresenterState,
-} from "./presenter-contract";
 
 const path = "/detroit/presenter";
 const queryKey = queryKeys.floor.detroitPresenter();

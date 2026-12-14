@@ -1,4 +1,4 @@
-import type { DetroitPresenterState } from "./presenter-contract";
+import type { DetroitPresenterState } from "@miravo/shared";
 
 export type Session = NonNullable<DetroitPresenterState["session"]>;
 
