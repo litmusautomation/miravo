@@ -7,7 +7,7 @@ const heartbeat = `function heartbeat(state, m) {
   var elapsed = num(m.elapsed_s), last = state.elapsed;
   if (!(elapsed >= 0)) return false;
   state.elapsed = elapsed;
-  return last === undefined || elapsed > last;
+  return last !== undefined && elapsed > last;
 }`;
 
 export function measurement(asset: string, signal: string) {
@@ -31,8 +31,27 @@ if (p && fresh(ts) && ts > (last.timestamp || 0)) {
 `;
 }
 
+export const conveyorTick = `function conveyorTick(m) {
+  var last = st.conveyor || {}, current = {}, tick = "unknown";
+  var keys = ["scheduled_time_s", "time_down_planned_s", "time_off_shift_s"];
+  st.conveyor = current;
+  for (var i = 0; i < keys.length; i++) {
+    var key = keys[i], seconds = num(m[key]);
+    if (!(seconds >= 0)) continue;
+    current[key] = seconds;
+    if (seconds < last[key]) tick = "reset";
+    else if (seconds > last[key] && tick !== "reset") tick = "advanced";
+    else if (seconds === last[key] && tick === "unknown") tick = "repeat";
+  }
+  return tick;
+}`;
+
+export const conveyorClock = `if (!st.conveyor) delete st.data.conveyor_inspect;
+${conveyorTick}`;
+
 export const health = `${rms}
 ${heartbeat}
+${conveyorClock}
 function score(x, good, bad) {
   return Math.round(100 * Math.max(0, Math.min(1, 1 - (x - good) / (bad - good))));
 }
@@ -64,9 +83,14 @@ function condition(name, m) {
 }
 function observe(name, ts, m) {
   var h = Math.round(condition(name, m));
-  if ((name === "pump_coolant" && !heartbeat(st, m)) || !isFinite(h)) {
-    delete st.data[name]; return;
+  var tick = "advanced";
+  if (name === "conveyor_inspect") tick = conveyorTick(m);
+  if (name === "pump_coolant") {
+    var last = st.elapsed;
+    if (!heartbeat(st, m)) tick = num(m.elapsed_s) === last ? "repeat" : "unknown";
   }
+  if (tick === "repeat" && isFinite(h)) return;
+  if (tick !== "advanced" || !isFinite(h)) { delete st.data[name]; return; }
   st.data[name] = { t: ts, score: h };
 }
 function publish() {

@@ -3,6 +3,7 @@ import { scripts } from "./analytics";
 import {
   analytics2,
   type Fields,
+  oeeAfterBreak,
   power,
   processor,
   start,
@@ -48,7 +49,7 @@ test("intermittent missing drive polls preserve the partial meter until coverage
 test.each(["observed", "hidden", "reset"])(
   "OEE checks %s counter loss before unioning line stops",
   (mode) => {
-    const send = processor("oee-calc");
+    const send = oeeAfterBreak();
     let row: Fields = {};
     for (let t = 0; t <= 76; t += 2) {
       for (const asset of stations) {
@@ -79,10 +80,48 @@ test.each(["observed", "hidden", "reset"])(
   },
 );
 
+test("a late conveyor counter leaves a gap, then OEE uses only the next complete window", () => {
+  const send = oeeAfterBreak();
+  const rows = new Map<number, Fields>();
+  for (let t = 0; t <= 195; t++) {
+    for (const [i, asset] of stations.entries()) {
+      const belt = asset === "conveyor-inspect";
+      const stopped = (belt && t === 62) || (asset === press && t >= 140 && t < 143);
+      const loss = asset === press ? Math.max(0, Math.min(t - 140, 3)) : belt && t >= 63 ? 0.5 : 0;
+      const row = send(t * 1000 + i * 157, asset, {
+        ...(stopped ? down : running),
+        scheduled_time_s: t,
+        time_running_s: t - loss,
+        time_down_unplanned_s: belt && t === 63 ? 0 : loss,
+        good_count: Number(t >= 45) + Number(t >= 90) + Number(t >= 135),
+        scrap_count: 0,
+        ideal_cycle_time: 45,
+      });
+      if (row.timestamp) rows.set(t, row);
+    }
+  }
+  expect(rows.get(60)?.line_availability).toBeCloseTo(1);
+  for (let t = 75; t < 180; t += 15) {
+    expect(rows.get(t)?.line_quality).toBeCloseTo(1);
+    expect(rows.get(t)?.line_availability).toBeUndefined();
+    expect(rows.get(t)?.line_performance).toBeUndefined();
+    expect(rows.get(t)?.line_oee).toBeUndefined();
+  }
+  for (const t of [180, 195]) {
+    const row = rows.get(t);
+    const planned = t - 120;
+    expect(row?.line_availability).toBeCloseTo((planned - 3) / planned, 4);
+    expect(row?.window_min).toBeCloseTo(t === 180 ? 1 : 1.3);
+    expect(row?.good_parts).toBe(1);
+    expect(row?.line_performance).toBeCloseTo(45 / (planned - 3), 4);
+    expect(row?.line_oee).toBeCloseTo(45 / planned, 4);
+  }
+});
+
 test.each([0, 0.5])(
   "OEE clips overlapping counter-timed transitions at a cutoff lagging by %f s",
   (lag) => {
-    const send = processor("oee-calc");
+    const send = oeeAfterBreak();
     let row: Fields = {};
     for (let t = 0; t <= 76; t += 2) {
       for (const asset of stations) {
@@ -111,7 +150,7 @@ test.each([0, 0.5])(
 test.each(["interrupted", "excess", "contradictory"])(
   "OEE rejects %s loss evidence at the cutoff",
   (mode) => {
-    const send = processor("oee-calc");
+    const send = oeeAfterBreak();
     let row: Fields = {};
     for (let t = 0; t <= 60; t += 2) {
       for (const asset of stations) {
@@ -175,11 +214,190 @@ test.each(["object", "JSON"])(
   },
 );
 
-test("a frozen pump heartbeat stays frozen across a line restart", () => {
+test("fresh twin frames cannot renew frozen conveyor health or energy during an MQTT hold", () => {
+  const health = processor("health-score");
+  const energy = processor("energy-calc");
+  const conveyor = "conveyor-inspect";
+  const poll = (t: number, scheduled: number) => {
+    const m = {
+      ...running,
+      scheduled_time_s: String(scheduled),
+      time_off_shift_s: "0",
+      time_down_planned_s: "0",
+      vibration_bearing: 1,
+      head_pulley_temp: 45,
+      motor_current: 5,
+    };
+    const ms = t * 1000;
+    const score = health(ms, conveyor, m);
+    expect(power(energy, t, 0, 12, conveyor)).toEqual({});
+    return { score, demand: energy(ms, conveyor, m) };
+  };
+  expect(poll(0, 9)).toEqual({ score: {}, demand: {} });
+  expect(poll(1, 10)).toMatchObject({
+    score: { health_conveyor_inspect: 100 },
+    demand: { kw_conveyor_inspect: 2.98, meter_epoch_ms: start + 1000 },
+  });
+  for (let t = 2; t <= 61; t++) {
+    const ms = t * 1000;
+    const score = health(ms, "cnc-op10", {
+      ...running,
+      vibration_x: 1,
+      vibration_y: 1,
+      vibration_z: 1,
+      bearing_temp: 55,
+      tool_wear_pct: 30,
+    });
+    health(ms, press, { ...running, oil_temperature: 45, oil_level: 90 });
+    health(ms, air, { vibration: 1, discharge_temperature: 80, oil_pressure: 3 });
+    if (t % 10 === 1) {
+      expect(score).toMatchObject({
+        health_cnc_op10: 100,
+        health_press_op40: 100,
+        health_compressor_001: 100,
+      });
+      expect(score.health_conveyor_inspect).toBeUndefined();
+    }
+    expect(poll(t, 10)).toEqual({ score: {}, demand: {} });
+  }
+  expect(poll(62, 71).demand).toMatchObject({
+    kw_conveyor_inspect: 2.98,
+    meter_epoch_ms: start + 62000,
+    kwh_plant: 1e-6,
+  });
+  expect(poll(63, 71).demand).toEqual({});
+  for (let t = 64; t < 77; t++) {
+    const { score } = poll(t, t + 9);
+    if (t === 71) expect(score.health_conveyor_inspect).toBe(100);
+  }
+  expect(poll(77, 86).demand).toMatchObject({ meter_epoch_ms: start + 62000, kwh_plant: 0.312 });
+});
+
+test.each([
+  ["conveyor-inspect", "scheduled_time_s", { vibration_bearing: 1, head_pulley_temp: 45 }],
+  ["pump-coolant", "elapsed_s", { vibration_radial: 1, bearing_temperature: 45 }],
+] as const)(
+  "a duplicate %s poll preserves an unpublished fresh score without renewing it",
+  (asset, key, m) => {
+    const send = processor("health-score");
+    const poll = (t: number, seconds: number) =>
+      send(t * 1000, asset, { ...running, ...m, [key]: seconds });
+    const frame = (t: number) =>
+      send(t * 1000, press, { ...running, oil_temperature: 45, oil_level: 90 })[
+        `health_${asset.replaceAll("-", "_")}`
+      ];
+    frame(1);
+    poll(2, 2);
+    poll(10, 10);
+    poll(10.5, 10);
+    expect(frame(11)).toBe(100);
+    poll(18, 18);
+    poll(20, 18);
+    expect(frame(21)).toBeUndefined();
+  },
+);
+
+test.each(["repeat", "bad poll", "clock reset"])(
+  "OEE needs a verified minute at startup and after a frozen conveyor with a %s",
+  (mode) => {
+    const send = processor("oee-calc");
+    const emitted: Fields[] = [];
+    const conveyor = "conveyor-inspect";
+    const order =
+      mode === "repeat" ? [...stations.filter((a) => a !== conveyor), conveyor] : stations;
+    for (let t = 0; t <= 136; t++) {
+      for (const asset of order) {
+        const belt = asset === conveyor;
+        const measured = belt && t > 61 && t < 76 ? 61 : t;
+        const row = send(
+          t * 1000,
+          asset,
+          {
+            ...running,
+            scheduled_time_s: measured,
+            time_down_planned_s: Number(belt && mode === "clock reset" && t < 75),
+            time_running_s: measured,
+            good_count: Math.floor((measured + 15) / 45),
+            scrap_count: 0,
+            ideal_cycle_time: 45,
+          },
+          belt && mode === "bad poll" && t === 74 ? { quality: "bad" } : {},
+        );
+        if (row.timestamp) emitted.push(row);
+      }
+    }
+    expect(emitted.map((row) => row.timestamp)).toEqual([start + 61000, start + 136000]);
+    expect(emitted[1]?.good_parts).toBe(1);
+    expect(emitted[1]?.parts_per_hour).toBeCloseTo(60);
+    expect(emitted[1]?.line_oee).toBeCloseTo(0.75);
+  },
+);
+
+test("retained conveyor state cannot satisfy the stop delay or prove continuity through a gap", () => {
+  const send = processor("stop-tracker");
+  const poll = (t: number, scheduled: number, state_label: string) =>
+    send(t * 1000, "conveyor-inspect", { ...running, scheduled_time_s: scheduled, state_label });
+  poll(0, 0, "running");
+  for (let t = 1; t <= 32; t++) expect(poll(t, 1, "starved")).toEqual({});
+  const open = poll(33, 33, "down_unplanned");
+  expect(open.status).toBe("open");
+  poll(34, 33, "down_unplanned");
+  poll(35, 33, "down_unplanned");
+  expect(poll(36, 36, "running")).toMatchObject({
+    status: "closed",
+    event_id: open.event_id,
+    duration_s: null,
+    reason: "unobserved:down_unplanned",
+  });
+  poll(37, 37, "down_unplanned");
+  poll(38, 37, "down_unplanned");
+  expect(poll(39, 39, "running")).toMatchObject({ status: "closed", duration_s: 2 });
+});
+
+test("the conveyor needs new clock progress after missing readings, counter reset and run rollover", () => {
+  const health = processor("health-score");
+  const poll = (t: number, scheduled: unknown, run = running) =>
+    health(t * 1000, "conveyor-inspect", {
+      ...run,
+      scheduled_time_s: scheduled,
+      vibration_bearing: 1,
+      head_pulley_temp: 45,
+    }).health_conveyor_inspect;
+  expect(poll(0, undefined)).toBeUndefined();
+  expect(poll(1, "9.5")).toBeUndefined();
+  expect(poll(2, "10")).toBe(100);
+  expect(poll(12, { value: 20, quality: "bad" })).toBeUndefined();
+  expect(poll(13, 21)).toBeUndefined();
+  expect(poll(14, 22)).toBe(100);
+  expect(poll(24, 0)).toBeUndefined();
+  expect(poll(25, 1)).toBe(100);
+  expect(poll(26, 50, next)).toBeUndefined();
+  expect(poll(27, 51, next)).toBe(100);
+});
+
+test.each(["time_down_planned_s", "time_off_shift_s"])(
+  "advancing %s keeps a stationary conveyor observable while scheduled time pauses",
+  (counter) => {
+    const health = processor("health-score");
+    const poll = (ms: number, seconds: number) =>
+      health(ms, "conveyor-inspect", {
+        ...running,
+        scheduled_time_s: 14400,
+        [counter]: seconds,
+        vibration_bearing: 0,
+        head_pulley_temp: 40,
+      });
+    expect(poll(0, 0)).toEqual({});
+    expect(poll(1000, 1).health_conveyor_inspect).toBe(100);
+    expect(poll(11000, 1)).toEqual({});
+  },
+);
+
+test("retained pump health stays unverified from startup through a line restart", () => {
   const send = processor("health-score");
   const pump = { vibration_radial: 1, bearing_temperature: 50, elapsed_s: 100 };
   send(0, press, running);
-  send(500, "pump-coolant", pump);
+  expect(send(500, "pump-coolant", pump)).toEqual({});
   send(1000, press, next);
   expect(send(1500, "pump-coolant", pump)).toEqual({});
   expect(send(2500, "pump-coolant", { ...pump, elapsed_s: 101 }).health_min).toBe(100);

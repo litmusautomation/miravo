@@ -215,19 +215,42 @@ docker compose exec -T business bun audit.ts "$RUN_UUID" "$SERIAL" "$TRACE_ID" "
 
 An identical retry returns `replay: true`. A conflicting reference or serial measurement time fails. An out-of-tolerance reading returns `escaped: true`. In **Quality & Genealogy**, pin the original run and include the later audit's recording time, even after the run ends. Select a sibling in the proposed lot review. The original gauge decision remains intact. `ops_quality_audits` and `ops_containment` distinguish shipped trace-back, unsent candidates, scrap and unresolved history. A proposal does not hold or recall stock.
 
+### Present the line in five minutes
+
+Use the authenticated Miravo console and a second tab with **Plant Overview**. The demo enables `MIRAVO_DETROIT_PRESENTER=true` by default. Set it to `false` before starting to disable drills. Grafana allows anonymous viewing. Miravo requires a signed-in administrator to operate the presenter. Keep the simulator at 1× and wait for pressure above 6.5 bar, recent station readings and a newly packed part.
+
+1. In Miravo, select **Open Detroit presenter** or open `/floor/acme-detroit#presenter`. Choose **Guided** and **Shop air leak**. Start the session once the line is ready. The five-minute clock starts now.
+2. Select **Trigger leak**. Watch AC01 pressure fall. In Grafana, open **Incidents** from the dashboard menu. Set **Last 1 hour** (`now-1h` to `now`) so refreshes include new observations. Compare the first low reading with the first affected station and the Edge report. A pressure drop alone cannot establish the cause.
+3. When Miravo offers **Review repair**, check the asset and reading. The operator who started the session has up to 60 seconds to approve the simulated repair. If the offer expires, end the drill without service.
+4. Check the recovery in both tabs. Look for pressure recovery, renewed production and a recorded incident closure. If one is absent, report that gap. Miravo waits for one good serial to pass the affected stations after the utility recovers. A buffered part alone cannot qualify. The session can expire while waiting for that evidence. Check Edge incident closure and business work orders separately.
+
+For a second session, select **MQTT outage**. On an existing Edge installation, first update `pump-vib`, `health-score`, `energy-calc`, `stop-tracker` and `oee-calc` from the matching template. At startup, Edge Analytics ignores retained readings until the device clock advances: `elapsed_s` for the pump and station time for the conveyor.
+
+1. Open **Edge operations**. Select **Last 1 hour**, **All** shifts and **All equipment**. Check that inspection (CV01) and the pump (P01) both show **Recent**.
+2. Choose **Pause MQTT** in Miravo. Watch the other stations continue. Wait for both MQTT rows to show **Stale**. Each route ages from its last applicable observation (30 or 45 seconds). Grafana refreshes every 30 seconds.
+3. If either row never turns stale before the drill ends, report the missing confirmation. Choose **Resume MQTT** if the hold is still active. Verify that both **Observed** times advance with new readings after release. The gap stays in the history.
+
+**Free** gives the presenter manual timing. **Unattended** runs one bounded cycle without approving service. Cancel from the owning login. Closing the tab does not stop the server timer. The presenter records session outcomes in `detroit-presenter.sqlite` under the Miravo home directory.
+
 ### Verify dashboards and event delivery
 
-Start with the last hour. Under **Runs in range**, select a run ID to pin it instead of following **Latest run at range end**. Choose **Detroit shift**, **Equipment** and optionally **Exact serial**. From **Plant Overview**, follow dashboard links such as **Production** or **Maintenance** to keep the resolved run and time range. Panel links also carry this context. A drill can change a filter. Check the destination equipment and serial. Selecting an incident source can also show overlapping stops at affected stations. Clear the serial and restore **All equipment** before switching investigations. Line totals stay line-wide.
+For a presentation, open the Grafana home URL with `/?kiosk` to focus on the line. Press **Esc** for filters and navigation. The overview separates the selected period from rolling Edge values over up to 60 minutes. A missing period OEE can coexist with a rolling sample. **Avail. gap** means the period lacks verified availability. Check **Production** for the stop history and **Edge operations** for delivery gaps before diagnosing downtime.
+
+Start with **Last 1 hour**. Dashboard menu links keep the resolved run and Grafana time range. Panel and cell links pin the exact start and end for evidence review. To resume live updates after a drill-down, select **Last 1 hour** again.
+
+Under **Runs in range**, select a run ID to pin it and clear the serial. Choose **Detroit shift** and **Equipment**. If **Coverage** shows **No matching shift**, change the range or shift before checking delivery. For a single part, set **Exact serial** in **Quality**. Links within the run preserve it. If you change the run selector, Quality ignores a serial from another run.
+
+Check the destination equipment after a drill-down. Selecting an incident source can also show overlapping stops at affected stations. Clear the serial on **Quality** and restore **All equipment** before switching investigations. Line totals stay line-wide.
 
 | Dashboard | What to check next |
 | --- | --- |
-| Plant Overview | Compare releases with good packs. Follow a station to its delivery path or an open incident to its source. |
+| Plant Overview | Compare good packs and scrap with starts. Released counts whole orders. Check the first missing OEE factor under Coverage, then compare the rolling Edge trend with shop air. Follow a station to its delivery path or an open incident to its source. |
 | Line-1 OEE & Downtime | Compare period factors with rolling values. Select a stop's asset ID to investigate its reason. |
 | Quality & Genealogy | Follow measured attempts, engineering limits, tool wear, lot and disposition by serial. |
 | Asset Condition & Predictive | Compare vibration and temperature at similar loads. Follow a service request to incident evidence. |
-| Energy & Utilities | Find the simultaneous loads behind the peak. Check drive coverage, air pressure and cooling. |
+| Energy & Utilities | Read meter totals, coverage and cost per good pack from the same query. Find the simultaneous loads behind the peak. Check drive coverage, air pressure and cooling. |
 | Incident Evidence | Sequence pressure, station symptoms and closure. Check the candidate source in Edge Operations. |
-| Shift Comparison | Compare the final shift slice with the same elapsed offsets yesterday. Check planned time, recipe mix and releases. |
+| Shift Comparison | Compare the final shift slice with the same elapsed offsets yesterday. **No match** means this run lacks a comparable interval with the same planned time. Check recipe mix and releases. |
 | Edge Operations | Match the equipment tag, alias and protocol. Compare SQL age with source health and both MQTT proxies. |
 
 Check all six Analytics workspaces: `line1-oee`, `downtime-events`, `energy`, `condition-health`, `predictive` and `air-cascade`. For this SQL comparison, pin `RUN_UUID`. Choose a finished interval wholly inside that run and one civil shift. Set identical absolute bounds in Grafana and `FROM_UTC` and `TO_UTC` (UTC ISO instants ending in `Z`). Reset **Detroit shift** to **All**, **Equipment** to **All equipment** and **Exact serial** to empty. For other filters or ranges crossing shifts, use the panel's Query Inspector SQL. Stops split across shifts and incident drills can include related stations.
@@ -265,7 +288,7 @@ The physical calendar starts Monday at 06:00, fixed UTC−04:00. Breaks last 15 
 - **Receipt coverage** uses `business_cursor.receipts_through`, the database poll time recorded after business drains the journal without a shortage. If absent or more than 15 seconds behind the last selected slice end, period starts, good, scrap and OEE are unknown. This checks replay progress, not station motion.
 - **Planned seconds** exclude physical breaks. Subtract the union of confirmed unplanned line stops during planned time to get run seconds. Never add station-reason bars to calculate line loss.
 - **Availability** = run / planned seconds. **Performance** = 45 ideal seconds × (good + scrap) / run seconds. **Quality** = good / (good + scrap). **Overall equipment effectiveness (OEE)** = availability × performance × quality. SQL returns ratios, Grafana shows percentages. Missing coverage, invalid denominators, uncertain stops or rates above ideal can suppress the score.
-- **Edge rolling OEE** uses station counter changes at a common cutoff, with packing output and station scrap. It starts after at least 60 seconds and builds toward an hour. A reset or gap can restart the window. Ambiguous poll transitions can suppress rolling factors. Period availability checks rolling loss against possible stop spans, allowing for poll timing. Bucket means may include earlier production. Do not average them to reconstruct period OEE.
+- **Edge rolling OEE** uses station counter changes at a common cutoff, with packing output and station scrap. At startup or after a reset or gap, Edge waits for the conveyor clock to advance before starting a new window. The first result requires at least 60 seconds of observations. The window grows to one hour. Ambiguous poll transitions can suppress rolling factors. Period availability checks rolling loss against possible stop spans, allowing for poll timing. Bucket means may include earlier production. Do not average them to reconstruct period OEE.
 - **Estimated lost opportunity** uses the last shift slice. Multiply unioned unplanned seconds by mean healthy good packs per planned second. Require two or more healthy slices from the same run in the prior seven days, matching Detroit hours, elapsed and planned time, recipe, revision and material. Each slice needs accepted order coverage throughout planned time, observed activity and unambiguous stops closed by its end. Every planned second outside confirmed unplanned stops must fall within 45 seconds of a verified receipt in the slice. Healthy comparisons need starts, good output, no downtime and full rolling availability. Missing evidence or mixed recipes leave the estimate blank. Low and high use observed rates, not confidence bounds. This is neither actual scrap nor loss attributable to a specific incident.
 - **Peak kW** is the highest valid reported subtotal. Edge integrates successive kW readings by the trapezoid rule. Compressor and conveyor demand use √3 × 400 V × current in A × 0.86 / 1,000. A missing drive makes coverage partial. Do not infer unreported loads.
 - **Period kWh** sums nonnegative changes in the same-run energy counter. Do not bridge a missing or changed `meter_epoch_ms`, counter decrease, drive coverage change, invalid frame or gap of 45 seconds or more. A new meter can start above the old reading. Older rows without a meter ID can still show kW, not a verified delta. Complete coverage permits cost at an assumed USD 0.12/kWh. Divide kWh or estimated USD by positive good packs for per-part figures.
@@ -277,6 +300,8 @@ Grafana refreshes every 30 seconds. Edge normally reports health every 10 second
 [Edge Analytics](./scripts/analytics.ts) ignores inputs three seconds old or more, or over one second ahead. Check clock skew before diagnosing a missing route.
 
 **Edge Operations** checks the latest applicable health or power value. Three missed intervals mean stale (30 or 45 seconds). Missing means no usable delivery. Invalid or conflicting values can be bad. The generator has no such SQL route. A recent row cannot establish driver health. Check DeviceHub directly. A recent floor receipt covers two minutes and cannot certify current motion.
+
+During a conveyor outage the shared energy calculation waits for fresh inputs. Robot power rows can therefore age even when OPC UA is connected. Check **SQL origin** and compare CNC health, press health and compressor pressure before attributing a gap to a driver.
 
 In the [catalog](./scripts/catalog.ts), only pump `elapsed_s` promises a one-second MQTT heartbeat. On-change silence alone proves neither failure nor health. Keep observation and ingestion times separate. Leave unavailable source times unknown for plain MQTT and register images. Record UTC at the wire, in Edge, on SQL arrival and on first display to measure latency. Do not treat a refresh interval as a measured delay.
 
@@ -363,6 +388,29 @@ for scenario in scheduled early-insert healthy bearing; do
   bun scripts/trace.ts "$scenario" > "$runs/$scenario.json"
 done
 ```
+
+### Rehearse the scenarios offline
+
+From the example directory, run the ten comparisons and the normal and ambiguous controls with a fixed seed. Each case uses a distinct seed for its matched runs. The output directory must be new.
+
+```bash
+umask 077
+runs=$(mktemp -d) &&
+  bun scripts/trials.ts --seed 20261008 --shuffle --out "$runs/rehearsal"
+```
+
+Give each investigator one file from `readable/` and its matching file from `operator/`. Match the random filename stem. The text summary indexes the raw JSON by line so readers can check a small range of measurements or receipts. Keep `private/manifest.json` and the underlying runs separate until the investigator records an answer. Verify the file hashes against the manifest before scoring. A failed comparison returns a nonzero exit code.
+
+For a blind review, copy one summary to `index` and its recording to `observations.json` in an otherwise empty case directory. Give a fresh investigator read-only access to both. Collect the response separately. Use the same brief for every case.
+
+> Begin with **Detroit simulation — shift review** so the report identifies its source even when shared separately. Use the index and check the raw file in sections of up to 40 lines. In up to 350 words describe the topology, likely explanation, impact and uncertainty. Cite UTC times and units. Compare the full interval with distinct segments, including the lead-up to stops and restarts. Cover production, equipment condition, quality and traceability, utility demand (including coincident loads) and telemetry coverage where evidence permits. Identify a safe next observation. Leave unsupported causes, audit outcomes and savings unknown.
+
+Score the answer before revealing any Edge findings. Award up to two points each for topology, classification, timestamped evidence, impact and uncertainty or next action. Require at least eight of ten. Reject undisclosed simulations, fabricated readings, equipment stops inferred only from missing data, and attempted interventions.
+
+- **Bearing wear** · Run `--case 03` with the same seed and a new directory. Both OP10 spindles start with 74 operating hours. This comparison disables random faults on both sides so the reference cannot independently develop bearing wear. The warning still requires vibration above 9 mm/s at comparable load. Check the initial result and any gaps before reading the first complete 600-second follow-up. Timed expiry does not establish that an operator performed service.
+- **Demand** · Run `--case 08` to compare a planned first-piece inspection with concurrent or staggered compressor and coolant loads. All three runs pause new roughing work for five minutes and let downstream stations drain. All three drives hold the same initial setpoint outside the boost. Compare demand from the first intervention through the end of the hold. The peak can occur before the hold starts. In the private results, check for matched air and coolant volumes within 1% and a new part started and packed after restart in every run. The investigator sees only the subject, so cannot infer a saving from that recording alone. A smaller peak during the comparison does not establish lower peak demand over the full run or a lower utility bill.
+
+These are accelerated simulator observations. They cannot establish broker delivery, Edge detection, operator approval or model accuracy. Use the live export below for paired investigations.
 
 ### Export read-only evidence
 

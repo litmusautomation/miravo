@@ -22,6 +22,7 @@ Configure my Miravo container to run water-treatment and serve the Console on po
 | --- | --- | --- |
 | `MIRAVO_NAME` | The home's default factory (`$MIRAVO_HOME/factory-name`) | Factory name for `start` |
 | `MIRAVO_TEMPLATE` | Auto-detected | Template id, name, path, or comma-separated list |
+| `MIRAVO_DETROIT_PRESENTER` | Unset | Set to `true` to enable the authenticated Detroit presenter with a serial journal and one running Detroit simulation at 1×. The Detroit Compose example enables it by default. |
 | `MIRAVO_ORDER_RELEASE` | Unset | Absolute path to the [Detroit lot release file](/docs/cli/reference#miravo-start). Requires a separate `MIRAVO_SERIAL_JOURNAL` file |
 | `MIRAVO_SERIAL_JOURNAL` | Unset | Absolute SQLite file path for serial station completions, including scrap. Use a private directory before [starting Miravo](/docs/cli/reference#miravo-start) |
 | `MIRAVO_HOME` | `~/.miravo` | Directory for saved state, custom templates, sign-in settings and integration targets. Use one per factory |

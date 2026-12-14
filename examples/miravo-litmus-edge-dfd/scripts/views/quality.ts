@@ -1,5 +1,5 @@
-import { cellValue, color, units, viewLink } from "./model.ts";
-import { dashboard, field, panel, status, tone } from "./panels.ts";
+import { assetCell, cellValue, color, units, viewLink } from "./model.ts";
+import { dashboard, field, meter, panel, status, tone } from "./panels.ts";
 import { runContext, scoped } from "./sql.ts";
 
 const serialOrAsset = (asset: string) =>
@@ -38,14 +38,15 @@ FROM measured CROSS JOIN LATERAL (VALUES ((lower_mm + upper_mm) / 2)) limits(cen
 ORDER BY occurred_at, serial_id, attempt`);
 
 const gauge = scoped(`${inspections}
-SELECT decision AS "Gauge decision", measured AS "Diameter", serial_id AS "Serial",
-       occurred_at AS "Inspection recorded", attempt AS "Attempt", product AS "Recipe", revision AS "Rev",
-       lot_seq AS "Lot", material AS "Material", lower_mm AS "Lower limit", upper_mm AS "Upper limit",
-       wear_pct AS "OP10 tool wear", order_id AS "Order ID"
+SELECT decision AS "Gauge decision", serial_id AS "Serial", measured AS "Diameter",
+       wear_pct AS "OP10 tool wear", attempt AS "Attempt", product AS "Recipe", lot_seq AS "Lot",
+       occurred_at AS "Inspection recorded", revision AS "Rev", material AS "Material",
+       lower_mm AS "Lower limit", upper_mm AS "Upper limit", order_id AS "Order ID"
 FROM measured ORDER BY occurred_at DESC, serial_id, attempt`);
 
-const genealogy = scoped(`SELECT p.occurred_at AS "Receipt recorded", p.serial_id AS "Serial",
-       e.tag AS "Station", p.disposition AS "Recorded result", o.product AS "Recipe", o.revision AS "Rev",
+const genealogy =
+  scoped(`SELECT p.serial_id AS "Serial", e.tag AS "Station", p.disposition AS "Recorded result",
+       p.occurred_at AS "Receipt recorded", o.product AS "Recipe", o.revision AS "Rev",
        o.lot_seq AS "Lot", o.order_id AS "Order ID", p.station AS "Asset ID"
 FROM selected s JOIN public.ops_parts p ON p.run_id = s.run_id
 JOIN public.ops_orders o ON o.run_id = p.run_id AND o.order_id = p.order_id
@@ -75,9 +76,9 @@ const audits = `${runContext}
 
 const findings = `${audits}
 SELECT CASE WHEN a.escaped THEN 'Escape' ELSE 'Confirmed' END AS "Audit", a.serial_id AS "Serial",
-       a.lot_seq AS "Lot", a.recorded_at AS "Recorded", a.measured_mm AS "Audit mm",
-       p.history-> -1->'inspection'->'readings'-> -1->>'decision' AS "Original gauge",
-       a.lower_mm AS "Lower limit", a.upper_mm AS "Upper limit", a.inspected_at AS "Inspected",
+       a.lot_seq AS "Lot", p.history-> -1->'inspection'->'readings'-> -1->>'decision' AS "Original gauge",
+       a.measured_mm AS "Audit mm", a.lower_mm AS "Lower limit", a.upper_mm AS "Upper limit",
+       a.recorded_at AS "Recorded", a.inspected_at AS "Inspected",
        a.measured_at AS "Remeasured", a.product AS "Recipe", a.revision AS "Rev", a.order_id AS "Order ID",
        a.audit_id AS "Audit ID"
 FROM audits a JOIN public.ops_parts p ON p.run_id = a.run_id AND p.order_id = a.order_id
@@ -104,46 +105,29 @@ LEFT JOIN public.ops_business_audit b ON b.run_id = p.run_id AND b.action_id = p
 GROUP BY l.order_id, l.lot_seq, p.serial_id
 ORDER BY l.lot_seq DESC, p.serial_id`;
 
-const serialLink = field("Serial", { links: [viewLink("quality", { serial: cellValue })] });
-const exactMm = (name: string) => field(name, { unit: units.mm, decimals: 4 });
+const serialLink = field("Serial", {
+  links: [viewLink("quality", { serial: cellValue })],
+  mappings: [{ type: "regex", options: { pattern: "^.+:([0-9]+)$", result: { text: "#$1" } } }],
+  "custom.width": 98,
+});
+const recorded = (name: string) =>
+  field(name, {
+    displayName: "Recorded",
+    unit: units.timestamp,
+    "custom.width": 175,
+  });
+const exactMm = (name: string) => field(name, { unit: units.mm, decimals: 4, "custom.width": 115 });
+const detail = (...names: string[]) => names.map((name) => field(name, { "custom.hidden": true }));
+const lot = field("Lot", { "custom.width": 65 });
 
 export const quality = dashboard(
   "quality",
   "Compare the original gauge with later audits. Follow an escaped serial to review its lot.",
   [
-    panel("table", {
-      width: 14,
-      height: 8,
-      title: "Later audits / original gauge",
-      sql: findings,
-      description:
-        "Latest 150 audits recorded in the selected shifts, even after production ends. Select the original run to see later audits. An escape is a later measurement outside the recipe limits. The original final gauge decision stays unchanged. Select an escaped serial to review its lot.",
-      fields: [
-        serialLink,
-        exactMm("Audit mm"),
-        exactMm("Lower limit"),
-        exactMm("Upper limit"),
-        ...["Recorded", "Inspected", "Remeasured"].map((name) =>
-          field(name, { unit: units.instant }),
-        ),
-      ],
-    }),
-    panel("table", {
-      width: 10,
-      height: 8,
-      title: "Proposed containment / lot review",
-      sql: containment,
-      description:
-        "Escaped serials and siblings with receipts before the last selected shift slice ends, including earlier receipts. Selecting a sibling keeps its affected lot in view. Trace-back means already shipped. Unsent candidates need physical verification. Gaps are unresolved. This proposal does not prove stock on hand or a hold.",
-      fields: [
-        field("Review scope", { "custom.width": 155 }),
-        serialLink,
-        field("Last receipt", { unit: units.instant }),
-      ],
-    }),
     panel("timeseries", {
       width: 24,
       height: 10,
+      id: 4,
       title: "Diameter drift against recipe tolerance",
       sql: dimension,
       unit: units.mm,
@@ -152,41 +136,104 @@ export const quality = dashboard(
       description:
         "Measured diameter minus the midpoint of its recorded recipe limits, in mm. Original attempts, including rechecks, are plotted at receipt time for the latest 240 inspections. Tolerances are engineering limits, not statistical control limits.",
       fields: [
-        field("DET-A deviation", { color: tone(color.measure) }),
-        field("DET-B deviation", { color: tone(color.compare) }),
+        field("DET-A deviation", {
+          displayName: "DET-A",
+          color: tone(color.measure),
+          "custom.pointSize": 7,
+        }),
+        field("DET-B deviation", {
+          displayName: "DET-B",
+          color: tone(color.good),
+          "custom.pointSize": 7,
+        }),
         ...["Lower tolerance", "Upper tolerance"].map((name) =>
-          field(name, { color: tone(color.warn), "custom.pointSize": 2 }),
+          field(name, { color: tone(color.warn), "custom.pointSize": 4 }),
         ),
       ],
     }),
     panel("table", {
       width: 24,
+      height: 8,
+      id: 5,
       title: "Inspection attempts and tool wear",
       sql: gauge,
       description:
-        "One row per measured attempt in the latest 240 in-range inspection receipts. Click the serial to filter the whole route; the lot and recipe identify its production cohort. Wear is the recorded OP10 value, not a tool serial or a service forecast.",
+        "Each attempt in the latest 240 inspections. Select a serial number to trace the full serial within this run. Wear is the OP10 reading. Inspect data for limits, material, revision and order ID.",
       fields: [
-        field("Inspection recorded", { unit: units.instant }),
+        recorded("Inspection recorded"),
         serialLink,
+        lot,
         exactMm("Diameter"),
-        exactMm("Lower limit"),
-        exactMm("Upper limit"),
-        status("Gauge decision"),
-        field("OP10 tool wear", { unit: "percent", decimals: 1 }),
+        status("Gauge decision", 145),
+        field("Attempt", { "custom.width": 90 }),
+        field("OP10 tool wear", {
+          displayName: "OP10 wear",
+          unit: "percent",
+          decimals: 1,
+          ...meter(color.measure, 170),
+          max: 100,
+        }),
+        ...detail("Rev", "Material", "Lower limit", "Upper limit", "Order ID"),
       ],
       links: ["maintenance"],
     }),
     panel("table", {
       width: 24,
+      height: 6,
+      id: 2,
+      title: "Later audits / original gauge",
+      sql: findings,
+      description:
+        "Latest 150 audits recorded in the selected shifts. Select the original run even after production ends. An escape is a later measurement outside recipe limits. Select its serial to review the lot. Inspect data for inspection and remeasurement times, recipe and IDs.",
+      fields: [
+        field("Audit", {
+          "custom.cellOptions": { type: "color-text" },
+          mappings: [{ type: "value", options: { Escape: { text: "Escape", color: color.bad } } }],
+        }),
+        serialLink,
+        lot,
+        recorded("Recorded"),
+        exactMm("Audit mm"),
+        status("Original gauge", 140),
+        exactMm("Lower limit"),
+        exactMm("Upper limit"),
+        ...detail("Inspected", "Remeasured", "Recipe", "Rev", "Order ID", "Audit ID"),
+      ],
+    }),
+    panel("table", {
+      width: 24,
+      height: 6,
+      id: 3,
+      title: "Proposed containment / lot review",
+      sql: containment,
+      description:
+        "Escaped serials and siblings with receipts before the last selected shift slice ends. Selecting a sibling keeps its lot in view. Trace-back means shipped. Verify unsent stock physically. Gaps remain unresolved. No hold is implied.",
+      fields: [
+        field("Review scope", { "custom.width": 165 }),
+        serialLink,
+        lot,
+        field("Last receipt", { unit: units.timestamp, "custom.width": 175 }),
+        field("Order ID", { "custom.wrapText": true }),
+      ],
+    }),
+    panel("table", {
+      width: 24,
+      height: 8,
+      id: 6,
       title: "Serial route and disposition history",
       sql: genealogy,
       description:
         "Newest 200 station receipts in the window. An exact serial shows all its in-range station records even when equipment is selected. Later station results are separate observations. A good station result alone does not prove a shipment.",
       fields: [
-        field("Receipt recorded", { unit: units.instant }),
+        recorded("Receipt recorded"),
         serialLink,
-        status("Recorded result"),
-        field("Asset ID", { links: [viewLink("routes", { asset: cellValue })] }),
+        lot,
+        status("Recorded result", 150),
+        field("Rev", { "custom.width": 70 }),
+        field("Station", {
+          links: [viewLink("routes", { asset: assetCell })],
+        }),
+        ...detail("Order ID", "Asset ID"),
       ],
       links: ["production", "executive"],
     }),

@@ -1,4 +1,13 @@
-import { cellValue, color, equipment, sqlString, units, viewLink } from "./model.ts";
+import {
+  assetCell,
+  cellValue,
+  color,
+  equipment,
+  sqlString,
+  states,
+  units,
+  viewLink,
+} from "./model.ts";
 import { dashboard, field, panel, status, tone } from "./panels.ts";
 import { incidentWindow, period, routes, runRegister, scoped, stops, trend } from "./sql.ts";
 
@@ -12,7 +21,8 @@ const routeQuality = "('fresh', 'recent')";
 
 const shiftEnd = "(SELECT max(ends_at) FROM windows)";
 
-const stationEvidence = scoped(`${routes}, current_stops AS MATERIALIZED (
+const stationEvidence = (first = 1, last = 6) =>
+  scoped(`${routes}, current_stops AS MATERIALIZED (
   SELECT d.* FROM selected s
   CROSS JOIN LATERAL (SELECT * FROM windows ORDER BY ends_at DESC LIMIT 1) w
   CROSS JOIN LATERAL public.ops_downtime(s.run_id, w.starts_at, w.ends_at) d
@@ -36,7 +46,57 @@ LEFT JOIN LATERAL (
   WHERE p.run_id = s.run_id AND p.station = r.asset
     AND p.occurred_at >= ${shiftEnd} - interval '2 minutes' AND p.occurred_at < ${shiftEnd}
 ) seen ON true
-WHERE r.position <= 6 ORDER BY r.position`);
+WHERE r.position BETWEEN ${first} AND ${last} ORDER BY r.position`);
+
+const processes = ["Rough", "Finish", "Transfer", "Press", "Inspect", "Pack"];
+const lamps = [
+  ["receipt_seen", "#116052"],
+  ["down_planned", "#12517B"],
+  ["down_unplanned", "#AB332F"],
+  ["blocked", "#915312"],
+  ["starved", "#915312"],
+  ["idle", "#394452"],
+  ["unknown", "#394452"],
+] as const;
+const stationLabels = Object.fromEntries(
+  lamps.map(([key, color], index) => [key, { index, text: states[key][0], color }]),
+);
+
+function stage(title: string, start: 0 | 3) {
+  const stations = equipment.slice(start, start + 3);
+  return panel("stat", {
+    id: start === 0 ? 10 : 11,
+    width: 12,
+    height: 4,
+    nullText: "No stations in selection",
+    title,
+    readout: "station",
+    sql: `SELECT "Station", "State" FROM (${stationEvidence(start + 1, start + 3)}) AS line`,
+    labels: stationLabels,
+    statFields: "/.*/",
+    transformations: [
+      {
+        id: "rowsToFields",
+        options: {
+          mappings: [
+            { fieldName: "Station", handlerKey: "field.name" },
+            { fieldName: "State", handlerKey: "field.value" },
+          ],
+        },
+      },
+    ],
+    description:
+      "Process order at the end of the last selected shift slice. Part seen means a receipt within two minutes, not proof of running. Unknown means no recent delivery or no current evidence. Select a station to inspect delivery.",
+    fields: stations.map(([asset, tag], index) => {
+      const code = tag.slice(-4);
+      return field(code, {
+        displayName: `${code} · ${processes[start + index]}`,
+        links: [viewLink("routes", { asset })],
+      });
+    }),
+    links: ["production", "routes"],
+  });
+}
 
 const reason = scoped(`${stops}, reasons AS (
   SELECT station, reason, range_agg(tstzrange(span_start, span_end, '[)')) AS ranges
@@ -48,7 +108,8 @@ SELECT replace(coalesce(reason, 'unclassified'), '_', ' ') AS "Reason",
 FROM reasons CROSS JOIN LATERAL unnest(ranges) AS r(span)
 GROUP BY reason ORDER BY "Station time" DESC LIMIT 8`);
 
-const timeline = scoped(`${stops}, recent AS MATERIALIZED (
+export const stationTimeline = (source: string) =>
+  scoped(`${source}, recent AS MATERIALIZED (
   SELECT * FROM stops WHERE span_start < span_end AND station IS NOT NULL
   ORDER BY span_start DESC, station, event_id LIMIT 180
 ), boundaries AS (
@@ -98,12 +159,17 @@ const oeeFields = [
   field("Availability", { color: tone(color.measure) }),
   field("Performance", { color: tone(color.accent) }),
   field("Quality", { color: tone(color.compare) }),
-  field("OEE", { color: tone(color.good) }),
+  field("OEE", { color: tone(color.good), "custom.lineWidth": 3 }),
 ];
 
 const floorCoverage =
-  scoped(`SELECT extract(epoch FROM ${shiftEnd} - p.last_seen)::double precision AS "Age (s)",
-       CASE WHEN s.run_id IS NULL THEN 'No run in range' ELSE p.state END AS "Coverage"
+  scoped(`SELECT extract(epoch FROM ${shiftEnd} - p.last_seen)::double precision AS "Age (s)", p.oee AS "OEE",
+       CASE WHEN s.run_id IS NULL THEN 'No run in range'
+            WHEN NOT EXISTS (SELECT 1 FROM windows) THEN 'No matching shift'
+            WHEN p.state = 'unknown' AND p.availability IS NULL THEN 'availability_gap'
+            WHEN p.state = 'unknown' AND p.performance IS NULL THEN 'performance_gap'
+            WHEN p.state = 'unknown' AND p.quality IS NULL THEN 'quality_gap'
+            WHEN p.state = 'unknown' THEN 'incomplete' ELSE p.state END AS "Coverage"
 FROM input i LEFT JOIN selected s ON true
 LEFT JOIN LATERAL public.ops_period(s.run_id, s.lo, s.hi, s.shift) p ON true`);
 const time = (name: string) => field(name, { unit: units.instant });
@@ -113,46 +179,105 @@ export const floor = dashboard(
   "floor",
   "Check good output, then separate physical constraints from missing observations.",
   [
+    stage("Line 01 / machining → transfer", 0),
+    stage("Line 01 / assembly → packing", 3),
     panel("stat", {
-      width: 14,
-      title: "Line 01 / period output",
-      sql: period(`p.good AS "Good packs", p.target_parts AS "Released qty", p.oee AS "OEE"`),
-      readout: true,
+      width: 7,
+      id: 2,
+      title: "Output · selected period",
+      sql: period(`p.good AS "Good packs", p.scrap AS "Scrap"`),
+      readout: "large",
       description:
-        "Line totals for the selected run, range and shift. Good packs include carry-in from earlier orders. Released qty counts full orders newly accepted in this period, not a time-based target or remaining work. Overall equipment effectiveness (OEE) is availability × performance × quality. A dash means unknown.",
+        "Line totals for the selected run, range and shift. Good packs include carry-in from earlier orders.",
       fields: [
         field("Good packs", { unit: units.parts, decimals: 0, color: tone(color.good) }),
-        field("Released qty", { unit: units.parts, decimals: 0, color: tone(color.plan) }),
-        field("OEE", { unit: units.percent, decimals: 1 }),
+        field("Scrap", { unit: units.parts, decimals: 0, color: tone(color.plan) }),
       ],
-      links: ["production", "quality"],
+      links: ["quality"],
     }),
     panel("stat", {
-      width: 10,
+      width: 8,
+      id: 8,
+      title: "Orders · selected period",
+      sql: period(`p.target_parts AS "Released", p.started AS "Started"`),
+      description:
+        "Released counts all parts in orders accepted during the window. Started counts first-station receipts, including earlier orders. Neither is a production target.",
+      readout: "large",
+      fields: [
+        field("Released", { unit: units.parts, decimals: 0, color: tone(color.plan) }),
+        field("Started", { unit: units.parts, decimals: 0, color: tone(color.measure) }),
+      ],
+      links: ["executive"],
+    }),
+    panel("stat", {
+      width: 9,
+      id: 3,
       title: "Evidence at range end",
       sql: floorCoverage,
-      readout: true,
-      statFields: "/^(Age \\(s\\)|Coverage)$/",
+      readout: "compact",
+      statFields: "/^(Age \\(s\\)|OEE|Coverage)$/",
       description:
-        "Age and coverage at the end of the last selected shift slice. Age is seconds since the newest line observation. One recent observation does not establish coverage for every device. See Edge operations for route-level evidence.",
-      fields: [field("Age (s)", { decimals: 0 }), status("Coverage")],
+        "Overall equipment effectiveness (OEE) is availability × performance × quality over the selected period. N/A means at least one factor is unavailable. A gap names the first missing factor. Age and coverage at the end of the last selected shift slice. Age is seconds since the newest line observation. One recent observation does not establish coverage for every device. See Edge operations for route-level evidence.",
+      fields: [
+        field("Age (s)", { decimals: 0 }),
+        field("OEE", { unit: units.percent, decimals: 1, noValue: "N/A" }),
+        status("Coverage"),
+      ],
       links: ["routes"],
     }),
-    panel("table", {
-      width: 16,
+    panel("timeseries", {
+      width: 13,
+      id: 6,
+      title: "Litmus Edge · rolling OEE",
       height: 9,
+      unit: units.percent,
+      decimals: 1,
+      sql: rollingOee,
+      fields: oeeFields,
+      description:
+        "Bucket means of rolling Edge OEE and factors. The window grows to 60 minutes and can restart after a minute of consistent observations following an uncertain stop. A rolling sample can include time before the selected range; gaps show no numeric samples. Not a period total.",
+      links: ["production"],
+    }),
+    panel("timeseries", {
+      width: 11,
+      id: 9,
+      title: "Shop air · compressor AC01",
+      height: 9,
+      legendStats: ["min", "max"],
+      unit: units.bar,
+      decimals: 2,
+      sql: trend({
+        view: "sensor_history",
+        cadence: 2,
+        where: "h.asset = 'compressor-001' AND h.tag = 'header_pressure'",
+        fields: [{ column: "h.value", label: "Header pressure" }],
+      }),
+      fields: [
+        field("Header pressure", {
+          color: tone(color.measure),
+          "custom.axisSoftMin": 0,
+          "custom.fillOpacity": 45,
+        }),
+      ],
+      description:
+        "Line-wide context for every station. Mean Modbus header pressure per bucket via Litmus Edge. Min and max refer to those means. Compare pressure loss with station symptoms in Incidents before attributing a cause.",
+      links: ["incidents", "energy"],
+    }),
+    panel("table", {
+      width: 15,
+      height: 8,
+      id: 4,
       title: "Line 01 / station evidence",
-      sql: stationEvidence,
+      sql: stationEvidence(),
       description:
         "In process order at the end of the last selected shift slice. A current stop category needs an open physical event and recent SQL delivery. A recent receipt means a piece was recorded within the last two selected minutes before that cutoff; it does not certify that the station is still running. Missing delivery leaves state unknown.",
       fields: [
         field("Station", {
           "custom.width": 70,
-          links: [viewLink("routes", { asset: `\${__data.fields["Asset ID"]:percentencode}` })],
+          links: [viewLink("routes", { asset: assetCell })],
         }),
-        status("State", 136),
-        status("Delivery", 122),
-        field("Equipment", { "custom.width": 290 }),
+        status("State", 140),
+        status("Delivery", 100),
         field("Age (s)", { decimals: 1, "custom.width": 88 }),
         field("Last receipt", { unit: units.instant, "custom.width": 177 }),
         field("Asset ID", { "custom.hidden": true }),
@@ -160,8 +285,9 @@ export const floor = dashboard(
       links: ["production", "routes"],
     }),
     panel("table", {
-      width: 8,
-      height: 9,
+      width: 9,
+      height: 8,
+      id: 5,
       title: "Open incident evidence",
       sql: activeIncidents,
       description:
@@ -188,19 +314,10 @@ export const floor = dashboard(
       ],
       links: ["incidents"],
     }),
-    panel("timeseries", {
-      width: 14,
-      title: "Edge rolling effectiveness",
-      unit: units.percent,
-      decimals: 1,
-      sql: rollingOee,
-      fields: oeeFields,
-      description:
-        "Bucket means of Edge's rolling 60-minute OEE and factors, shown as reported. A rolling sample can include time before the selected range; gaps show no numeric samples. Not a period total.",
-      links: ["production"],
-    }),
     panel("table", {
-      width: 10,
+      width: 24,
+      height: 5,
+      id: 7,
       title: "Runs in range",
       sql: runRegister,
       description:
@@ -208,7 +325,7 @@ export const floor = dashboard(
       fields: [
         field("Run started", { unit: units.instant, "custom.width": 165 }),
         field("Run ended", { unit: units.instant, "custom.width": 165 }),
-        field("Run ID", { "custom.width": 125, links: [viewLink("floor", { run: cellValue })] }),
+        field("Run ID", { "custom.width": 350, links: [viewLink("floor", { run: cellValue })] }),
       ],
     }),
   ],
@@ -220,8 +337,10 @@ export const production = dashboard(
   [
     panel("stat", {
       width: 12,
+      height: 6,
+      id: 2,
       title: "Period score and time",
-      readout: true,
+      readout: "standard",
       sql: period(
         `p.oee AS "OEE", p.planned_s / 60 AS "Planned", p.downtime_s / 60 AS "Unplanned"`,
       ),
@@ -234,10 +353,11 @@ export const production = dashboard(
       ],
       links: ["quality", "executive"],
     }),
-    panel("stat", {
+    panel("gauge", {
       width: 12,
+      height: 6,
+      id: 3,
       title: "OEE factors",
-      readout: true,
       unit: units.percent,
       decimals: 1,
       sql: period(
@@ -250,8 +370,9 @@ export const production = dashboard(
     panel("state-timeline", {
       width: 16,
       height: 10,
+      id: 4,
       title: "Verified station intervals",
-      sql: timeline,
+      sql: stationTimeline(stops),
       description:
         "Newest 180 confirmed station intervals clipped to run, range and shift. Red is unplanned; amber is blocked or starved; blue is planned. Gaps are unclassified, including outages. Unconfirmed durations are not painted as stops.",
       links: ["routes"],
@@ -259,8 +380,10 @@ export const production = dashboard(
     panel("barchart", {
       width: 8,
       height: 10,
+      id: 5,
       title: "Unplanned time by reason",
-      unit: units.seconds,
+      unit: "suffix: s",
+      decimals: 1,
       sql: reason,
       description:
         "Top eight reasons by station-time across clipped and verified intervals. Overlap within each station/reason is unioned. Bars are not additive line loss. Unconfirmed durations are excluded.",
@@ -268,6 +391,7 @@ export const production = dashboard(
     }),
     panel("table", {
       width: 24,
+      id: 6,
       title: "Stop register",
       sql: stopLog,
       description:
@@ -284,8 +408,9 @@ export const production = dashboard(
     }),
     panel("stat", {
       width: 10,
+      id: 7,
       title: "Recorded material and dispositions",
-      readout: true,
+      readout: "standard",
       unit: units.parts,
       decimals: 0,
       sql: period(`p.started AS "First receipts", p.good AS "Good packs", p.scrap AS "Scrap"`),
@@ -295,13 +420,14 @@ export const production = dashboard(
     }),
     panel("timeseries", {
       width: 14,
+      id: 8,
       title: "Edge rolling OEE and factors",
       unit: units.percent,
       decimals: 1,
       sql: rollingOee,
       fields: oeeFields,
       description:
-        "Means of 60-minute rolling Edge samples. Individual points can include production before the selected period. Missing bins remain gaps.",
+        "Means of Edge samples over rolling windows of up to 60 minutes. Individual points can include production before the selected period. Missing bins remain gaps.",
     }),
   ],
 );

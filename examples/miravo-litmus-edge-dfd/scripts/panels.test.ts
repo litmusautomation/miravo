@@ -106,12 +106,12 @@ test("the eight views share one datasource and preserve filter context in naviga
     expect(dashboard.panels[0]?.options?.content).toContain(`\${resolved_run:text}`);
     const menu = new Set<string>();
     for (const item of dashboard.links) {
-      expect(item).toMatchObject({ type: "link", includeVars: false, keepTime: false });
+      expect(item).toMatchObject({ type: "link", includeVars: false, keepTime: true });
       const url = new URL(item.url, "https://grafana.example.invalid");
       menu.add(url.pathname.split("/")[2] ?? "");
       expect(url.searchParams.getAll("var-run")).toEqual([`\${resolved_run:percentencode}`]);
-      expect(url.searchParams.get("from")).toBe(`\${__from}`);
-      expect(url.searchParams.get("to")).toBe(`\${__to}`);
+      expect(url.searchParams.has("from")).toBe(false);
+      expect(url.searchParams.has("to")).toBe(false);
       for (const key of ["shift", "asset", "serial"]) {
         expect(url.searchParams.get(`var-${key}`)).toBe(`\${${key}:percentencode}`);
       }
@@ -131,9 +131,17 @@ test("the eight views share one datasource and preserve filter context in naviga
         const context = ["run", "shift", "asset", "serial"];
         for (const key of context) {
           const value = link.searchParams.get(`var-${key}`);
+          if (
+            key === "serial" &&
+            link.searchParams.get("var-run") === `\${__value.raw:percentencode}`
+          ) {
+            expect(value).toBe("");
+            continue;
+          }
           expect(value).toMatch(/^(\*|[a-z0-9-]+|\$\{[^}]+:percentencode\})$/);
           if (value === `\${__value.raw:percentencode}`) drills.add(key);
           else if (key === "run") expect(value).toBe(`\${resolved_run:percentencode}`);
+          else if (key === "serial") expect(value).toBe(`\${serial:percentencode}`);
         }
       }
     }

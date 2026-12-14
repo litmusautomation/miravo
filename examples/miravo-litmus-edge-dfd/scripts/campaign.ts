@@ -11,13 +11,43 @@ const path = join(import.meta.dir, "../miravo/acme-detroit/acme-detroit.miravo.y
 const usage =
   "Usage: bun scripts/campaign.ts --out NEW_DIRECTORY [--seed UINT32] [--days 1..90 | --minutes 10..1440 | --pair]";
 
-export async function boot(seed?: number) {
+export interface BootOptions {
+  isolateFaults?: boolean;
+  isolatePumpFlowGaps?: boolean;
+  spindleHours?: number;
+}
+
+export async function boot(seed?: number, options: BootOptions = {}) {
   const template = await loadTemplate(path);
+  if (options.spindleHours !== undefined) {
+    if (!Number.isFinite(options.spindleHours) || options.spindleHours < 0)
+      throw new Error("Set spindleHours to a finite, nonnegative age in hours.");
+    const spindle = template.areas
+      .flatMap((area) => area.lines)
+      .flatMap((line) => line.assets)
+      .find((a) => a.id === "cnc-op10");
+    if (!spindle) throw new Error("Restore cnc-op10 before setting spindle age.");
+    spindle.starting_hours = options.spindleHours;
+  }
+  if (options.isolateFaults) {
+    if (!template.settings) throw new Error("Restore Detroit settings before isolating faults.");
+    template.settings.random_faults = false;
+  }
   const validation = await validateFullTemplate(path, [
     join(import.meta.dir, "../../../packages/content/models"),
   ]);
   if (!validation.valid)
     throw new Error(validation.issues.map((i) => `${i.message} ${i.fix}`).join("\n"));
+  if (options.isolatePumpFlowGaps) {
+    const flow = validation.models.get("centrifugal-pump")?.members["flow_rate"];
+    const gap =
+      flow?.kind === "variable" && flow.observation_effects?.find((e) => e.type === "gap");
+    if (!gap)
+      throw new Error(
+        "Restore the centrifugal-pump flow_rate gap effect before isolating dropouts.",
+      );
+    gap.probability = 0;
+  }
   const effectiveSeed = seed ?? template.settings?.seed;
   if (
     effectiveSeed === undefined ||

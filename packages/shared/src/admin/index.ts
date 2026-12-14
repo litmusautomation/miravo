@@ -89,6 +89,12 @@ export {
   CatalogTemplateSchema,
 } from "./schemas/catalog-template.ts";
 export {
+  type DetroitPresenterCommand,
+  DetroitPresenterCommandSchema,
+  type DetroitPresenterState,
+  DetroitPresenterStateSchema,
+} from "./schemas/detroit-presenter.ts";
+export {
   EngineRunStateSchema,
   EventLogResultSchema,
   LoggedEventSchema,

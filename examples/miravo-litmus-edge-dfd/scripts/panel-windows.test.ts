@@ -1,9 +1,48 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { energy } from "./views/energy.ts";
-import { incidents } from "./views/evidence.ts";
+import { edge, incidents } from "./views/evidence.ts";
 import { executive } from "./views/executive.ts";
+import { maintenance } from "./views/maintenance.ts";
+import { color } from "./views/model.ts";
 import { floor, production } from "./views/production.ts";
+import { quality } from "./views/quality.ts";
+
+test("saved viewPanel links still open the same evidence after layout changes", () => {
+  for (const [view, id, evidence] of [
+    [floor, 3, "Evidence at range end"],
+    [floor, 4, "station evidence"],
+    [floor, 5, "Open incident"],
+    [floor, 6, "rolling OEE"],
+    [floor, 7, "Runs in range"],
+    [quality, 2, "Later audits"],
+    [quality, 3, "containment"],
+    [quality, 4, "Diameter drift"],
+    [quality, 5, "Inspection attempts"],
+    [maintenance, 4, "Service request"],
+    [maintenance, 7, "Machining load"],
+    [maintenance, 8, "vibration axes"],
+    [incidents, 2, "Correlated incidents"],
+    [incidents, 4, "Independent station symptoms"],
+    [executive, 2, "previous day"],
+    [executive, 3, "lost opportunity"],
+    [executive, 4, "production"],
+    [executive, 5, "Accepted mix"],
+    [executive, 6, "Order release"],
+    [energy, 2, "Meter totals"],
+    [energy, 3, "demand by load"],
+    [energy, 4, "reported peak"],
+    [energy, 5, "shop-air header"],
+    [energy, 6, "cooling supply"],
+    [energy, 7, "discharge flow"],
+    [energy, 8, "motor current"],
+  ] as const) {
+    const target = view.model.panels.find((item) => item.id === id);
+    if (!target || !("targets" in target))
+      throw new Error(`Missing ${view.model.uid}?viewPanel=${id}`);
+    expect(target.title).toContain(evidence);
+  }
+});
 
 function query(view: typeof production, title: string) {
   for (const panel of view.model.panels) {
@@ -12,6 +51,30 @@ function query(view: typeof production, title: string) {
   }
   throw new Error(`Missing ${title} query.`);
 }
+
+test("a serial follows its run but cannot hide another run's genealogy after the run selector changes", () => {
+  using db = new Database(":memory:");
+  db.exec(`ATTACH ':memory:' AS public;
+    CREATE TABLE public.ops_runs(run_id, started_at, ended_at);
+    INSERT INTO public.ops_runs VALUES ('A',1,3),('B',3,5);
+    CREATE TABLE public.ops_orders(run_id,order_id,product,revision,lot_seq);
+    INSERT INTO public.ops_orders VALUES ('A','first','DET-A','A1',1), ('B','next','DET-B','B1',1);
+    CREATE TABLE public.ops_parts(run_id,order_id,serial_id,station,occurred_at,disposition);
+    INSERT INTO public.ops_parts VALUES ('A','first','A:1','robot-pack',1,'good'),
+      ('A','first','A:2','robot-pack',2,'good'),('B','next','B:1','robot-pack',4,'good');`);
+  const sql = query(quality, "Serial route and disposition history");
+  const selection = sql
+    .slice(sql.indexOf(", selected AS"), sql.indexOf(", windows AS"))
+    .replaceAll("greatest(", "max(")
+    .replaceAll("least(", "min(");
+  const history =
+    db.query(`WITH input(resolved,shift,asset,serial,from_at,to_at) AS (VALUES (?1,'All','*',?2,1,5)),
+    windows(starts_at,ends_at) AS (VALUES (1,5)) ${selection}
+    ${sql.slice(sql.lastIndexOf("\nSELECT ")).replaceAll("SELECT FROM", "SELECT 1 FROM")}`);
+  expect(history.all("A", "A:1")).toEqual([expect.objectContaining({ Serial: "A:1" })]);
+  expect(history.all("A", "A:3")).toEqual([]);
+  expect(history.all("B", "A:1")).toEqual([expect.objectContaining({ Serial: "B:1" })]);
+});
 
 test("a source drill shows only overlapping affected stations, not every stop or a duplicate per correlation", () => {
   using db = new Database(":memory:");
@@ -80,13 +143,94 @@ test("each shift asks for possible event overlap from its own start but observes
   }
 });
 
-test("complete meters still require eligible pack counts for intensity", () => {
-  const sql = query(energy, "Period energy and cost");
+function trace(view: typeof production, title: string, series: string) {
+  for (const panel of view.model.panels) {
+    if (!("targets" in panel) || panel.title !== title) continue;
+    const field = panel.fieldConfig.overrides.find(({ matcher }) => matcher.options === series);
+    if (field) return new Map(field.properties.map(({ id, value }) => [id, value]));
+  }
+  throw new Error(`Missing ${title} / ${series} trace.`);
+}
+
+test("pressure buckets start inside each shift and leave a null between disjoint slices", () => {
   using db = new Database(":memory:");
-  const periods = db.query(`WITH p(kwh,peak_kw,good,usd_per_good,energy_coverage) AS
+  db.exec(`ATTACH ':memory:' AS public;
+    CREATE TABLE public.sensor_history(time,asset,tag,value);
+    INSERT INTO public.sensor_history VALUES (0,'compressor-001','header_pressure',99),
+      (1,'compressor-001','header_pressure',5),(3,'compressor-001','header_pressure',7),
+      (4,'compressor-001','header_pressure',8),(5,'compressor-001','header_pressure',99),
+      (9,'compressor-001','header_pressure',4),(12,'compressor-001','header_pressure',3);
+    CREATE TABLE selected(lo,hi); INSERT INTO selected VALUES (0,13);
+    CREATE TABLE windows(starts_at,ends_at); INSERT INTO windows VALUES (1,5),(9,12),(12,13);`);
+  const sql = query(floor, "Shop air · compressor AC01");
+  const trend = sql
+    .slice(sql.indexOf(", bucket AS"))
+    .replace(/make_interval\(.+ AS step/, "3 AS step")
+    .replace(/date_bin\(([^,]+), ([^,]+), ([^)]+)\)/, "($3 + (($2 - $3) / $1) * $1)")
+    .replace("LATERAL generate_series(b.lo, b.hi, b.step) AS t(time)", "steps t")
+    .replaceAll("t.time", "(b.lo + t.n * b.step)");
+  const pressure = db.query(
+    `WITH RECURSIVE steps(n) AS (SELECT 0 UNION ALL SELECT n+1 FROM steps WHERE n<13) ${trend}`,
+  );
+  expect(pressure.values()).toEqual([
+    [1, 6],
+    [4, 8],
+    [5, null],
+    [9, 4],
+    [12, 3],
+  ]);
+  db.run("DELETE FROM windows");
+  expect(pressure.values()).toEqual([]);
+});
+
+test("MQTT bars start at the reported bucket boundary, never in the previous gap", () => {
+  for (const code of ["CV01", "P01"]) {
+    const title = `MQTT / ${code} delivery coverage`;
+    const series = trace(edge, title, `${code} health proxy present`);
+    expect(series.get("custom.drawStyle")).toBe("bars");
+    expect(series.get("custom.barAlignment")).toBe(1);
+  }
+});
+
+test("finish machining and transfer demand remain distinguishable without color", () => {
+  const style = (code: string) =>
+    trace(energy, "Reported demand by load", code).get("custom.lineStyle") ?? { fill: "solid" };
+  expect(style("OP20")).not.toEqual(style("RB01"));
+});
+
+function energyPeriods(db: Database, title: string) {
+  const sql = query(energy, title);
+  return db.query(`WITH p(kwh,peak_kw,good,usd_per_good,energy_coverage) AS
     (VALUES (2.0,3,1,NULL,'complete'),(2.0,3,4,0.06,'complete'),(2.0,3,0,NULL,'complete'))
     ${sql.slice(sql.indexOf("SELECT p.kwh"), sql.lastIndexOf("FROM selected"))} FROM p`);
-  expect(periods.values().map((row) => row[2])).toEqual([null, 0.5, null]);
+}
+
+test("meter totals, coverage and individual per-pack readings share one query snapshot", () => {
+  using db = new Database(":memory:");
+  const groups = energy.model.panels.flatMap((panel) => {
+    if (panel.type !== "stat" || !("targets" in panel)) return [];
+    expect(panel.targets).toHaveLength(1);
+    const pattern = panel.options.reduceOptions?.fields.match(/^\/(.*)\/$/)?.[1];
+    if (!pattern) throw new Error(`Missing field selector for ${panel.title}.`);
+    const selector = new RegExp(pattern);
+    const names = energyPeriods(db, panel.title).columnNames.map((name) => {
+      const override = panel.fieldConfig.overrides.find(({ matcher }) => matcher.options === name);
+      const label = override?.properties.find(({ id }) => id === "displayName")?.value;
+      return typeof label === "string" ? label : name;
+    });
+    return [names.filter((name) => selector.test(name))];
+  });
+  expect(groups).toEqual([["Energy", "Peak", "Coverage", "Usage", "Est. cost"]]);
+});
+
+test("complete meters still require eligible pack counts for intensity", () => {
+  using db = new Database(":memory:");
+  const periods = energyPeriods(db, "Meter totals and usage per good pack");
+  expect(periods.all()).toEqual([
+    expect.objectContaining({ Usage: null, "Est. cost": null }),
+    expect.objectContaining({ Usage: 0.5, "Est. cost": 0.06 }),
+    expect.objectContaining({ Usage: null, "Est. cost": null }),
+  ]);
 });
 
 test("register shows stock-blocked requests without inventing an acceptance or borrowing another run", async () => {
@@ -147,6 +291,61 @@ test("floor age and receipt lookback end with the selected shift, including adja
   expect(evidence.values()).toEqual([[1, null]]);
 });
 
+test("an empty shift has no stations or route counts, unlike a shift with missing delivery", () => {
+  using db = new Database(":memory:");
+  db.exec(`CREATE TABLE selected(asset); INSERT INTO selected VALUES ('*');
+    CREATE TABLE equipment(asset,name,position); INSERT INTO equipment VALUES ('press','Press',4);
+    CREATE TABLE devices(asset,quality); INSERT INTO devices VALUES ('press','missing');
+    CREATE TABLE windows(starts_at,ends_at);`);
+  const routesFor = (sql: string) =>
+    sql
+      .slice(sql.indexOf(", routes AS"), sql.indexOf("\n)", sql.indexOf(", routes AS")) + 2)
+      .replace(/CROSS JOIN LATERAL public.ops_routes\([^)]+\)/, "CROSS JOIN devices");
+  const delivery = query(edge, "Device delivery · shift end");
+  const counts = db.query(
+    `WITH dummy AS (SELECT 1) ${routesFor(delivery)} ${delivery.slice(delivery.lastIndexOf("\nSELECT "))}`,
+  );
+  const stations = db.query(
+    `WITH dummy AS (SELECT 1) ${routesFor(query(floor, "Line 01 / assembly → packing"))} SELECT asset FROM routes`,
+  );
+  expect(stations.values()).toEqual([]);
+  expect(counts.get()).toBeNull();
+  db.run("UPDATE selected SET asset='press'");
+  expect(stations.values()).toEqual([]);
+  expect(counts.get()).toBeNull();
+  db.run("INSERT INTO windows VALUES (1,10)");
+  expect(stations.values()).toEqual([["press"]]);
+  expect(counts.get()).toEqual({ Recent: 0, Stale: 0, Bad: 0, "Missing or unknown": 1 });
+});
+
+test("the floor board follows process order and withholds physical state on stale delivery", () => {
+  using db = new Database(":memory:");
+  function board(title: string) {
+    const sql = query(floor, title);
+    const state = /CASE WHEN coalesce\(r\.quality[\s\S]+?END AS "State"/.exec(sql)?.[0];
+    const selection = /WHERE r\.position[^)]+/.exec(sql)?.[0];
+    if (!state || !selection) throw new Error(`Missing station evidence in ${title}.`);
+    return db
+      .query(`WITH r(position,quality) AS (VALUES (6,'fresh'),(4,'recent'),(3,'bad'),
+      (1,'recent'),(5,'stale'),(2,'fresh'),(7,'recent')),
+      d(position,category) AS (VALUES (4,'down_unplanned'),(5,'down_unplanned'),(6,'starved')),
+      seen(position,at) AS (VALUES (1,90),(3,91),(4,92))
+      SELECT r.position, ${state} FROM r LEFT JOIN d USING(position) LEFT JOIN seen USING(position)
+      ${selection}`)
+      .values();
+  }
+  expect(board("Line 01 / machining → transfer")).toEqual([
+    [1, "receipt_seen"],
+    [2, "unknown"],
+    [3, "unknown"],
+  ]);
+  expect(board("Line 01 / assembly → packing")).toEqual([
+    [4, "down_unplanned"],
+    [5, "unknown"],
+    [6, "starved"],
+  ]);
+});
+
 test("timeline emits null at every gap and at the very last confirmed stop end", () => {
   const sql = query(production, "Verified station intervals");
   using db = new Database(":memory:");
@@ -159,4 +358,68 @@ test("timeline emits null at every gap and at the very last confirmed stop end",
     [4, "starved"],
     [5, null],
   ]);
+});
+
+test("Edge headline distinguishes conflicting closure from open and closed reports", () => {
+  const sql = query(incidents, "Edge reports · check gaps");
+  const projection = sql
+    .slice(sql.lastIndexOf("\nSELECT "))
+    .replaceAll("SELECT FROM", "SELECT 1 FROM")
+    .replace("= ANY(i.affected_ids)", "= i.affected_ids");
+  using db = new Database(":memory:");
+  db.exec(`CREATE TABLE windows(id); INSERT INTO windows VALUES (1);
+    CREATE TABLE equipment(asset); INSERT INTO equipment VALUES ('robot');
+    CREATE TABLE incidents(status,affected_ids); INSERT INTO incidents VALUES ('unknown','robot');`);
+  const summary = db.query(projection);
+  expect(summary.get()).toEqual({
+    Recorded: 1,
+    "Confirmed open": 0,
+    "Unknown status": 1,
+    "Affected assets": 1,
+  });
+  db.run("UPDATE incidents SET status='closed'");
+  expect(summary.get()).toEqual({
+    Recorded: 1,
+    "Confirmed open": 0,
+    "Unknown status": 0,
+    "Affected assets": 1,
+  });
+  db.run("INSERT INTO incidents VALUES ('open','robot'), ('unknown','robot')");
+  expect(summary.get()).toEqual({
+    Recorded: 3,
+    "Confirmed open": 1,
+    "Unknown status": 1,
+    "Affected assets": 1,
+  });
+  db.run("DELETE FROM windows");
+  expect(summary.get()).toBeNull();
+});
+
+test("missing runs and unmatched shifts use the unknown color on the floor and in comparisons", () => {
+  for (const [view, title, field, label] of [
+    [floor, "Evidence at range end", "Coverage", "No run in range"],
+    [floor, "Evidence at range end", "Coverage", "No matching shift"],
+    [executive, "Same shift / previous day", "Evidence", "No match"],
+  ] as const) {
+    expect(trace(view, title, field).get("mappings")).toMatchObject([
+      { type: "value", options: { [label]: { text: label, color: color.unknown } } },
+    ]);
+  }
+});
+
+test("the floor explains the first unavailable OEE factor without hiding stale delivery", () => {
+  const sql = query(floor, "Evidence at range end");
+  const coverage = sql.slice(sql.lastIndexOf("CASE WHEN s.run_id"), sql.lastIndexOf(" END AS") + 4);
+  using db = new Database(":memory:");
+  db.exec("CREATE TABLE windows(starts_at,ends_at); INSERT INTO windows VALUES (1,10)");
+  const label = db.query(`SELECT ${coverage} FROM (SELECT 'run' AS run_id) s,
+    (SELECT ? AS state, ? AS availability, ? AS performance, ? AS quality) p`);
+  expect(label.values("unknown", null, null, 1)).toEqual([["availability_gap"]]);
+  expect(label.values("unknown", 1, null, null)).toEqual([["performance_gap"]]);
+  expect(label.values("unknown", 1, 0.9, null)).toEqual([["quality_gap"]]);
+  expect(label.values("stale", null, null, null)).toEqual([["stale"]]);
+  expect(label.values("observed", 1, 0.9, 1)).toEqual([["observed"]]);
+  expect(label.values("missing", null, null, null)).toEqual([["missing"]]);
+  db.run("DELETE FROM windows");
+  expect(label.values("missing", null, null, null)).toEqual([["No matching shift"]]);
 });

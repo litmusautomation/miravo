@@ -60,6 +60,7 @@ interface FloorEntry<Ids> {
   readonly caption: string;
   readonly mismatch: string;
   readonly Overview?: ComponentType<OverviewProps>;
+  readonly Presenter?: ComponentType<{ readonly operator: string }>;
   readonly tab?: string;
 }
 

@@ -1,3 +1,5 @@
+import { conveyorClock } from "./analytics-condition";
+
 const frames = (version: number) => `
 function restart() {
   st.samples = [];
@@ -28,13 +30,21 @@ function put(key, x, digits) {
 }
 `;
 
-export const energy = `${frames(3)}
+export const energy = `${frames(4)}
+${conveyorClock}
 var required = line.concat(["chiller_001", "compressor_001"]);
 function observe(name, ts, m, gap) {
   var kw = num(m.power_draw);
   if (name === "vfd_001") kw = num(m.output_power);
   if (name === "compressor_001" || name === "conveyor_inspect") kw = num(m.motor_current) * Math.sqrt(3) * 400 * 0.86 / 1000;
-  var prev = st.data[name], a = { t: ts, kw: kw };
+  var prev = st.data[name];
+  if (name === "conveyor_inspect") {
+    var tick = conveyorTick(m);
+    if (prev && ts - prev.t >= MAX_AGE) gap = true;
+    if (tick === "repeat" && prev && !gap && kw >= 0) return;
+    if (tick !== "advanced") kw = NaN;
+  }
+  var a = { t: ts, kw: kw };
   if (name === "robot_pack") {
     a.good = num(m.good_count);
     if (!(a.good >= 0) || (prev && a.good < prev.good)) st.samples = [];
@@ -58,7 +68,7 @@ function publish() {
     if (line.indexOf(name) >= 0) { prod += a.kw; p += a.kwh; }
     else { util += a.kw; u += a.kwh; }
   }
-  st.previous = { version: 3, full: full, epoch: st.previous ? st.previous.epoch : Math.floor(st.now) };
+  st.previous = { version: 4, full: full, epoch: st.previous ? st.previous.epoch : Math.floor(st.now) };
   var good = st.data.robot_pack.good;
   var first = full && typeof good === "number" && good >= 0 && baseline({ t: st.now, kwh: p + u, good: good });
   if (st.now - (st.lastEmit || 0) < 15000) return;
@@ -79,16 +89,23 @@ function publish() {
 }
 `;
 
-export const oee = `${frames(5)}
+export const oee = `${frames(7)}
+${conveyorClock}
 function observe(name, ts, m, gap) {
   var prev = st.data[name];
+  var tick = name === "conveyor_inspect" ? conveyorTick(m) : "advanced";
   var a = { t: ts, planned: num(m.scheduled_time_s), run: num(m.time_running_s),
     good: num(m.good_count), scrap: num(m.scrap_count), ideal: num(m.ideal_cycle_time), state: read(m.state_label) };
   if (!(a.planned >= 0 && a.run >= 0 && a.good >= 0 && a.scrap >= 0 && a.ideal > 0) ||
       ["running", "off_shift", "down_unplanned", "down_planned", "blocked", "starved", "idle"].indexOf(a.state) < 0) {
     delete st.data[name]; restart(); return;
   }
-  if (gap || (prev && (a.planned < prev.planned || a.run < prev.run || a.good < prev.good ||
+  if (tick === "repeat") {
+    if (prev && ts - prev.t >= MAX_AGE) { delete st.data[name]; restart(); }
+    return;
+  }
+  if (tick !== "advanced") { delete st.data[name]; restart(); return; }
+  if (gap || (prev && (ts - prev.t >= MAX_AGE || a.planned < prev.planned || a.run < prev.run || a.good < prev.good ||
       a.scrap < prev.scrap || a.ideal !== prev.ideal))) {
     restart(); prev = null;
   }
@@ -138,13 +155,19 @@ function factors(key, planned, run, good, scrap, ideal) {
   }
 }
 function publish() {
+  var start = 0, end = Infinity;
+  for (var k in st.data) {
+    var sample = st.data[k];
+    if (!sample.trace) { restart(); return; }
+    start = Math.max(start, sample.trace[0].planned);
+    end = Math.min(end, sample.planned);
+  }
+  if (start > end) { restart(); return; }
   if (!frame(line)) return;
-  var c = st.data.cnc_op10, counters = {}, spans = [], end = c.planned;
-  for (var k in st.data) end = Math.min(end, st.data[k].planned);
+  var c = st.data.cnc_op10, counters = {}, spans = [];
   var uncertain = st.previous ? st.previous.uncertain : 0;
   for (var id in st.data) {
     var trace = st.data[id].trace;
-    if (!trace || trace[0].planned > end) { restart(); return; }
     if (st.previous && trace[0].planned > st.previous.end) restart();
     // Locate the whole edge before clipping it, but defer counts beyond the common cutoff.
     while (trace.length > 1) {
@@ -156,8 +179,17 @@ function publish() {
     counters[id] = trace[0];
   }
   var loss = lossThrough(end, spans);
-  st.previous = { version: 5, end: end, loss: loss, uncertain: uncertain };
+  st.previous = { version: 7, end: end, loss: loss, uncertain: uncertain };
   var first = baseline({ t: st.now, stations: counters, loss: loss, end: end, uncertain: uncertain });
+  if (first.uncertain !== uncertain) {
+    var i = 1;
+    while (i < st.samples.length && st.samples[i].uncertain !== uncertain) i++;
+    var clean = st.samples[i];
+    if (clean && st.now - clean.t >= 60000 && end > clean.end) {
+      st.samples.splice(0, i);
+      first = clean;
+    }
+  }
   var elapsed = st.now - first.t, planned = end - first.end;
   if (elapsed < 60000 || planned <= 0 || st.now - (st.lastEmit || 0) < 15000) return;
   var scrap = 0, run = first.uncertain === uncertain ? planned - (loss - first.loss) : null;

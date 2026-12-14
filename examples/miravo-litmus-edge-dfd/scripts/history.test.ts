@@ -125,19 +125,22 @@ test("KPI mappings read the exported processors' flat payloads after warm-up, in
     };
     const initial = replay(0);
     if (topic.endsWith(".oee")) expect(mapping["window_min"]).toBe("{{.window_min}}");
-    if (topic.endsWith("energy")) {
+    const energy = topic.endsWith("energy");
+    if (energy) {
       expect(mapping["meter_epoch_ms"]).toBe("{{.meter_epoch_ms}}");
-      expect(initial["meter_epoch_ms"]).toBe(start);
+      expect(initial).toEqual({});
+      expect(replay(1)["meter_epoch_ms"]).toBe(start + 1000);
     }
     if (topic.endsWith("predictive")) {
       expect(initial["cnc_op10_vibration_rms"]).toBeNumber();
       expect(initial["cnc_op10_tool_hours_to_change"]).toBeUndefined();
     }
-    for (let seconds = 1; seconds < 1200; seconds++) replay(seconds);
-    expect(replay(1200, 3100), `${topic} must reject expired inputs`).toEqual({});
-    const result = replay(1200);
+    const end = energy || topic.endsWith(".oee") ? 1201 : 1200;
+    for (let seconds = energy ? 2 : 1; seconds < end; seconds++) replay(seconds);
+    expect(replay(end, 3100), `${topic} must reject expired inputs`).toEqual({});
+    const result = replay(end);
     expect(result[check], `${topic}.${check}`).toBeDefined();
-    expect(result["timestamp"]).toBe(start + 1200000);
+    expect(result["timestamp"]).toBe(start + end * 1000);
     for (const [column, template] of Object.entries(mapping)) {
       const key = column === "observed_ms" ? "timestamp" : column;
       expect(template).toBe(`{{.${key}}}`);

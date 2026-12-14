@@ -1,10 +1,12 @@
 import type { LoadedTemplate } from "@miravo/shared";
+import { ADMIN_USERNAME } from "@miravo/shared/admin";
 import { ArrowLeftIcon, FactoryIcon } from "lucide-react";
 import { useQueryState } from "nuqs";
 import { use, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { buttonVariants } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useAuth } from "@/hooks/use-auth";
 import { factoryAssetsHref } from "@/lib/factory-assets-href";
 import { cn } from "@/lib/utils";
 import { type RuntimeConnectionState, useEngineStore } from "@/stores/engine-store";
@@ -102,7 +104,11 @@ function TemplateFloor({
   const stableIds = useMemo(() => (idsKey ? (JSON.parse(idsKey) as object) : null), [idsKey]);
   const things = useMemo(() => (stableIds ? entry.things(stableIds) : []), [entry, stableIds]);
   const [selected, setSelected] = useQueryState("asset");
-  const [tab, setTab] = useState<"inspect" | "activity">("inspect");
+  const { username, isLoading } = useAuth();
+  const Presenter = !isLoading && username === ADMIN_USERNAME ? entry.Presenter : undefined;
+  const { hash } = useLocation();
+  const presenterTab = useRef<HTMLButtonElement>(null);
+  const [tab, setTab] = useState("inspect");
   const [runtime, setRuntime] = useState<FloorRuntime | null>(null);
   const statusOf = (key: string): AssetStatus => runtime?.status(key) ?? ["--", ""];
   const thing = things.find((t) => t.key === selected) ?? null;
@@ -124,6 +130,16 @@ function TemplateFloor({
   };
   const asideRef = useRef<HTMLElement>(null);
   const inspector = useInspectorPanel();
+  useEffect(() => {
+    if (!Presenter || hash !== "#presenter" || arrival.current) return;
+    inspector.expand();
+    setTab("presenter");
+    presenterTab.current?.focus({ preventScroll: true });
+  }, [Presenter, hash, inspector.expand]);
+  useEffect(() => {
+    if (tab !== "presenter" || !matchMedia("(max-width: 63.999rem)").matches) return;
+    asideRef.current?.scrollIntoView({ block: "start", behavior: "instant" });
+  }, [tab]);
   useEffect(() => {
     if (!thing || thing.key !== arrival.current) return;
     inspector.expand();
@@ -209,7 +225,7 @@ function TemplateFloor({
             >
               <Tabs
                 value={tab}
-                onValueChange={(v) => setTab(v as "inspect" | "activity")}
+                onValueChange={setTab}
                 className="flex flex-1 flex-col gap-0 lg:min-h-0"
               >
                 <TabsList
@@ -222,7 +238,17 @@ function TemplateFloor({
                   <TabsTrigger value="activity" className="px-2.5 text-xs">
                     Activity
                   </TabsTrigger>
+                  {Presenter && (
+                    <TabsTrigger ref={presenterTab} value="presenter" className="px-2.5 text-xs">
+                      Presenter
+                    </TabsTrigger>
+                  )}
                 </TabsList>
+                {Presenter && (
+                  <TabsContent value="presenter" className="flex-1 lg:min-h-0 lg:overflow-y-auto">
+                    <Presenter operator={username} />
+                  </TabsContent>
+                )}
                 <TabsContent value="inspect" className="flex-1 lg:min-h-0 lg:overflow-y-auto">
                   {thing === null ? (
                     entry.Overview ? (

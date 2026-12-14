@@ -46,6 +46,7 @@ services:
       MIRAVO_SERIAL_JOURNAL: /data/miravo/journal/serial.sqlite
       MIRAVO_ORDER_RELEASE: /orders/current.json
       MIRAVO_NAME: acme
+      MIRAVO_DETROIT_PRESENTER: "${MIRAVO_DETROIT_PRESENTER:-true}"
       MIRAVO_ADMIN_PASSWORD: ${MIRAVO_ADMIN_PASSWORD:-Miravo@Demo1}
       MIRAVO_OPCUA_HOST: "0.0.0.0"
       MIRAVO_MODBUS_HOST: "0.0.0.0"

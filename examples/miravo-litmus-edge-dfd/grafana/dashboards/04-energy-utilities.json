@@ -168,6 +168,7 @@
       {
         "name": "serial",
         "label": "Exact serial",
+        "hide": 2,
         "type": "textbox",
         "query": "",
         "current": {
@@ -182,64 +183,64 @@
   "links": [
     {
       "title": "Floor",
-      "url": "/d/acme-overview/plant-overview?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}",
+      "url": "/d/acme-overview/plant-overview?var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}",
       "type": "link",
       "includeVars": false,
-      "keepTime": false,
+      "keepTime": true,
       "targetBlank": false,
       "icon": "dashboard"
     },
     {
       "title": "Production",
-      "url": "/d/acme-line/line-1-oee-downtime?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}",
+      "url": "/d/acme-line/line-1-oee-downtime?var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}",
       "type": "link",
       "includeVars": false,
-      "keepTime": false,
+      "keepTime": true,
       "targetBlank": false,
       "icon": "dashboard"
     },
     {
       "title": "Maintenance",
-      "url": "/d/acme-condition/asset-condition-predictive?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}",
+      "url": "/d/acme-condition/asset-condition-predictive?var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}",
       "type": "link",
       "includeVars": false,
-      "keepTime": false,
+      "keepTime": true,
       "targetBlank": false,
       "icon": "dashboard"
     },
     {
       "title": "Quality",
-      "url": "/d/acme-quality/quality-genealogy?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}",
+      "url": "/d/acme-quality/quality-genealogy?var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}",
       "type": "link",
       "includeVars": false,
-      "keepTime": false,
+      "keepTime": true,
       "targetBlank": false,
       "icon": "dashboard"
     },
     {
       "title": "Incidents",
-      "url": "/d/acme-incidents/incident-evidence?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}",
+      "url": "/d/acme-incidents/incident-evidence?var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}",
       "type": "link",
       "includeVars": false,
-      "keepTime": false,
+      "keepTime": true,
       "targetBlank": false,
       "icon": "dashboard"
     },
     {
       "title": "Executive",
-      "url": "/d/acme-executive/shift-comparison?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}",
+      "url": "/d/acme-executive/shift-comparison?var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}",
       "type": "link",
       "includeVars": false,
-      "keepTime": false,
+      "keepTime": true,
       "targetBlank": false,
       "icon": "dashboard"
     },
     {
       "title": "Edge operations",
-      "url": "/d/acme-edge/edge-operations?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}",
+      "url": "/d/acme-edge/edge-operations?var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}",
       "type": "link",
       "includeVars": false,
-      "keepTime": false,
+      "keepTime": true,
       "targetBlank": false,
       "icon": "dashboard"
     }
@@ -256,8 +257,8 @@
         "h": 3
       },
       "options": {
-        "mode": "markdown",
-        "content": "#### AcmePrecision Detroit / Energy\n\n**Simulation · Line 01** · UTC timestamps · Detroit shifts · Run ${resolved_run:text}"
+        "mode": "html",
+        "content": "<div style=\"display:flex;align-items:center;justify-content:space-between;background-color:#10232C;border-left:5px solid #57E6BB;padding:6px 12px\">\n    <div style=\"width:332px;max-width:100%\">\n      <div style=\"font-size:11px;color:#57E6BB;letter-spacing:1px;font-weight:700\">MIRAVO &nbsp; × &nbsp; LITMUS EDGE &nbsp; <span style=\"color:#CCD5DF\">SIMULATION · UTC</span></div>\n      <div style=\"font-size:21px;font-weight:600;color:#F3FAFF\">Detroit 01 <span style=\"color:#58C9FF\"> / </span> Energy & utilities</div>\n      <div style=\"font-family:monospace;font-size:12px;color:#CCD5DF\">Run ${resolved_run:text}</div>\n    </div>\n    <div style=\"display:flex;align-items:flex-end;justify-content:space-between;flex-grow:1;width:0;max-width:820px;border-bottom:2px solid #377086\">\n    <span style=\"width:2.8%;height:5px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:8px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:13px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:9px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:21px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:13px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:27px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:22px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:14px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:37px;background-color:#204859;border-top:2px solid #6EAABC\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:31px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:12px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:20px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:7px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:10px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span>\n    <span style=\"width:2.8%;height:46px;background-color:#204859;border-top:2px solid #6EAABC\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:41px;background-color:#204859;border-top:2px solid #458098\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:65px;background-color:#204859;border-top:2px solid #57E6BB\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:46px;background-color:#204859;border-top:2px solid #6EAABC\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:41px;background-color:#204859;border-top:2px solid #458098\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:18px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:9px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:13px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:29px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:22px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:11px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:36px;background-color:#204859;border-top:2px solid #6EAABC\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:22px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:18px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:17px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:8px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:13px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:7px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:5px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span>\n  </div>\n  </div>"
       }
     },
     {
@@ -266,10 +267,10 @@
         "x": 0,
         "y": 3,
         "w": 24,
-        "h": 5
+        "h": 7
       },
-      "title": "Period energy and cost",
-      "description": "Line-wide energy from signed, valid same-run meter increments; resets and missing intervals are not bridged. Peak is the largest reported subtotal. Coverage reflects the SQL read model, not a whole-site utility bill. Intensity and cost are withheld if their denominator or coverage is unsupported.",
+      "title": "Meter totals and usage per good pack",
+      "description": "Totals ignore the equipment filter. Partial coverage can exclude the drive or missing intervals. Peak is the highest reported subtotal. Meter changes exclude resets and gaps. Usage and estimated cost per good pack require complete coverage and eligible output. Assumed tariff: USD 0.12/kWh.",
       "type": "stat",
       "datasource": {
         "type": "grafana-postgresql-datasource",
@@ -277,12 +278,12 @@
       },
       "links": [
         {
-          "title": "Executive",
-          "url": "/d/acme-executive/shift-comparison?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}"
-        },
-        {
           "title": "Edge operations",
           "url": "/d/acme-edge/edge-operations?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}"
+        },
+        {
+          "title": "Executive",
+          "url": "/d/acme-executive/shift-comparison?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}"
         }
       ],
       "maxDataPoints": 241,
@@ -297,7 +298,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\nSELECT p.kwh AS \"Measured energy\", p.peak_kw AS \"Observed peak\",\n       CASE WHEN p.energy_coverage = 'complete' AND p.usd_per_good IS NOT NULL THEN p.kwh / nullif(p.good, 0) END AS \"Energy / good pack\",\n       p.usd_per_good AS \"Estimated cost / good pack\", p.energy_coverage AS \"Coverage\"\nFROM selected s CROSS JOIN LATERAL public.ops_period(s.run_id, s.lo, s.hi, s.shift) p"
+          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, i.shift, i.asset, i.from_at, i.to_at,\n         CASE WHEN i.serial LIKE '%:%' AND substr(i.serial, 1, length(r.run_id) + 1) <> r.run_id || ':'\n              THEN '' ELSE i.serial END AS serial,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\nSELECT p.kwh AS \"Measured energy\", p.peak_kw AS \"Peak\", p.energy_coverage AS \"Coverage\",\n       CASE WHEN p.energy_coverage = 'complete' AND p.usd_per_good IS NOT NULL THEN p.kwh / nullif(p.good, 0) END AS \"Usage\",\n       p.usd_per_good AS \"Est. cost\"\nFROM selected s CROSS JOIN LATERAL public.ops_period(s.run_id, s.lo, s.hi, s.shift) p\nWHERE EXISTS (SELECT 1 FROM windows)"
         }
       ],
       "options": {
@@ -310,12 +311,16 @@
         "colorMode": "value",
         "graphMode": "none",
         "textMode": "value_and_name",
-        "justifyMode": "auto",
-        "wideLayout": false
+        "justifyMode": "center",
+        "wideLayout": false,
+        "text": {
+          "titleSize": 14,
+          "valueSize": 18
+        }
       },
       "fieldConfig": {
         "defaults": {
-          "noValue": "Unknown",
+          "noValue": "N/A",
           "color": {
             "mode": "thresholds"
           },
@@ -323,7 +328,7 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "#3fbcf0",
+                "color": "#58C9FF",
                 "value": null
               }
             ]
@@ -338,19 +343,30 @@
             },
             "properties": [
               {
+                "id": "displayName",
+                "value": "Energy"
+              },
+              {
                 "id": "unit",
                 "value": "kwatth"
               },
               {
                 "id": "decimals",
                 "value": 2
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#57E6BB"
+                }
               }
             ]
           },
           {
             "matcher": {
               "id": "byName",
-              "options": "Observed peak"
+              "options": "Peak"
             },
             "properties": [
               {
@@ -360,38 +376,6 @@
               {
                 "id": "decimals",
                 "value": 1
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Energy / good pack"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "suffix: kWh/pc"
-              },
-              {
-                "id": "decimals",
-                "value": 3
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Estimated cost / good pack"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "suffix: USD/pc"
-              },
-              {
-                "id": "decimals",
-                "value": 3
               }
             ]
           },
@@ -409,183 +393,208 @@
                     "options": {
                       "running": {
                         "text": "Running",
-                        "color": "#49a46e",
+                        "color": "#57E6BB",
                         "index": 0
                       },
                       "fresh": {
-                        "text": "Recent delivery",
-                        "color": "#49a46e",
+                        "text": "Recent",
+                        "color": "#57E6BB",
                         "index": 1
                       },
                       "recent": {
-                        "text": "Recent delivery",
-                        "color": "#49a46e",
+                        "text": "Recent",
+                        "color": "#57E6BB",
                         "index": 2
                       },
                       "stale": {
                         "text": "Stale",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 3
                       },
                       "warming": {
                         "text": "Warming up",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 4
                       },
                       "warming up": {
                         "text": "Warming up",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 5
                       },
                       "partial": {
                         "text": "Partial",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 6
                       },
                       "bad": {
                         "text": "Bad quality",
-                        "color": "#fa676e",
+                        "color": "#FF7069",
                         "index": 7
                       },
                       "missing": {
                         "text": "Missing",
-                        "color": "#9a9fa3",
+                        "color": "#B2BECB",
                         "index": 8
                       },
                       "No run in range": {
                         "text": "No run in range",
-                        "color": "#9a9fa3",
+                        "color": "#B2BECB",
                         "index": 9
                       },
                       "unknown": {
                         "text": "Unknown",
-                        "color": "#9a9fa3",
+                        "color": "#B2BECB",
                         "index": 10
                       },
                       "down_unplanned": {
                         "text": "Unplanned stop",
-                        "color": "#fa676e",
+                        "color": "#FF7069",
                         "index": 11
                       },
                       "down_planned": {
                         "text": "Planned stop",
-                        "color": "#3fbcf0",
+                        "color": "#58C9FF",
                         "index": 12
                       },
                       "starved": {
                         "text": "Starved",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 13
                       },
                       "blocked": {
                         "text": "Blocked",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 14
                       },
                       "idle": {
                         "text": "Idle",
-                        "color": "#9a9fa3",
+                        "color": "#B2BECB",
                         "index": 15
                       },
                       "open": {
                         "text": "Open",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 16
                       },
                       "closed": {
                         "text": "Closed",
-                        "color": "#49a46e",
+                        "color": "#57E6BB",
                         "index": 17
                       },
                       "proposed": {
                         "text": "Proposed",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 18
                       },
                       "complete": {
                         "text": "Complete",
-                        "color": "#49a46e",
+                        "color": "#57E6BB",
                         "index": 19
                       },
                       "observed": {
                         "text": "Observed",
-                        "color": "#49a46e",
+                        "color": "#57E6BB",
                         "index": 20
                       },
                       "receipt_seen": {
-                        "text": "Recent receipt",
-                        "color": "#49a46e",
+                        "text": "Part seen",
+                        "color": "#57E6BB",
                         "index": 21
                       },
                       "estimated_power": {
                         "text": "Current-based estimate",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 22
                       },
                       "awaiting order": {
                         "text": "Awaiting order",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 23
                       },
                       "planned break": {
                         "text": "Planned break",
-                        "color": "#3fbcf0",
+                        "color": "#58C9FF",
                         "index": 24
                       },
                       "above ideal rate": {
                         "text": "Above ideal rate",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 25
+                      },
+                      "availability_gap": {
+                        "text": "Avail. gap",
+                        "color": "#FFBB57",
+                        "index": 26
+                      },
+                      "performance_gap": {
+                        "text": "Perf. gap",
+                        "color": "#FFBB57",
+                        "index": 27
+                      },
+                      "quality_gap": {
+                        "text": "Quality gap",
+                        "color": "#FFBB57",
+                        "index": 28
                       },
                       "incomplete": {
                         "text": "Incomplete",
-                        "color": "#f0a646",
-                        "index": 26
+                        "color": "#FFBB57",
+                        "index": 29
                       },
                       "interrupted": {
                         "text": "Interrupted",
-                        "color": "#f0a646",
-                        "index": 27
+                        "color": "#FFBB57",
+                        "index": 30
                       },
                       "gap": {
                         "text": "Evidence gap",
-                        "color": "#f0a646",
-                        "index": 28
+                        "color": "#FFBB57",
+                        "index": 31
                       },
                       "unresolved": {
                         "text": "Unresolved",
-                        "color": "#f0a646",
-                        "index": 29
+                        "color": "#FFBB57",
+                        "index": 32
                       },
                       "good": {
                         "text": "Good",
-                        "color": "#49a46e",
-                        "index": 30
+                        "color": "#57E6BB",
+                        "index": 33
                       },
                       "shipped": {
                         "text": "Shipped",
-                        "color": "#49a46e",
-                        "index": 31
+                        "color": "#57E6BB",
+                        "index": 34
                       },
                       "scrap": {
                         "text": "Scrap",
-                        "color": "#fa676e",
-                        "index": 32
+                        "color": "#FF7069",
+                        "index": 35
                       },
                       "recheck": {
                         "text": "Recheck",
-                        "color": "#f0a646",
-                        "index": 33
+                        "color": "#FFBB57",
+                        "index": 36
                       },
                       "reject": {
                         "text": "Reject",
-                        "color": "#fa676e",
-                        "index": 34
+                        "color": "#FF7069",
+                        "index": 37
                       },
                       "accept": {
                         "text": "Accept",
-                        "color": "#49a46e",
-                        "index": 35
+                        "color": "#57E6BB",
+                        "index": 38
+                      },
+                      "No matching shift": {
+                        "text": "No matching shift",
+                        "color": "#B2BECB",
+                        "index": 39
+                      },
+                      "No match": {
+                        "text": "No match",
+                        "color": "#B2BECB",
+                        "index": 40
                       }
                     }
                   }
@@ -598,6 +607,38 @@
                 }
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Usage"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix: kWh/pc"
+              },
+              {
+                "id": "decimals",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Est. cost"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix: USD/pc"
+              },
+              {
+                "id": "decimals",
+                "value": 3
+              }
+            ]
           }
         ]
       }
@@ -606,9 +647,9 @@
       "id": 3,
       "gridPos": {
         "x": 0,
-        "y": 8,
-        "w": 15,
-        "h": 11
+        "y": 10,
+        "w": 24,
+        "h": 10
       },
       "title": "Reported demand by load",
       "description": "Mean of reported kW per bucket; gaps are not zero demand. Compressor and conveyor kW are estimated from current (400 V, power factor 0.86, three phase). A missing drive is not counted as measured. Series are not stacked. Zoom to inspect gaps shorter than a bucket.",
@@ -635,7 +676,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\n, bucket AS (\n  SELECT lo, hi, make_interval(secs => greatest(15, ceil(extract(epoch FROM hi - lo) / 240))) AS step\n  FROM selected\n), data AS (\n  SELECT date_bin(b.step, h.time, b.lo) AS time,\n    avg(h.kw_cnc_op10) FILTER (WHERE (s.asset = '*' OR s.asset = 'cnc-op10')) AS \"DET-L01-OP10\",\n    avg(h.kw_cnc_op20) FILTER (WHERE (s.asset = '*' OR s.asset = 'cnc-op20')) AS \"DET-L01-OP20\",\n    avg(h.kw_robot_transfer) FILTER (WHERE (s.asset = '*' OR s.asset = 'robot-transfer')) AS \"DET-L01-RB01\",\n    avg(h.kw_press_op40) FILTER (WHERE (s.asset = '*' OR s.asset = 'press-op40')) AS \"DET-L01-OP40\",\n    avg(h.kw_conveyor_inspect) FILTER (WHERE (s.asset = '*' OR s.asset = 'conveyor-inspect')) AS \"DET-L01-CV01\",\n    avg(h.kw_robot_pack) FILTER (WHERE (s.asset = '*' OR s.asset = 'robot-pack')) AS \"DET-L01-RB02\",\n    avg(h.kw_compressor_001) FILTER (WHERE (s.asset = '*' OR s.asset = 'compressor-001')) AS \"DET-UTL-AC01\",\n    avg(h.kw_chiller_001) FILTER (WHERE (s.asset = '*' OR s.asset = 'chiller-001')) AS \"DET-UTL-CH01\",\n    avg(h.kw_vfd_001) FILTER (WHERE (s.asset = '*' OR s.asset = 'vfd-001')) AS \"DET-UTL-VFD01\"\n  FROM selected s CROSS JOIN bucket b CROSS JOIN windows w\n  JOIN public.kpi_energy h ON h.time >= w.starts_at AND h.time < w.ends_at\n  \n  GROUP BY 1\n)\nSELECT t.time AS \"time\", d.\"DET-L01-OP10\", d.\"DET-L01-OP20\", d.\"DET-L01-RB01\", d.\"DET-L01-OP40\", d.\"DET-L01-CV01\", d.\"DET-L01-RB02\", d.\"DET-UTL-AC01\", d.\"DET-UTL-CH01\", d.\"DET-UTL-VFD01\"\nFROM bucket b CROSS JOIN LATERAL generate_series(b.lo, b.hi, b.step) AS t(time)\nLEFT JOIN data d USING (time)\nWHERE t.time < b.hi\nORDER BY t.time"
+          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, i.shift, i.asset, i.from_at, i.to_at,\n         CASE WHEN i.serial LIKE '%:%' AND substr(i.serial, 1, length(r.run_id) + 1) <> r.run_id || ':'\n              THEN '' ELSE i.serial END AS serial,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\n, bucket AS (\n  SELECT w.starts_at AS lo, w.ends_at AS hi, lead(w.starts_at) OVER (ORDER BY w.starts_at) AS next_lo,\n         make_interval(secs => greatest(15, ceil(extract(epoch FROM s.hi - s.lo) / 240))) AS step\n  FROM selected s CROSS JOIN windows w\n), data AS (\n  SELECT date_bin(b.step, h.time, b.lo) AS time,\n    avg(h.kw_cnc_op10) FILTER (WHERE (s.asset = '*' OR s.asset = 'cnc-op10')) AS \"OP10\",\n    avg(h.kw_cnc_op20) FILTER (WHERE (s.asset = '*' OR s.asset = 'cnc-op20')) AS \"OP20\",\n    avg(h.kw_robot_transfer) FILTER (WHERE (s.asset = '*' OR s.asset = 'robot-transfer')) AS \"RB01\",\n    avg(h.kw_press_op40) FILTER (WHERE (s.asset = '*' OR s.asset = 'press-op40')) AS \"OP40\",\n    avg(h.kw_conveyor_inspect) FILTER (WHERE (s.asset = '*' OR s.asset = 'conveyor-inspect')) AS \"CV01\",\n    avg(h.kw_robot_pack) FILTER (WHERE (s.asset = '*' OR s.asset = 'robot-pack')) AS \"RB02\",\n    avg(h.kw_compressor_001) FILTER (WHERE (s.asset = '*' OR s.asset = 'compressor-001')) AS \"AC01\",\n    avg(h.kw_chiller_001) FILTER (WHERE (s.asset = '*' OR s.asset = 'chiller-001')) AS \"CH01\",\n    avg(h.kw_vfd_001) FILTER (WHERE (s.asset = '*' OR s.asset = 'vfd-001')) AS \"VFD01\"\n  FROM selected s CROSS JOIN bucket b\n  JOIN public.kpi_energy h ON h.time >= b.lo AND h.time < b.hi\n  \n  GROUP BY 1\n), grid AS (\n  SELECT t.time AS time FROM bucket b CROSS JOIN LATERAL generate_series(b.lo, b.hi, b.step) AS t(time)\n  WHERE t.time < b.hi\n  UNION ALL SELECT hi FROM bucket WHERE hi < next_lo\n)\nSELECT g.time AS \"time\", d.\"OP10\", d.\"OP20\", d.\"RB01\", d.\"OP40\", d.\"CV01\", d.\"RB02\", d.\"AC01\", d.\"CH01\", d.\"VFD01\"\nFROM grid g LEFT JOIN data d ON d.time = g.time\nORDER BY g.time"
         }
       ],
       "options": {
@@ -657,13 +698,13 @@
           "noValue": "—",
           "color": {
             "mode": "fixed",
-            "fixedColor": "#3fbcf0"
+            "fixedColor": "#58C9FF"
           },
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "#3fbcf0",
+                "color": "#58C9FF",
                 "value": null
               }
             ]
@@ -672,7 +713,8 @@
             "drawStyle": "line",
             "lineInterpolation": "linear",
             "lineWidth": 2,
-            "fillOpacity": 10,
+            "fillOpacity": 22,
+            "gradientMode": "opacity",
             "showPoints": "auto",
             "pointSize": 4,
             "spanNulls": false,
@@ -691,15 +733,19 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "DET-L01-OP10"
+              "options": "OP10"
             },
             "properties": [
               {
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "#3fbcf0"
+                  "fixedColor": "#58C9FF"
                 }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
               },
               {
                 "id": "links",
@@ -715,15 +761,19 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "DET-L01-OP20"
+              "options": "OP20"
             },
             "properties": [
               {
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "#69cfbb"
+                  "fixedColor": "#889FFF"
                 }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
               },
               {
                 "id": "links",
@@ -739,14 +789,25 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "DET-L01-RB01"
+              "options": "RB01"
             },
             "properties": [
               {
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "#7c9eff"
+                  "fixedColor": "#57E6BB"
+                }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [6, 4]
                 }
               },
               {
@@ -763,15 +824,19 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "DET-L01-OP40"
+              "options": "OP40"
             },
             "properties": [
               {
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "#e29b00"
+                  "fixedColor": "#D4E989"
                 }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
               },
               {
                 "id": "links",
@@ -787,7 +852,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "DET-L01-CV01"
+              "options": "CV01"
             },
             "properties": [
               {
@@ -796,6 +861,10 @@
                   "mode": "fixed",
                   "fixedColor": "#b7c688"
                 }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
               },
               {
                 "id": "links",
@@ -811,7 +880,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "DET-L01-RB02"
+              "options": "RB02"
             },
             "properties": [
               {
@@ -820,6 +889,10 @@
                   "mode": "fixed",
                   "fixedColor": "#d6a587"
                 }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
               },
               {
                 "id": "links",
@@ -835,15 +908,19 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "DET-UTL-AC01"
+              "options": "AC01"
             },
             "properties": [
               {
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "#f0a646"
+                  "fixedColor": "#FFBB57"
                 }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
               },
               {
                 "id": "links",
@@ -859,7 +936,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "DET-UTL-CH01"
+              "options": "CH01"
             },
             "properties": [
               {
@@ -868,6 +945,10 @@
                   "mode": "fixed",
                   "fixedColor": "#6caec3"
                 }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
               },
               {
                 "id": "links",
@@ -883,7 +964,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "DET-UTL-VFD01"
+              "options": "VFD01"
             },
             "properties": [
               {
@@ -892,6 +973,10 @@
                   "mode": "fixed",
                   "fixedColor": "#d5d9df"
                 }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
               },
               {
                 "id": "links",
@@ -910,13 +995,13 @@
     {
       "id": 4,
       "gridPos": {
-        "x": 15,
-        "y": 8,
-        "w": 9,
-        "h": 11
+        "x": 0,
+        "y": 20,
+        "w": 24,
+        "h": 12
       },
       "title": "Loads at the reported peak",
-      "description": "One simultaneous Edge frame at the highest valid reported subtotal, before any equipment filter. Only reported loads are listed. Missing load values and coverage below complete prevent whole-site attribution.",
+      "description": "Loads ranked at the line peak, before the equipment filter. A missing drive makes the subtotal partial. Compressor and conveyor estimates use current, not direct power readings.",
       "type": "table",
       "datasource": {
         "type": "grafana-postgresql-datasource",
@@ -935,7 +1020,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\n, distinct_frames AS (\n  SELECT DISTINCT h.time, h.kw_plant, h.kwh_plant, h.kw_cnc_op10, h.kw_cnc_op20, h.kw_robot_transfer, h.kw_press_op40, h.kw_conveyor_inspect, h.kw_robot_pack, h.kw_compressor_001, h.kw_chiller_001, h.kw_vfd_001\n  FROM windows w JOIN public.kpi_energy h ON h.time >= w.starts_at AND h.time < w.ends_at\n), frames AS (\n  SELECT *, count(*) OVER (PARTITION BY time) AS versions FROM distinct_frames\n), peak AS (\n  SELECT * FROM frames h\n  WHERE h.versions = 1 AND h.kw_plant >= 0 AND h.kwh_plant >= 0\n    AND h.kw_cnc_op10 >= 0\n    AND h.kw_cnc_op20 >= 0\n    AND h.kw_robot_transfer >= 0\n    AND h.kw_press_op40 >= 0\n    AND h.kw_conveyor_inspect >= 0\n    AND h.kw_robot_pack >= 0\n    AND h.kw_compressor_001 >= 0\n    AND h.kw_chiller_001 >= 0\n    AND (h.kw_vfd_001 IS NULL OR h.kw_vfd_001 >= 0)\n  ORDER BY kw_plant DESC, time LIMIT 1\n)\nSELECT k.tag AS \"Equipment\", k.name AS \"Load\", k.kw AS \"Demand\", p.time AS \"Observed\",\n       CASE WHEN k.kw IS NULL THEN 'missing' WHEN k.derived THEN 'estimated_power' ELSE 'Reported power' END AS \"Basis\"\nFROM peak p CROSS JOIN selected s CROSS JOIN LATERAL (VALUES\n  ('DET-L01-OP10', 'Rough machining center', 'cnc-op10', p.kw_cnc_op10, false),\n  ('DET-L01-OP20', 'Finish machining center', 'cnc-op20', p.kw_cnc_op20, false),\n  ('DET-L01-RB01', 'Transfer robot', 'robot-transfer', p.kw_robot_transfer, false),\n  ('DET-L01-OP40', 'Assembly press', 'press-op40', p.kw_press_op40, false),\n  ('DET-L01-CV01', 'Inspection conveyor', 'conveyor-inspect', p.kw_conveyor_inspect, true),\n  ('DET-L01-RB02', 'Packing robot', 'robot-pack', p.kw_robot_pack, false),\n  ('DET-UTL-AC01', 'Shop air compressor', 'compressor-001', p.kw_compressor_001, true),\n  ('DET-UTL-CH01', 'Process chiller', 'chiller-001', p.kw_chiller_001, false),\n  ('DET-UTL-VFD01', 'Coolant pump drive', 'vfd-001', p.kw_vfd_001, false)\n) k(tag, name, asset, kw, derived)\nWHERE s.asset IN ('*', k.asset)\nORDER BY k.kw DESC NULLS LAST, k.tag"
+          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, i.shift, i.asset, i.from_at, i.to_at,\n         CASE WHEN i.serial LIKE '%:%' AND substr(i.serial, 1, length(r.run_id) + 1) <> r.run_id || ':'\n              THEN '' ELSE i.serial END AS serial,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\n, distinct_frames AS (\n  SELECT DISTINCT h.time, h.kw_plant, h.kwh_plant, h.kw_cnc_op10, h.kw_cnc_op20, h.kw_robot_transfer, h.kw_press_op40, h.kw_conveyor_inspect, h.kw_robot_pack, h.kw_compressor_001, h.kw_chiller_001, h.kw_vfd_001\n  FROM windows w JOIN public.kpi_energy h ON h.time >= w.starts_at AND h.time < w.ends_at\n), frames AS (\n  SELECT *, count(*) OVER (PARTITION BY time) AS versions FROM distinct_frames\n), peak AS (\n  SELECT * FROM frames h\n  WHERE h.versions = 1 AND h.kw_plant >= 0 AND h.kwh_plant >= 0\n    AND h.kw_cnc_op10 >= 0\n    AND h.kw_cnc_op20 >= 0\n    AND h.kw_robot_transfer >= 0\n    AND h.kw_press_op40 >= 0\n    AND h.kw_conveyor_inspect >= 0\n    AND h.kw_robot_pack >= 0\n    AND h.kw_compressor_001 >= 0\n    AND h.kw_chiller_001 >= 0\n    AND (h.kw_vfd_001 IS NULL OR h.kw_vfd_001 >= 0)\n  ORDER BY kw_plant DESC, time LIMIT 1\n)\nSELECT k.tag AS \"Equipment\", k.kw AS \"Demand\", k.name AS \"Load\", p.time AS \"Observed\",\n       CASE WHEN k.kw IS NULL THEN 'missing' WHEN k.derived THEN 'estimated_power' ELSE 'Reported power' END AS \"Basis\"\nFROM peak p CROSS JOIN selected s CROSS JOIN LATERAL (VALUES\n  ('DET-L01-OP10', 'Rough machining center', 'cnc-op10', p.kw_cnc_op10, false),\n  ('DET-L01-OP20', 'Finish machining center', 'cnc-op20', p.kw_cnc_op20, false),\n  ('DET-L01-RB01', 'Transfer robot', 'robot-transfer', p.kw_robot_transfer, false),\n  ('DET-L01-OP40', 'Assembly press', 'press-op40', p.kw_press_op40, false),\n  ('DET-L01-CV01', 'Inspection conveyor', 'conveyor-inspect', p.kw_conveyor_inspect, true),\n  ('DET-L01-RB02', 'Packing robot', 'robot-pack', p.kw_robot_pack, false),\n  ('DET-UTL-AC01', 'Shop air compressor', 'compressor-001', p.kw_compressor_001, true),\n  ('DET-UTL-CH01', 'Process chiller', 'chiller-001', p.kw_chiller_001, false),\n  ('DET-UTL-VFD01', 'Coolant pump drive', 'vfd-001', p.kw_vfd_001, false)\n) k(tag, name, asset, kw, derived)\nWHERE s.asset IN ('*', k.asset)\nORDER BY k.kw DESC NULLS LAST, k.tag"
         }
       ],
       "options": {
@@ -953,7 +1038,7 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "#3fbcf0",
+                "color": "#58C9FF",
                 "value": null
               }
             ]
@@ -967,9 +1052,44 @@
           {
             "matcher": {
               "id": "byName",
+              "options": "Equipment"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 145
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
               "options": "Demand"
             },
             "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#58C9FF"
+                }
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "custom.width",
+                "value": 260
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic",
+                  "valueDisplayMode": "text"
+                }
+              },
               {
                 "id": "unit",
                 "value": "kwatt"
@@ -988,7 +1108,11 @@
             "properties": [
               {
                 "id": "unit",
-                "value": "dateTimeAsIso"
+                "value": "time:YYYY-MM-DD HH:mm:ss"
+              },
+              {
+                "id": "custom.width",
+                "value": 175
               }
             ]
           },
@@ -1006,183 +1130,208 @@
                     "options": {
                       "running": {
                         "text": "Running",
-                        "color": "#49a46e",
+                        "color": "#57E6BB",
                         "index": 0
                       },
                       "fresh": {
-                        "text": "Recent delivery",
-                        "color": "#49a46e",
+                        "text": "Recent",
+                        "color": "#57E6BB",
                         "index": 1
                       },
                       "recent": {
-                        "text": "Recent delivery",
-                        "color": "#49a46e",
+                        "text": "Recent",
+                        "color": "#57E6BB",
                         "index": 2
                       },
                       "stale": {
                         "text": "Stale",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 3
                       },
                       "warming": {
                         "text": "Warming up",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 4
                       },
                       "warming up": {
                         "text": "Warming up",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 5
                       },
                       "partial": {
                         "text": "Partial",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 6
                       },
                       "bad": {
                         "text": "Bad quality",
-                        "color": "#fa676e",
+                        "color": "#FF7069",
                         "index": 7
                       },
                       "missing": {
                         "text": "Missing",
-                        "color": "#9a9fa3",
+                        "color": "#B2BECB",
                         "index": 8
                       },
                       "No run in range": {
                         "text": "No run in range",
-                        "color": "#9a9fa3",
+                        "color": "#B2BECB",
                         "index": 9
                       },
                       "unknown": {
                         "text": "Unknown",
-                        "color": "#9a9fa3",
+                        "color": "#B2BECB",
                         "index": 10
                       },
                       "down_unplanned": {
                         "text": "Unplanned stop",
-                        "color": "#fa676e",
+                        "color": "#FF7069",
                         "index": 11
                       },
                       "down_planned": {
                         "text": "Planned stop",
-                        "color": "#3fbcf0",
+                        "color": "#58C9FF",
                         "index": 12
                       },
                       "starved": {
                         "text": "Starved",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 13
                       },
                       "blocked": {
                         "text": "Blocked",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 14
                       },
                       "idle": {
                         "text": "Idle",
-                        "color": "#9a9fa3",
+                        "color": "#B2BECB",
                         "index": 15
                       },
                       "open": {
                         "text": "Open",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 16
                       },
                       "closed": {
                         "text": "Closed",
-                        "color": "#49a46e",
+                        "color": "#57E6BB",
                         "index": 17
                       },
                       "proposed": {
                         "text": "Proposed",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 18
                       },
                       "complete": {
                         "text": "Complete",
-                        "color": "#49a46e",
+                        "color": "#57E6BB",
                         "index": 19
                       },
                       "observed": {
                         "text": "Observed",
-                        "color": "#49a46e",
+                        "color": "#57E6BB",
                         "index": 20
                       },
                       "receipt_seen": {
-                        "text": "Recent receipt",
-                        "color": "#49a46e",
+                        "text": "Part seen",
+                        "color": "#57E6BB",
                         "index": 21
                       },
                       "estimated_power": {
                         "text": "Current-based estimate",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 22
                       },
                       "awaiting order": {
                         "text": "Awaiting order",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 23
                       },
                       "planned break": {
                         "text": "Planned break",
-                        "color": "#3fbcf0",
+                        "color": "#58C9FF",
                         "index": 24
                       },
                       "above ideal rate": {
                         "text": "Above ideal rate",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 25
+                      },
+                      "availability_gap": {
+                        "text": "Avail. gap",
+                        "color": "#FFBB57",
+                        "index": 26
+                      },
+                      "performance_gap": {
+                        "text": "Perf. gap",
+                        "color": "#FFBB57",
+                        "index": 27
+                      },
+                      "quality_gap": {
+                        "text": "Quality gap",
+                        "color": "#FFBB57",
+                        "index": 28
                       },
                       "incomplete": {
                         "text": "Incomplete",
-                        "color": "#f0a646",
-                        "index": 26
+                        "color": "#FFBB57",
+                        "index": 29
                       },
                       "interrupted": {
                         "text": "Interrupted",
-                        "color": "#f0a646",
-                        "index": 27
+                        "color": "#FFBB57",
+                        "index": 30
                       },
                       "gap": {
                         "text": "Evidence gap",
-                        "color": "#f0a646",
-                        "index": 28
+                        "color": "#FFBB57",
+                        "index": 31
                       },
                       "unresolved": {
                         "text": "Unresolved",
-                        "color": "#f0a646",
-                        "index": 29
+                        "color": "#FFBB57",
+                        "index": 32
                       },
                       "good": {
                         "text": "Good",
-                        "color": "#49a46e",
-                        "index": 30
+                        "color": "#57E6BB",
+                        "index": 33
                       },
                       "shipped": {
                         "text": "Shipped",
-                        "color": "#49a46e",
-                        "index": 31
+                        "color": "#57E6BB",
+                        "index": 34
                       },
                       "scrap": {
                         "text": "Scrap",
-                        "color": "#fa676e",
-                        "index": 32
+                        "color": "#FF7069",
+                        "index": 35
                       },
                       "recheck": {
                         "text": "Recheck",
-                        "color": "#f0a646",
-                        "index": 33
+                        "color": "#FFBB57",
+                        "index": 36
                       },
                       "reject": {
                         "text": "Reject",
-                        "color": "#fa676e",
-                        "index": 34
+                        "color": "#FF7069",
+                        "index": 37
                       },
                       "accept": {
                         "text": "Accept",
-                        "color": "#49a46e",
-                        "index": 35
+                        "color": "#57E6BB",
+                        "index": 38
+                      },
+                      "No matching shift": {
+                        "text": "No matching shift",
+                        "color": "#B2BECB",
+                        "index": 39
+                      },
+                      "No match": {
+                        "text": "No match",
+                        "color": "#B2BECB",
+                        "index": 40
                       }
                     }
                   }
@@ -1193,6 +1342,10 @@
                 "value": {
                   "type": "color-text"
                 }
+              },
+              {
+                "id": "custom.width",
+                "value": 200
               }
             ]
           }
@@ -1203,9 +1356,9 @@
       "id": 5,
       "gridPos": {
         "x": 0,
-        "y": 19,
+        "y": 32,
         "w": 12,
-        "h": 9
+        "h": 7
       },
       "title": "AC01 shop-air header",
       "description": "Bucket mean of pressure delivered through Modbus TCP → DeviceHub → SQL history. Check the incident evidence for station symptoms; pressure alone does not locate a leak. Zoom to inspect gaps shorter than a bucket.",
@@ -1232,7 +1385,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\n, bucket AS (\n  SELECT lo, hi, make_interval(secs => greatest(2, ceil(extract(epoch FROM hi - lo) / 240))) AS step\n  FROM selected\n), data AS (\n  SELECT date_bin(b.step, h.time, b.lo) AS time,\n    avg(CASE WHEN h.tag = 'header_pressure' THEN h.value END) AS \"Header pressure\"\n  FROM selected s CROSS JOIN bucket b CROSS JOIN windows w\n  JOIN public.sensor_history h ON h.time >= w.starts_at AND h.time < w.ends_at\n  WHERE s.asset IN ('*', 'compressor-001')\n      AND h.asset = 'compressor-001' AND h.tag IN ('header_pressure')\n  GROUP BY 1\n)\nSELECT t.time AS \"time\", d.\"Header pressure\"\nFROM bucket b CROSS JOIN LATERAL generate_series(b.lo, b.hi, b.step) AS t(time)\nLEFT JOIN data d USING (time)\nWHERE t.time < b.hi\nORDER BY t.time"
+          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, i.shift, i.asset, i.from_at, i.to_at,\n         CASE WHEN i.serial LIKE '%:%' AND substr(i.serial, 1, length(r.run_id) + 1) <> r.run_id || ':'\n              THEN '' ELSE i.serial END AS serial,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\n, bucket AS (\n  SELECT w.starts_at AS lo, w.ends_at AS hi, lead(w.starts_at) OVER (ORDER BY w.starts_at) AS next_lo,\n         make_interval(secs => greatest(2, ceil(extract(epoch FROM s.hi - s.lo) / 240))) AS step\n  FROM selected s CROSS JOIN windows w\n), data AS (\n  SELECT date_bin(b.step, h.time, b.lo) AS time,\n    avg(CASE WHEN h.tag = 'header_pressure' THEN h.value END) AS \"Header pressure\"\n  FROM selected s CROSS JOIN bucket b\n  JOIN public.sensor_history h ON h.time >= b.lo AND h.time < b.hi\n  WHERE s.asset IN ('*', 'compressor-001')\n      AND h.asset = 'compressor-001' AND h.tag IN ('header_pressure')\n  GROUP BY 1\n), grid AS (\n  SELECT t.time AS time FROM bucket b CROSS JOIN LATERAL generate_series(b.lo, b.hi, b.step) AS t(time)\n  WHERE t.time < b.hi\n  UNION ALL SELECT hi FROM bucket WHERE hi < next_lo\n)\nSELECT g.time AS \"time\", d.\"Header pressure\"\nFROM grid g LEFT JOIN data d ON d.time = g.time\nORDER BY g.time"
         }
       ],
       "options": {
@@ -1240,7 +1393,7 @@
           "showLegend": true,
           "displayMode": "list",
           "placement": "bottom",
-          "calcs": []
+          "calcs": ["min", "max"]
         },
         "tooltip": {
           "mode": "multi",
@@ -1254,13 +1407,13 @@
           "noValue": "—",
           "color": {
             "mode": "fixed",
-            "fixedColor": "#3fbcf0"
+            "fixedColor": "#58C9FF"
           },
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "#3fbcf0",
+                "color": "#58C9FF",
                 "value": null
               }
             ]
@@ -1269,7 +1422,8 @@
             "drawStyle": "line",
             "lineInterpolation": "linear",
             "lineWidth": 2,
-            "fillOpacity": 10,
+            "fillOpacity": 22,
+            "gradientMode": "opacity",
             "showPoints": "auto",
             "pointSize": 4,
             "spanNulls": false,
@@ -1291,9 +1445,9 @@
       "id": 6,
       "gridPos": {
         "x": 12,
-        "y": 19,
+        "y": 32,
         "w": 12,
-        "h": 9
+        "h": 7
       },
       "title": "CH01 cooling supply",
       "description": "Mean S7 temperature and target within each time bucket; an unreported target is blank, not zero. Compare with asset heat and load to investigate cooling loss. Zoom to inspect gaps shorter than a bucket.",
@@ -1320,7 +1474,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\n, bucket AS (\n  SELECT lo, hi, make_interval(secs => greatest(2, ceil(extract(epoch FROM hi - lo) / 240))) AS step\n  FROM selected\n), data AS (\n  SELECT date_bin(b.step, h.time, b.lo) AS time,\n    avg(CASE WHEN h.tag = 'supply_temp' THEN h.value END) AS \"Supply\",\n    avg(CASE WHEN h.tag = 'supply_target' THEN h.value END) AS \"Target\"\n  FROM selected s CROSS JOIN bucket b CROSS JOIN windows w\n  JOIN public.sensor_history h ON h.time >= w.starts_at AND h.time < w.ends_at\n  WHERE s.asset IN ('*', 'chiller-001')\n      AND h.asset = 'chiller-001' AND h.tag IN ('supply_temp', 'supply_target')\n  GROUP BY 1\n)\nSELECT t.time AS \"time\", d.\"Supply\", d.\"Target\"\nFROM bucket b CROSS JOIN LATERAL generate_series(b.lo, b.hi, b.step) AS t(time)\nLEFT JOIN data d USING (time)\nWHERE t.time < b.hi\nORDER BY t.time"
+          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, i.shift, i.asset, i.from_at, i.to_at,\n         CASE WHEN i.serial LIKE '%:%' AND substr(i.serial, 1, length(r.run_id) + 1) <> r.run_id || ':'\n              THEN '' ELSE i.serial END AS serial,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\n, bucket AS (\n  SELECT w.starts_at AS lo, w.ends_at AS hi, lead(w.starts_at) OVER (ORDER BY w.starts_at) AS next_lo,\n         make_interval(secs => greatest(2, ceil(extract(epoch FROM s.hi - s.lo) / 240))) AS step\n  FROM selected s CROSS JOIN windows w\n), data AS (\n  SELECT date_bin(b.step, h.time, b.lo) AS time,\n    avg(CASE WHEN h.tag = 'supply_temp' THEN h.value END) AS \"Supply\",\n    avg(CASE WHEN h.tag = 'supply_target' THEN h.value END) AS \"Target\"\n  FROM selected s CROSS JOIN bucket b\n  JOIN public.sensor_history h ON h.time >= b.lo AND h.time < b.hi\n  WHERE s.asset IN ('*', 'chiller-001')\n      AND h.asset = 'chiller-001' AND h.tag IN ('supply_temp', 'supply_target')\n  GROUP BY 1\n), grid AS (\n  SELECT t.time AS time FROM bucket b CROSS JOIN LATERAL generate_series(b.lo, b.hi, b.step) AS t(time)\n  WHERE t.time < b.hi\n  UNION ALL SELECT hi FROM bucket WHERE hi < next_lo\n)\nSELECT g.time AS \"time\", d.\"Supply\", d.\"Target\"\nFROM grid g LEFT JOIN data d ON d.time = g.time\nORDER BY g.time"
         }
       ],
       "options": {
@@ -1342,13 +1496,13 @@
           "noValue": "—",
           "color": {
             "mode": "fixed",
-            "fixedColor": "#3fbcf0"
+            "fixedColor": "#58C9FF"
           },
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "#3fbcf0",
+                "color": "#58C9FF",
                 "value": null
               }
             ]
@@ -1357,7 +1511,8 @@
             "drawStyle": "line",
             "lineInterpolation": "linear",
             "lineWidth": 2,
-            "fillOpacity": 10,
+            "fillOpacity": 22,
+            "gradientMode": "opacity",
             "showPoints": "auto",
             "pointSize": 4,
             "spanNulls": false,
@@ -1383,7 +1538,7 @@
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "#a6aab0"
+                  "fixedColor": "#CCD5DF"
                 }
               },
               {
@@ -1402,9 +1557,9 @@
       "id": 7,
       "gridPos": {
         "x": 0,
-        "y": 28,
+        "y": 39,
         "w": 12,
-        "h": 9
+        "h": 7
       },
       "title": "AC01 discharge flow",
       "description": "Mean observed compressor discharge flow in cubic feet per minute. Compare pressure and current before attributing elevated demand to an air leak. Zoom to inspect gaps shorter than a bucket.",
@@ -1426,7 +1581,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\n, bucket AS (\n  SELECT lo, hi, make_interval(secs => greatest(2, ceil(extract(epoch FROM hi - lo) / 240))) AS step\n  FROM selected\n), data AS (\n  SELECT date_bin(b.step, h.time, b.lo) AS time,\n    avg(CASE WHEN h.tag = 'discharge_flow' THEN h.value END) AS \"Discharge flow\"\n  FROM selected s CROSS JOIN bucket b CROSS JOIN windows w\n  JOIN public.sensor_history h ON h.time >= w.starts_at AND h.time < w.ends_at\n  WHERE s.asset IN ('*', 'compressor-001')\n      AND h.asset = 'compressor-001' AND h.tag IN ('discharge_flow')\n  GROUP BY 1\n)\nSELECT t.time AS \"time\", d.\"Discharge flow\"\nFROM bucket b CROSS JOIN LATERAL generate_series(b.lo, b.hi, b.step) AS t(time)\nLEFT JOIN data d USING (time)\nWHERE t.time < b.hi\nORDER BY t.time"
+          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, i.shift, i.asset, i.from_at, i.to_at,\n         CASE WHEN i.serial LIKE '%:%' AND substr(i.serial, 1, length(r.run_id) + 1) <> r.run_id || ':'\n              THEN '' ELSE i.serial END AS serial,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\n, bucket AS (\n  SELECT w.starts_at AS lo, w.ends_at AS hi, lead(w.starts_at) OVER (ORDER BY w.starts_at) AS next_lo,\n         make_interval(secs => greatest(2, ceil(extract(epoch FROM s.hi - s.lo) / 240))) AS step\n  FROM selected s CROSS JOIN windows w\n), data AS (\n  SELECT date_bin(b.step, h.time, b.lo) AS time,\n    avg(CASE WHEN h.tag = 'discharge_flow' THEN h.value END) AS \"Discharge flow\"\n  FROM selected s CROSS JOIN bucket b\n  JOIN public.sensor_history h ON h.time >= b.lo AND h.time < b.hi\n  WHERE s.asset IN ('*', 'compressor-001')\n      AND h.asset = 'compressor-001' AND h.tag IN ('discharge_flow')\n  GROUP BY 1\n), grid AS (\n  SELECT t.time AS time FROM bucket b CROSS JOIN LATERAL generate_series(b.lo, b.hi, b.step) AS t(time)\n  WHERE t.time < b.hi\n  UNION ALL SELECT hi FROM bucket WHERE hi < next_lo\n)\nSELECT g.time AS \"time\", d.\"Discharge flow\"\nFROM grid g LEFT JOIN data d ON d.time = g.time\nORDER BY g.time"
         }
       ],
       "options": {
@@ -1448,13 +1603,13 @@
           "noValue": "—",
           "color": {
             "mode": "fixed",
-            "fixedColor": "#3fbcf0"
+            "fixedColor": "#58C9FF"
           },
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "#3fbcf0",
+                "color": "#58C9FF",
                 "value": null
               }
             ]
@@ -1463,7 +1618,8 @@
             "drawStyle": "line",
             "lineInterpolation": "linear",
             "lineWidth": 2,
-            "fillOpacity": 10,
+            "fillOpacity": 22,
+            "gradientMode": "opacity",
             "showPoints": "auto",
             "pointSize": 4,
             "spanNulls": false,
@@ -1478,16 +1634,32 @@
             }
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Discharge flow"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#57E6BB"
+                }
+              }
+            ]
+          }
+        ]
       }
     },
     {
       "id": 8,
       "gridPos": {
         "x": 12,
-        "y": 28,
+        "y": 39,
         "w": 12,
-        "h": 9
+        "h": 7
       },
       "title": "AC01 motor current",
       "description": "Mean Modbus TCP motor-current reading. Current is an input to Edge's compressor demand estimate and is not a direct power measurement. Zoom to inspect gaps shorter than a bucket.",
@@ -1509,7 +1681,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\n, bucket AS (\n  SELECT lo, hi, make_interval(secs => greatest(2, ceil(extract(epoch FROM hi - lo) / 240))) AS step\n  FROM selected\n), data AS (\n  SELECT date_bin(b.step, h.time, b.lo) AS time,\n    avg(CASE WHEN h.tag = 'motor_current' THEN h.value END) AS \"Motor current\"\n  FROM selected s CROSS JOIN bucket b CROSS JOIN windows w\n  JOIN public.sensor_history h ON h.time >= w.starts_at AND h.time < w.ends_at\n  WHERE s.asset IN ('*', 'compressor-001')\n      AND h.asset = 'compressor-001' AND h.tag IN ('motor_current')\n  GROUP BY 1\n)\nSELECT t.time AS \"time\", d.\"Motor current\"\nFROM bucket b CROSS JOIN LATERAL generate_series(b.lo, b.hi, b.step) AS t(time)\nLEFT JOIN data d USING (time)\nWHERE t.time < b.hi\nORDER BY t.time"
+          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, i.shift, i.asset, i.from_at, i.to_at,\n         CASE WHEN i.serial LIKE '%:%' AND substr(i.serial, 1, length(r.run_id) + 1) <> r.run_id || ':'\n              THEN '' ELSE i.serial END AS serial,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\n, bucket AS (\n  SELECT w.starts_at AS lo, w.ends_at AS hi, lead(w.starts_at) OVER (ORDER BY w.starts_at) AS next_lo,\n         make_interval(secs => greatest(2, ceil(extract(epoch FROM s.hi - s.lo) / 240))) AS step\n  FROM selected s CROSS JOIN windows w\n), data AS (\n  SELECT date_bin(b.step, h.time, b.lo) AS time,\n    avg(CASE WHEN h.tag = 'motor_current' THEN h.value END) AS \"Motor current\"\n  FROM selected s CROSS JOIN bucket b\n  JOIN public.sensor_history h ON h.time >= b.lo AND h.time < b.hi\n  WHERE s.asset IN ('*', 'compressor-001')\n      AND h.asset = 'compressor-001' AND h.tag IN ('motor_current')\n  GROUP BY 1\n), grid AS (\n  SELECT t.time AS time FROM bucket b CROSS JOIN LATERAL generate_series(b.lo, b.hi, b.step) AS t(time)\n  WHERE t.time < b.hi\n  UNION ALL SELECT hi FROM bucket WHERE hi < next_lo\n)\nSELECT g.time AS \"time\", d.\"Motor current\"\nFROM grid g LEFT JOIN data d ON d.time = g.time\nORDER BY g.time"
         }
       ],
       "options": {
@@ -1531,13 +1703,13 @@
           "noValue": "—",
           "color": {
             "mode": "fixed",
-            "fixedColor": "#3fbcf0"
+            "fixedColor": "#58C9FF"
           },
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "#3fbcf0",
+                "color": "#58C9FF",
                 "value": null
               }
             ]
@@ -1546,7 +1718,8 @@
             "drawStyle": "line",
             "lineInterpolation": "linear",
             "lineWidth": 2,
-            "fillOpacity": 10,
+            "fillOpacity": 22,
+            "gradientMode": "opacity",
             "showPoints": "auto",
             "pointSize": 4,
             "spanNulls": false,
@@ -1561,7 +1734,23 @@
             }
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Motor current"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#889FFF"
+                }
+              }
+            ]
+          }
+        ]
       }
     }
   ]

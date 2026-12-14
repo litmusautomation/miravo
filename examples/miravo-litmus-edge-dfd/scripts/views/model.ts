@@ -54,32 +54,39 @@ export function resolveRun(pick: string, to: string) {
 
 export const resolvedRunQuery = `SELECT ${resolveRun(bind("run"), "$__timeTo()::timestamptz")} AS __value`;
 
-export function viewLink(page: Page, select: Partial<Bindings> = {}) {
+export function viewLink(
+  page: Page,
+  select: Partial<Bindings> = {},
+  range: "snapshot" | "dashboard" = "snapshot",
+) {
   const [_, uid, title, label] = pages[page];
   const slug = title.toLowerCase().replaceAll(/[^a-z0-9]+/g, "-");
   const query = Object.keys(defaults).map((key) => {
     const variable = key as Variable;
-    const chosen = select[variable];
+    const chosen =
+      variable === "serial" && select.run !== undefined ? defaults.serial : select[variable];
     const source = variable === "run" ? resolvedRunVariable : variable;
     return `var-${key}=${chosen ?? `\${${source}:percentencode}`}`;
   });
+  if (range === "snapshot") query.unshift(`from=\${__from}`, `to=\${__to}`);
   return {
     title: label,
-    url: `/d/${uid}/${slug}?from=\${__from}&to=\${__to}&${query.join("&")}`,
+    url: `/d/${uid}/${slug}?${query.join("&")}`,
   };
 }
 
 export const cellValue = `\${__value.raw:percentencode}`;
+export const assetCell = `\${__data.fields["Asset ID"]:percentencode}`;
 
 export const color = {
-  good: "#49a46e",
-  warn: "#f0a646",
-  bad: "#fa676e",
-  unknown: "#9a9fa3",
-  measure: "#3fbcf0",
-  plan: "#a6aab0",
-  compare: "#69cfbb",
-  accent: "#e29b00",
+  good: "#57E6BB",
+  warn: "#FFBB57",
+  bad: "#FF7069",
+  unknown: "#B2BECB",
+  measure: "#58C9FF",
+  plan: "#CCD5DF",
+  compare: "#889FFF",
+  accent: "#D4E989",
 };
 
 export const units = {
@@ -87,6 +94,7 @@ export const units = {
   percent: "percentunit",
   seconds: "dtdurations",
   instant: "dateTimeAsIso",
+  timestamp: "time:YYYY-MM-DD HH:mm:ss",
   kw: "kwatt",
   kwh: "kwatth",
   energyPerGood: "suffix: kWh/pc",
@@ -102,8 +110,8 @@ export const units = {
 
 export const states = {
   running: ["Running", color.good],
-  fresh: ["Recent delivery", color.good],
-  recent: ["Recent delivery", color.good],
+  fresh: ["Recent", color.good],
+  recent: ["Recent", color.good],
   stale: ["Stale", color.warn],
   warming: ["Warming up", color.warn],
   "warming up": ["Warming up", color.warn],
@@ -122,11 +130,14 @@ export const states = {
   proposed: ["Proposed", color.warn],
   complete: ["Complete", color.good],
   observed: ["Observed", color.good],
-  receipt_seen: ["Recent receipt", color.good],
+  receipt_seen: ["Part seen", color.good],
   estimated_power: ["Current-based estimate", color.warn],
   "awaiting order": ["Awaiting order", color.warn],
   "planned break": ["Planned break", color.measure],
   "above ideal rate": ["Above ideal rate", color.warn],
+  availability_gap: ["Avail. gap", color.warn],
+  performance_gap: ["Perf. gap", color.warn],
+  quality_gap: ["Quality gap", color.warn],
   incomplete: ["Incomplete", color.warn],
   interrupted: ["Interrupted", color.warn],
   gap: ["Evidence gap", color.warn],
@@ -137,6 +148,8 @@ export const states = {
   recheck: ["Recheck", color.warn],
   reject: ["Reject", color.bad],
   accept: ["Accept", color.good],
+  "No matching shift": ["No matching shift", color.unknown],
+  "No match": ["No match", color.unknown],
 } as const;
 
 export function runOptions() {
@@ -148,7 +161,7 @@ export function runOptions() {
 ) AS runs ORDER BY started_at DESC NULLS FIRST`;
 }
 
-export function variables() {
+export function variables(page: Page) {
   const option = (text: string, value: string, selected = false) => ({ text, value, selected });
   const currentRun = option("Latest run at range end", defaults.run, true);
   const currentShift = option("All", defaults.shift, true);
@@ -205,6 +218,7 @@ export function variables() {
     {
       name: "serial",
       label: "Exact serial",
+      hide: page === "quality" ? 0 : 2,
       type: "textbox",
       query: defaults.serial,
       current: option("", defaults.serial, true),

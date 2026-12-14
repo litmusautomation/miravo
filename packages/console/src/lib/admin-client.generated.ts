@@ -34,6 +34,8 @@ const AdminRoutes = {
   catalogTemplates: endpointFor("GET", "/api/catalog/templates"),
   catalogTemplateYaml: endpointFor("GET", "/api/catalog/templates/:id/yaml"),
   commands: endpointFor("POST", "/api/commands"),
+  detroitPresenter: endpointFor("GET", "/api/detroit/presenter"),
+  detroitPresenterCommand: endpointFor("POST", "/api/detroit/presenter"),
   events: endpointFor("GET", "/api/events"),
   health: endpointFor("GET", "/api/healthz"),
   integrationApply: endpointFor("POST", "/api/integrations/le/apply"),

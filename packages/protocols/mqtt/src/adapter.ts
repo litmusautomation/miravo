@@ -98,6 +98,7 @@ class MQTTAdapter implements ProtocolAdapter {
   #clientHandlers: ClientEventHandlers | null = null;
   #publishMode: PublishMode | null = null;
   #connected = false;
+  #publicationHold: ReturnType<typeof setTimeout> | null = null;
   #starting = false;
   #stopped = false;
   #stopping: Promise<void> | null = null;
@@ -337,6 +338,24 @@ class MQTTAdapter implements ProtocolAdapter {
     }
   }
 
+  /** Hold this adapter's telemetry for at most five minutes. Control traffic stays connected. */
+  pausePublication(): () => void {
+    if (this.#stopped || !this.#connected || this.#publicationHold) {
+      throw new Error("Wait for connected, active MQTT publication before pausing telemetry.");
+    }
+    const release = () => {
+      if (this.#publicationHold !== hold) return;
+      clearTimeout(hold);
+      this.#publicationHold = null;
+      this.#pendingPublishes.clear();
+      this.#lastPublished.clear();
+      this.#coldStartSeeded = false;
+    };
+    const hold = setTimeout(release, 300_000);
+    this.#publicationHold = hold;
+    return release;
+  }
+
   /**
    * Stores the latest graph snapshot and populates the pending publish queue.
    *
@@ -367,10 +386,17 @@ class MQTTAdapter implements ProtocolAdapter {
     }
 
     await this.#drain(graph);
+    if (
+      !this.#reconnectInFlight &&
+      !this.#publicationHold &&
+      this.#pendingDeletes.size &&
+      this.#client?.connected
+    )
+      this.#drainRetainedDeletes(this.#client);
   }
 
   async #drain(graph: AssetGraphSnapshot): Promise<void> {
-    if (this.#pendingPublishes.size === 0) {
+    if (this.#publicationHold || this.#pendingPublishes.size === 0) {
       return;
     }
 
@@ -393,7 +419,7 @@ class MQTTAdapter implements ProtocolAdapter {
   }
 
   async #drainPendingSnapshots(): Promise<void> {
-    while (!this.#stopped) {
+    while (!this.#stopped && !this.#publicationHold) {
       if (!this.#pendingSnapshot) {
         return;
       }
@@ -493,7 +519,7 @@ class MQTTAdapter implements ProtocolAdapter {
     let processed = 0;
     let sinceYield = 0;
     for (let i = 0; i < total; i++) {
-      if (this.#stopped || this.#client !== client || !client.connected) {
+      if (this.#publicationHold || this.#stopped || this.#client !== client || !client.connected) {
         break;
       }
 
@@ -602,7 +628,12 @@ class MQTTAdapter implements ProtocolAdapter {
     let batch: Promise<void>[] = [];
 
     for (let i = 0; i < total; i++) {
-      if (this.#stopped || this.#embeddedBroker !== broker || !broker.isReady) {
+      if (
+        this.#publicationHold ||
+        this.#stopped ||
+        this.#embeddedBroker !== broker ||
+        !broker.isReady
+      ) {
         break;
       }
 
@@ -727,7 +758,7 @@ class MQTTAdapter implements ProtocolAdapter {
     return {
       connected: this.#connected,
       brokerConnected: this.#connected,
-      publishing: this.#connected,
+      publishing: this.#connected && !this.#publicationHold,
       messagesPublished: this.#messagesPublished,
       messagesAttempted: this.#messagesAttempted,
       messagesFiltered: this.#messagesFiltered,
@@ -1529,7 +1560,7 @@ class MQTTAdapter implements ProtocolAdapter {
         this.#populateFromProjection(this.#lastGraph);
         this.#coldStartSeeded = true;
         this.#cursor = 0;
-        await this.#restoreRetained(client, this.#lastGraph);
+        if (!this.#publicationHold) await this.#restoreRetained(client, this.#lastGraph);
       }
     } catch (err) {
       if (this.#reconnectInFlight !== attempt) return;
@@ -1563,22 +1594,28 @@ class MQTTAdapter implements ProtocolAdapter {
     }
   }
 
-  async #restoreRetained(client: MqttClient, graph: AssetGraphSnapshot): Promise<void> {
+  #drainRetainedDeletes(client: MqttClient): boolean {
+    if (this.#pendingPublishes.size) return false;
+    const stream = this.#dependencies.getStream(client);
+    if (!stream || this.#isBackpressured(stream)) return false;
     const batchSize = this.#publishBatchSize ?? this.#dependencies.publishBatchSize;
-    while (this.#client === client && client.connected) {
+    let sent = 0;
+    for (const topic of this.#pendingDeletes) {
+      this.#pendingDeletes.delete(topic);
+      this.#publishRetainedTombstone(topic);
+      if (++sent === batchSize) break;
+    }
+    return true;
+  }
+
+  async #restoreRetained(client: MqttClient, graph: AssetGraphSnapshot): Promise<void> {
+    while (!this.#publicationHold && this.#client === client && client.connected) {
       await this.#drain(graph);
-      if (this.#client !== client || !client.connected) return;
+      if (this.#publicationHold || this.#client !== client || !client.connected) return;
       if (!this.#pendingPublishes.size && !this.#pendingDeletes.size) return;
-      const stream = this.#dependencies.getStream(client);
-      if (!stream || this.#isBackpressured(stream) || this.#pendingPublishes.size) {
+      if (!this.#drainRetainedDeletes(client)) {
         await Bun.sleep(50);
         continue;
-      }
-      let sent = 0;
-      for (const topic of this.#pendingDeletes) {
-        this.#pendingDeletes.delete(topic);
-        this.#publishRetainedTombstone(topic);
-        if (++sent === batchSize) break;
       }
       if (!this.#pendingDeletes.size) return;
       await this.#dependencies.yieldToEventLoop();
@@ -1657,6 +1694,8 @@ class MQTTAdapter implements ProtocolAdapter {
   /** Performs one complete shutdown pass; wrapped by stop() for idempotent coalescing. */
   async #stopInternal(): Promise<void> {
     this.#stopped = true;
+    if (this.#publicationHold) clearTimeout(this.#publicationHold);
+    this.#publicationHold = null;
 
     // Cancel any pending reconnect before touching the client so the timer
     // callback cannot race with the shutdown path below.

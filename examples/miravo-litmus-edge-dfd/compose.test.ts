@@ -342,6 +342,7 @@ test("appliance mode publishes only five lab endpoints and needs no local Edge o
     "postgresql",
   ]);
   expect(services.miravo?.environment?.LE_TOKEN_FILE).toBeUndefined();
+  expect(services.miravo?.environment?.MIRAVO_DETROIT_PRESENTER).toBe("true");
   expect(services.miravo?.volumes?.map((volume) => volume.target)).not.toContain(
     "/run/litmus-edge",
   );
