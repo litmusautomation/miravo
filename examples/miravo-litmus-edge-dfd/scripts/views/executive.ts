@@ -62,7 +62,7 @@ export const executive = dashboard(
       title: "Same shift / previous day",
       sql: compare,
       description:
-        "The last matching shift slice in range is paired with the same elapsed offsets from the prior civil shift start, within this run. A baseline needs equal elapsed and planned time; shorter, interrupted or unavailable slices are withheld. Mix and output are not normalized. Lost parts require a qualified matched baseline and are not estimated here.",
+        "The last matching shift slice in range is paired with the same elapsed offsets from the prior civil shift start, within this run. A baseline needs equal elapsed and planned time; shorter, interrupted or unavailable slices are withheld. Mix and output are not normalized. The opportunity estimate below uses a separate multi-day baseline.",
       fields: [
         ...["From", "To"].map((name) => field(name, { unit: units.instant })),
         ...["Elapsed", "Planned time", "Unplanned line loss"].map((name) =>
@@ -76,17 +76,37 @@ export const executive = dashboard(
       ],
       links: ["production", "energy"],
     }),
+    panel("table", {
+      width: 24,
+      height: 6,
+      title: "Last shift slice / estimated lost opportunity",
+      sql: scoped(`SELECT m.low AS "Low", m.estimate AS "Estimate", m.high AS "High",
+       m.matched_windows AS "Matches", m.basis AS "Baseline and coverage"
+FROM selected s CROSS JOIN LATERAL public.ops_loss_estimate(s.run_id, s.lo, s.hi, s.shift) m`),
+      description:
+        "Line-wide unplanned seconds counted once × mean good parts per planned second. Low and high use observed rates from healthy slices at the same Detroit hours with the same recipe in the prior seven days. Incomplete evidence or fewer than two matches leaves the estimate unknown. This is potential output, not a count of missed orders.",
+      fields: [
+        ...["Low", "Estimate", "High"].map((name) =>
+          field(name, { unit: units.parts, decimals: 1, "custom.width": 95 }),
+        ),
+        field("Matches", { "custom.width": 100 }),
+        field("Baseline and coverage", { "custom.wrapText": true }),
+      ],
+      links: ["production"],
+    }),
     panel("stat", {
       width: 12,
-      title: "Full selection / good and plan",
+      height: 7,
+      readout: true,
+      title: "Full selection / releases and output",
       unit: units.parts,
       decimals: 0,
       nullText: "Unknown",
-      sql: scoped(`SELECT p.good AS "Good packs", p.target_parts AS "Planned parts",
-       CASE WHEN p.target_parts > 0 AND p.good IS NOT NULL THEN p.target_parts - p.good END AS "Plan minus good"
+      sql: scoped(`SELECT p.good AS "Good packs", p.target_parts AS "Released qty",
+       p.target_parts - p.good AS "Released − good"
 FROM selected s CROSS JOIN LATERAL public.ops_period(s.run_id, s.lo, s.hi, s.shift) p`),
       description:
-        "Whole selected run, range and shift. The plan variance is a signed difference, not a downtime loss or causal estimate. Output and order acceptance can fall in different periods.",
+        "Released qty counts whole orders newly accepted in this selection, not a time-based target or remaining work. Good packs include carry-in from earlier releases. The signed difference is neither a production deficit nor an estimate of lost opportunity.",
     }),
     panel("table", {
       width: 12,

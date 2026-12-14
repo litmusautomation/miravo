@@ -57,9 +57,21 @@ export const maintenance = dashboard(
       sql: machiningTrend("vibration_rms"),
       unit: units.vibration,
       decimals: 2,
-      fields: stations,
+      fields: [
+        ...stations,
+        field("DET-L01-OP20", {
+          "custom.thresholdsStyle": { mode: "dashed" },
+          thresholds: {
+            mode: "absolute",
+            steps: [
+              { color: "transparent", value: null },
+              { color: color.warn, value: 2.8 },
+            ],
+          },
+        }),
+      ],
       description:
-        "Mean of reported root-mean-square vibration in each bucket (mm/s). Compare similar cutting loads and exclude missing or warming windows. A rise by itself does not locate a bearing fault.",
+        "Mean Edge RMS vibration per bucket. The dashed line is an illustrative OP20 watch threshold (2.8 mm/s), not a safety limit. Compare similar loads. Offline qualification f9be052: before scheduled service, zero positive trends qualified on three simulated wear histories; the threshold alerted on all three. Neither method alerted on the three paired healthy controls. No lifetime prediction or live performance guarantee.",
       links: ["energy", "routes"],
     }),
     panel("timeseries", {

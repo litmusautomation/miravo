@@ -55,13 +55,82 @@ WHERE ${serialOrAsset("s.asset IN ('*', p.station)")}
   AND EXISTS (SELECT FROM windows w WHERE p.occurred_at >= w.starts_at AND p.occurred_at < w.ends_at)
 ORDER BY p.occurred_at DESC, p.serial_id, e.position DESC LIMIT 200`);
 
+const audits = `, audits AS (
+  SELECT a.*, s.serial AS selected_serial, o.lot_seq, o.product, o.revision, (SELECT max(ends_at) FROM windows) AS cutoff
+  FROM selected s JOIN public.ops_quality_audits a ON a.run_id = s.run_id
+  JOIN public.ops_orders o ON o.run_id = a.run_id AND o.order_id = a.order_id
+  WHERE (s.serial <> '' OR s.asset IN ('*', 'conveyor-inspect', 'cnc-op10'))
+    AND EXISTS (SELECT 1 FROM windows w WHERE a.recorded_at >= w.starts_at AND a.recorded_at < w.ends_at)
+)`;
+
+const findings = scoped(`${audits}
+SELECT CASE WHEN a.escaped THEN 'Escape' ELSE 'Confirmed' END AS "Audit", a.serial_id AS "Serial",
+       a.lot_seq AS "Lot", a.recorded_at AS "Recorded", a.measured_mm AS "Audit mm",
+       p.history-> -1->'inspection'->'readings'-> -1->>'decision' AS "Original gauge",
+       a.lower_mm AS "Lower limit", a.upper_mm AS "Upper limit", a.inspected_at AS "Inspected",
+       a.measured_at AS "Remeasured", a.product AS "Recipe", a.revision AS "Rev", a.order_id AS "Order ID",
+       a.audit_id AS "Audit ID"
+FROM audits a JOIN public.ops_parts p ON p.run_id = a.run_id AND p.order_id = a.order_id
+  AND p.serial_id = a.serial_id AND p.station = 'conveyor-inspect' AND p.occurred_at = a.inspected_at
+WHERE a.selected_serial = '' OR a.serial_id = a.selected_serial
+ORDER BY a.recorded_at DESC, a.audit_id LIMIT 150`);
+
+const containment = scoped(`${audits}, lots AS (
+  SELECT DISTINCT a.run_id, a.order_id, a.lot_seq, a.cutoff FROM audits a
+  WHERE a.escaped AND (a.selected_serial = '' OR EXISTS (
+    SELECT 1 FROM public.ops_parts member
+    WHERE member.run_id = a.run_id AND member.order_id = a.order_id
+      AND member.serial_id = a.selected_serial AND member.occurred_at < a.cutoff
+  ))
+)
+SELECT CASE WHEN count(b.state) < count(*) OR count(*) FILTER (WHERE b.state = 'unresolved') > 0 THEN 'Unresolved'
+            WHEN count(*) FILTER (WHERE b.state = 'scrapped') > 0 THEN 'Scrapped'
+            WHEN count(*) FILTER (WHERE b.state = 'shipped') > 0 THEN 'Trace-back'
+            ELSE 'Unsent candidate' END AS "Review scope",
+       p.serial_id AS "Serial", l.lot_seq AS "Lot", max(p.occurred_at) AS "Last receipt", l.order_id AS "Order ID"
+FROM lots l JOIN public.ops_parts p ON p.run_id = l.run_id AND p.order_id = l.order_id AND p.occurred_at < l.cutoff
+LEFT JOIN public.ops_business_audit b ON b.run_id = p.run_id AND b.action_id = p.serial_id || ':' || p.station
+  AND b.occurred_at = p.occurred_at AND b.cause LIKE 'completion:%'
+GROUP BY l.order_id, l.lot_seq, p.serial_id
+ORDER BY l.lot_seq DESC, p.serial_id`);
+
 const serialLink = field("Serial", { links: [viewLink("quality", { serial: cellValue })] });
 const exactMm = (name: string) => field(name, { unit: units.mm, decimals: 4 });
 
 export const quality = dashboard(
   "quality",
-  "Review the original gauge attempts, then follow that serial through the stations. Independent audit findings are not in this feed.",
+  "Compare the original gauge with later audits. Follow an escaped serial to review its lot.",
   [
+    panel("table", {
+      width: 14,
+      height: 8,
+      title: "Later audits / original gauge",
+      sql: findings,
+      description:
+        "Latest 150 audits recorded in the selected shifts. An escape is a later measurement outside the recipe limits. The original final gauge decision stays unchanged. Select an escaped serial to review its lot.",
+      fields: [
+        serialLink,
+        exactMm("Audit mm"),
+        exactMm("Lower limit"),
+        exactMm("Upper limit"),
+        ...["Recorded", "Inspected", "Remeasured"].map((name) =>
+          field(name, { unit: units.instant }),
+        ),
+      ],
+    }),
+    panel("table", {
+      width: 10,
+      height: 8,
+      title: "Proposed containment / lot review",
+      sql: containment,
+      description:
+        "Escaped serials and siblings with receipts before the last selected shift slice ends, including earlier receipts. Selecting a sibling keeps its affected lot in view. Trace-back means already shipped. Unsent candidates need physical verification. Gaps are unresolved. This proposal does not prove stock on hand or a hold.",
+      fields: [
+        field("Review scope", { "custom.width": 155 }),
+        serialLink,
+        field("Last receipt", { unit: units.instant }),
+      ],
+    }),
     panel("timeseries", {
       width: 24,
       height: 10,

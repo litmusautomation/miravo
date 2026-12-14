@@ -21,7 +21,7 @@ SELECT span_start AS "First in range", coalesce(tag, station) AS "Station", cate
 FROM stops ORDER BY span_start DESC, station, event_id LIMIT 160`);
 
 const delivery = scoped(`${routes}
-SELECT display_tag AS "Equipment", quality AS "SQL delivery", age_s AS "Age",
+SELECT display_tag AS "Equipment", quality AS "SQL delivery", round(age_s, 1) AS "Age (s)",
        driver_status AS "Source health", name AS "Name", protocol AS "Driver", observed_at AS "Observed",
        expected_s AS "Expected cadence", route AS "SQL origin",
        'acme_detroit_' || replace(asset, '-', '_') AS "Twin / DeviceHub alias", asset AS "Asset ID"
@@ -35,12 +35,12 @@ SELECT count(*) FILTER (WHERE quality IN ('fresh','recent')) AS "Recent",
 FROM routes HAVING count(*) > 0`);
 
 const mqttEvidence = trend({
-  view: "kpi_energy",
-  cadence: 15,
+  view: "kpi_asset_health",
+  cadence: 10,
   fields: [
     {
-      column: "CASE WHEN h.kw_conveyor_inspect IS NOT NULL THEN 1.0 ELSE 0.0 END",
-      label: "CV01 power proxy present",
+      column: "CASE WHEN h.health_conveyor_inspect IS NOT NULL THEN 1.0 ELSE 0.0 END",
+      label: "CV01 health proxy present",
       asset: "conveyor-inspect",
     },
   ],
@@ -149,7 +149,7 @@ export const edge = dashboard(
       fields: [
         status("SQL delivery"),
         status("Source health"),
-        elapsed("Age"),
+        field("Age (s)", { decimals: 1 }),
         instant("Observed"),
         elapsed("Expected cadence"),
         field("Asset ID", {
@@ -169,7 +169,7 @@ export const edge = dashboard(
       decimals: 0,
       sql: mqttEvidence,
       description:
-        "Share of retained Edge energy frames carrying the conveyor power proxy within each bucket. No SQL frames give a gap. Missing proxy values may indicate a route problem; this does not count device heartbeats or physical stops.",
+        "Share of retained Edge asset-health frames carrying the conveyor health proxy within each bucket. No SQL frames give a gap. Missing proxy values may indicate a route problem; this does not count device heartbeats or physical stops.",
     }),
     panel("timeseries", {
       width: 12,

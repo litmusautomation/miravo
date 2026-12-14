@@ -16,7 +16,7 @@ SELECT replace(r.display_tag, 'DET-L01-', '') AS "Station",
        WHEN d.category IS NOT NULL THEN d.category WHEN seen.at IS NOT NULL THEN 'receipt_seen'
        ELSE 'unknown' END AS "State",
   r.quality AS "Delivery", concat_ws(' · ', r.display_tag, r.name) AS "Equipment",
-  r.age_s AS "Age", seen.at AS "Last receipt", r.asset AS "Asset ID"
+  round(r.age_s, 1) AS "Age (s)", seen.at AS "Last receipt", r.asset AS "Asset ID"
 FROM routes r CROSS JOIN selected s
 LEFT JOIN LATERAL (
   SELECT st.category FROM stops st
@@ -77,7 +77,7 @@ ORDER BY "First seen" DESC NULLS LAST`);
 
 const rollingOee = trend({
   view: "kpi_line1_oee",
-  cadence: 15,
+  cadence: 20,
   fields: [
     { column: "h.line_oee", label: "OEE" },
     { column: "h.line_availability", label: "Availability" },
@@ -108,13 +108,13 @@ export const floor = dashboard(
     panel("stat", {
       width: 14,
       title: "Line 01 / period output",
-      sql: period(`p.good AS "Good packs", p.target_parts AS "Plan", p.oee AS "OEE"`),
+      sql: period(`p.good AS "Good packs", p.target_parts AS "Released qty", p.oee AS "OEE"`),
       readout: true,
       description:
-        "Line totals for the selected run, range and shift. Good packs are verified terminal dispositions; plan is the accepted-order target. Overall equipment effectiveness (OEE) is availability × performance × quality. A dash means unknown.",
+        "Line totals for the selected run, range and shift. Good packs include carry-in from earlier orders. Released qty counts full orders newly accepted in this period, not a time-based target or remaining work. Overall equipment effectiveness (OEE) is availability × performance × quality. A dash means unknown.",
       fields: [
         field("Good packs", { unit: units.parts, decimals: 0, color: tone(color.good) }),
-        field("Plan", { unit: units.parts, decimals: 0, color: tone(color.plan) }),
+        field("Released qty", { unit: units.parts, decimals: 0, color: tone(color.plan) }),
         field("OEE", { unit: units.percent, decimals: 1 }),
       ],
       links: ["production", "quality"],
@@ -145,7 +145,7 @@ export const floor = dashboard(
         status("State", 136),
         status("Delivery", 122),
         field("Equipment", { "custom.width": 290 }),
-        field("Age", { unit: units.seconds, "custom.width": 88 }),
+        field("Age (s)", { decimals: 1, "custom.width": 88 }),
         field("Last receipt", { unit: units.instant, "custom.width": 177 }),
         field("Asset ID", { "custom.hidden": true }),
       ],
