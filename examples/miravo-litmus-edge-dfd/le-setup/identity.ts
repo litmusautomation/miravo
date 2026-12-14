@@ -1,3 +1,5 @@
+import { closeSync, existsSync, fsyncSync, openSync, readFileSync, writeFileSync } from "node:fs";
+
 const exportId = "b61f2973-e31d-4ee3-bdbd-eddef372177b";
 const site = "acme-detroit";
 
@@ -116,18 +118,90 @@ export async function loadPlantIdentity(project: string, home = "/plant", bootst
   const id = (await Bun.file(`${home}/miravo-id`).text()).trim();
   validateRuntimeId(id);
   const owner = `${project}:bundled:${id}`;
-  const saved = Bun.file(`${bootstrap}/detroit-owner`);
-  if (
-    !project ||
-    (await Bun.file(`${home}/detroit-owner`).text()).trim() !== owner ||
-    ((await saved.exists())
-      ? (await saved.text()).trim() !== owner
-      : await Bun.file(`${bootstrap}/.env`).exists())
-  ) {
-    throw new Error(
-      "Detroit plant and bootstrap ownership mismatch. Use a fresh Compose project (-p NAME).",
-    );
+  const saved = `${bootstrap}/detroit-owner`;
+  if (!project || (await Bun.file(`${home}/detroit-owner`).text()).trim() !== owner)
+    throw mismatch();
+  if (!existsSync(saved)) {
+    if (
+      [".env", "detroit-template-v1", "detroit-key"].some((name) =>
+        existsSync(`${bootstrap}/${name}`),
+      )
+    )
+      throw mismatch();
+    try {
+      saveExclusive(saved, owner);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    }
   }
-  if (!(await saved.exists())) await Bun.write(saved, `${owner}\n`);
+  if (readFileSync(saved, "utf8").trim() !== owner) throw mismatch();
   return id;
+}
+
+function mismatch() {
+  return new Error(
+    "Detroit volume ownership mismatch. Restore matching volumes or use a fresh Compose project (-p NAME).",
+  );
+}
+
+function saveExclusive(path: string, value: string) {
+  const fd = openSync(path, "wx", 0o600);
+  try {
+    writeFileSync(fd, `${value}\n`);
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+export function bundledTarget(host: string, port: string) {
+  if (host !== "litmus-edge" || port !== "443")
+    throw new Error(
+      "Bundled setup requires LE_HOST=litmus-edge and LE_PORT=443. Use the appliance workflow for external Edge.",
+    );
+  return "https://litmus-edge:443";
+}
+
+export async function bundledToken(
+  project: string,
+  id: string,
+  bootstrap: () => Promise<string>,
+  home = "/data",
+  edge = "/edge",
+) {
+  const marker = `${edge}/.detroit-owner`;
+  const key = `${home}/detroit-key`;
+  const initialized = existsSync(`${home}/.env`);
+  const receipt = existsSync(`${home}/detroit-template-v1`);
+  if (existsSync(marker)) {
+    if (readFileSync(marker, "utf8").trim() !== `${project}:bundled:${id}`) throw mismatch();
+  } else if (!initialized || !receipt) throw mismatch();
+  if (initialized) {
+    const token = /^EDGE_API_TOKEN=([^\s]+)$/.exec(
+      readFileSync(`${home}/.env`, "utf8").trim(),
+    )?.[1];
+    if (!receipt || !token) throw mismatch();
+    return token;
+  }
+  if (existsSync(key)) {
+    const token = readFileSync(key, "utf8").trim();
+    if (!token) throw mismatch();
+    return token;
+  }
+  if (receipt) throw mismatch();
+  const token = await bootstrap();
+  saveExclusive(key, token);
+  return token;
+}
+
+export async function withSetupLock<T>(run: () => Promise<T>, bootstrap = "/data") {
+  const fd = openSync(bootstrap, "r");
+  try {
+    // flock on inherited stdin stays held by our directory descriptor until close or process exit.
+    if (Bun.spawnSync(["flock", "-n", "0"], { stdin: fd }).exitCode !== 0)
+      throw new Error("Detroit setup already running. Wait for it to finish before retrying.");
+    return await run();
+  } finally {
+    closeSync(fd);
+  }
 }

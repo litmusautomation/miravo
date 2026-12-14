@@ -81,8 +81,58 @@ services:
           - vfd-001.det.acme.internal
           - genset-001.det.acme.internal
 
+  edge-bind:
+    <<: *service
+    image: ${LE_IMAGE:-litmusedge-std-docker:4.4.2}
+    pull_policy: never
+    restart: "no"
+    network_mode: none
+    user: "0:0"
+    depends_on:
+      miravo:
+        condition: service_healthy
+    environment:
+      DETROIT_PROJECT: ${COMPOSE_PROJECT_NAME}
+    volumes:
+      - line-home:/plant:ro
+      - edge-bootstrap:/bootstrap:ro
+      - type: volume
+        source: edge-data
+        target: /edge
+        volume: { nocopy: true }
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        fail() { echo 'Detroit Edge ownership mismatch. Restore matching volumes or use a fresh project.' >&2; exit 1; }
+        read -r id </plant/miravo-id
+        read -r owner </plant/detroit-owner
+        [ "$$owner" = "$$DETROIT_PROJECT:bundled:$$id" ] || fail
+        if [ -e /bootstrap/detroit-owner ]; then
+          read -r saved </bootstrap/detroit-owner
+          [ "$$saved" = "$$owner" ] || fail
+        elif [ -e /bootstrap/.env ] || [ -e /bootstrap/detroit-template-v1 ] || [ -e /bootstrap/detroit-key ]; then
+          fail
+        fi
+        if [ -e /edge/.detroit-owner ]; then
+          read -r saved </edge/.detroit-owner
+          [ "$$saved" = "$$owner" ] || fail
+        elif contents=$$(ls -A /edge) && [ -z "$$contents" ]; then
+          [ ! -e /bootstrap/detroit-owner ] || fail
+          mkdir /edge/.detroit-claim
+          cp -a /var/. /edge/
+          (umask 022; set -C; printf '%s\n' "$$owner" >/edge/.detroit-owner)
+          rmdir /edge/.detroit-claim
+        else
+          # Legacy initialized volumes must pass read-only API verification in le-setup.
+          [ -s /bootstrap/.env ] && [ -s /bootstrap/detroit-template-v1 ] || fail
+        fi
+
   litmus-edge:
     <<: *service
+    depends_on:
+      edge-bind:
+        condition: service_completed_successfully
     image: ${LE_IMAGE:-litmusedge-std-docker:4.4.2}
     pull_policy: never
     hostname: litmus-edge
@@ -92,7 +142,10 @@ services:
     environment:
       ACCEPT_EULA: ${LE_ACCEPT_EULA:-N}
     volumes:
-      - edge-data:/var
+      - type: volume
+        source: edge-data
+        target: /var
+        volume: { nocopy: true }
     healthcheck:
       test:
         [
@@ -129,6 +182,7 @@ services:
       - ./le-setup/le-template.json:/data/le-template.json:ro
       - edge-bootstrap:/data
       - line-home:/plant:ro
+      - edge-data:/edge:ro
     environment:
       DETROIT_PROJECT: ${COMPOSE_PROJECT_NAME}
       LE_ACCEPT_EULA: ${LE_ACCEPT_EULA:-N}

@@ -18,7 +18,7 @@ ENV LE_HOST=litmus-edge
 ENV LE_PORT=443
 ENV LE_TEMPLATE_PATH=/data/le-template.json
 
-RUN apk upgrade --no-cache
+RUN apk upgrade --no-cache && apk add --no-cache 'cmd:flock'
 
 # Initialize the shared bootstrap volume with a directory writable by bun.
 RUN install -d -o bun -g bun /data

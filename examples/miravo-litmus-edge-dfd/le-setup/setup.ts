@@ -1,6 +1,13 @@
 import { ensureDevicesRunning } from "./device-activation.js";
 import { basicAuth, LEClient } from "./http.js";
-import { bindDetroitIdentity, type DetroitExport, loadPlantIdentity } from "./identity.js";
+import {
+  bindDetroitIdentity,
+  bundledTarget,
+  bundledToken,
+  type DetroitExport,
+  loadPlantIdentity,
+  withSetupLock,
+} from "./identity.js";
 import { bootstrapAuth } from "./le-bootstrap.js";
 import { waitForLE } from "./le-readiness.js";
 import { importTemplate } from "./le-template.js";
@@ -48,7 +55,9 @@ async function main(): Promise<void> {
   log("setup", "le-setup starting");
 
   const config = loadConfig();
-  const baseUrl = `https://${config.leHost}:${config.lePort}`;
+  const baseUrl = bundledTarget(config.leHost, config.lePort);
+  if (Bun.env.LE_ACCEPT_EULA !== "Y")
+    throw new Error("Bundled bootstrap requires prior EULA approval. Check LE_ACCEPT_EULA.");
 
   log("setup", "configuration loaded", {
     baseUrl,
@@ -84,9 +93,13 @@ async function main(): Promise<void> {
 
   await waitForLE(client);
 
-  const { apiToken } = await bootstrapAuth(client, config.leAdminPassword, config.leApiKeyName);
-
-  if (config.licenseKey) {
+  const apiToken = await bundledToken(
+    project,
+    identity,
+    async () => (await bootstrapAuth(client, config.leAdminPassword, config.leApiKeyName)).apiToken,
+  );
+  const resuming = await Bun.file("/data/detroit-template-v1").exists();
+  if (config.licenseKey && !resuming) {
     await activateLicense(client, apiToken, config.licenseKey);
   }
 
@@ -103,6 +116,7 @@ async function main(): Promise<void> {
     config.plantEventsPassword,
     project,
   );
+  if (config.licenseKey && resuming) await activateLicense(client, apiToken, config.licenseKey);
   await waitForPlant(template);
   const devicesStarted = await ensureDevicesRunning(client, apiToken, devices);
 
@@ -136,11 +150,15 @@ async function main(): Promise<void> {
 async function activateLicense(client: LEClient, apiToken: string, key: string): Promise<void> {
   const auth = basicAuth(apiToken);
 
-  const { data: existing } = await client.get<Array<{ key?: string; status?: string }>>(
+  const licenses = await client.get<Array<{ key?: string; status?: string }>>(
     "/lic/v2/licenses",
     auth,
   );
-  const alreadyActive = (existing ?? []).some((l) => l.status === "OK");
+  if (licenses.status !== 200 || !Array.isArray(licenses.data))
+    throw new Error(
+      "Cannot confirm active licenses. Check Edge license permissions before retrying.",
+    );
+  const alreadyActive = licenses.data.some((l) => l.status === "OK");
   if (alreadyActive) {
     log("license", "license already active — skipping activation");
     return;
@@ -278,7 +296,7 @@ setTimeout(() => {
   process.exit(1);
 }, 600_000).unref();
 
-main().catch((err) => {
+withSetupLock(main).catch((err) => {
   const msg = err instanceof Error ? err.message : String(err);
   log("setup", `FATAL: ${msg}`);
   process.exit(1);
