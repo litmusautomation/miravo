@@ -42,7 +42,8 @@ WITH kpis(name, fields, label) AS (
   SELECT to_regclass('public.sensor_history'), 'v',
          ARRAY['time timestamp with time zone', 'asset text', 'tag text', 'value double precision']
 )
-SELECT bool_and(
+SELECT has_function_privilege('acme_reader', to_regprocedure('public.history_number(text)'), 'EXECUTE') IS TRUE
+AND bool_and(
   c.oid IS NOT NULL AND c.relkind::text = r.kind
   AND r.columns <@ ARRAY(
     SELECT a.attname || ' ' || format_type(a.atttypid, a.atttypmod)

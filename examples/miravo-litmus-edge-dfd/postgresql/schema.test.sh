@@ -26,8 +26,13 @@ reject grants 'ALTER VIEW correlations RENAME COLUMN summary TO old_summary'
 reject grants 'ALTER VIEW downtime RENAME COLUMN station TO old_station'
 reject grants 'ALTER TABLE correlation_events RENAME COLUMN root_signal TO old_signal'
 reject grants 'ALTER TABLE downtime_events ALTER COLUMN inserted_at TYPE timestamp'
+reject grants 'GRANT SELECT (reason) ON downtime_events TO acme_reader'
+reject grants 'GRANT UPDATE (summary) ON correlation_events TO acme'
+reject grants 'GRANT SELECT (station) ON downtime TO acme'
+reject grants 'GRANT UPDATE (summary) ON correlations TO acme_reader'
 
 if [ -n "${DETROIT_HOST:-}" ] && [ -z "${DETROIT_EXTERNAL_HISTORY:-}" ]; then
+  reject history-grants 'REVOKE EXECUTE ON FUNCTION history_number(text) FROM acme_reader'
   reject history-grants 'DROP TABLE history_energy CASCADE'
   reject history-grants 'DROP VIEW sensor_history'
   reject history-grants 'ALTER TABLE history_supply_target RENAME COLUMN observed_ms TO wrong_clock'
