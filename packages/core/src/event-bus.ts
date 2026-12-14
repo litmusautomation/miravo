@@ -16,6 +16,16 @@ type MiravoEvents = {
   /** Every tracked piece handed off or scrapped, including intermediate cycles within a tick. */
   "flow:serial": SerialCompletion;
 
+  /** Synchronous serial lot boundary. Call wait() before returning to defer the first start. */
+  "flow:lot": {
+    readonly runId: string;
+    readonly flow: string;
+    readonly lotSeq: number;
+    readonly productCode: string;
+    readonly quantity: number;
+    wait(): void;
+  };
+
   "asset:created": {
     readonly id: string;
     readonly assetType: string;
