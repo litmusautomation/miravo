@@ -103,6 +103,16 @@ $$;
 
 CREATE INDEX IF NOT EXISTS business_receipts_time ON public.business_receipts(occurred_at);
 
+-- Inline bounded unsigned decimals without the general parser's regex and second conversion.
+-- Signs, exponents, placeholders and values that could overflow still use the view's parser.
+CREATE OR REPLACE FUNCTION public.ops_number(raw text) RETURNS double precision
+LANGUAGE sql STABLE PARALLEL SAFE AS $$
+    SELECT CASE WHEN octet_length(raw) BETWEEN 1 AND 32 AND ascii(raw) BETWEEN 48 AND 57
+                     AND translate(raw, '0123456789', '') COLLATE "C" IN ('', '.')
+                THEN raw::double precision ELSE public.history_number(raw) END
+$$;
+REVOKE ALL ON FUNCTION public.ops_number(text) FROM PUBLIC, acme, acme_reader, detroit_business;
+
 CREATE OR REPLACE FUNCTION public.ops_period(p_run text, p_from timestamptz, p_to timestamptz, p_shift text)
 RETURNS TABLE (planned_s numeric, target_parts numeric, started numeric, good numeric, scrap numeric,
                downtime_s numeric, availability numeric, performance numeric, quality numeric, oee numeric,
@@ -147,62 +157,73 @@ LANGUAGE sql STABLE STRICT SECURITY DEFINER SET search_path = pg_catalog AS $$
                coalesce((SELECT sum(extract(epoch FROM upper(r) - lower(r)))
                          FROM unnest(active * confirmed) AS u(r)), 0) AS lost, uncertain
         FROM selection CROSS JOIN stops
-    ), samples AS (
-        SELECT w.a, w.b, w.startup, k.time AS t,
-               count(k.line_availability) > 0 AS present,
-               bool_and(coalesce(k.line_availability BETWEEN 0 AND 1.000001, false))
-                 AND min(k.line_availability) = max(k.line_availability) AS valid
-        FROM windows w JOIN public.kpi_line1_oee k ON k.time >= w.a AND k.time < w.b
-        GROUP BY w.a, w.b, w.startup, k.time
-    ), readiness AS (
-        SELECT *, min(t) FILTER (WHERE present) OVER (PARTITION BY a) AS first_value_at,
-               lag(t) OVER (PARTITION BY a ORDER BY t) AS prev FROM samples
-    ), legacy_start AS (
-        -- M01 emitted on any station, but CNC planned time had to exceed 60s. Its first poll can lag by 1s.
-        SELECT first_value_at FROM readiness
-        WHERE startup AND t <= first_value_at AND first_value_at - a <= interval '90 seconds'
-        GROUP BY a, first_value_at
-        HAVING min(t) - a <= interval '15 seconds' AND count(*) IN (5, 6)
-           AND first_value_at - min(t) > interval '60 seconds'
-           AND max(prev) - min(t) <= CASE WHEN count(*) = 6 THEN interval '61 seconds' ELSE interval '60 seconds' END
-           AND bool_and(prev IS NULL OR (t - prev >= interval '15 seconds' AND t - prev < interval '30 seconds'))
-    ), line_frames AS (
-        SELECT * FROM readiness WHERE NOT startup OR t >= coalesce(first_value_at, a + interval '75 seconds')
     ), line_status AS (
-        SELECT max(t) AS seen, count(DISTINCT a) = (SELECT count(*) FROM windows)
-               AND bool_and(valid AND CASE WHEN startup AND t = first_value_at
-                    THEN t - a <= interval '75 seconds' OR t IN (SELECT first_value_at FROM legacy_start)
-                    ELSE t - coalesce(prev, a) < interval '45 seconds' END)
-               AND count(DISTINCT a) FILTER (WHERE b - t < interval '45 seconds') = (SELECT count(*) FROM windows)
-               AS covered FROM line_frames
-    ), readings AS (
-        SELECT DISTINCT w.a, w.b, e.time AS t, e.kwh_plant, e.kw_plant, e.kw_vfd_001,
-               e.kw_cnc_op10, e.kw_cnc_op20, e.kw_robot_transfer, e.kw_press_op40,
-               e.kw_conveyor_inspect, e.kw_robot_pack, e.kw_compressor_001, e.kw_chiller_001
-        FROM windows w JOIN public.kpi_energy e ON e.time >= w.a AND e.time < w.b
-    ), energy_frames AS (
-        SELECT a, b, t, min(e.kwh_plant)::numeric AS meter, min(e.kw_plant)::numeric AS demand,
-               bool_and(e.kw_vfd_001 IS NOT NULL) AS drive,
-               count(*) = 1 AND bool_and(coalesce(e.kwh_plant >= 0 AND e.kw_plant >= 0
-                   AND e.kw_cnc_op10 >= 0 AND e.kw_cnc_op20 >= 0 AND e.kw_robot_transfer >= 0
-                   AND e.kw_press_op40 >= 0 AND e.kw_conveyor_inspect >= 0 AND e.kw_robot_pack >= 0
-                   AND e.kw_compressor_001 >= 0 AND e.kw_chiller_001 >= 0
-                   AND (e.kw_vfd_001 IS NULL OR e.kw_vfd_001 >= 0), false)) AS valid
-        FROM readings e GROUP BY a, b, t
-    ), deltas AS (
-        SELECT *, meter - lag(meter) OVER frame AS delta, t - lag(t, 1, a) OVER frame AS elapsed,
-               drive IS DISTINCT FROM lag(drive, 1, drive) OVER frame AS switched,
-               lag(valid, 1, false) OVER frame AS prev_valid
-        FROM energy_frames WINDOW frame AS (PARTITION BY a ORDER BY t)
+        SELECT max(last_at) AS seen, bool_and(complete) AS covered
+        FROM windows w CROSS JOIN LATERAL (
+            WITH samples AS (
+                SELECT t, count(val) > 0 AS present,
+                       count(val) = count(*) AND min(val) BETWEEN 0 AND 1.000001 AND min(val) = max(val) AS valid
+                FROM (
+                    SELECT time AS t, public.ops_number(line_availability) AS val
+                    FROM public.history_line1_oee WHERE time >= w.a AND time < w.b
+                    OFFSET 0
+                ) parsed GROUP BY t
+            ), readiness AS (
+                SELECT t, valid, min(t) FILTER (WHERE present) OVER () AS first_value_at,
+                       lag(t) OVER (ORDER BY t) AS prev FROM samples
+            ), legacy_start AS (
+                -- M01 emitted on any station, but CNC planned time had to exceed 60s. Its first poll can lag by 1s.
+                SELECT first_value_at FROM readiness
+                WHERE w.startup AND t <= first_value_at AND first_value_at - w.a <= interval '90 seconds'
+                GROUP BY first_value_at
+                HAVING min(t) - w.a <= interval '15 seconds' AND count(*) IN (5, 6)
+                   AND first_value_at - min(t) > interval '60 seconds'
+                   AND max(prev) - min(t) <= CASE WHEN count(*) = 6 THEN interval '61 seconds' ELSE interval '60 seconds' END
+                   AND bool_and(prev IS NULL OR (t - prev >= interval '15 seconds' AND t - prev < interval '30 seconds'))
+            )
+            SELECT max(t) AS last_at, count(*) FILTER (WHERE w.b - t < interval '45 seconds') > 0
+                   AND bool_and(valid AND CASE WHEN w.startup AND t = first_value_at
+                        THEN t - w.a <= interval '75 seconds' OR t IN (SELECT first_value_at FROM legacy_start)
+                        ELSE t - coalesce(prev, w.a) < interval '45 seconds' END) AS complete
+            FROM readiness WHERE NOT w.startup OR t >= coalesce(first_value_at, w.a + interval '75 seconds')
+        ) status
     ), energy AS (
-        SELECT sum(delta) FILTER (WHERE valid AND prev_valid AND NOT switched AND delta >= 0
-                                  AND elapsed < interval '45 seconds') AS measured,
-               max(demand) FILTER (WHERE valid) AS peak,
-               bool_and(valid AND drive AND NOT switched AND coalesce(delta >= 0, true)
-                        AND elapsed < interval '45 seconds')
-               AND count(DISTINCT a) FILTER (WHERE b - t < interval '45 seconds' AND delta IS NOT NULL)
-                   = (SELECT count(*) FROM windows) AS complete
-        FROM deltas
+        SELECT sum(measured) AS measured, max(peak) AS peak, bool_and(complete) AS complete
+        FROM windows w CROSS JOIN LATERAL (
+            -- Keep each time-index scan ordered through duplicate checks and lag. OFFSET 0
+            -- prevents the planner from copying the conversions into each aggregate.
+            WITH readings AS (
+                SELECT time AS t, ARRAY[
+                    public.ops_number(kwh_plant), public.ops_number(kw_plant),
+                    public.ops_number(kw_cnc_op10), public.ops_number(kw_cnc_op20),
+                    public.ops_number(kw_robot_transfer), public.ops_number(kw_press_op40),
+                    public.ops_number(kw_conveyor_inspect), public.ops_number(kw_robot_pack),
+                    public.ops_number(kw_compressor_001), public.ops_number(kw_chiller_001),
+                    public.ops_number(kw_vfd_001)
+                ] AS frame_values
+                FROM public.history_energy WHERE time >= w.a AND time < w.b
+                OFFSET 0
+            ), grouped AS (
+                SELECT t, min(frame_values) AS v, min(frame_values) = max(frame_values) AS agreed
+                FROM readings GROUP BY t
+            ), frames AS (
+                SELECT t, v[1]::numeric AS meter, v[2]::numeric AS demand, v[11] IS NOT NULL AS drive,
+                       agreed AND (0 <= ALL(v[1:10])) IS TRUE AND (v[11] IS NULL OR v[11] >= 0) AS valid
+                FROM grouped
+            ), deltas AS (
+                SELECT *, meter - lag(meter) OVER frame AS delta, t - lag(t, 1, w.a) OVER frame AS elapsed,
+                       drive IS DISTINCT FROM lag(drive, 1, drive) OVER frame AS switched,
+                       lag(valid, 1, false) OVER frame AS prev_valid
+                FROM frames WINDOW frame AS (ORDER BY t)
+            )
+            SELECT sum(delta) FILTER (WHERE valid AND prev_valid AND NOT switched AND delta >= 0
+                                      AND elapsed < interval '45 seconds') AS measured,
+                   max(demand) FILTER (WHERE valid) AS peak,
+                   bool_and(valid AND drive AND NOT switched AND coalesce(delta >= 0, true)
+                            AND elapsed < interval '45 seconds')
+                   AND count(*) FILTER (WHERE w.b - t < interval '45 seconds' AND delta IS NOT NULL) > 0 AS complete
+            FROM deltas
+        ) totals
     ), factors AS (
         SELECT CASE WHEN hi IS NOT NULL THEN coalesce(scheduled, 0) END AS seconds,
                CASE WHEN hi IS NOT NULL THEN target END AS goal,
