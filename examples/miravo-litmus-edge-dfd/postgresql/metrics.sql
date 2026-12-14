@@ -255,29 +255,49 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
     ), comparable AS MATERIALIZED (
         SELECT s.n, m.good, m.downtime_s, m.planned_s, mix.recipe
         FROM slices s JOIN public.ops_runs r ON r.run_id = p_run AND s.a >= r.started_at
+        CROSS JOIN LATERAL public.ops_windows(p_run, s.a, s.b, s.shift_name) w
         CROSS JOIN LATERAL public.ops_period(p_run, s.a, s.b, s.shift_name) m
         CROSS JOIN LATERAL (
             SELECT min(ARRAY[o.product, o.revision, o.material]) AS recipe
             FROM public.business_orders o JOIN public.business_acceptances x USING (order_id)
             JOIN (
-                SELECT order_id, accepted_at AS evidence_at FROM public.business_acceptances
-                WHERE accepted_at >= s.a AND accepted_at < s.b
-                UNION ALL
-                SELECT order_id, occurred_at FROM public.business_receipts
-                WHERE occurred_at >= s.a AND occurred_at < s.b
+                SELECT order_id FROM public.business_acceptances WHERE accepted_at >= s.a AND accepted_at < s.b
+                UNION
+                SELECT order_id FROM public.business_receipts WHERE occurred_at >= s.a AND occurred_at < s.b
             ) activity USING (order_id)
-            WHERE o.run_id = p_run AND x.accepted_at BETWEEN o.planned_at AND activity.evidence_at
+            CROSS JOIN LATERAL (
+                SELECT count(*) AS finished, max(p.occurred_at) AS last_at
+                FROM public.business_receipts p WHERE p.order_id = o.order_id
+                  AND p.occurred_at >= x.accepted_at AND p.occurred_at < s.b
+                  AND (p.station = 'robot-pack' OR p.disposition = 'scrap')
+            ) terminal
+            WHERE o.run_id = p_run AND x.accepted_at >= o.planned_at AND x.accepted_at < s.b
             HAVING count(DISTINCT (o.product, o.revision, o.material)) = 1
+               AND w.planned <@ range_agg(tstzrange(x.accepted_at,
+                   CASE WHEN terminal.finished >= o.quantity THEN terminal.last_at ELSE s.b END, '[)'))
         ) mix
-        WHERE m.state = 'observed' AND m.planned_s > 0 AND (m.started > 0 OR m.good + m.scrap > 0)
+        CROSS JOIN LATERAL (
+            -- A receipt supports at most one ideal cycle on either side, independently of Edge cadence.
+            SELECT range_agg(tstzrange(p.occurred_at - interval '45 seconds',
+                                       p.occurred_at + interval '45 seconds', '[)')) AS spans
+            FROM public.business_receipts p JOIN public.business_orders o USING (order_id)
+            JOIN public.business_acceptances x USING (order_id)
+            WHERE o.run_id = p_run AND x.accepted_at BETWEEN o.planned_at AND p.occurred_at
+              AND p.occurred_at >= s.a AND p.occurred_at < s.b AND p.previous_state <> 'gap'
+        ) receipts
+        CROSS JOIN LATERAL (
+            -- A later close can clip an earlier stop in ops_period, but cannot support an as-of estimate.
+            SELECT coalesce(range_agg(tstzrange(d.clipped_start, d.clipped_end, '[)'))
+                       FILTER (WHERE d.category = 'down_unplanned'), '{}'::tstzmultirange) AS spans
+            FROM public.ops_downtime(p_run, s.a, s.b) d
+            WHERE (d.area = 'Production' OR d.area IS NULL) AND (d.line = 'Line-1' OR d.line IS NULL)
+            HAVING count(*) FILTER (WHERE d.category IS NULL OR d.status <> 'closed' OR d.uncertainty IS NOT NULL) = 0
+        ) stops
+        WHERE w.planned - stops.spans <@ receipts.spans
+          AND m.state = 'observed' AND m.planned_s > 0 AND (m.started > 0 OR m.good + m.scrap > 0)
           AND (s.n = 0 OR (m.downtime_s = 0 AND m.good > 0 AND m.started > 0 AND NOT EXISTS (
               SELECT FROM public.kpi_line1_oee k WHERE k.time >= s.a AND k.time < s.b
                 AND k.line_availability IS DISTINCT FROM 1)))
-          -- A later close can clip an earlier stop in ops_period, but cannot support an as-of estimate.
-          AND NOT EXISTS (
-              SELECT FROM public.ops_downtime(p_run, s.a, s.b) d
-              WHERE (d.area = 'Production' OR d.area IS NULL) AND (d.line = 'Line-1' OR d.line IS NULL)
-                AND (d.category IS NULL OR d.status <> 'closed' OR d.uncertainty IS NOT NULL))
     ), opportunities AS (
         SELECT f.downtime_s * c.good / c.planned_s AS parts
         FROM comparable f JOIN comparable c USING (recipe, planned_s) WHERE f.n = 0 AND c.n > 0
