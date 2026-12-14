@@ -246,13 +246,7 @@ class LifecycleEngine {
 
       if (hoursInStage < duration) break;
       const deadline = state.stageIntervals?.get(currentStage.name);
-      if (
-        !countAsRunning &&
-        deadline !== undefined &&
-        deadline <= duration &&
-        this.isMaintenanceDue(asset)
-      )
-        break;
+      if (!countAsRunning && deadline !== undefined && deadline <= duration) break;
 
       state.stageStartHours += duration;
       const nextIndex = currentIndex + 1;

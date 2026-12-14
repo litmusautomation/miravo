@@ -187,23 +187,6 @@ function compareNumbers(
   }
 }
 
-function readNumericMemberValue(asset: AssetNode, memberName: string): number | undefined {
-  const value = asset.members.get(memberName)?.value;
-  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
-}
-
-function readProcessOrObservedValue(
-  processValues: ReadonlyMap<string, MemberScalar> | undefined,
-  asset: AssetNode,
-  memberName: string,
-): number | undefined {
-  const processVal = processValues?.get(memberName);
-  if (processVal !== undefined && typeof processVal === "number" && Number.isFinite(processVal)) {
-    return processVal;
-  }
-  return readNumericMemberValue(asset, memberName);
-}
-
 function getActiveFaultCode(asset: AssetNode, model: CompiledModel): string | undefined {
   for (const fault of model.faults ?? []) {
     if (asset.activeFaults.has(fault.name)) {
@@ -219,8 +202,8 @@ export function evaluateBoundMemberValue(
   member: CompiledMember,
   asset: AssetNode,
   model: CompiledModel,
-  processValues?: ReadonlyMap<string, MemberScalar>,
-): MemberScalar {
+  processValues: ReadonlyMap<string, MemberScalar>,
+): MemberScalar | undefined {
   const binding = member.binding;
   if (!binding) {
     throw new MiravoError(
@@ -230,11 +213,22 @@ export function evaluateBoundMemberValue(
   }
 
   switch (binding.type) {
-    case "threshold": {
-      const source = readProcessOrObservedValue(processValues, asset, binding.member);
-      return source === undefined
-        ? false
-        : compareNumbers(source, binding.operator, binding.threshold);
+    case "threshold":
+    case "availability-state": {
+      if (binding.type === "availability-state" && asset.activeFaults.size > 0) {
+        return binding.faulted_state;
+      }
+      const source = processValues.get(binding.member);
+      if (source === undefined) {
+        const input = model.membersByName.get(binding.member);
+        if (input?.generator || input?.binding) return undefined;
+      }
+      const matches =
+        typeof source === "number" &&
+        Number.isFinite(source) &&
+        compareNumbers(source, binding.operator, binding.threshold);
+      if (binding.type === "threshold") return matches;
+      return matches ? binding.running_state : binding.stopped_state;
     }
     case "lifecycle-stage":
       return asset.lifecycleStage;
@@ -249,20 +243,6 @@ export function evaluateBoundMemberValue(
       return asset.activeFaults.size;
     case "active-fault-code":
       return getActiveFaultCode(asset, model) ?? binding.fallback;
-    case "availability-state": {
-      if (asset.activeFaults.size > 0) {
-        return binding.faulted_state;
-      }
-
-      const source = readProcessOrObservedValue(processValues, asset, binding.member);
-      if (source === undefined) {
-        return binding.stopped_state;
-      }
-
-      return compareNumbers(source, binding.operator, binding.threshold)
-        ? binding.running_state
-        : binding.stopped_state;
-    }
     default: {
       const _exhaustive: never = binding;
       throw new MiravoError(

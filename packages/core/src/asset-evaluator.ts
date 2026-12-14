@@ -273,6 +273,10 @@ export function evaluateAsset(
       } else if (member.binding) {
         try {
           const value = evaluateBoundMemberValue(member, node, model, inTickMemberValues);
+          if (value === undefined) {
+            invalidateSample(node, member.name, options);
+            continue;
+          }
 
           inTickMemberValues.set(member.name, value);
           inTickObservedValues.set(member.name, value);

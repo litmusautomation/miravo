@@ -211,6 +211,27 @@ test("an unplanned fault named toString does not defer preventive service", () =
   expect(pump.activeFaults.size).toBe(0);
 });
 
+test("a stage inspection deferred by a temporary fault runs after expiry", () => {
+  const { runtime, scheduler, bus } = stack({ duration: 0.5 });
+  const [pump] = runtime.spawn("pump", 1, {
+    startingHours: 9.9998,
+    maintenance: { after_stage_hours: { new: 10 }, repair_after_s: { seized: 4 } },
+  });
+  if (!pump) throw new Error("Spawn the pump.");
+  const events: string[] = [];
+  bus.on("fault:cleared", ({ fault }) => events.push(`cleared:${fault}`));
+  bus.on("asset:maintenance", ({ reason }) => events.push(`service:${reason}`));
+  runtime.setMemberValue(pump.id, "running", true);
+  runtime.triggerFault(pump.id, "seized");
+  scheduler.tick();
+  expect(pump.operatingHours).toBeGreaterThan(10);
+  expect(events).toEqual([]);
+  scheduler.tick();
+  scheduler.tick();
+  expect(events).toEqual(["cleared:seized", "service:scheduled"]);
+  expect(pump.lifecycleStage).toBe("new");
+});
+
 for (const deadline of [9.9999, 10, 10.0001]) {
   test(`stage service at ${deadline}h competes with the 10h transition`, () => {
     const { runtime, scheduler, bus } = stack();
