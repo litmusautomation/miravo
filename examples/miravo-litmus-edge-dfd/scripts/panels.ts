@@ -65,7 +65,10 @@ if (import.meta.path === Bun.main) {
     serial: serial ?? defaults.serial,
   };
   const resolved = values["resolved-run"];
-  const runExpression = resolveRun(sqlString(bindings.run), "$__timeTo()::timestamptz");
+  const runExpression =
+    resolved === undefined
+      ? resolveRun(sqlString(bindings.run), "$__timeTo()::timestamptz")
+      : sqlString(resolved);
   const expected = new Set(dashboards.map(({ file }) => file));
   if (existsSync(output)) {
     for (const file of new Bun.Glob("**/*.json").scanSync({ cwd: output, dot: true })) {
@@ -94,11 +97,7 @@ if (import.meta.path === Bun.main) {
         const rawSql = target.rawSql.replace(
           /\$\{(run|shift|asset|serial|resolved_run):sqlstring\}/g,
           (_, key: Variable | "resolved_run") =>
-            key === "resolved_run"
-              ? resolved === undefined
-                ? runExpression
-                : sqlString(resolved)
-              : sqlString(bindings[key]),
+            key === "resolved_run" ? runExpression : sqlString(bindings[key]),
         );
         queries.push({
           ...target,

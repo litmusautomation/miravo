@@ -119,9 +119,9 @@ BEGIN
         RAISE EXCEPTION 'No output, no per-part cost: %', m;
     END IF;
     SELECT * INTO STRICT m FROM ops_period('first', t, t + interval '220 seconds', 'All');
-    IF m.kwh IS DISTINCT FROM 0.9 OR m.energy_coverage <> 'partial' OR m.energy_cost_usd IS NOT NULL
+    IF m.kwh IS DISTINCT FROM 0.9 OR m.energy_coverage IS DISTINCT FROM 'partial' OR m.energy_cost_usd IS NOT NULL
        OR m.oee IS NOT NULL OR m.availability IS NOT NULL OR m.quality IS NOT NULL
-       OR m.good IS DISTINCT FROM 1 OR m.state <> 'unknown' THEN
+       OR m.good IS DISTINCT FROM 1 OR m.state IS DISTINCT FROM 'unknown' THEN
         RAISE EXCEPTION 'Reset, three missed beats or incomplete serial counted as continuous: %', m;
     END IF;
     SELECT * INTO STRICT m FROM ops_period('first', t, t + interval '255 seconds', 'All');
@@ -130,7 +130,7 @@ BEGIN
         RAISE EXCEPTION 'Stale line frames or changed load coverage scored as continuous: %', m;
     END IF;
     SELECT * INTO STRICT m FROM ops_period('first', t + interval '225 seconds', t + interval '255 seconds', 'All');
-    IF m.kwh IS DISTINCT FROM 0.1 OR m.energy_coverage <> 'partial' OR m.usd_per_good IS NOT NULL THEN
+    IF m.kwh IS DISTINCT FROM 0.1 OR m.energy_coverage IS DISTINCT FROM 'partial' OR m.usd_per_good IS NOT NULL THEN
         RAISE EXCEPTION 'Missing drive must leave a labelled subtotal only: %', m;
     END IF;
     SELECT * INTO STRICT m FROM ops_period('first', t + interval '14380 seconds', t + interval '15320 seconds', 'All');
@@ -246,7 +246,7 @@ DECLARE
     t timestamptz := '2024-11-03 11:00Z';
     cutoff timestamptz := t + interval '52 seconds';
 BEGIN
-    IF NOT (SELECT count(*) = 11 AND count(DISTINCT asset) = 11 AND bool_and(driver_status = 'unknown')
+    IF NOT (SELECT count(*) = 11 AND count(DISTINCT asset) = 11 AND bool_and(driver_status IS NOT DISTINCT FROM 'unknown')
             AND count(*) FILTER (WHERE protocol = 'MQTT' AND quality = 'stale' AND age_s = 52
                                  AND expected_s = 10 AND observed_at = t) = 2
             AND count(*) FILTER (WHERE asset = 'cnc-op10' AND quality = 'recent' AND age_s = 2
@@ -308,11 +308,11 @@ BEGIN
         RAISE EXCEPTION 'Expected 90 unioned seconds at 2 and 4 good per 300s, excluding stale, other revision and future: %', m;
     END IF;
     SELECT * INTO STRICT m FROM ops_loss_estimate('loss', t, t + interval '270 seconds', 'Day');
-    IF m.estimate IS NOT NULL OR m.matched_windows <> 0 THEN
+    IF m.estimate IS NOT NULL OR m.matched_windows IS DISTINCT FROM 0 THEN
         RAISE EXCEPTION 'Used a stop closure beyond the cutoff: %', m;
     END IF;
     SELECT * INTO STRICT m FROM ops_loss_estimate('loss', t - interval '96 hours', t - interval '96 hours' + interval '5 minutes', 'Day');
-    IF m.estimate IS NOT NULL OR m.low IS NOT NULL OR m.high IS NOT NULL OR m.matched_windows <> 0 THEN
+    IF m.estimate IS NOT NULL OR m.low IS NOT NULL OR m.high IS NOT NULL OR m.matched_windows IS DISTINCT FROM 0 THEN
         RAISE EXCEPTION 'No earlier history must not produce a zero estimate: %', m;
     END IF;
     IF has_function_privilege('acme', 'ops_loss_estimate(text,timestamptz,timestamptz,text)', 'EXECUTE')

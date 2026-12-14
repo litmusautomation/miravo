@@ -2,6 +2,8 @@ import { expect, test } from "bun:test";
 import { scripts } from "./analytics";
 import { analytics2, type Fields, processor, start } from "./analytics-test-helper";
 
+type Send = ReturnType<typeof processor>;
+
 const air = "compressor-001";
 const press = "press-op40";
 const stations = [
@@ -21,7 +23,8 @@ test("the export installs the generated JavaScript in both processor settings an
   const installed = analytics2.Processors.filter(
     (p: { FunctionName: string }) => p.FunctionName === "JavaScript processor",
   );
-  expect(installed).toHaveLength(scripts.size);
+  const names = installed.map((p: { Name: string }) => p.Name);
+  expect(names.sort()).toEqual([...scripts.keys()].sort());
   for (const p of installed) {
     const script = scripts.get(p.Name);
     expect(script).toBeDefined();
@@ -35,6 +38,9 @@ test("M01 Edge replay: only measured S7 temperatures pass and an incomplete acce
   const temp = processor("op40-oil-temp");
   const vib = processor("op10-vib");
   const readings: unknown[] = [];
+  expect(recording.observations).toContainEqual(
+    expect.objectContaining({ asset: "cnc-op10", signal: "vibration_x" }),
+  );
   for (const row of recording.observations) {
     const time = Date.parse(row.observedAt) - start;
     const m = { [row.signal]: row.value };
@@ -279,7 +285,7 @@ test("missing a heartbeat window restarts starvation debounce", () => {
   expect(send(61000, press, running)).toMatchObject({ status: "closed", duration_s: 31 });
 });
 
-function sampleLine(send: ReturnType<typeof processor>, t: number, overrides: Fields = {}) {
+function sampleLine(send: Send, t: number, overrides: Fields = {}) {
   let output: Fields = {};
   for (const asset of stations) {
     const stopped =
@@ -415,14 +421,9 @@ test.each([{ run_id: "other" }, { scrap_count: null }, { time_running_s: 0 }])(
     expect(sampleLine(send, 75)).toEqual({});
   },
 );
-function power(
-  send: ReturnType<typeof processor>,
-  t: number,
-  good: number,
-  drive: number | null,
-  skip = "",
-) {
-  const outputs: Fields[] = [];
+
+function power(send: Send, t: number, good: number, drive: number | null, skip = "") {
+  let first: Fields | undefined;
   for (const asset of ["vfd-001", air, "chiller-001", ...stations]) {
     if (asset === skip) continue;
     const row = send(t * 1000, asset, {
@@ -432,9 +433,9 @@ function power(
       output_power: drive,
       good_count: good,
     });
-    if (row.timestamp) outputs.push(row);
+    if (row.timestamp) first ??= row;
   }
-  return outputs[0] ?? {};
+  return first ?? {};
 }
 
 test("energy integrates a transient even when it ends before the slowest twin publishes", () => {
