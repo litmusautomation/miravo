@@ -62,6 +62,7 @@ interface Sample {
   readings: Record<Channel, Value>;
   sourceSeconds: Partial<Record<Channel, number>>;
   bad: Channel[];
+  setpointHz?: number | null;
   pressFault: boolean;
   inhibited: boolean;
   setup: boolean;
@@ -112,8 +113,15 @@ export async function run(seed: number, mode: Mode, seconds: number, options?: B
     record(`compressor-001.load_pressure = ${value}`);
   }
   const long = mode === "scheduled" || mode === "early";
+  const demandTrial = mode === "peak" || mode === "drain" || mode === "stagger";
   const initialPressure = runtime.getAsset(air)?.parameters["load_pressure"];
-  let previous: Value = null;
+  function setpointHz() {
+    const m = member(drive, "frequency_setpoint");
+    return m?.quality === "good" && typeof m.value === "number" && Number.isFinite(m.value)
+      ? m.value
+      : null;
+  }
+  let previous: number | null = null;
   let resumeAt: number | undefined;
   let spindleStage: string | undefined;
   for (let t = 0; t < seconds; t++) {
@@ -160,7 +168,12 @@ export async function run(seed: number, mode: Mode, seconds: number, options?: B
         throw new Error("Check drive trip duration before clearing.");
       record("clear drive overcurrent");
     }
-    if (mode === "peak" || mode === "drain" || mode === "stagger") {
+    if (demandTrial) {
+      if (t === demandStart) {
+        previous = setpointHz();
+        if (previous === null) throw new Error("Restore numeric drive setpoint.");
+        if (mode !== "peak") set(drive, "frequency_setpoint", previous);
+      }
       const before = samples[demandStart - 1]?.readings.cut;
       const cut = samples.at(-1)?.readings.cut;
       if (
@@ -176,12 +189,7 @@ export async function run(seed: number, mode: Mode, seconds: number, options?: B
     }
     if (mode === "peak" || mode === "stagger") {
       const boostStart = demandStart + (mode === "stagger" ? receiverTau : 0);
-      if (t === demandStart) {
-        previous = member(drive, "frequency_setpoint")?.value ?? null;
-        if (typeof previous !== "number") throw new Error("Restore numeric drive setpoint.");
-        if (mode === "stagger") set(drive, "frequency_setpoint", previous);
-        recharge(8.2);
-      }
+      if (t === demandStart) recharge(8.2);
       if (t === boostStart) set(drive, "frequency_setpoint", boostHz);
       if (t === boostStart + pulseSeconds) {
         if (typeof previous !== "number") throw new Error("Restore numeric drive setpoint.");
@@ -224,6 +232,7 @@ export async function run(seed: number, mode: Mode, seconds: number, options?: B
       readings,
       sourceSeconds,
       bad,
+      ...(demandTrial && { setpointHz: setpointHz() }),
       pressFault,
       inhibited: member(source, "coolant_run_inhibit")?.value === 1,
       setup: member(source, "stop_reason")?.value === "changeover",

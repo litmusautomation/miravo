@@ -95,6 +95,14 @@ function demand(r: Run, end: number) {
   };
 }
 
+function followsSchedule(r: Run, end: number, heldHz: number, boostStart?: number) {
+  for (let t = demandStart; t <= end; t++) {
+    const boosted = boostStart !== undefined && t > boostStart && t <= boostStart + pulseSeconds;
+    if (r.samples[t - 1]?.setpointHz !== (boosted ? boostHz : heldHz)) return false;
+  }
+  return true;
+}
+
 function matched(reference: number, measured: number) {
   return reference > 0 && Math.abs(measured - reference) <= 0.01 * reference;
 }
@@ -124,7 +132,14 @@ export function compareDemand(subject: Run, baseline: Run, stagger: Run) {
     return value(subject, t + 1, "grid") - value(baseline, t + 1, "grid");
   });
   const restarts = runs.map((r) => restart(r, holdAt, endSecond));
+  const heldHz = subject.samples[demandStart - 1]?.setpointHz;
   const criteria = {
+    setpointParity:
+      typeof heldHz === "number" &&
+      Number.isFinite(heldHz) &&
+      followsSchedule(subject, endSecond, heldHz, demandStart) &&
+      followsSchedule(baseline, endSecond, heldHz) &&
+      followsSchedule(stagger, endSecond, heldHz, demandStart + receiverTau),
     workMatched,
     simultaneous,
     equalOutput: peak.packed > 0 && peak.packed === base.packed && peak.packed === delayed.packed,
@@ -144,6 +159,7 @@ export function compareDemand(subject: Run, baseline: Run, stagger: Run) {
   return {
     endSecond,
     settledAt: settled,
+    heldHz,
     holdAt,
     restarts,
     workMatched,
@@ -154,6 +170,6 @@ export function compareDemand(subject: Run, baseline: Run, stagger: Run) {
     peak,
     base,
     delayed,
-    limit: `Ticks ${demandStart + 1}–${endSecond}; assumed USD 0.12/kWh, no demand charge or shift extrapolation. Natural utilities in the baseline. Peak and stagger use the same ${pulseSeconds} s recharge and ${boostHz} Hz boost, stagger the boost by one ${receiverTau} s receiver time constant. Hold pre-boost Hz otherwise. All runs pause roughing for a ${inspectionSeconds} s first-piece check after the next good cut. Downstream drains. Compare through the full hold. Separately require joint unload for two ticks ending between seconds ${earliest} and ${demandStart + inspectionSeconds} and a new piece started and packed after restart in each run. Staggered recharge, total discharge and coolant volumes must each be within ±1% of concurrent. Report terminal pressure separately. Same-tick uplift does not replace the full-window peak test.`,
+    limit: `Ticks ${demandStart + 1}–${endSecond}; assumed USD 0.12/kWh, no demand charge or shift extrapolation. Natural compressor cycling and no drive boost in the baseline. Peak and stagger use the same ${pulseSeconds} s recharge and ${boostHz} Hz boost, stagger the boost by one ${receiverTau} s receiver time constant. Require the same measured pre-boost setpoint otherwise on all three runs. All runs pause roughing for a ${inspectionSeconds} s first-piece check after the next good cut. Downstream drains. Compare through the full hold. Separately require joint unload for two ticks ending between seconds ${earliest} and ${demandStart + inspectionSeconds} and a new piece started and packed after restart in each run. Staggered recharge, total discharge and coolant volumes must each be within ±1% of concurrent. Report terminal pressure separately. Same-tick uplift does not replace the full-window peak test.`,
   };
 }

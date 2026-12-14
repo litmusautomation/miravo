@@ -270,10 +270,38 @@ test("stagger coolant beyond recharge during the same planned machining check an
   if (!stagger) throw new Error("Missing staggered run");
   expect(checks.peak.peakKw).toBeGreaterThan(checks.base.peakKw + 10);
   expect(checks.delayed.peakKw).toBeLessThan(checks.peak.peakKw);
+  const initial = subject.samples[264]?.readings.frequency;
+  if (typeof initial !== "number") throw new Error("Missing pre-boost frequency.");
+  expect(initial).toBeCloseTo(45.42366, 5);
+  for (const [arm, start] of [
+    [subject, 265],
+    [baseline, Infinity],
+    [stagger, 310],
+  ] as const) {
+    for (const row of arm.samples.slice(265, checks.endSecond)) {
+      const expected = row.second > start && row.second <= start + 22 ? 50 : initial;
+      expect(row.readings.frequency).toBe(expected);
+      expect(row.setpointHz).toBe(expected);
+    }
+  }
   expect(checks.peak.driveKwSeconds).toBeCloseTo(441.492, 3);
-  expect(checks.base.driveKwSeconds).toBeCloseTo(444.315, 3);
-  expect(checks.failedCriteria).toEqual(["driveEnergyAboveBaseline"]);
-  expect(verified).toBe(false);
+  expect(checks.peak.driveKwSeconds).toBeGreaterThan(checks.base.driveKwSeconds);
+  expect(checks.failedCriteria).toEqual([]);
+  expect(verified).toBe(true);
+  const drift = structuredClone(baseline);
+  const last = drift.samples[checks.endSecond - 1];
+  if (!last) throw new Error("Missing last baseline sample.");
+  last.setpointHz = 46;
+  expect(check("08", subject, drift, recording, stagger)).toMatchObject({
+    verified: false,
+    failedCriteria: ["setpointParity"],
+  });
+  last.setpointHz = initial;
+  for (const row of drift.samples.slice(565, checks.endSecond)) row.readings.drivePower = 2;
+  expect(check("08", subject, drift, recording, stagger)).toMatchObject({
+    verified: false,
+    failedCriteria: ["driveEnergyAboveBaseline"],
+  });
   expect(stagger.seed).toBe(subject.seed);
   expect(baseline.seed).toBe(subject.seed);
   for (const r of [subject, stagger]) {
@@ -369,7 +397,7 @@ test("stagger coolant beyond recharge during the same planned machining check an
     expect(text).not.toContain(baseline.runId);
     expect(text).not.toContain(stagger.runId);
     expect(text).not.toMatch(
-      /trueDimension|baseline|stagger|recharge|scenario|command|intervention|seed/i,
+      /trueDimension|baseline|stagger|recharge|scenario|command|intervention|seed|setpoint/i,
     );
   }
   const partial = baseline.completions.filter((e) => Number(e.history[0]?.started) < release);
