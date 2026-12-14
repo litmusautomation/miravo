@@ -1,0 +1,32 @@
+services:
+  redpanda:
+    profiles: [streaming]
+    image: docker.redpanda.com/redpandadata/redpanda:v25.2.9@sha256:bd6c35647153a4dbc19507c8037dcca0802484c23e6e5fbb97591a62539e313a
+    entrypoint: [/bin/sh, /stream/broker.sh, start]
+    environment:
+      STREAM_PROJECT: ${COMPOSE_PROJECT_NAME}
+    volumes:
+      - stream-data:/var/lib/redpanda/data
+      - ./stream:/stream:ro
+      - type: bind
+        source: ${STREAM_KEYS:?Set STREAM_KEYS to the private password file}
+        target: /run/stream-keys
+        read_only: true
+        bind: { create_host_path: false }
+    networks:
+      operations:
+        aliases: [det01-stream]
+    cpus: 1
+    mem_limit: 1536m
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }
+    healthcheck:
+      test: [CMD, /bin/sh, /stream/broker.sh, rpk, cluster, info]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+volumes:
+  stream-data:
