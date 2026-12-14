@@ -1,0 +1,340 @@
+import { expect, test } from "bun:test";
+import { Script } from "node:vm";
+import { scripts } from "./analytics";
+
+const { analytics2 } = await Bun.file(`${import.meta.dir}/../le-setup/le-template.json`).json();
+const start = Date.UTC(2026, 11, 13, 22);
+const air = "compressor-001";
+const press = "press-op40";
+const stations = [
+  "cnc-op10",
+  "cnc-op20",
+  "robot-transfer",
+  press,
+  "conveyor-inspect",
+  "robot-pack",
+];
+const running = { run_id: "first", state_label: "running" };
+const down = { ...running, state_label: "down_unplanned" };
+const low = { header_pressure: 5.4 };
+const high = { header_pressure: 7 };
+type Fields = Record<string, unknown>;
+
+function processor(name: string) {
+  const p = analytics2.Processors.find((item: { Name: string }) => item.Name === name);
+  const script = new Script(p.Config.settings.script, { filename: name });
+  const state = new Map<string, string>();
+  return (ms: number, asset: string, measurements: Fields, extra: Fields = {}, receipt = ms) => {
+    const result: Fields = {};
+    const key = asset || "detector";
+    script.runInNewContext(
+      {
+        result,
+        Date: { now: () => start + receipt },
+        values: { [key]: { metadata: { asset }, measurements, timestamp: start + ms, ...extra } },
+        inputProcessors: () => [key],
+        variableGet: (k: string) => state.get(k),
+        variableSet: (k: string, v: string) => state.set(k, v),
+      },
+      { timeout: 100 },
+    );
+    return result;
+  };
+}
+
+test("the export installs the generated JavaScript in both processor settings and state", () => {
+  const installed = analytics2.Processors.filter(
+    (p: { FunctionName: string }) => p.FunctionName === "JavaScript processor",
+  );
+  expect(installed).toHaveLength(scripts.size);
+  for (const p of installed) {
+    const script = scripts.get(p.Name);
+    expect(script).toBeDefined();
+    expect(p.Config.settings.script).toBe(script);
+    expect(p.State.script).toBe(script);
+  }
+});
+
+test("M01 Edge replay: only measured S7 temperatures pass and an incomplete accelerometer cannot yield RMS", async () => {
+  const recording = await Bun.file(`${import.meta.dir}/../fixtures/edge-v1.json`).json();
+  const temp = processor("op40-oil-temp");
+  const vib = processor("op10-vib");
+  const readings: unknown[] = [];
+  for (const row of recording.observations) {
+    const time = Date.parse(row.observedAt) - start;
+    const m = { [row.signal]: row.value };
+    if (row.signal === "vibration_x") expect(vib(time, row.asset, m)).toEqual({});
+    if (row.signal !== "oil_temperature") continue;
+    const out = temp(time, row.asset, m, { quality: row.quality });
+    if (out.timestamp) readings.push(out.value);
+  }
+  expect(readings).toEqual([
+    35.206006226, 34.5852407984, 34.7335652811, 34.4698773118, 35.0741622413, 34.9862662516,
+  ]);
+});
+
+test("anomalies reject malformed limits, delayed duplicates and expired observations", () => {
+  const detector = processor("flag-anomaly");
+  const sample = {
+    asset: press,
+    signal: "oil_temperature",
+    value: 60.5,
+    movingAverage: 50,
+    lowerLimit: 40,
+    upperLimit: 60,
+    movingStandardDeviation: 3,
+  };
+  expect(detector(1000, "", {}, sample)).toMatchObject({
+    anomaly: 1,
+    source: "press-op40/oil_temperature",
+  });
+  expect(detector(800, "", {}, sample, 1200)).toEqual({});
+  expect(detector(2000, "", {}, { ...sample, lowerLimit: null })).toEqual({});
+  expect(detector(3000, "", {}, sample, 6500)).toEqual({});
+});
+
+test("health uses measured components only, excluding incomplete and expired assets from the minimum", () => {
+  const send = processor("health-score");
+  const pump = { vibration_radial: 7.1, bearing_temperature: 90 };
+  expect(send(0, "pump-coolant", pump)).toMatchObject({
+    health_min: 0,
+    worst_asset: "pump-coolant",
+  });
+  const healthy = { ...running, oil_temperature: 42, oil_level: 90 };
+  const next = send(10000, press, healthy);
+  expect(next).toMatchObject({ health_min: 100, worst_asset: press });
+  expect(next.health_pump_coolant).toBeUndefined();
+  expect(send(20000, press, { ...healthy, oil_level: { value: 85, quality: "bad" } })).toEqual({});
+  expect(
+    send(21000, press, { ...healthy, oil_temperature: { value: 42, timestamp: start + 15000 } }),
+  ).toEqual({});
+  expect(send(22000, press, healthy, {}, 26000)).toEqual({});
+});
+
+test("repeated twin publications cannot renew an expired pump heartbeat", () => {
+  const send = processor("health-score");
+  const m = { vibration_radial: 1, bearing_temperature: 50, elapsed_s: 2 };
+  expect(send(0, "pump-coolant", m).health_min).toBe(100);
+  for (let t = 1; t <= 10; t++) expect(send(t * 1000, "pump-coolant", m)).toEqual({});
+  expect(send(11000, "pump-coolant", { ...m, elapsed_s: 13 }).health_min).toBe(100);
+});
+
+test("trend is observed, not a calibrated lifetime; a tool swap inside a minute discards the fit", () => {
+  const send = processor("forecast");
+  const cut = (t: number, wear: number) => {
+    const v = 2 + t / 3000;
+    return send(t * 1000, "cnc-op10", {
+      ...running,
+      vibration_x: v,
+      vibration_y: v,
+      vibration_z: v,
+      tool_wear_pct: wear,
+    });
+  };
+  for (let t = 0; t < 1200; t += 2) cut(t, 40 + t / 100);
+  const trend = cut(1200, 52);
+  expect(trend.cnc_op10_vibration_trend_per_h).toBeCloseTo(1.2, 3);
+  expect(trend.cnc_op10_history_min).toBe(20);
+  expect(trend.cnc_op10_tool_hours_to_change).toBeUndefined();
+  expect(trend.cnc_op10_bearing_hours_to_limit).toBeUndefined();
+  for (let t = 1202; t < 1230; t += 2) cut(t, t < 1216 ? 52 : 0);
+  expect(cut(1230, 0)).toMatchObject({ cnc_op10_history_min: 0 });
+  expect(send(1260000, "cnc-op20", running)).toEqual({});
+});
+
+test("M01 commissioning pressure dip alone cannot establish an air incident", async () => {
+  const send = processor("correlate");
+  const captured = await Bun.file(`${import.meta.dir}/../fixtures/commissioning-v1.json`).json();
+  const readings = captured.observations.filter(
+    (row: { signal: string }) => row.signal === "header_pressure",
+  );
+  expect(Math.min(...readings.map((row: { value: number }) => row.value))).toBeLessThan(4);
+  for (const row of readings) {
+    expect(
+      send(
+        Date.parse(row.observedAt) - start,
+        row.asset,
+        { header_pressure: row.value },
+        { quality: row.quality },
+      ),
+    ).toEqual({});
+  }
+});
+
+test("pressure alone, a pre-existing stop, old pressure and a former run do not establish an incident", () => {
+  const send = processor("correlate");
+  send(0, press, running);
+  send(1000, press, down);
+  expect(send(1100, air, low)).toEqual({});
+  expect(send(2000, press, down)).toEqual({});
+  send(3000, press, running);
+  expect(send(4500, press, down)).toEqual({});
+  send(5000, air, low);
+  send(5100, press, { ...running, run_id: "new" });
+  expect(send(5400, press, { ...down, run_id: "new" })).toEqual({});
+  expect(send(5500, press, down)).toEqual({});
+});
+
+test("a low pressure observation arriving just after a coincident stop can still establish order", () => {
+  const send = processor("correlate");
+  send(0, press, running);
+  expect(send(1000, press, down)).toEqual({});
+  expect(send(1000, air, low, {}, 1400).status).toBe("open");
+});
+
+test("missing, unknown, late and cross-run station readings cannot close a physical stop", () => {
+  const send = processor("stop-tracker");
+  const open = send(0, press, down);
+  expect(open).toMatchObject({ status: "open", category: "down_unplanned" });
+  expect(send(500, press, { run_id: "first" })).toEqual({});
+  expect(send(700, press, { ...running, state_label: "warming" })).toEqual({});
+  expect(send(1000, press, running, { quality: "bad" })).toEqual({});
+  expect(send(800, press, running, {}, 1100)).toEqual({});
+  expect(send(2000, press, running)).toMatchObject({
+    status: "closed",
+    event_id: open.event_id,
+    duration_s: null,
+    reason: "unobserved:down_unplanned",
+  });
+  const second = send(3000, press, down);
+  expect(second.event_id).not.toBe(open.event_id);
+  expect(send(4000, press, { ...running, run_id: "new" })).toEqual({});
+});
+
+test("a gap while down marks the close unobserved even when the next sample is still down", () => {
+  const send = processor("stop-tracker");
+  const stop = { ...down, stop_reason: "interlock" };
+  const open = send(0, press, stop);
+  expect(send(3100, press, stop)).toEqual({});
+  expect(send(4100, press, running)).toMatchObject({
+    event_id: open.event_id,
+    status: "closed",
+    duration_s: null,
+    reason: "unobserved:interlock",
+  });
+});
+
+test("missing a heartbeat window restarts starvation debounce", () => {
+  const send = processor("stop-tracker");
+  const starved = { ...running, state_label: "starved" };
+  send(0, press, starved);
+  for (let t = 30000; t < 60000; t += 2000) expect(send(t, press, starved)).toEqual({});
+  expect(send(60000, press, starved)).toMatchObject({ status: "open", started_ms: start + 30000 });
+  expect(send(61000, press, running)).toMatchObject({ status: "closed", duration_s: 31 });
+});
+
+function sampleLine(send: ReturnType<typeof processor>, t: number, overrides: Fields = {}) {
+  let output: Fields = {};
+  for (const asset of stations) {
+    const stopped =
+      (asset === press && t >= 10 && t < 25) || (asset === "robot-transfer" && t >= 15 && t < 30);
+    const row = send(t * 1000, asset, {
+      ...(stopped ? down : running),
+      scheduled_time_s: t,
+      time_running_s: t / 2,
+      good_count: t >= 40 ? 1 : 0,
+      scrap_count: 0,
+      ideal_cycle_time: 45,
+      ...(asset === press ? overrides : {}),
+    });
+    if (row.timestamp) output = row;
+  }
+  return output;
+}
+
+test("OEE subtracts overlapping line stops once, exposes overspeed and leaves zero-output quality unknown", () => {
+  const send = processor("oee-calc");
+  for (let t = 0; t < 60; t++) sampleLine(send, t);
+  const kpi = sampleLine(send, 60);
+  expect(kpi.line_availability).toBeCloseTo(40 / 60, 4);
+  expect(kpi.line_performance).toBeCloseTo(45 / 40, 4);
+  expect(kpi.line_oee).toBeCloseTo(45 / 60, 4);
+  expect(kpi.press_op40_availability).toBeCloseTo(0.5);
+  expect(kpi.good_parts).toBe(1);
+  for (let t = 61; t < 120; t++) sampleLine(send, t, { good_count: 0 });
+  expect(sampleLine(send, 120, { good_count: 0 })).toEqual({});
+  const idle = sampleLine(send, 121, { good_count: 0 });
+  expect(idle.good_parts).toBe(0);
+  expect(idle.line_quality).toBeUndefined();
+  expect(idle.line_oee).toBeUndefined();
+});
+
+test.each([{ run_id: "other" }, { scrap_count: null }, { time_running_s: 0 }])(
+  "OEE waits for a common window after %j",
+  (override) => {
+    const send = processor("oee-calc");
+    for (let t = 0; t < 75; t++) sampleLine(send, t, t === 68 ? override : {});
+    expect(sampleLine(send, 75)).toEqual({});
+  },
+);
+function power(
+  send: ReturnType<typeof processor>,
+  t: number,
+  good: number,
+  drive: number | null,
+  skip = "",
+) {
+  const outputs: Fields[] = [];
+  for (const asset of ["vfd-001", air, "chiller-001", ...stations]) {
+    if (asset === skip) continue;
+    const row = send(t * 1000, asset, {
+      ...running,
+      power_draw: 10,
+      motor_current: 0,
+      output_power: drive,
+      good_count: good,
+    });
+    if (row.timestamp) outputs.push(row);
+  }
+  return outputs[0] ?? {};
+}
+
+test("energy integrates concurrent loads, suppresses reset and incomplete denominators and marks a missing drive", () => {
+  const send = processor("energy-calc");
+  for (let t = 0; t < 60; t++) power(send, t, 10, 12);
+  const first = power(send, 60, 12, 12);
+  expect(first.kw_plant).toBeCloseTo(72);
+  expect(first.kwh_plant).toBeCloseTo(1.2);
+  expect(first.kwh_per_good_part).toBeCloseTo(0.6);
+  for (let t = 61; t <= 80; t++)
+    expect(power(send, t, t === 61 ? 0 : 13, 12).kwh_per_good_part).toBeUndefined();
+  for (let t = 81; t <= 100; t++) expect(power(send, t, 14, 12, press).kw_plant).toBeUndefined();
+  const partial = power(send, 101, 15, null);
+  expect(partial.kw_plant).toBeCloseTo(60);
+  expect(partial.kw_vfd_001).toBeUndefined();
+  expect(partial.coverage).toBe("partial");
+  expect(partial.kwh_per_good_part).toBeUndefined();
+});
+
+test("air requires an observed stop after low pressure and fresh recovery at every affected station", () => {
+  const send = processor("correlate");
+  send(0, press, running);
+  send(0, "robot-pack", running);
+  expect(send(500, air, low)).toEqual({});
+  const open = send(1000, press, down);
+  expect(open).toMatchObject({
+    status: "open",
+    root_value: 5.4,
+    started_ms: start + 1000,
+    affected_assets: press,
+  });
+  expect(open.summary).toMatch(/suspected/i);
+  expect(send(1200, "robot-pack", down)).toEqual({});
+  send(1500, air, high);
+  send(2000, "robot-pack", running);
+  expect(send(2500, air, high)).toEqual({});
+  expect(send(3000, press, {}, { quality: "bad" })).toEqual({});
+  expect(send(6000, press, running)).toEqual({});
+  expect(send(6500, air, high)).toEqual({});
+  expect(send(7500, air, high)).toEqual({});
+  expect(send(8000, press, running)).toEqual({});
+  const closed = send(8100, "robot-pack", running);
+  expect(closed).toMatchObject({
+    event_id: open.event_id,
+    status: "closed",
+    duration_s: 7.1,
+    lost_parts: null,
+  });
+  expect(closed.affected_assets).toContain("robot-pack");
+  expect(send(8500, air, high)).toEqual({});
+});
