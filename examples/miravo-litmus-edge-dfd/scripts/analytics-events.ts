@@ -1,9 +1,12 @@
+import { conveyorTick } from "./analytics-condition";
+
 const labels = `function label(m) {
   var value = read(m.state_label);
   return ["running", "off_shift", "down_unplanned", "down_planned", "blocked", "starved", "idle"].indexOf(value) >= 0 ? value : null;
 }`;
 
 export const downtime = `${labels}
+${conveyorTick}
 var delay = { down_unplanned: 0, down_planned: 0, starved: 30000, blocked: 30000, idle: 30000 };
 function enqueue(name, s, end) {
   if (!st.pending) st.pending = [];
@@ -18,6 +21,13 @@ function enqueue(name, s, end) {
 }
 function observe(name, ts, m, gap) {
   var state = label(m), s = st.data[name];
+  if (name === "conveyor_inspect") {
+    var tick = conveyorTick(m);
+    if (!st.conveyorAt || ts - st.conveyorAt >= MAX_AGE) gap = true;
+    if (tick === "repeat" && state && !gap) return;
+    if (tick === "advanced") st.conveyorAt = ts;
+    else state = null;
+  }
   if (gap || !state) {
     if (s && s.open) s.gap = true;
     else { delete st.data[name]; s = null; }

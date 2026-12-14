@@ -89,16 +89,22 @@ function publish() {
 }
 `;
 
-export const oee = `${frames(5)}
+export const oee = `${frames(6)}
+${conveyorClock}
 function observe(name, ts, m, gap) {
   var prev = st.data[name];
+  var tick = name === "conveyor_inspect" ? conveyorTick(m) : "advanced";
   var a = { t: ts, planned: num(m.scheduled_time_s), run: num(m.time_running_s),
     good: num(m.good_count), scrap: num(m.scrap_count), ideal: num(m.ideal_cycle_time), state: read(m.state_label) };
   if (!(a.planned >= 0 && a.run >= 0 && a.good >= 0 && a.scrap >= 0 && a.ideal > 0) ||
       ["running", "off_shift", "down_unplanned", "down_planned", "blocked", "starved", "idle"].indexOf(a.state) < 0) {
     delete st.data[name]; restart(); return;
   }
-  if (gap || (prev && (a.planned < prev.planned || a.run < prev.run || a.good < prev.good ||
+  if (tick === "repeat") {
+    if (prev && ts - prev.t >= MAX_AGE) { delete st.data[name]; restart(); }
+    return;
+  }
+  if (gap || tick === "reset" || (prev && (ts - prev.t >= MAX_AGE || a.planned < prev.planned || a.run < prev.run || a.good < prev.good ||
       a.scrap < prev.scrap || a.ideal !== prev.ideal))) {
     restart(); prev = null;
   }
@@ -166,7 +172,7 @@ function publish() {
     counters[id] = trace[0];
   }
   var loss = lossThrough(end, spans);
-  st.previous = { version: 5, end: end, loss: loss, uncertain: uncertain };
+  st.previous = { version: 6, end: end, loss: loss, uncertain: uncertain };
   var first = baseline({ t: st.now, stations: counters, loss: loss, end: end, uncertain: uncertain });
   if (first.uncertain !== uncertain) {
     var i = 1;
