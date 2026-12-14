@@ -2,9 +2,14 @@ import type { StationReading } from "./feed";
 import { ease } from "./math";
 
 export const GAP = 9.5;
-const PUSH_X = 162;
+export const PUSH_X = 162;
+export const EYE_AT = 129;
 export const PITCH = 6;
 export const TEST_STOP = 176.8;
+
+export function rejectOffset(push: number) {
+  return Math.min(1, Math.max(0, (push - 0.3) / 0.7) * 1.6) * 24;
+}
 
 export interface BeltItem {
   x: number;

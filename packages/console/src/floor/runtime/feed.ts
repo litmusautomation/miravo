@@ -11,6 +11,7 @@ export interface BufferReading {
 }
 
 export interface FloorFeed {
+  value(assetId: string, member: string): number | string | boolean | undefined;
   num(assetId: string, member: string, fallback?: number): number;
   param(assetId: string, name: string, fallback?: number): number;
   text(assetId: string, member: string): string | undefined;

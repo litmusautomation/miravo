@@ -1,17 +1,21 @@
 import { expect, test } from "bun:test";
 import { MiravoTemplateSchema } from "@miravo/shared";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { resolveDetroit } from "../src/floor/layouts/acme-detroit/assets";
 import { detroitStatus, serviceSpeed } from "../src/floor/layouts/acme-detroit/composition";
-import { armPose, cycle } from "../src/floor/layouts/acme-detroit/motion";
+import { armPose, createOutput, cycle } from "../src/floor/layouts/acme-detroit/motion";
 import { pack, transfer } from "../src/floor/layouts/acme-detroit/scene";
 import { detroitKpis } from "../src/floor/layouts/acme-detroit/status";
 import { floorHref, hasFloor, loadFloor } from "../src/floor/layouts/registry";
 import { FloorKitProvider } from "../src/floor/machines/markup";
-import { buildToteSlots, slotTip } from "../src/floor/runtime/packing";
+import { createBelt, EYE_AT, PUSH_X, TEST_STOP } from "../src/floor/runtime/belts";
+import { buildToteSlots, createPackingState, slotTip } from "../src/floor/runtime/packing";
+import { useFloorFeed } from "../src/floor/use-floor-feed";
 import { summarizeTemplateLive } from "../src/lib/template-live";
-import { FakeFeed } from "./floor-fakes";
+import { useEngineStore } from "../src/stores/engine-store";
+import { BELTS, FakeFeed } from "./floor-fakes";
 
 const file = Bun.file(
   `${import.meta.dir}/../../../examples/miravo-litmus-edge-dfd/miravo/acme-detroit/acme-detroit.miravo.yaml`,
@@ -153,7 +157,32 @@ test("Detroit navigation keeps asset links until the owned live line matches", (
     eligible({ ...line, stations: [...stations.slice(0, 2).reverse(), ...stations.slice(2)] }),
   ).toBe(false);
   expect(eligible({ ...line, buffers: line.buffers.slice(1) })).toBe(false);
+  for (const tray of line.buffers) {
+    const buffers = line.buffers.map((b) => (b === tray ? { ...b, capacity: b.capacity + 1 } : b));
+    expect(eligible({ ...line, buffers })).toBe(false);
+  }
   expect(eligible({ ...line, line: "other" })).toBe(false);
+});
+
+function FloorResolution() {
+  const { line: current } = useFloorFeed(template);
+  return resolveDetroit({ ...input, line: current }).status;
+}
+
+test("a cold floor resolves the live Detroit line before the first state poll", () => {
+  const client = new QueryClient();
+  const lines = useEngineStore.getInitialState().lines;
+  lines.push(line);
+  try {
+    expect(
+      renderToStaticMarkup(
+        createElement(QueryClientProvider, { client }, createElement(FloorResolution)),
+      ),
+    ).toBe("ready");
+  } finally {
+    lines.pop();
+    client.clear();
+  }
 });
 
 test("a user namesake cannot redirect unrelated assets, swap CNCs or misbind the pump", () => {
@@ -237,6 +266,29 @@ test("Detroit Live keeps standby, quality warnings and missing readings distinct
   ]);
 });
 
+test("Detroit shows automatic starts, isolation and missing readings in the inspector and KPIs", () => {
+  const feed = new FakeFeed();
+  const status = () => detroitStatus(feed, ids, ids.generator);
+  feed.members.set(`${ids.generator}/running`, 0);
+  feed.members.set(`${ids.generator}/available`, 1);
+  feed.members.set(`${ids.generator}/run_command`, 0);
+  feed.members.set(`${ids.generator}/start_request`, 1);
+  expect(status()).toEqual(["starting", "a"]);
+  expect(detroitKpis([status()])).toContainEqual({ label: "Waiting", value: "1" });
+  feed.members.set(`${ids.generator}/run_command`, 1);
+  feed.members.set(`${ids.generator}/start_request`, 0);
+  expect(status()).toEqual(["standby", ""]);
+  feed.members.set(`${ids.generator}/available`, 0);
+  expect(status()).toEqual(["stopped", ""]);
+  feed.members.set(`${ids.generator}/available`, 1);
+  feed.members.delete(`${ids.generator}/start_request`);
+  feed.texts.set(`${ids.generator}/start_request`, "");
+  expect(status()).toEqual(["unknown", ""]);
+  feed.texts.clear();
+  feed.members.delete(`${ids.generator}/available`);
+  expect(status()).toEqual(["unknown", ""]);
+});
+
 test("the inspector distinguishes standby, live power, quality warnings and trips", () => {
   const feed = new FakeFeed();
   feed.members.set(`${ids.generator}/available`, 1);
@@ -283,6 +335,59 @@ test("Detroit Plant separates waiting, down, and standby machines from running e
   feed.members.set(`${ids.pump}/run_command`, 1);
   expect(detroitStatus(feed, ids, ids.pump)).toEqual(["unknown", ""]);
   expect(counts()).toContainEqual({ label: "Unknown", value: "1" });
+});
+
+function outputCell() {
+  const geom = BELTS.find((b) => b.id === "test");
+  if (!geom) throw new Error("Missing inspection belt.");
+  const belt = createBelt(geom, { test: ids.inspect });
+  const feed = new FakeFeed();
+  const tote = createPackingState(36);
+  const output = createOutput(feed, ids, tote);
+  return { belt, feed, tote, draw: (dt: number) => output(belt, dt, false) };
+}
+
+test("a recheck holds the serial at the gauge until a confirmed reject reaches the bin", () => {
+  const { belt, feed, tote, draw } = outputCell();
+  feed.set(ids.inspect, { scrap: 2 });
+  feed.texts.set(`${ids.inspect}/serial_id`, "A");
+  feed.members.set(`${ids.inspect}/cycle_progress`, 0.95);
+  expect(draw(0.1)).toBe(2);
+  expect(belt.items[0]?.x).toBe(EYE_AT);
+  feed.members.set(`${ids.inspect}/cycle_progress`, 0.03);
+  draw(0.1);
+  expect(belt.items[0]?.x).toBe(EYE_AT);
+  feed.texts.set(`${ids.inspect}/serial_id`, "B");
+  feed.set(ids.inspect, { scrap: 3 });
+  expect(draw(0.6)).toBe(2);
+  expect(belt.items[0]?.x).toBe(PUSH_X);
+  expect(belt.items[0]?.push).toBeGreaterThan(0);
+  expect(belt.items[1]?.x).toBeLessThan(EYE_AT);
+  expect(tote.pusher.ext).toBeGreaterThan(0);
+  draw(0);
+  expect(belt.items[0]?.x).toBe(PUSH_X);
+  expect(draw(0.6)).toBe(3);
+  expect(tote.pusher.ext).toBe(0);
+  expect(belt.items).toHaveLength(1);
+  feed.set(ids.inspect, { state: "starved", good: 1 });
+  draw(0.9);
+  expect(belt.items[0]?.x).toBeGreaterThan(PUSH_X);
+  expect(belt.items[0]?.x).toBeLessThan(TEST_STOP);
+  expect(belt.items[0]?.push).toBe(0);
+});
+
+test("the tote ignores unconfirmed releases and packing scrap, including skipped phases", () => {
+  const { feed, tote, draw } = outputCell();
+  feed.set(ids.pack, { good: 4 });
+  feed.members.set(`${ids.pack}/cycle_progress`, 0.9);
+  draw(0.1);
+  expect(tote.count).toBe(4);
+  feed.set(ids.pack, { state: "starved", scrap: 1 });
+  draw(0.1);
+  expect(tote.count).toBe(4);
+  feed.set(ids.pack, { good: 5 });
+  draw(0.1);
+  expect(tote.count).toBe(5);
 });
 
 test("both arms follow their own station, freeze with the engine and stop when starved", () => {

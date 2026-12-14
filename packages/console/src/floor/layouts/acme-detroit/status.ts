@@ -2,6 +2,12 @@ import { type AssetStatus, stationStatus } from "../../runtime/status";
 
 const UNKNOWN: AssetStatus = ["unknown", ""];
 
+function flag(value: string | number | boolean | undefined) {
+  if (value === true || value === 1) return true;
+  if (value === false || value === 0) return false;
+  return undefined;
+}
+
 export function equipmentStatus(input: {
   readonly station: string | undefined;
   readonly faults: readonly string[];
@@ -13,15 +19,15 @@ export function equipmentStatus(input: {
   if (station) return stationStatus(station, faults, quality);
   if (faults.length) return ["fault", "r"];
   if (generator) {
-    const running = Number(member("running"));
-    if (running === 1) return ["running", "g"];
-    if (running !== 0) return UNKNOWN;
-    const command = Number(member("run_command"));
-    if (command === 1) return ["starting", "a"];
-    if (command !== 0) return UNKNOWN;
-    const available = Number(member("available"));
-    if (available === 1) return ["standby", ""];
-    return available === 0 ? ["stopped", ""] : UNKNOWN;
+    const running = flag(member("running"));
+    if (running) return ["running", "g"];
+    if (running === undefined) return UNKNOWN;
+    const available = flag(member("available"));
+    if (available === undefined) return UNKNOWN;
+    if (!available) return ["stopped", ""];
+    const request = flag(member("start_request") ?? member("run_command"));
+    if (request === undefined) return UNKNOWN;
+    return request ? ["starting", "a"] : ["standby", ""];
   }
   switch (member("availability_state")) {
     case "running":

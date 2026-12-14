@@ -12,7 +12,7 @@ import { AssetMarkup, Markup } from "../../machines/markup";
 import { Placed } from "../../machines/placed";
 import { RobotArm, RobotBase } from "../../machines/robot-cell";
 import { Bollards, FirePoint, PalletBay, useRobotZone } from "../../machines/shop-props";
-import type { DetroitIds } from "./assets";
+import { type DetroitIds, trayCapacities } from "./assets";
 import { ground, lineDeck, pack, pipes, pumpAt, pumpScale, transfer } from "./scene";
 
 const spindle = { x: -304, y: -22, w: 74, d: 70, r: 3 };
@@ -86,7 +86,7 @@ export function DetroitScene({ ids }: { readonly ids: DetroitIds }) {
         <CncSpindle id={ids.rough} plan={spindle} intro={6} />
         <CncPendant id={ids.rough} intro={6} />
       </Placed>
-      <BufferTray name="b0" at={[-231, -24]} capacity={10} intro={7} />
+      <BufferTray name="b0" at={[-231, -24]} capacity={trayCapacities[0]} intro={7} />
       <Placed to={[118, 0, 0]}>
         <CncSpindle id={ids.finish} plan={spindle} intro={8} />
         <Placed to={[-74, 22, 0]}>
@@ -94,12 +94,12 @@ export function DetroitScene({ ids }: { readonly ids: DetroitIds }) {
         </Placed>
       </Placed>
       <RobotBase id={ids.transfer} base={transfer.base} intro={9} />
-      <BufferTray name="b1" at={[-109, 25]} capacity={10} intro={9} />
+      <BufferTray name="b1" at={[-109, 25]} capacity={trayCapacities[1]} intro={9} />
       <FeedConveyor intro={10} />
       <RobotArm id={ids.transfer} robot={transfer.id} intro={9} />
-      <BufferTray name="b2" at={[-60, -30]} capacity={5} intro={10} />
+      <BufferTray name="b2" at={[-60, -30]} capacity={trayCapacities[2]} intro={10} />
       <HydraulicPress id={ids.press} plan={{ x: -30, y: -12, w: 60, d: 54, r: 3 }} intro={11} />
-      <BufferTray name="b3" at={[40, 39]} capacity={5} intro={12} />
+      <BufferTray name="b3" at={[40, 39]} capacity={trayCapacities[3]} intro={12} />
       <RobotBase id={ids.pack} base={pack.base} intro={14} />
       <InspectionConveyor
         id={ids.inspect}
@@ -107,7 +107,7 @@ export function DetroitScene({ ids }: { readonly ids: DetroitIds }) {
         plan={{ x: 84, y: 1, w: 100, d: 30, r: 3 }}
         intro={13}
       />
-      <BufferTray name="b4" at={[180, 38]} capacity={5} intro={13} />
+      <BufferTray name="b4" at={[180, 38]} capacity={trayCapacities[4]} intro={13} />
     </>
   );
 }
