@@ -158,6 +158,15 @@ function publish() {
   var loss = lossThrough(end, spans);
   st.previous = { version: 5, end: end, loss: loss, uncertain: uncertain };
   var first = baseline({ t: st.now, stations: counters, loss: loss, end: end, uncertain: uncertain });
+  if (first.uncertain !== uncertain) {
+    var i = 1;
+    while (i < st.samples.length && st.samples[i].uncertain !== uncertain) i++;
+    var clean = st.samples[i];
+    if (clean && st.now - clean.t >= 60000 && end > clean.end) {
+      st.samples.splice(0, i);
+      first = clean;
+    }
+  }
   var elapsed = st.now - first.t, planned = end - first.end;
   if (elapsed < 60000 || planned <= 0 || st.now - (st.lastEmit || 0) < 15000) return;
   var scrap = 0, run = first.uncertain === uncertain ? planned - (loss - first.loss) : null;

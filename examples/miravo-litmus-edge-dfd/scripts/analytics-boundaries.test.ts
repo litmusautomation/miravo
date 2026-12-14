@@ -79,6 +79,44 @@ test.each(["observed", "hidden", "reset"])(
   },
 );
 
+test("a late conveyor counter leaves a gap, then OEE uses only the next complete window", () => {
+  const send = processor("oee-calc");
+  const rows = new Map<number, Fields>();
+  for (let t = 0; t <= 195; t++) {
+    for (const [i, asset] of stations.entries()) {
+      const belt = asset === "conveyor-inspect";
+      const stopped = (belt && t === 62) || (asset === press && t >= 140 && t < 143);
+      const loss = asset === press ? Math.max(0, Math.min(t - 140, 3)) : belt && t >= 63 ? 0.5 : 0;
+      const row = send(t * 1000 + i * 157, asset, {
+        ...(stopped ? down : running),
+        scheduled_time_s: t,
+        time_running_s: t - loss,
+        time_down_unplanned_s: belt && t === 63 ? 0 : loss,
+        good_count: Number(t >= 45) + Number(t >= 90) + Number(t >= 135),
+        scrap_count: 0,
+        ideal_cycle_time: 45,
+      });
+      if (row.timestamp) rows.set(t, row);
+    }
+  }
+  expect(rows.get(60)?.line_availability).toBeCloseTo(1);
+  for (let t = 75; t < 180; t += 15) {
+    expect(rows.get(t)?.line_quality).toBeCloseTo(1);
+    expect(rows.get(t)?.line_availability).toBeUndefined();
+    expect(rows.get(t)?.line_performance).toBeUndefined();
+    expect(rows.get(t)?.line_oee).toBeUndefined();
+  }
+  for (const t of [180, 195]) {
+    const row = rows.get(t);
+    const planned = t - 120;
+    expect(row?.line_availability).toBeCloseTo((planned - 3) / planned, 4);
+    expect(row?.window_min).toBeCloseTo(t === 180 ? 1 : 1.3);
+    expect(row?.good_parts).toBe(1);
+    expect(row?.line_performance).toBeCloseTo(45 / (planned - 3), 4);
+    expect(row?.line_oee).toBeCloseTo(45 / planned, 4);
+  }
+});
+
 test.each([0, 0.5])(
   "OEE clips overlapping counter-timed transitions at a cutoff lagging by %f s",
   (lag) => {
