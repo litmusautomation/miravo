@@ -54,6 +54,8 @@ Every member value passes through three stages:
 
 Rates: faults, `state-machine` transitions and `impulse` use `rate_per_hour`, converted per step as `p = 1 - exp(-rate * step_s / 3600)`. Fault timers (`duration_s`, `onset_s`, `recovery_s`), the 60 s lifecycle ramp and impulse decay are seconds. Random-walk increments scale with `sqrt(dt)`. White noise and observation artifact probabilities stay per evaluation (sampling artifacts, not fault rates). Nyquist checks use the substep.
 
+Quarantine excludes the whole asset from input ports and flow controls. Ports use their configured default if no source remains. A missing feeder stops production and an unreadable hold alarm counts as active. Unquarantining resumes evaluation. The flow can use the first clean substep, and ports see it on the following substep. Static settings and overrides survive.
+
 Per substep:
 
 1. Resolve cross-asset input ports for all assets from the previous completed substep (see Input ports).
