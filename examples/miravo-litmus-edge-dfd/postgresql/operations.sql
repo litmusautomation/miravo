@@ -150,7 +150,7 @@ RETURNS TABLE (
     run_id text, site text, event_id text, status text, area text, line text, station text,
     category text, reason text, started_at timestamptz, ended_at timestamptz,
     clipped_start timestamptz, clipped_end timestamptz, duration_s double precision, uncertainty text
-) LANGUAGE sql STABLE STRICT SECURITY DEFINER SET search_path = pg_catalog AS $$
+) LANGUAGE sql STABLE STRICT SECURITY DEFINER SET search_path = pg_catalog SET jit = off AS $$
     SELECT p_run, w.site, w.event_id, w.status, d.area, d.line, d.station, d.category, d.reason,
            w.started_at, w.ended_at, w.clipped_start, w.clipped_end,
            extract(epoch FROM w.clipped_end - w.clipped_start)::double precision, w.uncertainty
@@ -164,7 +164,7 @@ RETURNS TABLE (
     run_id text, site text, event_id text, status text, root_asset text, root_signal text,
     root_value double precision, affected_assets text, summary text, started_at timestamptz,
     ended_at timestamptz, duration_s double precision, estimated_lost_parts integer, uncertainty text
-) LANGUAGE sql STABLE STRICT SECURITY DEFINER SET search_path = pg_catalog AS $$
+) LANGUAGE sql STABLE STRICT SECURITY DEFINER SET search_path = pg_catalog SET jit = off AS $$
     SELECT p_run, w.site, w.event_id, w.status, c.root_asset, c.root_signal, c.root_value,
            c.affected_assets, c.summary, w.started_at, w.ended_at,
            extract(epoch FROM w.clipped_end - w.clipped_start)::double precision,

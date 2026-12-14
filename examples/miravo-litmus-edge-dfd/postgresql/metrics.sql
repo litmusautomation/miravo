@@ -111,12 +111,13 @@ $$;
 
 CREATE INDEX IF NOT EXISTS business_receipts_time ON public.business_receipts(occurred_at);
 
+-- PostgreSQL 16 spent more time compiling than executing the one-hour dashboard query.
 CREATE OR REPLACE FUNCTION public.ops_period(p_run text, p_from timestamptz, p_to timestamptz, p_shift text)
 RETURNS TABLE (planned_s numeric, target_parts numeric, started numeric, good numeric, scrap numeric,
                downtime_s numeric, availability numeric, performance numeric, quality numeric, oee numeric,
                kwh numeric, peak_kw numeric, energy_cost_usd numeric, usd_per_good numeric,
                energy_coverage text, last_seen timestamptz, state text)
-LANGUAGE sql STABLE STRICT SECURITY DEFINER SET search_path = pg_catalog AS $$
+LANGUAGE sql STABLE STRICT SECURITY DEFINER SET search_path = pg_catalog SET jit = off AS $$
     WITH shifts AS (
         SELECT * FROM public.ops_windows(p_run, p_from, p_to, p_shift)
     ), selection AS (
@@ -320,7 +321,7 @@ $$;
 
 CREATE OR REPLACE FUNCTION public.ops_loss_estimate(p_run text, p_from timestamptz, p_to timestamptz, p_shift text)
 RETURNS TABLE (estimate numeric, low numeric, high numeric, matched_windows integer, basis text)
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog SET jit = off AS $$
     WITH cutoff AS (
         SELECT least(p_to, ended_at, statement_timestamp()) AS hi FROM public.ops_runs
         WHERE run_id = p_run AND p_from < p_to
