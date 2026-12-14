@@ -51,7 +51,7 @@ flowchart LR
 
 ## Detroit presenter
 
-The Detroit floor exposes the presenter at `/floor/acme-detroit#presenter` when the authenticated simulator enables it. The console queries the current session and submits actions to `/api/detroit/presenter`. The server owns deadlines, cancellation and simulated repair approval. See the [walkthrough](../../examples/miravo-litmus-edge-dfd/README.md#present-the-line-in-five-minutes).
+The Detroit floor exposes the presenter at `/floor/acme-detroit#presenter` when the authenticated simulator enables it. The console queries the current session and submits actions to `/api/detroit/presenter`. The server owns deadlines, cancellation and simulated repair approval. Changing speed away from 1× interrupts the drill, even briefly. Recovery requires a fresh good pack that passed the affected stations after utility recovery. See the [walkthrough](../../examples/miravo-litmus-edge-dfd/README.md#present-the-line-in-five-minutes).
 
 ## Couplings
 

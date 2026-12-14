@@ -59,7 +59,7 @@ Shutdown invariants:
 
 ### Detroit presenter
 
-Set `MIRAVO_DETROIT_PRESENTER=true` with the serial journal and a single running Detroit template at 1×. The authenticated admin API serves presenter state and actions at `/api/detroit/presenter`. The CLI advances the session independently of browser connections and closes it on shutdown. The audit database lives beside the journal directory in the example. Anonymous mode disables the presenter.
+Set `MIRAVO_DETROIT_PRESENTER=true` with the serial journal and a single running Detroit template at 1×. The authenticated admin API serves presenter state and actions at `/api/detroit/presenter`. The CLI advances the session independently of browser connections and closes it on shutdown. The audit database lives beside the journal directory in the example. Anonymous mode disables the presenter. Only the initiating admin login can control the drill. HTTP Basic access to the presenter is read-only. Keep the serial journal and presenter audit database at distinct paths. If audit storage is unavailable at startup, the factory can run with presenter controls disabled.
 
 ### Detroit order handoff
 
