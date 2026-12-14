@@ -195,16 +195,24 @@ test("missing discharge leaves the comparison unverified and preserves both reco
   );
 }, 15000);
 
-test("stagger the same coolant boost beyond recharge and meter through unload, not just the commands", async () => {
-  const { subject, baseline, stagger, checks, recording } = await rehearse("08", "20261008");
+test("stagger coolant beyond recharge during the same planned machining check and restart", async () => {
+  const { verified, subject, baseline, stagger, checks, recording } = await rehearse(
+    "08",
+    "20261008",
+  );
   if (!stagger) throw new Error("Missing staggered run");
-  expect(baseline.steps).toEqual([]);
+  expect(checks.peak.peakKw).toBeGreaterThan(checks.base.peakKw + 10);
+  expect(checks.delayed.peakKw).toBeLessThan(checks.peak.peakKw);
+  expect(verified).toBe(true);
   expect(stagger.seed).toBe(subject.seed);
   expect(baseline.seed).toBe(subject.seed);
   for (const r of [subject, stagger]) {
     const recharge = r.steps.filter((s) => s.action.includes("load_pressure"));
     expect(recharge.map((s) => s.second)).toEqual([265, 287]);
-    const pulse = r.samples.filter((s) => s.readings.frequency === 55);
+    const pulse = r.samples.filter((s) => s.readings.frequency === 50);
+    expect(
+      Math.max(...r.samples.slice(265).map((s) => Number(s.readings.drivePower))),
+    ).toBeLessThanOrEqual(3);
     expect(pulse).toHaveLength(22);
     expect(pulse.filter((s) => Number(s.readings.airFlow) > 0)).toHaveLength(
       r === subject ? 22 : 0,
@@ -212,8 +220,27 @@ test("stagger the same coolant boost beyond recharge and meter through unload, n
     if (r === stagger) expect(pulse[0]?.second).toBeGreaterThan(checks.delayed.unloaded);
   }
   const samples = stagger.samples.slice(265, checks.endSecond);
-  expect(samples.length).toBeGreaterThanOrEqual(135);
-  for (const r of [subject, baseline, stagger]) {
+  expect(samples.length).toBeGreaterThanOrEqual(225);
+  for (const [r, summary] of [
+    [subject, checks.peak],
+    [baseline, checks.base],
+    [stagger, checks.delayed],
+  ] as const) {
+    const window = r.samples.slice(265, checks.endSecond);
+    expect(summary.peakKw).toBe(Math.max(...window.map((s) => Number(s.readings.grid))));
+    const hold = window.find((s) => s.readings.state === "down_planned");
+    if (!hold) throw new Error("Missing planned machining check");
+    expect(hold.readings.cut).toBe(Number(r.samples[264]?.readings.cut) + 1);
+    expect(hold.second).toBeGreaterThan(checks.peak.peakAt);
+    expect(hold.second).toBe(checks.holdAt);
+    expect(
+      r.samples
+        .slice(hold.second - 1, hold.second - 1 + 300)
+        .every((s) => s.readings.state === "down_planned" && s.readings.cut === hold.readings.cut),
+    ).toBe(true);
+    expect(r.samples.at(-1)?.readings.cut).toBeGreaterThan(Number(hold.readings.cut));
+    expect(summary.packed).toBeGreaterThan(0);
+    expect(summary.packed).toBe(checks.peak.packed);
     expect(
       r.samples.slice(checks.endSecond - 2, checks.endSecond).map((s) => s.readings.airFlow),
     ).toEqual([0, 0]);
@@ -222,9 +249,7 @@ test("stagger the same coolant boost beyond recharge and meter through unload, n
     samples.reduce((sum, s) => sum + Number(s.readings.grid), 0) / 3600,
     9,
   );
-  expect(checks.delayed.peakKw).toBe(Math.max(...samples.map((s) => Number(s.readings.grid))));
   expect(checks.delayed.rechargeFt3).toBeGreaterThan(0);
-  expect(checks.peak.packed).toBe(checks.delayed.packed);
   expect(checks.delayed.deliveredFt3).toBeGreaterThanOrEqual(0.99 * checks.peak.deliveredFt3);
   expect(checks.delayed.finalBar).toBeGreaterThanOrEqual(checks.peak.finalBar - 0.05);
   expect(checks.delayed.coolantM3).toBeGreaterThanOrEqual(0.99 * checks.peak.coolantM3);
@@ -233,8 +258,16 @@ test("stagger the same coolant boost beyond recharge and meter through unload, n
   expect(checks.peak.rechargeDriveKw).toBeGreaterThan(checks.base.rechargeDriveKw);
   expect(checks.simultaneous).toBe(true);
   expect(checks.boostGridDeltaKw).toBeGreaterThan(10);
-  expect(checks.peak.peakKw - checks.base.peakKw).toBeLessThan(10);
-  expect(checks.verified).toBe(false);
+  const release = checks.holdAt + 300 - 1;
+  const partial = baseline.completions.filter((e) => Number(e.history[0]?.started) < release);
+  expect(
+    partial.some(
+      (e) => e.station === "robot-pack" && Number(e.history.at(-1)?.handedOff) > release,
+    ),
+  ).toBe(true);
+  expect(
+    check("08", subject, { ...baseline, completions: partial }, recording, stagger),
+  ).toMatchObject({ verified: false });
   stagger.samples.length = checks.endSecond - 1;
   expect(() => check("08", subject, baseline, recording, stagger)).toThrow(MissingMeasurement);
 }, 15000);

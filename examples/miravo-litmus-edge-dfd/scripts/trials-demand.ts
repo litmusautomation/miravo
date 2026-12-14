@@ -1,7 +1,15 @@
-import { boostHz, demandStart, pulseSeconds, type Run, receiverTau, value } from "./trials-run.ts";
+import {
+  boostHz,
+  demandStart,
+  inspectionSeconds,
+  pulseSeconds,
+  type Run,
+  receiverTau,
+  value,
+} from "./trials-run.ts";
 
-const earliest = demandStart + 3 * receiverTau;
-const deadline = demandStart + 5 * receiverTau;
+const earliest = demandStart + 5 * receiverTau;
+const deadline = demandStart + inspectionSeconds;
 
 function settled(r: Run, end: number) {
   return [end - 1, end].every((t) => r.samples[t - 1]?.readings.airFlow === 0);
@@ -11,6 +19,29 @@ export function demandEnd(subject: Run, baseline: Run, stagger: Run) {
     if ([subject, baseline, stagger].every((run) => settled(run, t))) return t;
   }
   return deadline;
+}
+
+function restart(r: Run, holdAt: number, end: number) {
+  const release = holdAt + inspectionSeconds - 1;
+  const hold = r.samples.slice(holdAt - 1, release);
+  const cut = value(r, demandStart, "cut") + 1;
+  if (
+    hold.length !== inspectionSeconds ||
+    !hold.every((s) => s.readings.state === "down_planned" && s.readings.cut === cut)
+  )
+    return null;
+  const pack = r.completions.find(
+    (e) =>
+      e.station === "robot-pack" &&
+      e.disposition === "good" &&
+      e.history[0]?.station === "cnc-op10" &&
+      e.history[0].started >= release,
+  );
+  const packedAt = pack?.history.at(-1)?.handedOff;
+  if (!pack || !packedAt || packedAt <= release) return null;
+  const t = Math.ceil(packedAt);
+  if (value(r, t, "cut") <= cut || value(r, t, "packed") <= value(r, end, "packed")) return null;
+  return { mode: r.mode, release, serial: pack.serialSeq, packedAt };
 }
 
 function demand(r: Run, end: number) {
@@ -29,6 +60,7 @@ function demand(r: Run, end: number) {
   const kwh = total(kw) / 3600;
   return {
     peakKw,
+    maxDriveKw: Math.max(...power),
     peakAt: demandStart + 1 + kw.indexOf(peakKw),
     kwh,
     usd: kwh * 0.12,
@@ -80,12 +112,16 @@ export function compareDemand(subject: Run, baseline: Run, stagger: Run) {
     const t = demandStart + 1 + i;
     return value(subject, t + 1, "grid") - value(baseline, t + 1, "grid");
   });
-  const packed = value(subject, endSecond, "packed");
-  const resumed = subject.samples.some(
-    (s) => s.second > endSecond && Number(s.readings.packed) > packed,
-  );
+  const holdAt = subject.samples.find(
+    (s) => s.second > demandStart && s.readings.state === "down_planned",
+  )?.second;
+  const restarts = holdAt
+    ? [subject, baseline, stagger].map((r) => restart(r, holdAt, endSecond))
+    : [];
   return {
     endSecond,
+    holdAt,
+    restarts,
     workMatched,
     simultaneous,
     boostGridDeltaKw: Math.max(...coincidentGrid),
@@ -101,10 +137,14 @@ export function compareDemand(subject: Run, baseline: Run, stagger: Run) {
       peak.peakAt <= demandStart + pulseSeconds + 1 &&
       peak.airAmpSeconds > base.airAmpSeconds &&
       peak.driveKwSeconds > base.driveKwSeconds &&
-      resumed,
+      [peak, delayed].every((x) => x.maxDriveKw <= 3) &&
+      holdAt !== undefined &&
+      peak.peakAt < holdAt &&
+      holdAt <= endSecond &&
+      restarts.every(Boolean),
     peak,
     base,
     delayed,
-    limit: `Ticks ${demandStart + 1}–${endSecond}; assumed USD 0.12/kWh, no demand charge or shift extrapolation. Same ${pulseSeconds} s recharge and ${boostHz} Hz boost, stagger the boost by one ${receiverTau} s receiver time constant. Hold pre-boost Hz otherwise. Compare after three constants through joint unload plus one grid tick, cap five. Require 99% of commanded air and coolant volume, and either 99% total discharge or final pressure within 0.05 bar or higher. Same-tick uplift does not replace the full-window peak test.`,
+    limit: `Ticks ${demandStart + 1}–${endSecond}; assumed USD 0.12/kWh, no demand charge or shift extrapolation. Natural utilities in the baseline. Peak and stagger use the same ${pulseSeconds} s recharge and ${boostHz} Hz boost, stagger the boost by one ${receiverTau} s receiver time constant. Hold pre-boost Hz otherwise. All runs pause roughing for a ${inspectionSeconds} s first-piece check after the next good cut. Downstream drains. Compare after five constants through joint unload plus one grid tick, cap ${inspectionSeconds} s. Verify a new piece started and packed after restart separately. Require 99% of commanded air and coolant volume, and either 99% total discharge or final pressure within 0.05 bar or higher. Same-tick uplift does not replace the full-window peak test.`,
   };
 }

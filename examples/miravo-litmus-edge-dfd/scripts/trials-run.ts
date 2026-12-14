@@ -20,7 +20,8 @@ export type Case = (typeof cases)[number];
 export const demandStart = 265;
 export const pulseSeconds = 22;
 export const receiverTau = 45;
-export const boostHz = 55;
+export const boostHz = 50;
+export const inspectionSeconds = 300;
 type Mode =
   | "control"
   | "air"
@@ -30,6 +31,7 @@ type Mode =
   | "early"
   | "cooling"
   | "peak"
+  | "drain"
   | "stagger"
   | "grid"
   | "repair";
@@ -139,6 +141,7 @@ export async function run(seed: number, mode: Mode, seconds: number) {
   const long = mode === "scheduled" || mode === "early";
   const initialPressure = runtime.getAsset(air)?.parameters["load_pressure"];
   let previous: Value = null;
+  let resumeAt: number | undefined;
   for (let t = 0; t < seconds; t++) {
     if (t === 250) {
       switch (mode) {
@@ -164,6 +167,7 @@ export async function run(seed: number, mode: Mode, seconds: number) {
         case "early":
         case "scheduled":
         case "peak":
+        case "drain":
         case "stagger":
           break;
         default: {
@@ -178,6 +182,20 @@ export async function run(seed: number, mode: Mode, seconds: number) {
       if (!runtime.clearFault(drive, "overcurrent"))
         throw new Error("Check drive trip duration before clearing.");
       record("clear drive overcurrent");
+    }
+    if (mode === "peak" || mode === "drain" || mode === "stagger") {
+      const before = samples[demandStart - 1]?.readings.cut;
+      const cut = samples.at(-1)?.readings.cut;
+      if (
+        resumeAt === undefined &&
+        typeof before === "number" &&
+        typeof cut === "number" &&
+        cut > before
+      ) {
+        set(source, "run_command", false);
+        resumeAt = t + inspectionSeconds;
+      }
+      if (t === resumeAt) set(source, "run_command", true);
     }
     if (mode === "peak" || mode === "stagger") {
       const boostStart = demandStart + (mode === "stagger" ? receiverTau : 0);
