@@ -1,17 +1,15 @@
 import type { Recording } from "./evidence.ts";
-import type { Case, Channel, Run } from "./trials-run.ts";
+import { compareDemand } from "./trials-demand.ts";
+import {
+  type Case,
+  type Channel,
+  demandStart,
+  gap,
+  MissingMeasurement,
+  type Run,
+  value,
+} from "./trials-run.ts";
 
-export class MissingMeasurement extends Error {}
-
-function gap(r: Run, t: number, key: Channel) {
-  const quality = r.samples[t - 1]?.bad.includes(key) ? "bad" : "missing";
-  return `${r.mode}: ${quality} ${key} at second ${t}`;
-}
-function value(r: Run, t: number, key: Channel) {
-  const n = r.samples[t - 1]?.readings[key];
-  if (typeof n !== "number" || !Number.isFinite(n)) throw new MissingMeasurement(gap(r, t, key));
-  return n;
-}
 function first(r: Run, after: number, match: (s: Run["samples"][number]) => boolean) {
   return r.samples.find((s) => s.second > after && match(s))?.second ?? null;
 }
@@ -22,22 +20,29 @@ function resumed(r: Run, t: number) {
   return first(r, t, (s) => Number(s.readings.packed) > packed(r, t));
 }
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+function probes(r: Run, t: number, unavailable: string[]) {
+  const sample = r.samples[t - 1];
+  if (sample?.second !== t) {
+    unavailable.push(`${r.mode}: missing sample at second ${t}`);
+    return;
+  }
+  const missing = (["load", "vibration", "temperature"] as const).filter(
+    (key) => !Number.isFinite(sample.readings[key]) || sample.bad.includes(key),
+  );
+  for (const key of missing) unavailable.push(gap(r, t, key));
+  return missing.length ? undefined : sample;
+}
 function cutting(r: Run, a: number, b: number, unavailable: string[]) {
   const rows: Run["samples"] = [];
-  const start = unavailable.length;
-  for (const sample of r.samples.slice(a, b)) {
-    const { load } = sample.readings;
-    if (typeof load === "number" && (load < 60 || load >= 70)) continue;
-    const missing = (["load", "vibration", "temperature"] as const).filter(
-      (key) => !Number.isFinite(sample.readings[key]),
-    );
-    for (const key of missing) unavailable.push(gap(r, sample.second, key));
-    if (!missing.length) rows.push(sample);
+  for (let t = a + 1; t <= b; t++) {
+    const sample = probes(r, t, unavailable);
+    const load = sample?.readings.load;
+    if (sample && typeof load === "number" && load >= 60 && load < 70) rows.push(sample);
   }
-  if (!rows.length)
-    throw new MissingMeasurement(
-      unavailable[start] ?? `${r.mode}: no 60–70% load samples at seconds ${a + 1}–${b}`,
-    );
+  if (!rows.length) {
+    unavailable.push(`${r.mode}: no 60–70% load samples at seconds ${a + 1}–${b}`);
+    return null;
+  }
   function avg(key: Channel) {
     return mean(rows.map((s) => value(r, s.second, key)));
   }
@@ -48,32 +53,45 @@ function cutting(r: Run, a: number, b: number, unavailable: string[]) {
     load: avg("load"),
   };
 }
-export const demandEnd = 385;
-function demand(r: Run) {
-  const rows = r.samples.slice(265, demandEnd);
-  const kw = rows.map((s) => value(r, s.second, "grid"));
-  const start = r.mode === "stagger" ? 280 : 265;
-  const loaded = rows.find((s) => s.second > start && value(r, s.second, "airFlow") > 0)?.second;
-  const unloaded =
-    loaded && rows.find((s) => s.second > loaded && value(r, s.second, "airFlow") === 0)?.second;
-  const discharge = (from: number, to: number) =>
-    r.samples.slice(from, to).reduce((sum, s) => sum + value(r, s.second, "airFlow"), 0) / 60;
-  const peakKw = Math.max(...kw);
-  const kwh = kw.reduce((a, b) => a + b, 0) / 3600;
-  return {
-    peakKw,
-    peakAt: 266 + kw.indexOf(peakKw),
-    kwh,
-    usd: kwh * 0.12,
-    packed: packed(r, demandEnd) - packed(r, 265),
-    loaded,
-    unloaded,
-    rechargeFt3: discharge(start, start + 22),
-    deliveredFt3: discharge(265, demandEnd),
-    finalBar: value(r, demandEnd, "pressure"),
-    airAmpSeconds: rows.reduce((a, s) => a + value(r, s.second, "current"), 0),
-    driveKwSeconds: rows.reduce((a, s) => a + value(r, s.second, "drivePower"), 0),
-  };
+const initialEnd = 2200;
+const comparisonSeconds = 600;
+export const bearingEnd = initialEnd + 2 * comparisonSeconds;
+function recheckWindow(r: Run, c: Run, unavailable: string[]) {
+  let continuous = 0;
+  for (let t = initialEnd + 1; t <= bearingEnd; t++) {
+    const subject = probes(r, t, unavailable);
+    const control = probes(c, t, unavailable);
+    continuous = subject && control ? continuous + 1 : 0;
+    if (continuous === comparisonSeconds) return recoveryWindow(r, c, t, unavailable);
+  }
+  return { status: "inconclusive", through: bearingEnd, continuous };
+}
+function recoveryWindow(r: Run, c: Run, through: number, unavailable: string[]) {
+  const start = through - comparisonSeconds;
+  const prior = unavailable.length;
+  const after = cutting(r, start, through, unavailable);
+  const healthy = cutting(c, start, through, unavailable);
+  const wearIn = [r, c]
+    .filter((run) => {
+      const events = run.events.filter(
+        (e) => e.assetId === "cnc-op10" && e.fault === "bearing_wear",
+      );
+      return (
+        events.findLast((e) => e.second <= start)?.type === "fault:triggered" ||
+        events.some((e) => e.second > start && e.second <= through && e.type === "fault:triggered")
+      );
+    })
+    .map((run) => run.mode);
+  const gaps = unavailable.length - prior;
+  const matched = after && healthy && Math.abs(after.load - healthy.load) < 2;
+  const status =
+    wearIn.length || gaps || !matched
+      ? "inconclusive"
+      : Math.abs(after.temperature - healthy.temperature) < 2 &&
+          Math.abs(after.vibration - healthy.vibration) < 2
+        ? "recovered"
+        : "not recovered";
+  return { from: start + 1, through, gaps, wearIn, status, after, healthy };
 }
 function quality(r: Run, a: number, b: number) {
   const rows = r.completions.filter(
@@ -166,7 +184,7 @@ function setup(r: Run) {
   };
 }
 export function check(id: Case, r: Run, c: Run, recording: Recording, stagger?: Run) {
-  const before = r.mode === "scheduled" ? 14500 : id === "08" ? 265 : 250;
+  const before = r.mode === "scheduled" ? 14500 : id === "08" ? demandStart : 250;
   const initial = (x: Run) => JSON.stringify(x.samples.filter((s) => s.second <= before));
   for (const pair of stagger ? [c, stagger] : [c]) {
     if (
@@ -231,13 +249,14 @@ export function check(id: Case, r: Run, c: Run, recording: Recording, stagger?: 
       const peak = cutting(r, 290, 325, unavailable),
         base = cutting(c, 290, 325, unavailable),
         late = cutting(r, 340, 380, unavailable),
-        reference = cutting(c, 340, 380, unavailable),
-        after = cutting(r, 1600, 2200, unavailable),
-        healthy = cutting(c, 1600, 2200, unavailable);
+        reference = cutting(c, 340, 380, unavailable);
+      const { after, healthy, ...initial } = recoveryWindow(r, c, initialEnd, unavailable);
+      const recheck = initial.gaps ? recheckWindow(r, c, unavailable) : undefined;
       const warningAt = first(
         r,
         250,
         (s) =>
+          s.second < 380 &&
           Number(s.readings.load) >= 60 &&
           Number(s.readings.load) < 70 &&
           Number(s.readings.vibration) > 9,
@@ -245,15 +264,18 @@ export function check(id: Case, r: Run, c: Run, recording: Recording, stagger?: 
       return {
         verified: Boolean(
           !unavailable.length &&
+            peak &&
+            base &&
+            late &&
+            reference &&
             warningAt &&
-            warningAt < 380 &&
             peak.vibration > 2 * base.vibration &&
             late.temperature - reference.temperature > peak.temperature - base.temperature &&
             late.temperature - reference.temperature > 10 &&
-            Math.abs(after.temperature - healthy.temperature) < 2 &&
-            Math.abs(after.vibration - healthy.vibration) < 2 &&
-            Math.abs(after.load - healthy.load) < 2,
+            initial.status === "recovered",
         ),
+        initial,
+        recheck,
         unavailable,
         warningAt,
         peak,
@@ -262,8 +284,7 @@ export function check(id: Case, r: Run, c: Run, recording: Recording, stagger?: 
         reference,
         after,
         healthy,
-        limit:
-          "Local 9 mm/s threshold. Complete rows only; gaps block verification. Timed fault expiry, not approved service.",
+        limit: `Local 9 mm/s warning before 380 s. Timed fault expiry, not approved service. Gaps block verification. Report the first additional ${comparisonSeconds} s pair with continuous probes through ${bearingEnd} s separately. Compare complete 60–70% load rows only; unmatched load or wear in either run is inconclusive.`,
       };
     }
     case "04": {
@@ -361,35 +382,7 @@ export function check(id: Case, r: Run, c: Run, recording: Recording, stagger?: 
     }
     case "08": {
       if (!stagger) throw new Error("Run the staggered comparison.");
-      const peak = demand(r),
-        base = demand(c),
-        delayed = demand(stagger);
-      const workMatched = Boolean(
-        peak.unloaded &&
-          delayed.unloaded &&
-          peak.rechargeFt3 > 0 &&
-          delayed.rechargeFt3 >= 0.99 * peak.rechargeFt3 &&
-          (delayed.deliveredFt3 >= 0.99 * peak.deliveredFt3 ||
-            delayed.finalBar >= peak.finalBar - 0.05),
-      );
-      return {
-        endSecond: demandEnd,
-        workMatched,
-        verified:
-          workMatched &&
-          peak.packed > 0 &&
-          peak.packed === base.packed &&
-          peak.packed === delayed.packed &&
-          peak.peakKw > base.peakKw + 10 &&
-          delayed.peakKw < peak.peakKw &&
-          peak.airAmpSeconds > base.airAmpSeconds &&
-          peak.driveKwSeconds > base.driveKwSeconds &&
-          Boolean(resumed(r, demandEnd)),
-        peak,
-        base,
-        delayed,
-        limit: `Ticks 266–${demandEnd}; assumed USD 0.12/kWh, no demand charge or shift extrapolation. Both recharge commands last 22 s, stagger delayed 15 s. Require both unloads, at least 99% of commanded-window volume and either 99% of total discharge or final pressure within 0.05 bar or higher.`,
-      };
+      return compareDemand(r, c, stagger);
     }
     case "09": {
       const outage = r.samples.slice(250, 310);

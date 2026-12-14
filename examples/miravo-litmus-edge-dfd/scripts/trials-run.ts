@@ -17,6 +17,10 @@ export const cases = [
   "ambiguous",
 ] as const;
 export type Case = (typeof cases)[number];
+export const demandStart = 265;
+export const pulseSeconds = 22;
+export const receiverTau = 45;
+export const boostHz = 55;
 type Mode =
   | "control"
   | "air"
@@ -176,17 +180,19 @@ export async function run(seed: number, mode: Mode, seconds: number) {
       record("clear drive overcurrent");
     }
     if (mode === "peak" || mode === "stagger") {
-      if (t === 265) {
+      const boostStart = demandStart + (mode === "stagger" ? receiverTau : 0);
+      if (t === demandStart) {
         previous = member(drive, "frequency_setpoint")?.value ?? null;
-        set(drive, "frequency_setpoint", 55);
+        if (typeof previous !== "number") throw new Error("Restore numeric drive setpoint.");
+        if (mode === "stagger") set(drive, "frequency_setpoint", previous);
+        recharge(8.2);
       }
-      const rechargeStart = mode === "peak" ? 265 : 280;
-      if (t === rechargeStart) recharge(8.2);
-      if (t === 287) {
+      if (t === boostStart) set(drive, "frequency_setpoint", boostHz);
+      if (t === boostStart + pulseSeconds) {
         if (typeof previous !== "number") throw new Error("Restore numeric drive setpoint.");
         set(drive, "frequency_setpoint", previous);
       }
-      if (t === rechargeStart + 22) {
+      if (t === demandStart + pulseSeconds) {
         if (typeof initialPressure !== "number")
           throw new Error("Restore numeric compressor load pressure.");
         recharge(initialPressure);
@@ -246,3 +252,22 @@ export async function run(seed: number, mode: Mode, seconds: number) {
   };
 }
 export type Run = Awaited<ReturnType<typeof run>>;
+
+export class MissingMeasurement extends Error {}
+
+export function gap(r: Run, t: number, key: Channel) {
+  const quality = r.samples[t - 1]?.bad.includes(key) ? "bad" : "missing";
+  return `${r.mode}: ${quality} ${key} at second ${t}`;
+}
+export function value(r: Run, t: number, key: Channel) {
+  const sample = r.samples[t - 1];
+  const n = sample?.readings[key];
+  if (
+    sample?.second !== t ||
+    sample.bad.includes(key) ||
+    typeof n !== "number" ||
+    !Number.isFinite(n)
+  )
+    throw new MissingMeasurement(gap(r, t, key));
+  return n;
+}
