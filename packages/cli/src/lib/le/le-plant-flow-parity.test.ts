@@ -91,12 +91,26 @@ flows:
       expect(desired.models[0]?.leDtJson).toMatchObject([
         { dynamicAttributes: [expect.objectContaining({ name: "speed" })] },
       ]);
-      const tracked = await buildDesiredStateFromTemplate({
+      const subset = await buildDesiredStateFromTemplate({
         templatePath,
         catalog: new ContentCatalog({ cwd: root, miravoHome: join(root, "home") }),
         sourceHostname: "localhost",
         protocol: "opcua",
         filters: { assetIds: new Set(["trace-mark", "trace-pack"]) },
+      });
+      expect(subset.desired.models[0]?.leDtJson).toMatchObject([
+        { dynamicAttributes: [expect.objectContaining({ name: "speed" })] },
+      ]);
+      const stationsOnly = (await Bun.file(templatePath).text()).replace(
+        "          - { model: machine, id: spare }\n",
+        "",
+      );
+      await Bun.write(templatePath, stationsOnly);
+      const tracked = await buildDesiredStateFromTemplate({
+        templatePath,
+        catalog: new ContentCatalog({ cwd: root, miravoHome: join(root, "home") }),
+        sourceHostname: "localhost",
+        protocol: "opcua",
       });
       expect(tracked.desired.models[0]?.leDtJson).toMatchObject([
         {

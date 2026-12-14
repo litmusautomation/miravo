@@ -1161,6 +1161,11 @@ describe("executePlan model idempotency", () => {
         staticAttributes: [
           { key: "miravo", value: "instance-a:smart-factory" },
           { key: "uns_path", value: "__miravo_placeholder__" },
+          {
+            id: expect.any(String),
+            key: "miravo_bindings_v1",
+            value: expect.stringMatching(/^[0-9a-f]{64}$/),
+          },
         ],
       },
     ]);
