@@ -92,12 +92,16 @@ RETURNS TABLE (planned_s numeric, target_parts numeric, started numeric, good nu
                kwh numeric, peak_kw numeric, energy_cost_usd numeric, usd_per_good numeric,
                energy_coverage text, last_seen timestamptz, state text)
 LANGUAGE sql STABLE STRICT SECURITY DEFINER SET search_path = pg_catalog AS $$
-    WITH selection AS (
+    WITH shifts AS (
+        SELECT * FROM public.ops_windows(p_run, p_from, p_to, p_shift)
+    ), selection AS (
         SELECT range_agg(tstzrange(starts_at, ends_at, '[)')) AS spans, range_agg(planned) AS active,
+               (SELECT started_at FROM public.ops_runs WHERE run_id = p_run) AS anchor,
                min(starts_at) AS lo, max(ends_at) AS hi
-        FROM public.ops_windows(p_run, p_from, p_to, p_shift)
+        FROM shifts
     ), windows AS (
-        SELECT lower(r) AS a, upper(r) AS b FROM selection CROSS JOIN LATERAL unnest(spans) AS u(r)
+        SELECT lower(r) AS a, upper(r) AS b, lower(r) = anchor AS startup
+        FROM selection CROSS JOIN LATERAL unnest(spans) AS u(r)
     ), orders AS (
         SELECT o.order_id, o.quantity, x.accepted_at FROM public.business_orders o
         JOIN public.business_acceptances x USING (order_id) CROSS JOIN selection s
@@ -115,42 +119,48 @@ LANGUAGE sql STABLE STRICT SECURITY DEFINER SET search_path = pg_catalog AS $$
         WHERE occurred_at >= accepted_at AND spans @> occurred_at
     ), stops AS (
         SELECT range_agg(tstzrange(d.clipped_start, d.clipped_end, '[)'))
-                   FILTER (WHERE d.ended_at IS NOT NULL) AS confirmed,
-               bool_or(d.ended_at IS NULL) AS uncertain
-        FROM selection s CROSS JOIN LATERAL public.ops_downtime(p_run, s.lo, s.hi) d
+                   FILTER (WHERE d.clipped_end IS NOT NULL) AS confirmed,
+               bool_or(d.clipped_end IS NULL) AS uncertain
+        FROM shifts s CROSS JOIN LATERAL public.ops_downtime(p_run, s.starts_at, s.ends_at) d
         WHERE (d.category = 'down_unplanned' OR d.category IS NULL)
           AND (d.line = 'Line-1' OR d.line IS NULL) AND (d.area = 'Production' OR d.area IS NULL)
-          AND s.active && tstzrange(d.clipped_start, coalesce(d.clipped_end, s.hi), '[)')
+          AND s.planned && tstzrange(d.clipped_start, coalesce(d.clipped_end, s.ends_at), '[)')
     ), timing AS (
         SELECT (SELECT sum(extract(epoch FROM upper(r) - lower(r))) FROM unnest(active) AS u(r)) AS scheduled,
                coalesce((SELECT sum(extract(epoch FROM upper(r) - lower(r)))
                          FROM unnest(active * confirmed) AS u(r)), 0) AS lost, uncertain
         FROM selection CROSS JOIN stops
-    ), line_frames AS (
-        SELECT w.a, w.b, k.time AS t,
+    ), samples AS (
+        SELECT w.a, w.b, w.startup, k.time AS t,
+               count(k.line_availability) > 0 AS present,
                bool_and(coalesce(k.line_availability BETWEEN 0 AND 1.000001, false))
-                 AND min(k.line_availability) = max(k.line_availability) AS valid,
-               lag(k.time, 1, w.a) OVER (PARTITION BY w.a ORDER BY k.time) AS prev
+                 AND min(k.line_availability) = max(k.line_availability) AS valid
         FROM windows w JOIN public.kpi_line1_oee k ON k.time >= w.a AND k.time < w.b
-        GROUP BY w.a, w.b, k.time
+        GROUP BY w.a, w.b, w.startup, k.time
+    ), readiness AS (
+        SELECT *, min(t) FILTER (WHERE present) OVER (PARTITION BY a) AS first_value_at FROM samples
+    ), line_frames AS (
+        SELECT *, lag(t) OVER (PARTITION BY a ORDER BY t) AS prev FROM readiness
+        WHERE NOT startup OR t >= coalesce(first_value_at, a + interval '75 seconds')
     ), line_status AS (
         SELECT max(t) AS seen, count(DISTINCT a) = (SELECT count(*) FROM windows)
-               AND bool_and(valid AND t - prev < interval '45 seconds')
+               AND bool_and(valid AND CASE WHEN startup AND prev IS NULL THEN t - a <= interval '75 seconds'
+                                           ELSE t - coalesce(prev, a) < interval '45 seconds' END)
                AND count(DISTINCT a) FILTER (WHERE b - t < interval '45 seconds') = (SELECT count(*) FROM windows)
                AS covered FROM line_frames
-    ), readings AS MATERIALIZED (
-        SELECT w.a, w.b, e.time AS t, e.kwh_plant, e.kw_plant, e.kw_vfd_001,
-               e.kw_cnc_op10 >= 0 AND e.kw_cnc_op20 >= 0 AND e.kw_robot_transfer >= 0
-               AND e.kw_press_op40 >= 0 AND e.kw_conveyor_inspect >= 0 AND e.kw_robot_pack >= 0
-               AND e.kw_compressor_001 >= 0 AND e.kw_chiller_001 >= 0 AS required_loads
+    ), readings AS (
+        SELECT DISTINCT w.a, w.b, e.time AS t, e.kwh_plant, e.kw_plant, e.kw_vfd_001,
+               e.kw_cnc_op10, e.kw_cnc_op20, e.kw_robot_transfer, e.kw_press_op40,
+               e.kw_conveyor_inspect, e.kw_robot_pack, e.kw_compressor_001, e.kw_chiller_001
         FROM windows w JOIN public.kpi_energy e ON e.time >= w.a AND e.time < w.b
     ), energy_frames AS (
         SELECT a, b, t, min(e.kwh_plant)::numeric AS meter, min(e.kw_plant)::numeric AS demand,
                bool_and(e.kw_vfd_001 IS NOT NULL) AS drive,
-               bool_and(coalesce(e.required_loads AND e.kwh_plant >= 0 AND e.kw_plant >= 0 AND
-                   (e.kw_vfd_001 IS NULL OR e.kw_vfd_001 >= 0), false))
-               AND min(e.kwh_plant) = max(e.kwh_plant) AND min(e.kw_plant) = max(e.kw_plant)
-               AND bool_and(e.kw_vfd_001 IS NOT NULL) = bool_or(e.kw_vfd_001 IS NOT NULL) AS valid
+               count(*) = 1 AND bool_and(coalesce(e.kwh_plant >= 0 AND e.kw_plant >= 0
+                   AND e.kw_cnc_op10 >= 0 AND e.kw_cnc_op20 >= 0 AND e.kw_robot_transfer >= 0
+                   AND e.kw_press_op40 >= 0 AND e.kw_conveyor_inspect >= 0 AND e.kw_robot_pack >= 0
+                   AND e.kw_compressor_001 >= 0 AND e.kw_chiller_001 >= 0
+                   AND (e.kw_vfd_001 IS NULL OR e.kw_vfd_001 >= 0), false)) AS valid
         FROM readings e GROUP BY a, b, t
     ), deltas AS (
         SELECT *, meter - lag(meter) OVER frame AS delta, t - lag(t, 1, a) OVER frame AS elapsed,
@@ -178,7 +188,8 @@ LANGUAGE sql STABLE STRICT SECURITY DEFINER SET search_path = pg_catalog AS $$
                          AND 45 * (packed + rejected) <= scheduled - lost
                     THEN 45 * (packed + rejected) / nullif(scheduled - lost, 0) END AS perf,
                CASE WHEN unresolved IS NOT TRUE THEN packed / nullif(packed + rejected, 0) END AS q,
-               seen, CASE WHEN hi IS NULL OR seen IS NULL THEN 'missing'
+               seen, CASE WHEN seen IS NULL AND lo = anchor AND hi - anchor <= interval '75 seconds' THEN 'warming up'
+                          WHEN hi IS NULL OR seen IS NULL THEN 'missing'
                           WHEN hi - seen >= interval '45 seconds' THEN 'stale'
                           WHEN NOT covered OR uncertain OR unresolved THEN 'unknown'
                           WHEN accepted = 0 THEN 'awaiting order'
