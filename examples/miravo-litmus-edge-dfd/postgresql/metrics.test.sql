@@ -270,4 +270,110 @@ BEGIN
         RAISE EXCEPTION 'Reconnected MQTT routes did not use their newest measurements';
     END IF;
 END $$;
+RESET ROLE;
+INSERT INTO business_orders
+    (request_seq, run_id, order_id, lot_seq, product, revision, material, quantity, planned_at)
+SELECT 10 + n, 'loss', 'sample-' || n, n, 'DET-A', CASE WHEN n = 3 THEN 'A2' ELSE 'A1' END, '4140', 10,
+       '2025-01-01 11:00Z'::timestamptz + n * interval '24 hours'
+FROM generate_series(1, 6) days(n);
+INSERT INTO business_acceptances SELECT order_id, planned_at FROM business_orders WHERE run_id = 'loss';
+INSERT INTO business_receipts
+    (source_seq, order_id, serial_id, station, disposition, occurred_at, history, previous_state)
+SELECT lot_seq * 100 + i * 2 + step, order_id, order_id || '-' || i, station, 'good',
+       planned_at + CASE WHEN lot_seq = 1 THEN 30 + (2 * i + step - 2) * 80
+                         WHEN lot_seq = 5 AND i = 3 AND step = 1 THEN 285
+                         ELSE 30 + (i - 1) * (CASE lot_seq WHEN 5 THEN 60 WHEN 2 THEN 70 ELSE 105 END) + step * 30 END
+                    * interval '1 second', '[]', prior
+FROM business_orders CROSS JOIN LATERAL generate_series(1, CASE lot_seq WHEN 1 THEN 2 WHEN 2 THEN 4 ELSE 3 END) pieces(i)
+CROSS JOIN (VALUES (0,'cnc-op10','reserved'),(1,'robot-pack','conveyor-inspect')) stations(step,station,prior)
+WHERE run_id = 'loss';
+INSERT INTO history_line1_oee (observed_ms, line_availability)
+SELECT 1000 * extract(epoch FROM planned_at) + s * 1000, '1'
+FROM business_orders CROSS JOIN generate_series(0, 285, 15) frames(s)
+WHERE run_id = 'loss' AND (lot_seq <> 4 OR s <= 255);
+INSERT INTO downtime_events (site, area, line, station, category, reason, event_id, status, started_ms, ended_ms)
+SELECT 'Detroit', 'Production', 'Line-1', station, 'down_unplanned', 'air', station, status,
+       1000 * (extract(epoch FROM planned_at) + a),
+       CASE WHEN status = 'closed' THEN 1000 * (extract(epoch FROM planned_at) + b) END
+FROM business_orders CROSS JOIN (VALUES ('press-op40', 190, 250), ('robot-pack', 220, 280)) stops(station,a,b)
+CROSS JOIN (VALUES ('open'), ('closed')) transitions(status) WHERE order_id = 'sample-5';
+SET LOCAL ROLE acme_reader;
+DO $$
+DECLARE
+    t timestamptz := '2025-01-06 11:00Z';
+    m record;
+BEGIN
+    SELECT * INTO STRICT m FROM ops_loss_estimate('loss', t - interval '24 hours', t + interval '5 minutes', 'All');
+    IF (m.estimate, m.low, m.high, m.matched_windows) IS DISTINCT FROM (0.9, 0.6, 1.2, 2) THEN
+        RAISE EXCEPTION 'Expected 90 unioned seconds at 2 and 4 good per 300s, excluding stale, other revision and future: %', m;
+    END IF;
+    SELECT * INTO STRICT m FROM ops_loss_estimate('loss', t, t + interval '270 seconds', 'Day');
+    IF m.estimate IS NOT NULL OR m.matched_windows <> 0 THEN
+        RAISE EXCEPTION 'Used a stop closure beyond the cutoff: %', m;
+    END IF;
+    SELECT * INTO STRICT m FROM ops_loss_estimate('loss', t - interval '96 hours', t - interval '96 hours' + interval '5 minutes', 'Day');
+    IF m.estimate IS NOT NULL OR m.low IS NOT NULL OR m.high IS NOT NULL OR m.matched_windows <> 0 THEN
+        RAISE EXCEPTION 'No earlier history must not produce a zero estimate: %', m;
+    END IF;
+    IF has_function_privilege('acme', 'ops_loss_estimate(text,timestamptz,timestamptz,text)', 'EXECUTE')
+       OR has_function_privilege('detroit_business', 'ops_loss_estimate(text,timestamptz,timestamptz,text)', 'EXECUTE') THEN
+        RAISE EXCEPTION 'Loss reporting exposed to a writer';
+    END IF;
+END $$;
+RESET ROLE;
+SAVEPOINT incomplete;
+UPDATE business_acceptances SET accepted_at = accepted_at + interval '20 seconds' WHERE order_id = 'sample-1';
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT FROM ops_loss_estimate('loss', '2025-01-06 11:00Z', '2025-01-06 11:05Z', 'Day')
+                   WHERE estimate IS NULL AND matched_windows = 1) THEN
+        RAISE EXCEPTION 'Control spent planned time waiting for release despite timely receipts';
+    END IF;
+END $$;
+ROLLBACK TO incomplete;
+UPDATE business_orders SET quantity = 2 WHERE order_id = 'sample-1';
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT FROM ops_loss_estimate('loss', '2025-01-06 11:00Z', '2025-01-06 11:05Z', 'Day')
+                   WHERE estimate IS NULL AND matched_windows = 1) THEN
+        RAISE EXCEPTION 'Control counted planned time after the last order finished';
+    END IF;
+END $$;
+ROLLBACK TO incomplete;
+DELETE FROM business_receipts WHERE order_id = 'sample-2' AND serial_id <> 'sample-2-1';
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT FROM ops_loss_estimate('loss', '2025-01-06 11:00Z', '2025-01-06 11:05Z', 'Day')
+                   WHERE estimate IS NULL AND matched_windows = 1) THEN
+        RAISE EXCEPTION 'Continuous Edge frames concealed a stalled control receipt stream';
+    END IF;
+END $$;
+ROLLBACK TO incomplete;
+DELETE FROM business_receipts WHERE order_id = 'sample-5' AND occurred_at >= '2025-01-06 11:04Z';
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT FROM ops_loss_estimate('loss', '2025-01-06 11:00Z', '2025-01-06 11:05Z', 'Day')
+                   WHERE estimate IS NULL AND matched_windows = 0) THEN
+        RAISE EXCEPTION 'Focus missing receipt coverage after confirmed stop';
+    END IF;
+END $$;
+ROLLBACK TO incomplete;
+SAVEPOINT unhealthy_control;
+UPDATE history_line1_oee SET line_availability = '0.8' WHERE time = '2025-01-02 11:03Z';
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT FROM ops_loss_estimate('loss', '2025-01-06 11:00Z', '2025-01-06 11:05Z', 'Day')
+                   WHERE estimate IS NULL AND low IS NULL AND high IS NULL AND matched_windows = 1) THEN
+        RAISE EXCEPTION 'One healthy control cannot establish an observed range';
+    END IF;
+END $$;
+ROLLBACK TO unhealthy_control;
+DELETE FROM history_line1_oee WHERE time >= '2025-01-06 11:04:30Z' AND time < '2025-01-06 11:05Z';
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT FROM ops_loss_estimate('loss', '2025-01-06 11:00Z', '2025-01-06 11:05Z', 'Day')
+                   WHERE estimate IS NULL AND matched_windows = 0) THEN
+        RAISE EXCEPTION 'Stale focus accepted despite missing final heartbeats';
+    END IF;
+END $$;
 ROLLBACK;

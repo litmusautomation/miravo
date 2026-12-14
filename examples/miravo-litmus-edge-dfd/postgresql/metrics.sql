@@ -101,6 +101,8 @@ LANGUAGE sql STABLE STRICT SET search_path = pg_catalog AS $$
     CROSS JOIN LATERAL (SELECT extract(epoch FROM s.ends_at - seen) AS age) a
 $$;
 
+CREATE INDEX IF NOT EXISTS business_receipts_time ON public.business_receipts(occurred_at);
+
 CREATE OR REPLACE FUNCTION public.ops_period(p_run text, p_from timestamptz, p_to timestamptz, p_shift text)
 RETURNS TABLE (planned_s numeric, target_parts numeric, started numeric, good numeric, scrap numeric,
                downtime_s numeric, availability numeric, performance numeric, quality numeric, oee numeric,
@@ -131,7 +133,7 @@ LANGUAGE sql STABLE STRICT SECURITY DEFINER SET search_path = pg_catalog AS $$
                count(*) FILTER (WHERE disposition = 'scrap' AND previous_state <> 'gap')::numeric AS rejected,
                bool_or(previous_state = 'gap') AS unresolved
         FROM public.business_receipts JOIN orders USING (order_id) CROSS JOIN selection
-        WHERE occurred_at >= accepted_at AND spans @> occurred_at
+        WHERE occurred_at >= accepted_at AND occurred_at >= lo AND occurred_at < hi AND spans @> occurred_at
     ), stops AS (
         SELECT range_agg(tstzrange(d.clipped_start, d.clipped_end, '[)'))
                    FILTER (WHERE d.clipped_end IS NOT NULL) AS confirmed,
@@ -231,10 +233,89 @@ LANGUAGE sql STABLE STRICT SECURITY DEFINER SET search_path = pg_catalog AS $$
     FROM factors CROSS JOIN energy
 $$;
 
-REVOKE ALL ON FUNCTION public.ops_windows(text,timestamptz,timestamptz,text),
+CREATE OR REPLACE FUNCTION public.ops_loss_estimate(p_run text, p_from timestamptz, p_to timestamptz, p_shift text)
+RETURNS TABLE (estimate numeric, low numeric, high numeric, matched_windows integer, basis text)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
+    WITH cutoff AS (
+        SELECT least(p_to, ended_at, statement_timestamp()) AS hi FROM public.ops_runs
+        WHERE run_id = p_run AND p_from < p_to
+    ), focus AS MATERIALIZED (
+        SELECT s.* FROM cutoff CROSS JOIN LATERAL
+            public.ops_shifts(p_run, greatest(p_from, hi - interval '48 hours'), hi, p_shift) s
+        ORDER BY starts_at DESC LIMIT 1
+    ), slices AS (
+        SELECT 0 AS n, shift_name, starts_at AS a, ends_at AS b FROM focus
+        UNION ALL
+        SELECT n, shift_name, a, b FROM focus CROSS JOIN generate_series(1, 7) days(n)
+        CROSS JOIN LATERAL (SELECT
+            ((starts_at AT TIME ZONE 'America/Detroit') - n * interval '1 day') AT TIME ZONE 'America/Detroit' AS a,
+            ((ends_at AT TIME ZONE 'America/Detroit') - n * interval '1 day') AT TIME ZONE 'America/Detroit' AS b
+        ) prior
+        WHERE b - a = ends_at - starts_at AND b <= starts_at
+    ), comparable AS MATERIALIZED (
+        SELECT s.n, m.good, m.downtime_s, m.planned_s, mix.recipe
+        FROM slices s JOIN public.ops_runs r ON r.run_id = p_run AND s.a >= r.started_at
+        CROSS JOIN LATERAL public.ops_windows(p_run, s.a, s.b, s.shift_name) w
+        CROSS JOIN LATERAL public.ops_period(p_run, s.a, s.b, s.shift_name) m
+        CROSS JOIN LATERAL (
+            SELECT min(ARRAY[o.product, o.revision, o.material]) AS recipe
+            FROM public.business_orders o JOIN public.business_acceptances x USING (order_id)
+            JOIN (
+                SELECT order_id FROM public.business_acceptances WHERE accepted_at >= s.a AND accepted_at < s.b
+                UNION
+                SELECT order_id FROM public.business_receipts WHERE occurred_at >= s.a AND occurred_at < s.b
+            ) activity USING (order_id)
+            CROSS JOIN LATERAL (
+                SELECT count(*) AS finished, max(p.occurred_at) AS last_at
+                FROM public.business_receipts p WHERE p.order_id = o.order_id
+                  AND p.occurred_at >= x.accepted_at AND p.occurred_at < s.b
+                  AND (p.station = 'robot-pack' OR p.disposition = 'scrap')
+            ) terminal
+            WHERE o.run_id = p_run AND x.accepted_at >= o.planned_at AND x.accepted_at < s.b
+            HAVING count(DISTINCT (o.product, o.revision, o.material)) = 1
+               AND w.planned <@ range_agg(tstzrange(x.accepted_at,
+                   CASE WHEN terminal.finished >= o.quantity THEN terminal.last_at ELSE s.b END, '[)'))
+        ) mix
+        CROSS JOIN LATERAL (
+            -- A receipt supports at most one ideal cycle on either side, independently of Edge cadence.
+            SELECT range_agg(tstzrange(p.occurred_at - interval '45 seconds',
+                                       p.occurred_at + interval '45 seconds', '[)')) AS spans
+            FROM public.business_receipts p JOIN public.business_orders o USING (order_id)
+            JOIN public.business_acceptances x USING (order_id)
+            WHERE o.run_id = p_run AND x.accepted_at BETWEEN o.planned_at AND p.occurred_at
+              AND p.occurred_at >= s.a AND p.occurred_at < s.b AND p.previous_state <> 'gap'
+        ) receipts
+        CROSS JOIN LATERAL (
+            -- A later close can clip an earlier stop in ops_period, but cannot support an as-of estimate.
+            SELECT coalesce(range_agg(tstzrange(d.clipped_start, d.clipped_end, '[)'))
+                       FILTER (WHERE d.category = 'down_unplanned'), '{}'::tstzmultirange) AS spans
+            FROM public.ops_downtime(p_run, s.a, s.b) d
+            WHERE (d.area = 'Production' OR d.area IS NULL) AND (d.line = 'Line-1' OR d.line IS NULL)
+            HAVING count(*) FILTER (WHERE d.category IS NULL OR d.status <> 'closed' OR d.uncertainty IS NOT NULL) = 0
+        ) stops
+        WHERE w.planned - stops.spans <@ receipts.spans
+          AND m.state = 'observed' AND m.planned_s > 0 AND (m.started > 0 OR m.good + m.scrap > 0)
+          AND (s.n = 0 OR (m.downtime_s = 0 AND m.good > 0 AND m.started > 0 AND NOT EXISTS (
+              SELECT FROM public.kpi_line1_oee k WHERE k.time >= s.a AND k.time < s.b
+                AND k.line_availability IS DISTINCT FROM 1)))
+    ), opportunities AS (
+        SELECT f.downtime_s * c.good / c.planned_s AS parts
+        FROM comparable f JOIN comparable c USING (recipe, planned_s) WHERE f.n = 0 AND c.n > 0
+    )
+    SELECT CASE WHEN count(*) >= 2 THEN avg(parts) END, CASE WHEN count(*) >= 2 THEN min(parts) END,
+           CASE WHEN count(*) >= 2 THEN max(parts) END, count(*)::integer,
+           CASE WHEN NOT EXISTS (SELECT FROM comparable WHERE n = 0) THEN 'Unknown: incomplete or mixed latest shift slice'
+                WHEN count(*) < 2 THEN 'Unknown: need two healthy same-recipe slices in prior seven days'
+                ELSE 'Opportunity only: unioned unplanned seconds × mean healthy good parts/planned second; observed range, same recipe and Detroit hours over prior seven days' END
+    FROM opportunities
+$$;
+
+REVOKE ALL ON FUNCTION public.ops_loss_estimate(text,timestamptz,timestamptz,text),
+    public.ops_windows(text,timestamptz,timestamptz,text),
     public.ops_shifts(text,timestamptz,timestamptz,text), public.ops_routes(text,timestamptz,timestamptz,text),
     public.ops_period(text,timestamptz,timestamptz,text) FROM PUBLIC, acme, acme_reader, detroit_business;
-GRANT EXECUTE ON FUNCTION public.ops_shifts(text,timestamptz,timestamptz,text),
+GRANT EXECUTE ON FUNCTION public.ops_loss_estimate(text,timestamptz,timestamptz,text),
+    public.ops_shifts(text,timestamptz,timestamptz,text),
     public.ops_routes(text,timestamptz,timestamptz,text), public.ops_period(text,timestamptz,timestamptz,text)
     TO acme_reader;
 COMMIT;
