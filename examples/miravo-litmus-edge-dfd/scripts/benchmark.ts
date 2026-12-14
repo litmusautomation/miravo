@@ -30,6 +30,7 @@ const anchor = "2025-01-06T11:00:00.000Z";
 const to = new Date(Date.parse(anchor) + hours * 3600000).toISOString();
 const run = "synthetic-30d-benchmark";
 const marker = Bun.env.BENCH_MARKER;
+const container = `detroit-synthetic-${marker}`;
 const root = `${import.meta.dir}/..`;
 const report = (data: object) => console.log(JSON.stringify({ synthetic: true, ...data }));
 
@@ -54,7 +55,7 @@ async function psql(user: "detroit_owner" | "acme_reader", sql: string, ...param
       "docker",
       "exec",
       "-i",
-      `detroit-synthetic-${marker}`,
+      container,
       "psql",
       "-XqAt",
       "-v",
@@ -160,10 +161,46 @@ function p95(samples: number[]) {
   return result;
 }
 
+async function resetBuffers() {
+  const identity = await command([
+    "docker",
+    "container",
+    "inspect",
+    "-f",
+    '{{.Id}} {{index .Config.Labels "detroit.synthetic"}} {{.HostConfig.NetworkMode}}',
+    container,
+  ]);
+  const [id, label, network] = identity.trim().split(" ");
+  if (!id || !marker || label !== marker || network !== "none")
+    throw Error("Refusing to restart an unverified container. Run benchmark.sh again.");
+  const started = () => psql("acme_reader", `${reader} SELECT pg_postmaster_start_time(); COMMIT;`);
+  const before = await started();
+  await command(["docker", "restart", "-t", "60", id]);
+  await command([
+    "docker",
+    "exec",
+    id,
+    "sh",
+    "-ec",
+    `
+    for i in $(seq 45); do
+      if pg_isready -h localhost -U acme_reader -d acme >/dev/null; then exit 0; fi
+      sleep 1
+    done
+    echo 'PostgreSQL did not restart. Check Docker resources.' >&2
+    exit 1`,
+  ]);
+  const after = await started();
+  if (!after.trim() || before === after)
+    throw Error("PostgreSQL did not restart. Discard this benchmark.");
+  return after.trim();
+}
+
 async function measure(dashboard: Dashboard, from: string) {
   const { uid, sha256, refreshSeconds, queries } = dashboard;
+  const postgresStartedAt = await resetBuffers();
   const cold = await refresh(dashboard);
-  report({ uid, from, sha256, cold });
+  report({ uid, from, sha256, postgresStartedAt, cold });
   const warm: Awaited<ReturnType<typeof refresh>>[] = [];
   for (let i = 0; i < passes; i++) warm.push(await refresh(dashboard));
   const samples = warm.map((w) => w.ms);
@@ -214,7 +251,7 @@ report({
   bun: Bun.version,
   commit: (await command(["git", "rev-parse", "HEAD"])).trim(),
   methodology:
-    "First touch per dashboard/range, shared caches. Sum of sequential psql wall ms including result transfer, not browser latency. Resolved run plus all panel targets; excludes page-only run list. Nearest-rank warm p95. Synthetic loads, no audit backfill or live qualification.",
+    "Cold PostgreSQL shared buffers after a verified restart per dashboard/range. OS page cache retained; restart time excluded. Sum of sequential psql wall ms including result transfer, not browser latency. Resolved run plus all panel targets; excludes page-only run list. Nearest-rank warm p95. Synthetic loads, no audit backfill or live qualification.",
   ranges: windows.map(({ from, dashboards }) => ({
     from,
     dashboards: dashboards.length,
@@ -237,8 +274,7 @@ if (!values.check) {
   report({ loaded });
   if (loaded.orders !== hours || loaded.incompleteOrders !== 0)
     throw Error("Check fixture order reconciliation.");
-  for (const { from, dashboards } of windows) {
-    for (const dashboard of dashboards) await measure(dashboard, from);
+  for (const { from } of windows) {
     const args = `'${run}','${from}','${to}','All'`;
     const coverage = await psql(
       "acme_reader",
@@ -247,6 +283,27 @@ if (!values.check) {
         'routes',(SELECT json_object_agg(asset,quality) FROM ops_routes(${args}))) FROM ops_period(${args}) p;
       COMMIT;`,
     );
-    report({ from, coverage: JSON.parse(coverage) });
+    const evidence = JSON.parse(coverage);
+    report({ from, coverage: evidence });
+    const { period, shifts, routes } = evidence;
+    if (
+      period.state !== "observed" ||
+      period.energy_coverage !== "complete" ||
+      ![period.availability, period.performance, period.quality, period.oee].every(
+        Number.isFinite,
+      ) ||
+      period.started !== period.target_parts ||
+      period.good + period.scrap !== period.started ||
+      shifts !== (from === anchor && hours === 720 ? 90 : 1) ||
+      routes["genset-001"] !== "missing" ||
+      Object.keys(routes).length !== 11 ||
+      Object.values(routes).filter((quality) => quality === "recent").length !== 10
+    )
+      throw Error(
+        `Incomplete synthetic coverage from ${from}. Check fixture readings, shifts and receipts.`,
+      );
+  }
+  for (const { from, dashboards } of windows) {
+    for (const dashboard of dashboards) await measure(dashboard, from);
   }
 }

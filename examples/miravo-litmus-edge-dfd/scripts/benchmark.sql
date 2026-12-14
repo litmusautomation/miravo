@@ -40,7 +40,7 @@ FROM generate_series(0,:last_s,:stride) s CROSS JOIN unnest(ARRAY[
 INSERT INTO history_line1_oee (observed_ms,line_oee,line_availability,line_performance,line_quality,
     good_parts,scrap_parts,parts_per_hour,cnc_op10_availability,cnc_op20_availability,
     robot_transfer_availability,press_op40_availability,conveyor_inspect_availability,robot_pack_availability)
-SELECT :epoch_ms+s::bigint*1000,'.75','.95','.8','.99','1','0','60','.95','.95','.95','.95','.95','.95'
+SELECT :epoch_ms+s::bigint*1000,'0.75','0.95','0.8','0.99','1','0','60','0.95','0.95','0.95','0.95','0.95','0.95'
 FROM generate_series(0,:last_s,15) s;
 INSERT INTO history_energy (observed_ms,kw_plant,kw_production,kw_utilities,kwh_plant,kwh_production,
     kwh_utilities,kwh_per_good_part,kw_cnc_op10,kw_cnc_op20,kw_robot_transfer,kw_press_op40,
