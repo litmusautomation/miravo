@@ -7,11 +7,12 @@ SET LOCAL search_path = pg_catalog, public;
 CREATE OR REPLACE VIEW public.ops_occurrences AS
 WITH transitions AS (
     SELECT 'stop'::text AS stream, id, site, event_id, status, started_ms, ended_ms,
-           duration_s IS NULL AND reason LIKE 'unobserved:%' AS unobserved
+           duration_s IS NULL AND reason LIKE 'unobserved:%' AS unobserved,
+           NULL::text AS root_asset, NULL::text AS root_signal
     FROM public.downtime_events
     UNION ALL
     SELECT 'incident', id, site, event_id, status, started_ms, ended_ms,
-           duration_s IS NULL AND summary LIKE 'unobserved:%'
+           duration_s IS NULL AND summary LIKE 'unobserved:%', root_asset, root_signal
     FROM public.correlation_events
 ), occurrences AS (
     SELECT stream, site, event_id, started_ms,
@@ -21,7 +22,8 @@ WITH transitions AS (
                AND ended_ms BETWEEN started_ms AND 253402300799999) AS first_end_ms,
            max(ended_ms) FILTER (WHERE status = 'closed'
                AND ended_ms BETWEEN started_ms AND 253402300799999) AS latest_end_ms,
-           count(DISTINCT ended_ms) FILTER (WHERE status = 'closed') > 1
+           count(DISTINCT (root_asset, root_signal)) FILTER (WHERE stream = 'incident') > 1
+             OR count(DISTINCT ended_ms) FILTER (WHERE status = 'closed') > 1
              OR bool_or(status = 'closed' AND (ended_ms IS NULL OR ended_ms < started_ms
                                               OR ended_ms > 253402300799999)) AS invalid_end,
            bool_or(status = 'closed' AND unobserved) AS interrupted
@@ -74,28 +76,66 @@ RETURNS TABLE (
     status text, started_at timestamptz, ended_at timestamptz,
     clipped_start timestamptz, clipped_end timestamptz, uncertainty text
 ) LANGUAGE sql STABLE STRICT AS $$
-    WITH scoped AS (
-        SELECT e.*, greatest(p_from, e.started_at) AS lo, least(p_to, r.ended_at) AS hi,
+    WITH run AS (
+        SELECT *, least(p_to, ended_at) AS cutoff FROM public.ops_runs WHERE run_id = p_run
+    ), transitions AS (
+        SELECT c.*, c.status = 'closed' AND (
+                   c.ended_ms IS NULL OR c.ended_ms NOT BETWEEN c.started_ms AND 253402300799999
+                   OR c.ended_ms < extract(epoch FROM r.cutoff) * 1000
+               ) AS visible_close,
+               CASE WHEN c.status = 'closed' AND c.ended_ms BETWEEN c.started_ms AND 253402300799999
+                    THEN c.ended_ms END AS valid_end
+        FROM public.correlation_events c CROSS JOIN run r
+        WHERE c.site = 'Detroit' AND c.started_ms BETWEEN 0 AND 253402300799999
+          AND c.started_ms >= extract(epoch FROM r.started_at) * 1000
+          AND c.started_ms < extract(epoch FROM r.cutoff) * 1000
+    ), incidents AS (
+        SELECT site, event_id, started_ms,
+               min(id) FILTER (WHERE status = 'open') AS open_id,
+               min(id) FILTER (WHERE visible_close) AS close_id,
+               min(valid_end) FILTER (WHERE visible_close) AS first_ms,
+               max(valid_end) FILTER (WHERE visible_close) AS last_ms,
+               -- Without an open, keep disputed overlap visible as unknown, never as proof of recovery.
+               max(valid_end) AS possible_end,
+               count(DISTINCT (root_asset, root_signal)) FILTER (WHERE status = 'open' OR visible_close) > 1 AS mixed_roots,
+               bool_or(visible_close AND valid_end IS NULL)
+                 OR count(DISTINCT valid_end) FILTER (WHERE visible_close) > 1 AS disputed,
+               bool_or(visible_close AND duration_s IS NULL AND summary LIKE 'unobserved:%') AS interrupted
+        FROM transitions GROUP BY site, event_id, started_ms
+    ), events AS (
+        SELECT *, false AS mixed_roots FROM public.ops_occurrences WHERE stream = 'stop'
+        UNION ALL
+        SELECT 'incident', site, event_id, open_id, close_id, disputed OR interrupted OR mixed_roots,
+               to_timestamp(started_ms / 1000.0),
+               CASE WHEN NOT disputed AND NOT mixed_roots
+                          AND (open_id IS NOT NULL OR last_ms > extract(epoch FROM p_from) * 1000)
+                    THEN to_timestamp(last_ms / 1000.0) END,
+               to_timestamp((CASE WHEN open_id IS NULL THEN possible_end ELSE last_ms END) / 1000.0),
+               to_timestamp(first_ms / 1000.0), mixed_roots
+        FROM incidents
+    ), scoped AS (
+        SELECT e.*, greatest(p_from, e.started_at) AS lo, r.cutoff AS hi,
                r.ended_at AS run_end,
-               e.ended_at < least(p_to, r.ended_at) AS recovered,
+               e.ended_at < r.cutoff AS recovered,
                -- Stop spans intersect shift boundaries; incident evidence is as of the cutoff.
                NOT e.invalid_close AND e.ended_at IS NOT NULL
                  AND (e.stream = 'stop' OR e.ended_at < p_to)
                  AND (r.ended_at IS NULL OR e.ended_at < r.ended_at) AS confirmed
-        FROM public.ops_runs r JOIN public.ops_occurrences e
+        FROM run r JOIN events e
           ON e.started_at >= r.started_at AND (r.ended_at IS NULL OR e.started_at < r.ended_at)
-        WHERE r.run_id = p_run AND e.started_at < p_to AND e.site = 'Detroit'
+        WHERE e.started_at < p_to AND e.site = 'Detroit'
     )
     SELECT s.stream, s.site, s.event_id, s.open_id,
            CASE WHEN recovered OR (confirmed AND s.stream = 'stop' AND s.open_id IS NULL)
                 THEN s.close_id END,
            CASE WHEN recovered AND confirmed THEN 'closed'
-                WHEN s.open_id IS NULL OR run_end <= p_to THEN 'unknown'
+                WHEN s.mixed_roots OR s.open_id IS NULL OR run_end <= p_to THEN 'unknown'
                 WHEN s.close_id IS NULL OR s.first_close_at >= hi THEN 'open'
                 ELSE 'unknown' END,
            s.started_at, CASE WHEN recovered THEN s.ended_at END,
            lo, CASE WHEN confirmed THEN least(s.ended_at, hi) END,
-           CASE WHEN recovered AND s.invalid_close THEN 'interrupted observation'
+           CASE WHEN s.mixed_roots THEN 'conflicting root identity'
+                WHEN recovered AND s.invalid_close THEN 'interrupted observation'
                 WHEN s.invalid_close AND (s.first_close_at IS NULL OR s.first_close_at < hi)
                   THEN 'invalid or conflicting close'
                 WHEN NOT confirmed AND run_end <= p_to THEN 'interrupted run'

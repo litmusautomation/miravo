@@ -1,11 +1,14 @@
+import { unlink, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { SQL } from "bun";
 import { z } from "zod";
 
-const usage = `Usage: bun scripts/evidence-bundle.ts RUN_UUID START END [--edge]
+const usage = `Usage: bun scripts/evidence-bundle.ts RUN_UUID START END [--edge | --pair DIR]
 Use UTC ISO instants (e.g. 2026-01-01T10:00:00Z), at most millisecond precision.
 Choose a completed [START, END) window of up to 15 minutes within one ops_runs interval.
 Set PGHOST, PGPASSWORD (reader), optionally PGPORT (5432). Database: acme, user: acme_reader.
-Writes simulated Detroit evidence to stdout. --edge adds rolling OEE and closed correlations.`;
+Writes simulated Detroit evidence to stdout. --edge adds rolling OEE and closed correlations.
+--pair writes observations.json and comparison.json together in an existing private directory.`;
 
 class InputError extends Error {}
 
@@ -30,14 +33,15 @@ function instant(input: string) {
 }
 
 function selection(args: string[]) {
-  const [run, from, to, flag] = args;
+  const [run, from, to, flag, directory] = args;
   if (
     !run ||
     !z.uuid().safeParse(run).success ||
     !from ||
     !to ||
-    args.length > 4 ||
-    (flag !== undefined && flag !== "--edge")
+    (flag === "--pair"
+      ? !directory || args.length !== 5
+      : args.length > 4 || (flag !== undefined && flag !== "--edge"))
   ) {
     throw new InputError(usage);
   }
@@ -47,7 +51,7 @@ function selection(args: string[]) {
   if (duration <= 0 || duration > 900000 || Date.parse(end) > Date.now()) {
     throw new InputError("Select a past window longer than zero and at most 15 minutes.");
   }
-  return { run, start, end, edge: flag === "--edge" };
+  return { run, start, end, edge: flag !== undefined, directory };
 }
 
 type Window = ReturnType<typeof selection>;
@@ -67,13 +71,15 @@ function page<T>(rows: T[]) {
 function series<T extends { time: string }>(rows: T[], { start, end }: Window, expectedMs: number) {
   const result = page(rows);
   const gaps: { after: string; before: string }[] = [];
+  const threshold = 3 * expectedMs;
   let last = start;
-  for (const row of result.rows) {
-    if (Date.parse(row.time) - Date.parse(last) > 3 * expectedMs)
+  for (const [index, row] of result.rows.entries()) {
+    const elapsed = Date.parse(row.time) - Date.parse(last);
+    if (index === 0 ? elapsed >= threshold : elapsed > threshold)
       gaps.push({ after: last, before: row.time });
     last = row.time;
   }
-  if (!result.truncated && (!rows.length || Date.parse(end) - Date.parse(last) >= 3 * expectedMs)) {
+  if (!result.truncated && (!rows.length || Date.parse(end) - Date.parse(last) > threshold)) {
     gaps.push({ after: last, before: end });
   }
   return { expectedMs, gaps, ...result };
@@ -114,7 +120,7 @@ async function production(sql: SQL, { run, start, end }: Window) {
     .regex(/^[a-f0-9-]{36}:[1-9]\d{0,15}$/)
     .startsWith(`${run}:`);
   const parts =
-    await sql`SELECT occurred_at, serial_id, p.order_id, station, disposition, product, revision,
+    await sql`SELECT occurred_at, serial_id, p.order_id, station, disposition, previous_state, product, revision,
     lot_seq, material, quantity, planned_at, accepted_at,
     CASE WHEN station = 'conveyor-inspect' THEN history -> -1 ->> 'inspection' END AS inspection
     FROM ops_parts p LEFT JOIN ops_orders o ON o.order_id = p.order_id AND o.run_id = p.run_id
@@ -153,6 +159,15 @@ async function production(sql: SQL, { run, start, end }: Window) {
               "robot-pack",
             ]),
             disposition: z.enum(["good", "scrap"]),
+            previous_state: z.enum([
+              "reserved",
+              "cnc-op10",
+              "cnc-op20",
+              "robot-transfer",
+              "press-op40",
+              "conveyor-inspect",
+              "gap",
+            ]),
             inspection: z
               .string()
               .transform((text): unknown => JSON.parse(text))
@@ -212,12 +227,15 @@ async function power(sql: SQL, window: Window) {
 }
 
 async function conclusions(sql: SQL, window: Window) {
-  const { start, end } = window;
+  const { run, start, end } = window;
   const kpis = await sql`SELECT time, line_oee, line_availability, line_performance, line_quality
     FROM kpi_line1_oee WHERE time >= ${start} AND time < ${end}
     ORDER BY time, line_oee, line_availability, line_performance, line_quality LIMIT ${limit + 1}`;
-  const closed = await sql`SELECT started_at, ended_at, root_asset, root_signal, root_value
-    FROM correlations WHERE site = 'Detroit' AND status = 'closed' AND duration_s IS NOT NULL
+  const closed =
+    await sql`SELECT started_at, ended_at, root_asset, root_signal, root_value, uncertainty
+    FROM ops_incidents(${run}, ${start}, ${end})
+    WHERE run_id = ${run} AND site = 'Detroit' AND status = 'closed'
+    AND duration_s IS NOT NULL AND uncertainty = 'correlation only'
     AND root_asset = 'compressor-001' AND root_signal = 'header_pressure'
     AND started_at >= ${start} AND ended_at >= started_at AND ended_at < ${end}
     ORDER BY started_at, ended_at, root_value LIMIT ${limit + 1}`;
@@ -255,12 +273,34 @@ async function conclusions(sql: SQL, window: Window) {
               root_asset: z.literal("compressor-001"),
               root_signal: z.literal("header_pressure"),
               root_value: value,
+              uncertainty: z.literal("correlation only"),
             }),
           )
           .parse(closed),
       ),
     },
   };
+}
+
+function json(bundle: unknown) {
+  return `${JSON.stringify(bundle, null, 2)}\n`;
+}
+
+async function writePair(directory: string, blind: unknown, assisted: unknown) {
+  const created: string[] = [];
+  try {
+    for (const [file, bundle] of [
+      ["comparison.json", assisted],
+      ["observations.json", blind],
+    ] as const) {
+      const path = join(directory, file);
+      await writeFile(path, json(bundle), { flag: "wx", mode: 0o600 });
+      created.push(path);
+    }
+  } catch {
+    await Promise.all(created.map((path) => unlink(path)));
+    throw new InputError("Could not write evidence. Choose a new writable private directory.");
+  }
 }
 
 export async function exportBundle(sql: SQL, args: string[]) {
@@ -270,7 +310,7 @@ export async function exportBundle(sql: SQL, args: string[]) {
     AND (ended_at IS NULL OR ended_at >= ${end}) LIMIT 2`;
   if (anchors.length !== 1)
     throw new InputError("Choose one unambiguous run and a window within its boundaries.");
-  return {
+  const blind = {
     version: 1,
     origin: "miravo:acme-detroit",
     simulation: true,
@@ -280,7 +320,7 @@ export async function exportBundle(sql: SQL, args: string[]) {
       assignment:
         "Edge observations by ops_runs interval; receipts and audits by run ID. Ingestion time unavailable except audit recording time.",
       production:
-        "Station receipts in occurrence order with accepted order context from ops_orders. Quantity is ordered pieces, not output. Gauge attempts in order at inspection. Not proof of shipment or complete genealogy.",
+        "Station receipts in occurrence order with accepted order context from ops_orders. Quantity is ordered pieces, not output. Gauge attempts in order at inspection. A previous_state of gap means unresolved genealogy even for a good receipt. Not proof of shipment or complete genealogy.",
       sampling:
         "Earliest rows per series or event list. Periodic gaps mark three missed nominal intervals or an empty series. On-change history records no keepalives; silence means no recorded change, not known health or loss. Null means unknown, not zero. Missing data does not prove a stop.",
       limit,
@@ -290,8 +330,10 @@ export async function exportBundle(sql: SQL, args: string[]) {
       ...(await production(sql, window)),
     },
     power: await power(sql, window),
-    ...(window.edge ? { edge: await conclusions(sql, window) } : {}),
   };
+  const bundle = { ...blind, ...(window.edge ? { edge: await conclusions(sql, window) } : {}) };
+  if (window.directory) await writePair(window.directory, blind, bundle);
+  return bundle;
 }
 
 async function main(args: string[]) {
@@ -299,7 +341,7 @@ async function main(args: string[]) {
     console.log(usage);
     return;
   }
-  selection(args);
+  const { directory } = selection(args);
   const { PGHOST, PGPASSWORD, PGPORT } = Bun.env;
   const port = Number(PGPORT ?? 5432);
   if (!PGHOST || !PGPASSWORD || !Number.isInteger(port) || port < 1 || port > 65535) {
@@ -325,7 +367,7 @@ async function main(args: string[]) {
     if (!identity?.ok) throw new InputError("Connect as acme_reader to the acme database.");
     return exportBundle(tx, args);
   });
-  await Bun.write(Bun.stdout, `${JSON.stringify(bundle, null, 2)}\n`);
+  if (!directory) await Bun.write(Bun.stdout, json(bundle));
 }
 
 if (import.meta.path === Bun.main) {
