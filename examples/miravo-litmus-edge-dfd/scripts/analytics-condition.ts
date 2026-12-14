@@ -3,24 +3,36 @@ const rms = `function rms(m) {
   return Math.sqrt((x * x + y * y + z * z) / 3);
 }`;
 
+const heartbeat = `function heartbeat(state, m) {
+  var elapsed = num(m.elapsed_s), last = state.elapsed;
+  if (!(elapsed >= 0)) return false;
+  state.elapsed = elapsed;
+  return last === undefined || elapsed > last;
+}`;
+
 export function measurement(asset: string, signal: string) {
   const vibration = signal === "vibration_rms";
-  return `${vibration ? rms : ""}
-var p = values[inputProcessors()[0]];
-if (p && good(p) && fresh(num(p.timestamp)) && p.measurements) {
-  var m = p.measurements, value = ${vibration ? "rms(m)" : `num(m.${signal})`};
-  if (isFinite(value)) {
+  const pump = asset === "pump-coolant";
+  return `${vibration ? rms : pump ? heartbeat : ""}
+var p = values[inputProcessors()[0]], ts = p && num(p.timestamp);
+var last = JSON.parse(variableGet("anomaly_seen") || "{}"), key = "input:${asset}";
+if (p && fresh(ts) && ts > (last[key] || 0)) {
+  var m = good(p) && p.measurements || {}, value = ${vibration ? "rms(m)" : `num(m.${signal})`};
+  last[key] = ts;
+  if (${pump ? "heartbeat(last, m) && " : ""}isFinite(value)) {
     result.asset = "${asset}";
     result.signal = "${signal}";
     result.value = value;
-    result.timestamp = num(p.timestamp);
+    result.timestamp = ts;
     result.datatype = "float64";
   }
+  variableSet("anomaly_seen", JSON.stringify(last));
 }
 `;
 }
 
 export const health = `${rms}
+${heartbeat}
 function score(x, good, bad) {
   return Math.round(100 * Math.max(0, Math.min(1, 1 - (x - good) / (bad - good))));
 }
@@ -52,12 +64,8 @@ function condition(name, m) {
 }
 function observe(name, ts, m) {
   var h = Math.round(condition(name, m));
-  if (!isFinite(h)) { delete st.data[name]; return; }
-  if (name === "pump_coolant" && m.elapsed_s !== undefined) {
-    var elapsed = num(m.elapsed_s);
-    if (!(elapsed >= 0)) { delete st.data[name]; return; }
-    if (st.elapsed === elapsed) return;
-    st.elapsed = elapsed;
+  if ((name === "pump_coolant" && !heartbeat(st, m)) || !isFinite(h)) {
+    delete st.data[name]; return;
   }
   st.data[name] = { t: ts, score: h };
 }

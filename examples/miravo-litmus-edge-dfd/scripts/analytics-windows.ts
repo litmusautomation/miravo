@@ -4,6 +4,7 @@ function restart() {
   st.lastEmit = 0;
   st.previous = null;
 }
+if (st.previous && st.previous.version !== 2) restart();
 function frame(names) {
   for (var i = 0; i < names.length; i++) {
     var k = names[i], current = st.data[k];
@@ -40,22 +41,23 @@ function observe(name, ts, m, gap) {
   }
   if (gap || (!(kw >= 0) && prev)) restart();
   if (!(kw >= 0)) delete st.data[name];
-  else st.data[name] = a;
+  else {
+    a.kwh = prev && st.previous ? (prev.kwh || 0) + (prev.kw + kw) * (ts - prev.t) / 7200000 : 0;
+    st.data[name] = a;
+  }
 }
 function publish() {
   if (!frame(required)) return;
   var drive = st.data.vfd_001, full = !!drive && fresh(drive.t);
-  var names = full ? assets : required, prod = 0, util = 0;
+  var names = full ? assets : required, prod = 0, util = 0, p = 0, u = 0;
+  if (st.previous && st.previous.full !== full) restart();
   for (var i = 0; i < names.length; i++) {
-    var name = names[i];
-    if (line.indexOf(name) >= 0) prod += st.data[name].kw;
-    else util += st.data[name].kw;
+    var name = names[i], a = st.data[name];
+    if (!st.previous) a.kwh = 0;
+    if (line.indexOf(name) >= 0) { prod += a.kw; p += a.kwh; }
+    else { util += a.kw; u += a.kwh; }
   }
-  if (st.previous && (st.previous.full !== full || st.now - st.previous.t >= MAX_AGE)) restart();
-  var prev = st.previous, dt = prev ? (st.now - prev.t) / 7200000 : 0;
-  var p = prev ? prev.p + (prev.prod + prod) * dt : 0;
-  var u = prev ? prev.u + (prev.util + util) * dt : 0;
-  st.previous = { t: st.now, full: full, p: p, u: u, prod: prod, util: util };
+  st.previous = { version: 2, full: full };
   var good = st.data.robot_pack.good;
   var first = full && typeof good === "number" && good >= 0 && baseline({ t: st.now, kwh: p + u, good: good });
   if (st.now - (st.lastEmit || 0) < 15000) return;
@@ -86,7 +88,24 @@ function observe(name, ts, m, gap) {
   }
   if (gap || (prev && (a.planned < prev.planned || a.run < prev.run || a.good < prev.good ||
       a.scrap < prev.scrap || a.ideal !== prev.ideal))) restart();
+  if (st.previous && prev && prev.state === "down_unplanned" && a.planned > prev.planned) {
+    for (var k in st.data) if (!fresh(st.data[k].t)) { restart(); break; }
+    if (st.previous) st.previous.pending.push([prev.planned, a.planned]);
+  }
   st.data[name] = a;
+}
+// Integrate only through scheduled time covered by every station. Keep later spans for the next frame.
+function lossThrough(end) {
+  var prev = st.previous;
+  if (!prev) return { version: 2, end: end, loss: 0, pending: [] };
+  var cursor = prev.end, loss = prev.loss, pending = [];
+  prev.pending.sort(function (a, b) { return a[0] - b[0]; });
+  for (var i = 0; i < prev.pending.length; i++) {
+    var span = prev.pending[i], start = Math.max(cursor, span[0]), stop = Math.min(end, span[1]);
+    if (stop > start) { loss += stop - start; cursor = stop; }
+    if (span[1] > end) pending.push([Math.max(span[0], end), span[1]]);
+  }
+  return { version: 2, end: end, loss: loss, pending: pending };
 }
 function factors(key, planned, run, good, scrap, ideal) {
   var made = good + scrap;
@@ -97,17 +116,16 @@ function factors(key, planned, run, good, scrap, ideal) {
 }
 function publish() {
   if (!frame(line)) return;
-  var c = st.data.cnc_op10, prev = st.previous, stopped = false;
-  for (var i = 0; i < line.length; i++) if (st.data[line[i]].state === "down_unplanned") stopped = true;
-  var loss = prev ? prev.loss + (prev.stopped ? c.planned - prev.planned : 0) : 0;
-  st.previous = { loss: loss, stopped: stopped, planned: c.planned };
-  var counters = {};
+  var c = st.data.cnc_op10, counters = {}, end = c.planned;
   for (var k in st.data) {
     var current = st.data[k];
+    end = Math.min(end, current.planned);
     counters[k] = { planned: current.planned, run: current.run, good: current.good, scrap: current.scrap };
   }
-  var first = baseline({ t: st.now, stations: counters, loss: loss });
-  var elapsed = st.now - first.t, planned = c.planned - first.stations.cnc_op10.planned;
+  st.previous = lossThrough(end);
+  var loss = st.previous.loss;
+  var first = baseline({ t: st.now, stations: counters, loss: loss, end: end });
+  var elapsed = st.now - first.t, planned = end - first.end;
   if (elapsed < 60000 || planned <= 0 || st.now - (st.lastEmit || 0) < 15000) return;
   var scrap = 0;
   for (var j = 0; j < line.length; j++) {

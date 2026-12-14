@@ -95,7 +95,7 @@ test("anomalies reject malformed limits, delayed duplicates and expired observat
 
 test("health uses measured components only, excluding incomplete and expired assets from the minimum", () => {
   const send = processor("health-score");
-  const pump = { vibration_radial: 7.1, bearing_temperature: 90 };
+  const pump = { vibration_radial: 7.1, bearing_temperature: 90, elapsed_s: 2 };
   expect(send(0, "pump-coolant", pump)).toMatchObject({
     health_min: 0,
     worst_asset: "pump-coolant",
@@ -111,12 +111,29 @@ test("health uses measured components only, excluding incomplete and expired ass
   expect(send(22000, press, healthy, {}, 26000)).toEqual({});
 });
 
-test("repeated twin publications cannot renew an expired pump heartbeat", () => {
-  const send = processor("health-score");
-  const m = { vibration_radial: 1, bearing_temperature: 50, elapsed_s: 2 };
-  expect(send(0, "pump-coolant", m).health_min).toBe(100);
-  for (let t = 1; t <= 10; t++) expect(send(t * 1000, "pump-coolant", m)).toEqual({});
-  expect(send(11000, "pump-coolant", { ...m, elapsed_s: 13 }).health_min).toBe(100);
+test.each([
+  ["pump-vib", "value", 1],
+  ["health-score", "health_min", 100],
+] as const)(
+  "%s requires advancing pump heartbeats before accepting more readings",
+  (name, key, expected) => {
+    const send = processor(name);
+    const m = { vibration_radial: 1, bearing_temperature: 50, elapsed_s: 2 };
+    expect(send(0, "pump-coolant", m)[key]).toBe(expected);
+    for (let t = 1; t <= 10; t++) expect(send(t * 1000, "pump-coolant", m)).toEqual({});
+    expect(send(11000, "pump-coolant", { ...m, elapsed_s: undefined })).toEqual({});
+    expect(send(12000, "pump-coolant", { ...m, elapsed_s: 0 })).toEqual({});
+    expect(send(13000, "pump-coolant", { ...m, elapsed_s: 1 })[key]).toBe(expected);
+  },
+);
+
+test("late and duplicate readings do not enter native anomaly windows", () => {
+  const send = processor("op40-oil-temp");
+  const m = { oil_temperature: 44 };
+  expect(send(1100, press, m).value).toBe(44);
+  expect(send(1100, press, m)).toEqual({});
+  expect(send(1000, press, m, {}, 1200)).toEqual({});
+  expect(send(2100, press, m).value).toBe(44);
 });
 
 test("trend is observed, not a calibrated lifetime; a tool swap inside a minute discards the fit", () => {
@@ -242,6 +259,30 @@ function sampleLine(send: ReturnType<typeof processor>, t: number, overrides: Fi
   return output;
 }
 
+test("OEE retains sub-frame stops and unions their overlap in scheduled seconds", () => {
+  const send = processor("oee-calc");
+  const observe = (asset: string, t: number, stopped = false) =>
+    send(t * 1000, asset, {
+      ...(stopped ? down : running),
+      scheduled_time_s: t,
+      time_running_s: t / 2,
+      good_count: t >= 45 ? 1 : 0,
+      scrap_count: 0,
+      ideal_cycle_time: 45,
+    });
+  for (const asset of stations) observe(asset, 0);
+  observe(press, 1, true);
+  observe("robot-transfer", 1.5, true);
+  observe(press, 2);
+  observe("robot-transfer", 2.5);
+  for (const asset of stations)
+    if (asset !== press && asset !== "robot-transfer") observe(asset, 2.5);
+  let kpi: Fields = {};
+  for (let t = 3; t <= 60; t++) for (const asset of stations) kpi = observe(asset, t);
+  expect(kpi.line_availability).toBeCloseTo(58.5 / 60, 4);
+  expect(kpi.line_performance).toBeCloseTo(45 / 58.5, 4);
+});
+
 test("OEE subtracts overlapping line stops once, exposes overspeed and leaves zero-output quality unknown", () => {
   const send = processor("oee-calc");
   for (let t = 0; t < 60; t++) sampleLine(send, t);
@@ -288,6 +329,16 @@ function power(
   }
   return outputs[0] ?? {};
 }
+
+test("energy integrates a transient even when it ends before the slowest twin publishes", () => {
+  const send = processor("energy-calc");
+  power(send, 0, 0, 12);
+  send(1000, press, { ...running, power_draw: 46 });
+  send(2000, press, { ...running, power_draw: 10 });
+  for (let t = 2; t < 15; t++) power(send, t, 0, 12);
+  const row = power(send, 15, 0, 12);
+  expect(row.kwh_plant).toBeCloseTo((72 * 15 + 36) / 3600, 3);
+});
 
 test("energy integrates concurrent loads, suppresses reset and incomplete denominators and marks a missing drive", () => {
   const send = processor("energy-calc");
