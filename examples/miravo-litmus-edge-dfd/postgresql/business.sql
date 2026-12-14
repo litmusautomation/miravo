@@ -91,6 +91,60 @@ CREATE TABLE IF NOT EXISTS business_proposals (
   reason text NOT NULL,
   source_id bigint NOT NULL UNIQUE
 );
+CREATE TABLE IF NOT EXISTS business_quality_audits (
+  audit_id text PRIMARY KEY CHECK (audit_id ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$'),
+  run_id text NOT NULL,
+  serial_id text NOT NULL,
+  measured_mm numeric NOT NULL CHECK (measured_mm > 0 AND measured_mm < 10000 AND scale(measured_mm) <= 9),
+  measured_at timestamptz NOT NULL,
+  source_seq bigint NOT NULL REFERENCES business_receipts(source_seq),
+  lower_mm numeric NOT NULL,
+  upper_mm numeric NOT NULL,
+  recorded_at timestamptz NOT NULL CHECK (measured_at <= recorded_at),
+  UNIQUE(serial_id, measured_at)
+);
+CREATE OR REPLACE FUNCTION verify_quality_audit() RETURNS trigger LANGUAGE plpgsql
+SET search_path = pg_catalog, public AS $$
+DECLARE
+  original record;
+  gauge jsonb;
+  reading jsonb;
+  attempts integer;
+BEGIN
+  SELECT r.source_seq, r.occurred_at, r.history -> -1 AS step,
+         CASE WHEN (product,revision) = ('DET-A','A1') THEN 40
+              WHEN (product,revision) = ('DET-B','B1') THEN 42 END AS nominal
+    INTO original
+    FROM business_receipts r JOIN business_orders USING(order_id) JOIN business_acceptances USING(order_id)
+    WHERE serial_id = NEW.serial_id AND run_id = NEW.run_id AND station = 'conveyor-inspect'
+      AND disposition = 'good' AND previous_state = 'press-op40' AND occurred_at >= accepted_at;
+  IF NOT FOUND OR original.nominal IS NULL OR NEW.measured_at <= original.occurred_at THEN
+    RAISE EXCEPTION 'Use a matching accepted Detroit inspection and a later measurement time.';
+  END IF;
+  NEW.recorded_at := clock_timestamp();
+  NEW.source_seq := original.source_seq;
+  NEW.lower_mm := original.nominal - 0.02;
+  NEW.upper_mm := original.nominal + 0.02;
+  gauge := original.step -> 'inspection';
+  reading := gauge -> 'readings' -> -1;
+  attempts := jsonb_array_length(gauge -> 'readings');
+  IF (original.step @> '{"station":"conveyor-inspect","disposition":"good"}'
+      AND gauge @> jsonb_build_object('unit','mm','lower',NEW.lower_mm,'upper',NEW.upper_mm)
+      AND (attempts = 1 OR (attempts = 2 AND gauge -> 'readings' -> 0 @> '{"attempt":1,"decision":"recheck"}'
+           AND jsonb_typeof(gauge #> '{readings,0,measured}') = 'number'
+           AND jsonb_typeof(gauge #> '{readings,0,time}') = 'number'
+           AND gauge #> '{readings,0,time}' < reading -> 'time'))
+      AND reading @> jsonb_build_object('decision','accept','attempt',attempts)
+      AND jsonb_typeof(reading -> 'time') = 'number' AND jsonb_typeof(reading -> 'measured') = 'number'
+      AND (reading ->> 'measured')::numeric BETWEEN NEW.lower_mm AND NEW.upper_mm) IS NOT TRUE THEN
+    RAISE EXCEPTION 'Check the original millimetre limits and final accepted reading for this recipe.';
+  END IF;
+  RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION verify_quality_audit() FROM PUBLIC;
+CREATE OR REPLACE TRIGGER verify_quality_audit BEFORE INSERT ON business_quality_audits
+  FOR EACH ROW EXECUTE FUNCTION verify_quality_audit();
+GRANT SELECT, INSERT ON business_quality_audits TO detroit_business;
 GRANT SELECT, UPDATE ON business_cursor TO detroit_business;
 GRANT SELECT ON business_stock TO detroit_business;
 GRANT SELECT, INSERT ON business_requests, business_orders, business_acceptances, business_receipts,
@@ -133,6 +187,23 @@ FROM business_receipts JOIN business_orders USING(order_id);
 CREATE OR REPLACE VIEW ops_service AS
 SELECT run_id, request_id, asset, 'proposed'::text AS status, occurred_at, reason FROM business_proposals;
 
+CREATE OR REPLACE VIEW ops_quality_audits AS
+SELECT a.run_id, r.order_id, a.serial_id, audit_id, measured_mm, lower_mm, upper_mm,
+  occurred_at AS inspected_at, measured_at, recorded_at,
+  measured_mm NOT BETWEEN lower_mm AND upper_mm AS escaped
+FROM business_quality_audits a JOIN business_receipts r USING(source_seq);
+
+CREATE OR REPLACE VIEW ops_containment AS
+SELECT a.run_id, a.order_id, a.audit_id, a.serial_id AS escaped_serial_id, r.serial_id,
+  a.recorded_at AS proposed_at, 'proposed'::text AS status,
+  CASE WHEN bool_or(previous_state = 'gap') THEN 'unresolved'
+       WHEN bool_or(disposition = 'scrap') THEN 'scrapped'
+       WHEN bool_or(station = 'robot-pack') THEN 'trace-back'
+       ELSE 'unsent-candidate' END AS scope
+FROM ops_quality_audits a JOIN business_receipts r USING(order_id)
+WHERE a.escaped
+GROUP BY a.run_id, a.order_id, a.audit_id, a.serial_id, r.serial_id, a.recorded_at;
+
 CREATE OR REPLACE VIEW ops_business_audit AS
 SELECT order_id || ':reserve' AS action_id, run_id, planned_at AS occurred_at,
   'request:' || request_seq AS cause, 'requested' AS previous_state, 'reserved' AS state
@@ -146,6 +217,11 @@ UNION ALL SELECT serial_id || ':' || station, run_id, occurred_at, 'completion:'
   WHEN station = 'robot-pack' THEN 'shipped' ELSE station END
 FROM business_receipts JOIN business_orders USING(order_id)
 UNION ALL SELECT request_id, run_id, occurred_at, 'correlation:' || source_id, 'observed', 'proposed'
-FROM business_proposals;
-GRANT SELECT ON ops_orders, ops_parts, ops_service, ops_business_audit, ops_inventory TO acme_reader;
+FROM business_proposals
+UNION ALL SELECT 'audit:' || audit_id, run_id, measured_at, serial_id || ':conveyor-inspect',
+  'accepted', CASE WHEN escaped THEN 'escaped' ELSE 'confirmed' END FROM ops_quality_audits
+UNION ALL SELECT 'contain:' || audit_id, run_id, recorded_at, 'audit:' || audit_id,
+  'escaped', 'proposed' FROM ops_quality_audits WHERE escaped;
+GRANT SELECT ON ops_orders, ops_parts, ops_service, ops_business_audit, ops_inventory,
+  ops_quality_audits, ops_containment TO acme_reader;
 COMMIT;
