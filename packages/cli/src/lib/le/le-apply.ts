@@ -8,7 +8,12 @@ import {
 import { formatThrownError, pMap } from "./le-concurrency.ts";
 import type { LEDevice, LEDeviceHub, LEItem, LEItemOutput, LERegister } from "./le-devicehub.ts";
 import { keepDeclaredProperties } from "./le-devicehub-properties.ts";
-import type { LEDigitalTwins, LEInstance, LEModel } from "./le-digital-twins.ts";
+import type {
+  LEDigitalTwins,
+  LEDynamicAttribute,
+  LEInstance,
+  LEModel,
+} from "./le-digital-twins.ts";
 import { getDriverName } from "./le-drivers.ts";
 import { formatEndpoint } from "./le-endpoint.ts";
 import {
@@ -76,6 +81,7 @@ export interface DesiredTag {
 export interface DesiredModel {
   readonly name: string;
   readonly leDtJson: unknown;
+  readonly omittedBindings?: readonly string[];
 }
 
 export interface DesiredAsset {
@@ -174,32 +180,32 @@ function normalizeImportDataType(dataType: unknown): unknown {
   return LE_IMPORT_DATA_TYPE.get(dataType.trim().toLowerCase()) ?? dataType;
 }
 
-const BINDINGS_KEY = "miravo_bindings_v1";
+function importBinding(attr: Record<string, unknown>) {
+  return {
+    unit: sanitizeImportUnit(String(attr["unit"] ?? "")),
+    dataType: normalizeImportDataType(attr["dataType"]),
+  };
+}
 
-function bindingSignature(modelJson: unknown): string | undefined {
-  const model = Array.isArray(modelJson) ? modelJson[0] : undefined;
-  if (!isRecord(model) || !Array.isArray(model["dynamicAttributes"])) return undefined;
-  const attrs = model["staticAttributes"];
-  if (
-    Array.isArray(attrs) &&
-    attrs.some((attr) => isRecord(attr) && attr["key"] === BINDINGS_KEY)
-  ) {
-    throw new MiravoError(
-      `Reserved twin key "${BINDINGS_KEY}".`,
-      "Rename the property before applying.",
+function bindingsMatch(
+  desired: readonly unknown[],
+  actual: readonly LEDynamicAttribute[],
+): boolean {
+  if (!Array.isArray(actual) || desired.length !== actual.length) return false;
+  const byName = new Map(actual.map((attr: LEDynamicAttribute) => [attr.name, attr]));
+  return desired.every((attr) => {
+    if (!isRecord(attr) || typeof attr["name"] !== "string") return false;
+    const binding = byName.get(attr["name"]);
+    if (!binding) return false;
+    byName.delete(attr["name"]);
+    const { unit, dataType } = importBinding(attr);
+    return (
+      binding.topicExpression === attr["topicExpression"] &&
+      binding.unit === unit &&
+      binding.dataType === dataType &&
+      binding.skipParentKey === attr["skipParentKey"]
     );
-  }
-  const bindings = model["dynamicAttributes"].map((attr) => {
-    if (!isRecord(attr)) throw new Error("Invalid twin attribute. Regenerate the LE plan.");
-    return JSON.stringify([
-      attr["name"],
-      attr["topicExpression"],
-      attr["unit"],
-      attr["dataType"],
-      attr["skipParentKey"],
-    ]);
   });
-  return new Bun.CryptoHasher("sha256").update(JSON.stringify(bindings.sort())).digest("hex");
 }
 
 function resolveModelMarkersInImport(modelJson: unknown, owner: MarkerOwner): unknown {
@@ -217,25 +223,15 @@ function resolveModelMarkersInImport(modelJson: unknown, owner: MarkerOwner): un
     if (Array.isArray(dynamicAttributes)) {
       nextEntry["dynamicAttributes"] = dynamicAttributes.map((attr) => {
         if (!isRecord(attr)) return attr;
-        return {
-          ...attr,
-          unit: sanitizeImportUnit(String(attr["unit"] ?? "")),
-          dataType: normalizeImportDataType(attr["dataType"]),
-        };
+        return { ...attr, ...importBinding(attr) };
       });
     }
 
     if (Array.isArray(staticAttributes)) {
-      const resolved = staticAttributes.map((attr) => {
+      nextEntry["staticAttributes"] = staticAttributes.map((attr) => {
         if (!isRecord(attr) || attr["key"] !== MIRAVO_MARKER_KEY) return attr;
         return { ...attr, value: encodeMarkerOwner(owner) };
       });
-      const marker = resolved.find((attr) => isRecord(attr) && attr["key"] === MIRAVO_MARKER_KEY);
-      const signature = bindingSignature(modelJson);
-      if (marker && signature) {
-        resolved.push({ ...marker, id: crypto.randomUUID(), key: BINDINGS_KEY, value: signature });
-      }
-      nextEntry["staticAttributes"] = resolved;
     }
 
     return nextEntry;
@@ -588,11 +584,11 @@ export async function buildApplyPlan(
     for (const model of desired.models) {
       const dtName = model.name;
       const existing = modelsByName.get(dtName) ?? [];
-      const signature = bindingSignature(model.leDtJson);
-      if (existing.length === 1 && existing[0] && signature) {
-        const attrs = await dt.listStaticAttributes({ modelId: existing[0].ID }, operationOptions);
-        const stamps = attrs.filter((attr) => attr.Key === BINDINGS_KEY);
-        if (stamps.length !== 1 || stamps[0]?.Value !== signature) {
+      const definition = Array.isArray(model.leDtJson) ? model.leDtJson[0] : undefined;
+      const bindings = isRecord(definition) ? definition["dynamicAttributes"] : undefined;
+      if (existing.length === 1 && existing[0] && Array.isArray(bindings)) {
+        const attrs = await dt.listDynamicAttributes(existing[0].ID, operationOptions);
+        if (!bindingsMatch(bindings, attrs)) {
           entries.push({
             action: "blocked",
             resourceType: "model",
@@ -611,13 +607,16 @@ export async function buildApplyPlan(
           blockReason: `duplicate DT models "${dtName}" exist on LE (ids: ${ids}); clean duplicates before apply`,
         });
       } else {
+        const detail = model.omittedBindings?.length
+          ? `(twin omits variables unavailable on some routes: ${model.omittedBindings.join(", ")})`
+          : existing.length === 1
+            ? "(exists; cleanup and re-apply to change schema)"
+            : undefined;
         entries.push({
           action: existing.length === 1 ? "noop" : "create",
           resourceType: "model",
           name: dtName,
-          ...(existing.length === 1
-            ? { detail: "(exists; cleanup and re-apply to change schema)" }
-            : {}),
+          ...(detail ? { detail } : {}),
         });
       }
     }

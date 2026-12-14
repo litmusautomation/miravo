@@ -11,11 +11,18 @@ import { buildDesiredStateFromTemplate } from "./le-static-planner.ts";
 
 interface ImportedModel {
   name: string;
-  dynamicAttributes: { name: string }[];
+  dynamicAttributes: { name: string; topicExpression: string }[];
   staticAttributes: { key: string; value: string }[];
 }
 
-test("successive protocol and asset applies share one compatible model and refuse schema drift", async () => {
+test.each([
+  { reverse: false, multi: false, spare: "mqtt" },
+  { reverse: false, multi: true, spare: "mqtt" },
+  { reverse: true, multi: true, spare: "mqtt" },
+  { reverse: false, multi: true, spare: "modbus" },
+  { reverse: true, multi: true, spare: "modbus" },
+] as const)("shared twins: $spare multi=$multi reverse=$reverse", async (scenario) => {
+  const { reverse, multi, spare } = scenario;
   const root = await mkdtemp(join(tmpdir(), "le-incremental-"));
   const bundle = join(root, "trace");
   const templatePath = join(bundle, "trace.miravo.yaml");
@@ -35,6 +42,9 @@ test("successive protocol and asset applies share one compatible model and refus
   const dt = {
     async listModels() {
       return imported.map((m) => ({ ID: "model", Name: m.name }));
+    },
+    async listDynamicAttributes() {
+      return imported[0]?.dynamicAttributes.toReversed();
     },
     async listInstances() {
       return instances.map((Name) => ({ ID: Name, ModelID: "model", Name }));
@@ -62,7 +72,7 @@ test("successive protocol and asset applies share one compatible model and refus
     async setInstanceState() {},
   } as unknown as LEDigitalTwins;
   const hub = {} as LEDeviceHub;
-  const prepare = async (protocol: "opcua" | "s7" | "mqtt", asset: string) => {
+  const prepare = async (protocol: "opcua" | "s7" | "mqtt" | "modbus", asset: string) => {
     const { desired } = await buildDesiredStateFromTemplate({
       templatePath,
       catalog,
@@ -93,7 +103,7 @@ areas:
         assets:
           - { model: machine, id: mark, protocol_scope: [opcua] }
           - { model: machine, id: pack, protocol_scope: [s7] }
-          - { model: machine, id: spare, protocol_scope: [mqtt] }
+          - { model: machine, id: spare, protocol_scope: [${multi ? "mqtt, modbus" : "mqtt"}] }
 flows:
   - name: parts
     products: [{ code: A, id: 1, name: Alpha, lot_prefix: AL }]
@@ -104,11 +114,12 @@ flows:
       - { id: packing, mode: batch, stations: [pack], cycle_s: 5, unit: piece, from: [marking], buffer: { capacity: 2 } }
 `;
     await Bun.write(templatePath, template);
-    for (const [protocol, id] of [
+    const routes = [
       ["opcua", "mark"],
       ["s7", "pack"],
-      ["mqtt", "spare"],
-    ] as const) {
+      [spare, "spare"],
+    ] as const;
+    for (const [protocol, id] of reverse ? routes.toReversed() : routes) {
       const { desired, plan, snapshot } = await prepare(protocol, `trace-${id}`);
       expect(plan.entries.find((e) => e.resourceType === "model")?.action).toBe(
         imported.length ? "noop" : "create",
@@ -118,8 +129,16 @@ flows:
       for (const attr of imported[0]?.dynamicAttributes ?? [])
         expect(tags.has(attr.name), `${id}.${attr.name}`).toBe(true);
     }
-    expect(instances).toEqual(["trace_mark", "trace_pack", "trace_spare"]);
+    expect(instances.sort()).toEqual(["trace_mark", "trace_pack", "trace_spare"]);
     expect(imported).toHaveLength(1);
+    if (multi) {
+      expect(imported[0]?.dynamicAttributes.map((a) => a.name)).toEqual(["speed"]);
+      const rerun = await prepare(spare, "trace-spare");
+      expect(rerun.plan.entries.find((e) => e.resourceType === "model")?.detail).toContain(
+        "status",
+      );
+      return;
+    }
     expect(imported[0]?.dynamicAttributes.map((a) => a.name)).toEqual(["speed", "status"]);
     const standalone = await buildDesiredStateFromModel({
       catalog,
@@ -150,11 +169,11 @@ flows:
     await Bun.write(templatePath, template);
     const model = imported[0];
     if (!model) throw new Error("Missing applied model");
-    model.staticAttributes = model.staticAttributes.filter(
-      (attr) => attr.key !== "miravo_bindings_v1",
-    );
-    const legacy = await prepare("opcua", "trace-mark");
-    expect(legacy.plan.entries.find((entry) => entry.resourceType === "model")?.action).toBe(
+    const binding = model.dynamicAttributes[0];
+    if (!binding) throw new Error("Missing binding");
+    binding.topicExpression = "devicehub.alias.{device}.wrong";
+    const drift = await prepare("opcua", "trace-mark");
+    expect(drift.plan.entries.find((entry) => entry.resourceType === "model")?.action).toBe(
       "blocked",
     );
     expect(imported).toHaveLength(1);

@@ -1161,11 +1161,6 @@ describe("executePlan model idempotency", () => {
         staticAttributes: [
           { key: "miravo", value: "instance-a:smart-factory" },
           { key: "uns_path", value: "__miravo_placeholder__" },
-          {
-            id: expect.any(String),
-            key: "miravo_bindings_v1",
-            value: expect.stringMatching(/^[0-9a-f]{64}$/),
-          },
         ],
       },
     ]);
@@ -1174,7 +1169,24 @@ describe("executePlan model idempotency", () => {
   test("existing single model is a noop and does not import again", async () => {
     const desired: ApplyDesiredState = {
       devices: [],
-      models: [{ name: "PUMP", leDtJson: { model: true } }],
+      models: [
+        {
+          name: "PUMP",
+          leDtJson: [
+            {
+              dynamicAttributes: [
+                {
+                  name: "flow",
+                  unit: "m^3/h",
+                  dataType: "json",
+                  topicExpression: "devicehub.alias.{device}.flow",
+                  skipParentKey: true,
+                },
+              ],
+            },
+          ],
+        },
+      ],
       assets: [],
     };
     const opts = createApplyOptions(["models"]);
@@ -1187,6 +1199,21 @@ describe("executePlan model idempotency", () => {
       },
       async listInstances() {
         return [];
+      },
+      async listStaticAttributes() {
+        return [];
+      },
+      async listDynamicAttributes(modelId: string) {
+        expect(modelId).toBe("existing-model-1");
+        return [
+          {
+            name: "flow",
+            unit: "m3h",
+            dataType: "json",
+            topicExpression: "devicehub.alias.{device}.flow",
+            skipParentKey: true,
+          },
+        ];
       },
       async importModel() {
         importCalled = true;

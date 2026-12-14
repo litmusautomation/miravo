@@ -23,6 +23,14 @@ export interface LEInstance {
   readonly Version: number;
 }
 
+export interface LEDynamicAttribute {
+  readonly name: string;
+  readonly unit: string;
+  readonly topicExpression: string | null;
+  readonly dataType: string;
+  readonly skipParentKey: boolean | null;
+}
+
 interface LEStaticAttribute {
   readonly ID: string;
   readonly ModelID: string | null;
@@ -47,6 +55,12 @@ const LIST_INSTANCES = `query ListInstances($input: ListInstancesRequest) {
 const LIST_STATIC_ATTRIBUTES = `query ListStaticAttributes($modelId: UUID, $instanceId: UUID) {
   ListStaticAttributes(input: { ModelID: $modelId, InstanceID: $instanceId }) {
     ID ModelID InstanceID Key Value
+  }
+}`;
+
+const LIST_DYNAMIC_ATTRIBUTES = `query ListDynamicAttributes($modelId: UUID!) {
+  ListDynamicAttributes(input: { ModelID: $modelId }) {
+    name: Name unit: Unit topicExpression: TopicExpression dataType: AttrDataType skipParentKey: SkipParentKey
   }
 }`;
 
@@ -95,6 +109,7 @@ export const DT_OPERATIONS: readonly string[] = [
   LIST_MODELS,
   LIST_INSTANCES,
   LIST_STATIC_ATTRIBUTES,
+  LIST_DYNAMIC_ATTRIBUTES,
   LIST_PARAMETERS,
   IMPORT_MODEL,
   DELETE_MODEL,
@@ -177,6 +192,19 @@ export class LEDigitalTwins {
       options,
     );
     return data.ListStaticAttributes;
+  }
+
+  async listDynamicAttributes(
+    modelId: string,
+    options: LERequestOptions = {},
+  ): Promise<readonly LEDynamicAttribute[]> {
+    const data = await this.client.gql<{ ListDynamicAttributes: LEDynamicAttribute[] }>(
+      "/digital-twins/v2",
+      LIST_DYNAMIC_ATTRIBUTES,
+      { modelId },
+      options,
+    );
+    return data.ListDynamicAttributes;
   }
 
   async listParameters(

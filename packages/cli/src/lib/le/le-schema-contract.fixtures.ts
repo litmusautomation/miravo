@@ -26,6 +26,9 @@ type Instance {
   Version: Int!
 }
 type StaticAttribute { ID: UUID ModelID: UUID InstanceID: UUID Key: String! Value: String! }
+scalar DynamicAttributeType
+type DynamicAttribute { Name: String! Unit: String! TopicExpression: String AttrDataType: DynamicAttributeType! SkipParentKey: Boolean }
+input ListDynamicAttributeRequest { ModelID: UUID InstanceID: UUID }
 type Parameter { ID: UUID OwnerID: UUID! Name: String! Value: String! }
 
 input ListInstancesRequest { ModelID: UUID }
@@ -70,6 +73,7 @@ type Query {
   ListModels: [Model!]!
   ListInstances(input: ListInstancesRequest): [Instance!]!
   ListStaticAttributes(input: ListStaticAttributeRequest!): [StaticAttribute!]!
+  ListDynamicAttributes(input: ListDynamicAttributeRequest!): [DynamicAttribute!]!
   ListParameters(input: ListParametersRequest): [Parameter!]!
 }
 `;
