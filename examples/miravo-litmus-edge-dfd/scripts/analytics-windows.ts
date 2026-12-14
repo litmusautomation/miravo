@@ -79,7 +79,7 @@ function publish() {
 }
 `;
 
-export const oee = `${frames(4)}
+export const oee = `${frames(5)}
 function observe(name, ts, m, gap) {
   var prev = st.data[name];
   var a = { t: ts, planned: num(m.scheduled_time_s), run: num(m.time_running_s),
@@ -92,19 +92,30 @@ function observe(name, ts, m, gap) {
       a.scrap < prev.scrap || a.ideal !== prev.ideal))) {
     restart(); prev = null;
   }
-  var lost = num(m.time_down_unplanned_s), down = a.state === "down_unplanned";
-  a.uncertain = prev && prev.uncertain || 0;
-  if (m.time_down_unplanned_s !== undefined || (prev && prev.lost !== undefined)) {
-    a.lost = lost >= 0 ? lost : null;
-    if (prev && (a.lost === null || typeof prev.lost !== "number" || lost < prev.lost ||
-        (lost > prev.lost && !down && prev.state !== "down_unplanned"))) a.uncertain++;
-  }
-  var trace = prev && prev.trace || [];
-  if (prev && a.planned === prev.planned) trace.pop();
-  trace.push({ planned: a.planned, run: a.run, good: a.good, scrap: a.scrap, down: down, uncertain: a.uncertain });
+  var trace = prev && prev.trace || [], last = trace[trace.length - 1];
+  var lost = num(m.time_down_unplanned_s);
+  if (!(lost >= 0)) lost = m.time_down_unplanned_s === undefined && (!last || last.lost === undefined) ? undefined : null;
+  if (last && a.planned === last.planned && lost === last.lost) trace.pop();
+  trace.push({ planned: a.planned, run: a.run, good: a.good, scrap: a.scrap, down: a.state === "down_unplanned", lost: lost });
   if (trace.length > 16) trace.shift();
   a.trace = trace;
   st.data[name] = a;
+}
+function locateLoss(a, b, spans) {
+  var width = b.planned - a.planned;
+  if (a.lost === undefined && b.lost === undefined) {
+    if (a.down) spans.push([a.planned, b.planned]);
+    return true;
+  }
+  if (typeof a.lost !== "number" || typeof b.lost !== "number") return false;
+  var delta = b.lost - a.lost;
+  if (delta < 0 || (delta > 0 && delta + (b.run - a.run) > width + 1e-6)) return false;
+  if (!a.down && !b.down) return delta === 0;
+  if (a.down && b.down && Math.abs(delta - width) > 1e-6) return false;
+  // A single observed edge anchors loss to the down end of the poll interval.
+  if (a.down) spans.push([a.planned, Math.min(b.planned, a.planned + delta)]);
+  else if (b.down) spans.push([Math.max(a.planned, b.planned - delta), b.planned]);
+  return true;
 }
 function lossThrough(end, spans) {
   if (!st.previous) return 0;
@@ -130,28 +141,29 @@ function publish() {
   if (!frame(line)) return;
   var c = st.data.cnc_op10, counters = {}, spans = [], end = c.planned;
   for (var k in st.data) end = Math.min(end, st.data[k].planned);
+  var uncertain = st.previous ? st.previous.uncertain : 0;
   for (var id in st.data) {
     var trace = st.data[id].trace;
     if (!trace || trace[0].planned > end) { restart(); return; }
     if (st.previous && trace[0].planned > st.previous.end) restart();
-    // Keep the last observation at or before the shared cutoff, plus later transitions.
-    while (trace.length > 1 && trace[1].planned <= end) {
-      var prior = trace.shift();
-      if (prior.down) spans.push([prior.planned, trace[0].planned]);
+    // Locate the whole edge before clipping it, but defer counts beyond the common cutoff.
+    while (trace.length > 1) {
+      if (trace[0].planned === end && trace[1].planned > end) break;
+      if (!locateLoss(trace[0], trace[1], spans)) uncertain++;
+      if (trace[1].planned > end) break;
+      trace.shift();
     }
-    if (trace[0].down) spans.push([trace[0].planned, end]);
     counters[id] = trace[0];
   }
   var loss = lossThrough(end, spans);
-  st.previous = { version: 4, end: end, loss: loss };
-  var first = baseline({ t: st.now, stations: counters, loss: loss, end: end });
+  st.previous = { version: 5, end: end, loss: loss, uncertain: uncertain };
+  var first = baseline({ t: st.now, stations: counters, loss: loss, end: end, uncertain: uncertain });
   var elapsed = st.now - first.t, planned = end - first.end;
   if (elapsed < 60000 || planned <= 0 || st.now - (st.lastEmit || 0) < 15000) return;
-  var scrap = 0, run = planned - (loss - first.loss);
+  var scrap = 0, run = first.uncertain === uncertain ? planned - (loss - first.loss) : null;
   for (var j = 0; j < line.length; j++) {
     var name = line[j], a = first.stations[name], b = counters[name];
     factors(name, b.planned - a.planned, b.run - a.run, b.good - a.good, b.scrap - a.scrap, st.data[name].ideal);
-    if (a.uncertain !== b.uncertain) run = null;
     scrap += b.scrap - a.scrap;
   }
   var good = counters.robot_pack.good - first.stations.robot_pack.good;

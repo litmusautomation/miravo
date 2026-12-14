@@ -79,6 +79,61 @@ test.each(["observed", "hidden", "reset"])(
   },
 );
 
+test.each([0, 0.5])(
+  "OEE clips overlapping counter-timed transitions at a cutoff lagging by %f s",
+  (lag) => {
+    const send = processor("oee-calc");
+    let row: Fields = {};
+    for (let t = 0; t <= 76; t += 2) {
+      for (const asset of stations) {
+        const planned = asset === "robot-pack" ? Math.max(0, t - lag) : t;
+        const onset = asset === press ? 59 : asset === "cnc-op10" ? 59.5 : Infinity;
+        const loss = Math.min(2, Math.max(0, planned - onset));
+        row = send(t * 1000, asset, {
+          ...(planned >= onset && planned < onset + 2 ? down : running),
+          scheduled_time_s: planned,
+          time_running_s: planned - loss,
+          time_down_unplanned_s: loss,
+          good_count: Number(planned >= 46),
+          scrap_count: 0,
+          ideal_cycle_time: 45,
+        });
+      }
+      if (t !== 60 && t !== 76) continue;
+      const runtime = t === 60 ? 59 : 76 - lag - 2.5;
+      expect(row.line_availability).toBeCloseTo(runtime / (t - lag), 4);
+      expect(row.line_performance).toBeCloseTo(45 / runtime, 4);
+      expect(row.line_oee).toBeCloseTo(45 / (t - lag), 4);
+    }
+  },
+);
+
+test.each(["interrupted", "excess", "contradictory"])(
+  "OEE rejects %s loss evidence at the cutoff",
+  (mode) => {
+    const send = processor("oee-calc");
+    let row: Fields = {};
+    for (let t = 0; t <= 60; t += 2) {
+      for (const asset of stations) {
+        const stopped = asset === press && t >= (mode === "contradictory" ? 60 : 58);
+        row = send(t * 1000, asset, {
+          ...(stopped ? down : running),
+          scheduled_time_s: t,
+          time_running_s: stopped && mode !== "contradictory" ? 58 : t,
+          time_down_unplanned_s: stopped && t === 60 ? (mode === "excess" ? 3 : 1) : 0,
+          good_count: Number(t >= 46),
+          scrap_count: 0,
+          ideal_cycle_time: 45,
+        });
+      }
+    }
+    expect(row.good_parts).toBe(1);
+    expect(row.line_availability).toBeUndefined();
+    expect(row.line_performance).toBeUndefined();
+    expect(row.line_oee).toBeUndefined();
+  },
+);
+
 test("utility polls ahead of the line cannot suppress rollover or replay prior pressure", () => {
   const send = processor("correlate");
   send(0, press, running);
@@ -101,6 +156,24 @@ test("a delayed unseen pressure sample predating rollover cannot open a new inci
   send(1000, air, low, {}, 1200);
   expect(send(1500, press, { ...down, run_id: "next" })).toEqual({});
 });
+
+test.each(["object", "JSON"])(
+  "fresh utility envelopes reject pre-rollover %s measurements",
+  (format) => {
+    const send = processor("correlate");
+    const pressure = (ms: number) => {
+      const sample = { value: 5.4, timestamp: start + ms };
+      return { header_pressure: format === "JSON" ? JSON.stringify(sample) : sample };
+    };
+    send(0, press, running);
+    send(1100, press, next);
+    send(1200, air, pressure(1000));
+    expect(send(1500, press, { ...down, run_id: "next" })).toEqual({});
+    send(1600, press, next);
+    send(1700, air, pressure(1100));
+    expect(send(1800, press, { ...down, run_id: "next" }).status).toBe("open");
+  },
+);
 
 test("a frozen pump heartbeat stays frozen across a line restart", () => {
   const send = processor("health-score");

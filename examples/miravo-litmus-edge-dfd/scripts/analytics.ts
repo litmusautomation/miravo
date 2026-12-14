@@ -11,7 +11,7 @@ const stations = [
   "robot_pack",
 ];
 
-const inputs = `var clock = Date.now(), MAX_AGE = 3000;
+const inputs = `var clock = Date.now(), MAX_AGE = 3000, measurementFloor = 0;
 function fresh(t) { return t > clock - MAX_AGE && t <= clock + 1000; }
 function good(p) {
   return (p.quality === undefined || /^(good|ok)$/i.test(String(p.quality))) && !p.error && !p.stale;
@@ -21,7 +21,11 @@ function read(v) {
     try { v = JSON.parse(v); } catch (e) { return null; }
   }
   if (v && typeof v === "object") {
-    if (!good(v) || (v.timestamp !== undefined && !fresh(Number(v.timestamp)))) return null;
+    if (!good(v)) return null;
+    if (v.timestamp !== undefined) {
+      var measured = Number(v.timestamp);
+      if (!fresh(measured) || measured < measurementFloor) return null;
+    }
     return v.value;
   }
   return v;
@@ -79,7 +83,9 @@ for (var i = 0; i < ids.length; i++) {
   var gap = st.seen[name] && ts - st.seen[name] >= MAX_AGE;
   st.seen[name] = ts;
   st.now = Math.max(st.now, ts);
+  measurementFloor = station ? 0 : st.boundary || 0;
   observe(name, ts, m, gap);
+  measurementFloor = 0;
   changed = true;
 }
 if (changed) {
