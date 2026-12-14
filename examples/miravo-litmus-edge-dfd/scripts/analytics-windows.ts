@@ -112,7 +112,10 @@ function factors(key, planned, run, good, scrap, ideal) {
   if (planned > 0) put(key + "_availability", run / planned, 4);
   if (run > 0) put(key + "_performance", ideal * made / run, 4);
   if (made > 0) put(key + "_quality", good / made, 4);
-  if (planned > 0 && run > 0 && made > 0) put(key + "_oee", ideal * good / planned, 4);
+  // Measured zero keeps the Edge KPI route open. Display the float sentinel 1e-6 as 0%.
+  if (planned > 0 && ((run > 0 && made > 0) || (key === "line" && good === 0))) {
+    put(key + "_oee", ideal * good / planned, 4);
+  }
 }
 function publish() {
   if (!frame(line)) return;

@@ -1,9 +1,7 @@
 import { expect, test } from "bun:test";
-import { Script } from "node:vm";
 import { scripts } from "./analytics";
+import { analytics2, type Fields, processor, start } from "./analytics-test-helper";
 
-const { analytics2 } = await Bun.file(`${import.meta.dir}/../le-setup/le-template.json`).json();
-const start = Date.UTC(2026, 11, 13, 22);
 const air = "compressor-001";
 const press = "press-op40";
 const stations = [
@@ -18,29 +16,6 @@ const running = { run_id: "first", state_label: "running" };
 const down = { ...running, state_label: "down_unplanned" };
 const low = { header_pressure: 5.4 };
 const high = { header_pressure: 7 };
-type Fields = Record<string, unknown>;
-
-function processor(name: string) {
-  const p = analytics2.Processors.find((item: { Name: string }) => item.Name === name);
-  const script = new Script(p.Config.settings.script, { filename: name });
-  const state = new Map<string, string>();
-  return (ms: number, asset: string, measurements: Fields, extra: Fields = {}, receipt = ms) => {
-    const result: Fields = {};
-    const key = asset || "detector";
-    script.runInNewContext(
-      {
-        result,
-        Date: { now: () => start + receipt },
-        values: { [key]: { metadata: { asset }, measurements, timestamp: start + ms, ...extra } },
-        inputProcessors: () => [key],
-        variableGet: (k: string) => state.get(k),
-        variableSet: (k: string, v: string) => state.set(k, v),
-      },
-      { timeout: 100 },
-    );
-    return result;
-  };
-}
 
 test("the export installs the generated JavaScript in both processor settings and state", () => {
   const installed = analytics2.Processors.filter(
@@ -192,6 +167,70 @@ test("pressure alone, a pre-existing stop, old pressure and a former run do not 
   expect(send(5500, press, down)).toEqual({});
 });
 
+test("falling pressure links both robots at the first low poll and waits for both to recover", () => {
+  const send = processor("correlate");
+  send(14983, air, { header_pressure: 6.276 });
+  send(15983, air, { header_pressure: 6.193 });
+  send(16297, "robot-transfer", running);
+  send(16405, "robot-pack", running);
+  send(16983, air, { header_pressure: 6.012 });
+  expect(send(17297, "robot-transfer", down)).toEqual({});
+  expect(send(17405, "robot-pack", down)).toEqual({});
+  const open = send(17983, air, { header_pressure: 5.978 });
+  expect(open).toMatchObject({ status: "open", started_ms: start + 17983 });
+  expect(open.affected_assets).toBe("robot-transfer, robot-pack");
+  expect(open.summary).toMatch(/suspected/i);
+  send(18983, air, high);
+  send(19297, "robot-transfer", running);
+  expect(send(19983, air, high)).toEqual({});
+  expect(send(20405, "robot-pack", running)).toMatchObject({
+    status: "closed",
+    event_id: open.event_id,
+  });
+});
+
+test.each([
+  [1000, 6.012, 6.193, 2300, 3000],
+  [1000, 7, 6.5, 2300, 3000],
+  [1000, 6.193, 6.012, 2000, 3000],
+  [0, 6.193, 6.012, 2300, 3000],
+  [1000, 6.193, 6.012, 2100, 3101],
+])(
+  "reject unsupported early stop: %i ms, %f to %f bar, stop %i ms, low %i ms",
+  (t, first, second, stop, poll) => {
+    const send = processor("correlate");
+    send(t, air, { header_pressure: first });
+    send(1500, press, running);
+    send(2000, air, { header_pressure: second });
+    send(stop, press, down);
+    expect(send(poll, air, low)).toEqual({});
+  },
+);
+
+test.each(["continuous", "expired", "missing", "recovered"])(
+  "delayed stop after a second low poll: %s pressure evidence",
+  (mode) => {
+    const send = processor("correlate");
+    send(1000, air, { header_pressure: 6.193 });
+    send(1300, "robot-pack", running);
+    send(1950, air, { header_pressure: 6.012 });
+    send(2950, air, { header_pressure: 5.978 });
+    if (mode === "missing" || mode === "recovered") {
+      send(3050, air, mode === "missing" ? {} : high);
+      send(3250, air, low);
+    }
+    send(3900, air, { header_pressure: 5.9 });
+    const event = send(2300, "robot-pack", down, {}, mode === "expired" ? 4000 : 3910);
+    if (mode === "continuous") {
+      expect(event).toMatchObject({
+        status: "open",
+        started_ms: start + 2950,
+        affected_assets: "robot-pack",
+      });
+    } else expect(event).toEqual({});
+  },
+);
+
 test("a low pressure observation arriving just after a coincident stop can still establish order", () => {
   const send = processor("correlate");
   send(0, press, running);
@@ -291,8 +330,7 @@ test.each([0, 1])(
     );
     expect(outputs[0]).toMatchObject({ good_parts: early, scrap_parts: early });
     expect(outputs[0]?.line_availability).toBeCloseTo(58 / 59, 4);
-    if (early) expect(outputs[0]?.line_oee).toBeCloseTo(45 / 59, 4);
-    else expect(outputs[0]?.line_oee).toBeUndefined();
+    expect(outputs[0]?.line_oee).toBeCloseTo((45 * early) / 59, 4);
     expect(outputs[1]).toMatchObject({ good_parts: early + 1, scrap_parts: early + 1 });
     expect(outputs[1]?.line_availability).toBeCloseTo(72 / 74, 4);
     expect(outputs[1]?.line_oee).toBeCloseTo((45 * (early + 1)) / 74, 4);
@@ -337,7 +375,36 @@ test("OEE subtracts overlapping line stops once, exposes overspeed and leaves ze
   const idle = sampleLine(send, 121, { good_count: 0 });
   expect(idle.good_parts).toBe(0);
   expect(idle.line_quality).toBeUndefined();
-  expect(idle.line_oee).toBeUndefined();
+  expect(idle.line_oee).toBe(1e-6);
+});
+
+test.each(["stopped", "draining", "missing", "off_shift"])("OEE after a minute: %s", (mode) => {
+  const send = processor("oee-calc");
+  const off = mode === "off_shift";
+  let row: Fields = {};
+  for (let t = 0; t <= 60; t += 2) {
+    for (const asset of stations) {
+      if (mode === "missing" && asset === press && t >= 56) continue;
+      row = send(t * 1000, asset, {
+        ...(off ? { ...running, state_label: "off_shift" } : asset === "cnc-op20" ? down : running),
+        scheduled_time_s: off ? 0 : t,
+        time_running_s: off || asset === "cnc-op20" ? 0 : t,
+        good_count: Number(mode === "draining" && asset === "robot-pack" && t >= 10),
+        scrap_count: 0,
+        ideal_cycle_time: 45,
+      });
+      if (t < 60) expect(row).toEqual({});
+    }
+  }
+  if (off || mode === "missing") return expect(row).toEqual({});
+  expect(row.line_performance).toBeUndefined();
+  if (mode === "draining") {
+    expect(row.line_quality).toBeCloseTo(1);
+    expect(row.line_oee).toBeUndefined();
+  } else {
+    expect(row.line_quality).toBeUndefined();
+    expect(row.line_oee).toBe(1e-6);
+  }
 });
 
 test.each([{ run_id: "other" }, { scrap_count: null }, { time_running_s: 0 }])(
