@@ -70,7 +70,23 @@ function sql(id: number, { alias, query }: InfluxTarget): string {
     return `SELECT ${bucket}, ${fields.replaceAll("mean(", "avg(")} ${from}${signal} ${group}`;
   }
   if (fields.startsWith("last(")) {
-    return `SELECT time, ${fields.replaceAll(/last\(("\w+")\)/g, "$1")} ${from} ORDER BY time DESC LIMIT 1`;
+    const columns = fields.split(", ").map((selector) => {
+      const match = /^last\(("\w+")\)(?: AS ("[^"]+"))?$/.exec(selector);
+      if (!match?.[1]) throw new Error(`Review the last selector in panel ${id}.`);
+      return { field: match[1], label: match[2] ?? match[1] };
+    });
+    const first = columns[0];
+    if (columns.length === 1 && first) {
+      return `SELECT time, ${first.field} AS ${first.label} ${from} AND ${first.field} IS NOT NULL ORDER BY time DESC LIMIT 1`;
+    }
+    const latest = columns.map(
+      ({ field, label }) =>
+        `(SELECT ${field} FROM samples WHERE ${field} IS NOT NULL ORDER BY time DESC LIMIT 1) AS ${label}`,
+    );
+    const present = columns.map(({ field }) => `${field} IS NOT NULL`);
+    return `WITH samples AS (SELECT time, ${columns.map((c) => c.field).join(", ")} ${from})
+SELECT max(time) AS time, ${latest.join(", ")}
+FROM samples WHERE ${present.join(" OR ")} HAVING count(*) > 0`;
   }
   const spread = /^spread\("(\w+)"\)$/.exec(fields);
   if (spread?.[1]) {
@@ -161,5 +177,11 @@ if (import.meta.path === Bun.main) {
       );
     }
   }
-  if (check) console.log(JSON.stringify(grafanaRequest(dashboards)));
+  if (check) {
+    for (const name of new Bun.Glob("**/*.json").scanSync({ cwd: output, dot: true })) {
+      if (!dashboards.has(name))
+        throw new Error(`Move unexpected dashboard ${name} out of ${output}.`);
+    }
+    console.log(JSON.stringify(grafanaRequest(dashboards)));
+  }
 }

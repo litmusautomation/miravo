@@ -5,7 +5,9 @@ import type { catalogSchema } from "./evidence.ts";
 const minute = 60_000;
 const day = 1440 * minute;
 const names = ["Day", "Afternoon", "Night"] as const;
-const instant = z.iso.datetime();
+const instant = z.iso.datetime().refine((value) => !/\.\d{4,}Z$/.test(value), {
+  message: "Supply Detroit shift timestamps with at most millisecond precision.",
+});
 const detroit = new Intl.DateTimeFormat("en-US", {
   timeZone: "America/Detroit",
   timeZoneName: "longOffset",
