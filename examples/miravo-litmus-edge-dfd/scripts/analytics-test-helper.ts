@@ -13,6 +13,22 @@ export const stations = [
   "robot-pack",
 ];
 
+export function oeeAfterBreak() {
+  const send = processor("oee-calc");
+  send(-1000, "conveyor-inspect", {
+    run_id: "first",
+    state_label: "down_planned",
+    scheduled_time_s: 0,
+    time_down_planned_s: 0,
+    time_running_s: 0,
+    good_count: 0,
+    scrap_count: 0,
+    ideal_cycle_time: 45,
+  });
+  return (ms: number, asset: string, measurements: Fields) =>
+    send(ms, asset, { time_down_planned_s: 1, ...measurements });
+}
+
 export function power(
   send: ReturnType<typeof processor>,
   t: number,

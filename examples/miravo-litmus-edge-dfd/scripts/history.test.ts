@@ -135,7 +135,7 @@ test("KPI mappings read the exported processors' flat payloads after warm-up, in
       expect(initial["cnc_op10_vibration_rms"]).toBeNumber();
       expect(initial["cnc_op10_tool_hours_to_change"]).toBeUndefined();
     }
-    const end = energy ? 1201 : 1200;
+    const end = energy || topic.endsWith(".oee") ? 1201 : 1200;
     for (let seconds = energy ? 2 : 1; seconds < end; seconds++) replay(seconds);
     expect(replay(end, 3100), `${topic} must reject expired inputs`).toEqual({});
     const result = replay(end);

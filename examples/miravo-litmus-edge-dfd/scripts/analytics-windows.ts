@@ -89,7 +89,7 @@ function publish() {
 }
 `;
 
-export const oee = `${frames(6)}
+export const oee = `${frames(7)}
 ${conveyorClock}
 function observe(name, ts, m, gap) {
   var prev = st.data[name];
@@ -104,7 +104,8 @@ function observe(name, ts, m, gap) {
     if (prev && ts - prev.t >= MAX_AGE) { delete st.data[name]; restart(); }
     return;
   }
-  if (gap || tick === "reset" || (prev && (ts - prev.t >= MAX_AGE || a.planned < prev.planned || a.run < prev.run || a.good < prev.good ||
+  if (tick !== "advanced") { delete st.data[name]; restart(); return; }
+  if (gap || (prev && (ts - prev.t >= MAX_AGE || a.planned < prev.planned || a.run < prev.run || a.good < prev.good ||
       a.scrap < prev.scrap || a.ideal !== prev.ideal))) {
     restart(); prev = null;
   }
@@ -154,13 +155,19 @@ function factors(key, planned, run, good, scrap, ideal) {
   }
 }
 function publish() {
+  var start = 0, end = Infinity;
+  for (var k in st.data) {
+    var sample = st.data[k];
+    if (!sample.trace) { restart(); return; }
+    start = Math.max(start, sample.trace[0].planned);
+    end = Math.min(end, sample.planned);
+  }
+  if (start > end) { restart(); return; }
   if (!frame(line)) return;
-  var c = st.data.cnc_op10, counters = {}, spans = [], end = c.planned;
-  for (var k in st.data) end = Math.min(end, st.data[k].planned);
+  var c = st.data.cnc_op10, counters = {}, spans = [];
   var uncertain = st.previous ? st.previous.uncertain : 0;
   for (var id in st.data) {
     var trace = st.data[id].trace;
-    if (!trace || trace[0].planned > end) { restart(); return; }
     if (st.previous && trace[0].planned > st.previous.end) restart();
     // Locate the whole edge before clipping it, but defer counts beyond the common cutoff.
     while (trace.length > 1) {
@@ -172,7 +179,7 @@ function publish() {
     counters[id] = trace[0];
   }
   var loss = lossThrough(end, spans);
-  st.previous = { version: 6, end: end, loss: loss, uncertain: uncertain };
+  st.previous = { version: 7, end: end, loss: loss, uncertain: uncertain };
   var first = baseline({ t: st.now, stations: counters, loss: loss, end: end, uncertain: uncertain });
   if (first.uncertain !== uncertain) {
     var i = 1;

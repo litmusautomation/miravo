@@ -1,5 +1,12 @@
 import { expect, test } from "bun:test";
-import { type Fields, power, processor, start, stations } from "./analytics-test-helper";
+import {
+  type Fields,
+  oeeAfterBreak,
+  power,
+  processor,
+  start,
+  stations,
+} from "./analytics-test-helper";
 import { renderApplianceTemplate } from "./appliance-template";
 
 type Send = ReturnType<typeof processor>;
@@ -285,7 +292,7 @@ function sampleLine(send: Send, t: number, overrides: Fields = {}) {
 test.each([0, 1])(
   "staggered polls keep %i early completions and defer changes beyond the common cutoff",
   (early) => {
-    const send = processor("oee-calc");
+    const send = oeeAfterBreak();
     const observe = (asset: string, ms: number, scheduled: number) => {
       const n = (scheduled >= 0.5 ? early : 0) + Number(scheduled >= 60);
       return send(ms, asset, {
@@ -322,7 +329,7 @@ test.each([0, 1])(
 );
 
 test("OEE retains sub-frame stops and unions their overlap in scheduled seconds", () => {
-  const send = processor("oee-calc");
+  const send = oeeAfterBreak();
   const observe = (asset: string, t: number, stopped = false) =>
     send(t * 1000, asset, {
       ...(stopped ? down : running),
@@ -346,7 +353,7 @@ test("OEE retains sub-frame stops and unions their overlap in scheduled seconds"
 });
 
 test("OEE subtracts overlapping line stops once, exposes overspeed and leaves zero-output quality unknown", () => {
-  const send = processor("oee-calc");
+  const send = oeeAfterBreak();
   for (let t = 0; t < 60; t++) sampleLine(send, t);
   const kpi = sampleLine(send, 60);
   expect(kpi.line_availability).toBeCloseTo(40 / 60, 4);
@@ -365,7 +372,7 @@ test("OEE subtracts overlapping line stops once, exposes overspeed and leaves ze
 test.each(["stopped", "draining", "missing", "off_shift"])(
   "OEE after a minute: %s",
   async (mode) => {
-    const send = processor("oee-calc");
+    const send = oeeAfterBreak();
     const off = mode === "off_shift";
     let row: Fields = {};
     for (let t = 0; t <= 60; t += 2) {
@@ -421,7 +428,7 @@ test.each(["stopped", "draining", "missing", "off_shift"])(
 test.each([{ run_id: "other" }, { scrap_count: null }, { time_running_s: 0 }])(
   "OEE waits for a common window after %j",
   (override) => {
-    const send = processor("oee-calc");
+    const send = oeeAfterBreak();
     for (let t = 0; t < 75; t++) sampleLine(send, t, t === 68 ? override : {});
     expect(sampleLine(send, 75)).toEqual({});
   },

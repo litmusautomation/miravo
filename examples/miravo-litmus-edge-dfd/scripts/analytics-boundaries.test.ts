@@ -3,6 +3,7 @@ import { scripts } from "./analytics";
 import {
   analytics2,
   type Fields,
+  oeeAfterBreak,
   power,
   processor,
   start,
@@ -48,7 +49,7 @@ test("intermittent missing drive polls preserve the partial meter until coverage
 test.each(["observed", "hidden", "reset"])(
   "OEE checks %s counter loss before unioning line stops",
   (mode) => {
-    const send = processor("oee-calc");
+    const send = oeeAfterBreak();
     let row: Fields = {};
     for (let t = 0; t <= 76; t += 2) {
       for (const asset of stations) {
@@ -80,7 +81,7 @@ test.each(["observed", "hidden", "reset"])(
 );
 
 test("a late conveyor counter leaves a gap, then OEE uses only the next complete window", () => {
-  const send = processor("oee-calc");
+  const send = oeeAfterBreak();
   const rows = new Map<number, Fields>();
   for (let t = 0; t <= 195; t++) {
     for (const [i, asset] of stations.entries()) {
@@ -120,7 +121,7 @@ test("a late conveyor counter leaves a gap, then OEE uses only the next complete
 test.each([0, 0.5])(
   "OEE clips overlapping counter-timed transitions at a cutoff lagging by %f s",
   (lag) => {
-    const send = processor("oee-calc");
+    const send = oeeAfterBreak();
     let row: Fields = {};
     for (let t = 0; t <= 76; t += 2) {
       for (const asset of stations) {
@@ -149,7 +150,7 @@ test.each([0, 0.5])(
 test.each(["interrupted", "excess", "contradictory"])(
   "OEE rejects %s loss evidence at the cutoff",
   (mode) => {
-    const send = processor("oee-calc");
+    const send = oeeAfterBreak();
     let row: Fields = {};
     for (let t = 0; t <= 60; t += 2) {
       for (const asset of stations) {
@@ -296,26 +297,41 @@ test.each([
   },
 );
 
-test("a frozen conveyor cannot extend an OEE cutoff; restart needs a newly observed minute", () => {
-  const send = processor("oee-calc");
-  const emitted: number[] = [];
-  const order = [...stations.filter((asset) => asset !== "conveyor-inspect"), "conveyor-inspect"];
-  for (let t = 0; t <= 136; t++) {
-    for (const asset of order) {
-      const measured = asset === "conveyor-inspect" && t > 60 && t < 76 ? 60 : t;
-      const row = send(t * 1000, asset, {
-        ...running,
-        scheduled_time_s: measured,
-        time_running_s: measured,
-        good_count: Math.floor(measured / 45),
-        scrap_count: 0,
-        ideal_cycle_time: 45,
-      });
-      if (row.timestamp) emitted.push(t);
+test.each(["repeat", "bad poll", "clock reset"])(
+  "OEE needs a verified minute at startup and after a frozen conveyor with a %s",
+  (mode) => {
+    const send = processor("oee-calc");
+    const emitted: Fields[] = [];
+    const conveyor = "conveyor-inspect";
+    const order =
+      mode === "repeat" ? [...stations.filter((a) => a !== conveyor), conveyor] : stations;
+    for (let t = 0; t <= 136; t++) {
+      for (const asset of order) {
+        const belt = asset === conveyor;
+        const measured = belt && t > 61 && t < 76 ? 61 : t;
+        const row = send(
+          t * 1000,
+          asset,
+          {
+            ...running,
+            scheduled_time_s: measured,
+            time_down_planned_s: Number(belt && mode === "clock reset" && t < 75),
+            time_running_s: measured,
+            good_count: Math.floor((measured + 15) / 45),
+            scrap_count: 0,
+            ideal_cycle_time: 45,
+          },
+          belt && mode === "bad poll" && t === 74 ? { quality: "bad" } : {},
+        );
+        if (row.timestamp) emitted.push(row);
+      }
     }
-  }
-  expect(emitted).toEqual([60, 136]);
-});
+    expect(emitted.map((row) => row.timestamp)).toEqual([start + 61000, start + 136000]);
+    expect(emitted[1]?.good_parts).toBe(1);
+    expect(emitted[1]?.parts_per_hour).toBeCloseTo(60);
+    expect(emitted[1]?.line_oee).toBeCloseTo(0.75);
+  },
+);
 
 test("retained conveyor state cannot satisfy the stop delay or prove continuity through a gap", () => {
   const send = processor("stop-tracker");
