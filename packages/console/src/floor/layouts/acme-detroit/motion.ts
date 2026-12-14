@@ -6,6 +6,7 @@ import {
   createBelt,
   dropOn,
   EYE_AT,
+  GAP,
   PITCH,
   PUSH_X,
   rejectOffset,
@@ -45,15 +46,17 @@ export function cycle(feed: FloorFeed, id: string) {
   };
 }
 
+const PICKUP = 0.25;
+
 export function armPose(spec: typeof transfer | typeof pack, progress: number, place: Vec3) {
   if (progress < 0) return { tip: spec.home, holding: false };
   const tip =
-    progress < 0.25
-      ? arc(spec, spec.home, spec.pick, 3, progress * 4)
+    progress < PICKUP
+      ? arc(spec, spec.home, spec.pick, 3, progress / PICKUP)
       : progress < 0.75
-        ? arc(spec, spec.pick, place, 14, (progress - 0.25) * 2)
+        ? arc(spec, spec.pick, place, 14, (progress - PICKUP) / (0.75 - PICKUP))
         : arc(spec, place, spec.home, 2, (progress - 0.75) * 4);
-  return { tip, holding: progress >= 0.25 && progress < 0.75 };
+  return { tip, holding: progress >= PICKUP && progress < 0.75 };
 }
 
 export function createOutput(feed: FloorFeed, ids: DetroitIds, tote: PackingState) {
@@ -63,14 +66,14 @@ export function createOutput(feed: FloorFeed, ids: DetroitIds, tote: PackingStat
   let rechecking = false;
   let exit = 1;
   let rejected = false;
-  return (belt: BeltState, dt: number, still: boolean) => {
+  let accepted: string | undefined;
+  return (belt: BeltState, dt: number, still: boolean, packProgress: number) => {
     tote.count = (feed.station(ids.pack)?.good ?? 0) % tote.capacity;
     const station = feed.station(ids.inspect);
     const current = feed.text(ids.inspect, "serial_id");
     const progress = feed.num(ids.inspect, "cycle_progress");
     if (!current || current !== serial) rechecking = false;
     else if (progress < previous) rechecking = true;
-    serial = current;
     previous = progress;
     const phase = inspect(dt, still);
     belt.items.length = 0;
@@ -78,14 +81,27 @@ export function createOutput(feed: FloorFeed, ids: DetroitIds, tote: PackingStat
       if (station.scrap < belt.scrap || station.good < belt.good) exit = 1;
       else if (belt.scrap >= 0 && (station.scrap > belt.scrap || station.good > belt.good)) {
         rejected = station.scrap > belt.scrap;
+        accepted = rejected ? undefined : feed.text(ids.inspect, "last_serial_id") || serial;
         exit = 0;
       }
       belt.good = station.good;
       belt.scrap = station.scrap;
     }
+    serial = current;
+    const beforePick = packProgress >= 0 && packProgress < PICKUP;
     exit = still ? 1 : clamp01(exit + dt / 1.1);
+    let direct = false;
+    if (!rejected && exit < 1 && packProgress >= 0) {
+      const packing = feed.text(ids.pack, "serial_id");
+      direct =
+        accepted && packing
+          ? accepted === packing
+          : feed.buffers().find((b) => b.after === ids.inspect)?.level === 0;
+      if (direct) exit = Math.max(exit, clamp01(packProgress / PICKUP));
+    }
     if (exit < 1) {
-      const x = rejected ? PUSH_X : TEST_STOP;
+      const stop = beforePick && !direct ? TEST_STOP - GAP : TEST_STOP;
+      const x = rejected ? PUSH_X : stop;
       const travel = rejected ? clamp01(exit / 0.3) : exit;
       belt.items.push({
         x: EYE_AT + (x - EYE_AT) * travel,
@@ -93,6 +109,7 @@ export function createOutput(feed: FloorFeed, ids: DetroitIds, tote: PackingStat
         out: !rejected,
       });
     }
+    if (beforePick && (!direct || exit === 1)) dropOn(belt, TEST_STOP);
     tote.pusher.ext = rejected ? rejectOffset(exit) * clamp01((1 - exit) / 0.25) : 0;
     if (phase >= 0) {
       const x = rechecking ? EYE_AT : 87 + (EYE_AT - 87) * clamp01(phase * 2);
@@ -116,6 +133,8 @@ export function createProduction(
   tote.count = 0;
   const packing = createPackingRender(scene, tote, slots);
   const stamp = cycle(feed, ids.press);
+  const packingPhase = cycle(feed, ids.pack);
+  const transferPhase = cycle(feed, ids.transfer);
   const output = createOutput(feed, ids, tote);
   const nest = $(svg, `[data-asset="${ids.finish}"] [data-nest]`);
   const toteTip = () => slotTip(slots, tote.count);
@@ -124,8 +143,7 @@ export function createProduction(
     const placeAt = spec === pack ? toteTip : () => transfer.place;
     const motion = createRobotMotion(spec, { station, placeAt });
     const render = createRobotRender(scene, motion, belts);
-    const phase = cycle(feed, station);
-    return { spec, phase, render, placeAt, state: motion.state };
+    return { spec, render, placeAt, state: motion.state };
   });
   return (dt: number, t: number, still: boolean) => {
     const p = stamp(dt, still);
@@ -142,6 +160,7 @@ export function createProduction(
     press.unloader.z = press.unloader.phase === "push" ? 0 : 6;
     press.chute.x = p >= 0.95 ? 32 + (51 * (p - 0.95)) / 0.05 : null;
     pressRender.draw(t);
+    const packProgress = packingPhase(dt, still);
     let scrap: number | undefined;
     for (const belt of belts) {
       if (belt.id === "feed") {
@@ -150,7 +169,7 @@ export function createProduction(
           dropOn(belt, transfer.place[0] + ((FEED_END - transfer.place[0]) * p) / 0.08);
         belt.phase = (clamp01(p / 0.08) * (FEED_END - transfer.place[0])) % PITCH;
       } else {
-        scrap = output(belt, dt, still);
+        scrap = output(belt, dt, still, packProgress);
         if (!still && feed.station(ids.inspect)?.state === "running")
           belt.phase =
             (belt.phase +
@@ -159,18 +178,12 @@ export function createProduction(
             PITCH;
       }
     }
-    for (const { spec, phase, state, render, placeAt } of arms) {
-      const progress = phase(dt, still);
-      const beforePick = progress >= 0 && progress < 0.25;
-      const released = progress >= 0.75;
+    for (const { spec, state, render, placeAt } of arms) {
+      const progress = spec === pack ? packProgress : transferPhase(dt, still);
       if (spec === transfer) {
-        setAttr(nest, "data-on", beforePick ? "" : null);
+        setAttr(nest, "data-on", progress >= 0 && progress < PICKUP ? "" : null);
         const infeed = belts.find((b) => b.id === "feed");
-        if (released && infeed) dropOn(infeed, transfer.place[0]);
-      } else {
-        const conveyor = belts.find((b) => b.id === "test");
-        if (beforePick && conveyor && !conveyor.items.some((item) => item.out))
-          dropOn(conveyor, TEST_STOP);
+        if (progress >= 0.75 && infeed) dropOn(infeed, transfer.place[0]);
       }
       if (state.t !== progress || state.dirty) {
         const pose = armPose(spec, progress, placeAt());

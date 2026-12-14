@@ -344,7 +344,12 @@ function outputCell() {
   const feed = new FakeFeed();
   const tote = createPackingState(36);
   const output = createOutput(feed, ids, tote);
-  return { belt, feed, tote, draw: (dt: number) => output(belt, dt, false) };
+  return {
+    belt,
+    feed,
+    tote,
+    draw: (dt: number, progress = -1) => output(belt, dt, false, progress),
+  };
 }
 
 test("a recheck holds the serial at the gauge until a confirmed reject reaches the bin", () => {
@@ -375,6 +380,38 @@ test("a recheck holds the serial at the gauge until a confirmed reject reaches t
   expect(belt.items[0]?.x).toBeLessThan(TEST_STOP);
   expect(belt.items[0]?.push).toBe(0);
 });
+
+test.each(["direct", "buffered", "empty without serials"])(
+  "10× pickup does not duplicate the held part: %s",
+  (route) => {
+    const buffered = route === "buffered";
+    const { belt, feed, draw } = outputCell();
+    feed.speed = 10;
+    feed.bufferList = [{ after: ids.inspect, level: buffered ? 1 : 0, capacity: 5 }];
+    feed.set(ids.inspect, { state: "running" });
+    if (route !== "empty without serials") feed.texts.set(`${ids.inspect}/serial_id`, "B");
+    const packing = cycle(feed, ids.pack);
+    const dt = 1 / 20;
+    draw(dt);
+    feed.set(ids.inspect, { state: "starved", good: 1 });
+    feed.texts.set(`${ids.inspect}/serial_id`, "");
+    if (route !== "empty without serials") {
+      feed.texts.set(`${ids.inspect}/last_serial_id`, "B");
+      feed.texts.set(`${ids.pack}/serial_id`, buffered ? "A" : "B");
+    }
+    feed.set(ids.pack, { state: "running" });
+    let holding = false;
+    for (let frame = 0; frame <= 12; frame++) {
+      feed.members.set(`${ids.pack}/cycle_progress`, (frame * dt * feed.simSpeed()) / 12);
+      const progress = packing(dt, false);
+      holding = armPose(pack, progress, pack.pick).holding;
+      draw(dt, progress);
+      expect(belt.items).toHaveLength(Number(buffered) + Number(!holding));
+      if (buffered) expect(belt.items[0]?.out).toBe(true);
+    }
+    expect(holding).toBe(true);
+  },
+);
 
 test("the tote ignores unconfirmed releases and packing scrap, including skipped phases", () => {
   const { feed, tote, draw } = outputCell();
