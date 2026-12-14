@@ -7,6 +7,7 @@ import { buildCatalog } from "./catalog.ts";
 import { type Recording, recordingSchema } from "./evidence.ts";
 import { bearingEnd, check } from "./trials-checks.ts";
 import { demandEnd } from "./trials-demand.ts";
+import { operatorJSON, summarize } from "./trials-evidence.ts";
 import {
   type Case,
   cases,
@@ -48,6 +49,9 @@ function window(id: Case, r: Run, baseline: Run, stagger?: Run) {
   }
 }
 function bundle(id: Case, r: Run, source: unknown, [from, to]: readonly [number, number]) {
+  const intervalSeconds = r.samples[0]?.second;
+  if (!intervalSeconds)
+    throw new Error("Capture Detroit snapshots starting at the first interval.");
   const catalog = buildCatalog(source, { runId: r.runId, startedAt: start, clock: "accelerated" });
   const recording: Recording = { catalog, observations: [], transitions: [] };
   const entries = keys
@@ -102,7 +106,9 @@ function bundle(id: Case, r: Run, source: unknown, [from, to]: readonly [number,
           unit: gauge.unit,
           lower: gauge.lower,
           upper: gauge.upper,
-          readings: gauge.readings.map((m) => ({ at: iso(m.time), measured: m.measured })),
+          readings: gauge.readings
+            .filter((m) => m.time >= from && m.time < to)
+            .map((m) => ({ at: iso(m.time), measured: m.measured })),
         },
       });
     }
@@ -110,15 +116,17 @@ function bundle(id: Case, r: Run, source: unknown, [from, to]: readonly [number,
     version: 1,
     from: iso(from),
     to: iso(to),
-    intervalSeconds: r.samples[0]?.second,
+    intervalSeconds,
     scope:
       "Detroit simulation. Offline graph snapshots and selected serial receipts, not wire delivery. No independent audit, service, business or Edge records. UTC [from,to); observation IDs are run ID plus zero-based array index.",
     recording: recordingSchema.parse(recording),
     parts,
   };
 }
+export type TrialEvidence = ReturnType<typeof bundle>;
+
 async function save(path: string, data: unknown) {
-  const text = JSON.stringify(data);
+  const text = typeof data === "string" ? data : JSON.stringify(data);
   await writeFile(path, text, { flag: "wx", mode: 0o400 });
   return hash(text);
 }
@@ -148,9 +156,11 @@ export async function trials(args: string[]) {
   const schedule = plant.flows?.find((flow) => flow.name === "detroit")?.schedule;
   await mkdir(out, { mode: 0o700 });
   const priv = join(out, "private"),
-    operator = join(out, "operator");
+    operator = join(out, "operator"),
+    readable = join(out, "readable");
   await mkdir(priv, { mode: 0o700 });
   await mkdir(operator, { mode: 0o700 });
+  await mkdir(readable, { mode: 0o700 });
   const results = [];
   for (const id of order) {
     const mode = modes[id];
@@ -166,9 +176,12 @@ export async function trials(args: string[]) {
     const baseline = await run(caseSeed, mode === "scheduled" ? "early" : "control", seconds);
     const subject = await run(caseSeed, mode, seconds);
     const stagger = id === "08" ? await run(caseSeed, "stagger", seconds) : undefined;
-    const file = `${crypto.randomUUID()}.json`;
+    const key = crypto.randomUUID();
+    const file = `${key}.json`;
+    const summary = `${key}.txt`;
     const evidence = bundle(id, subject, source, window(id, subject, baseline, stagger));
-    const sha256 = await save(join(operator, file), evidence);
+    const sha256 = await save(join(operator, file), operatorJSON(evidence));
+    const summarySha256 = await save(join(readable, summary), summarize(evidence, sha256));
     const physical = await save(join(priv, `${id}.json`), {
       version: 1,
       start,
@@ -191,6 +204,8 @@ export async function trials(args: string[]) {
       mode,
       file,
       sha256,
+      summary,
+      summarySha256,
       physical,
       from: evidence.from,
       to: evidence.to,
