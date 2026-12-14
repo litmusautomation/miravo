@@ -702,6 +702,11 @@
                         "text": "Accept",
                         "color": "#57E6BB",
                         "index": 38
+                      },
+                      "No matching shift": {
+                        "text": "No matching shift",
+                        "color": "#B2BECB",
+                        "index": 39
                       }
                     }
                   }
@@ -941,6 +946,11 @@
                         "text": "Accept",
                         "color": "#57E6BB",
                         "index": 38
+                      },
+                      "No matching shift": {
+                        "text": "No matching shift",
+                        "color": "#B2BECB",
+                        "index": 39
                       }
                     }
                   }

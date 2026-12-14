@@ -148,6 +148,7 @@ export const states = {
   recheck: ["Recheck", color.warn],
   reject: ["Reject", color.bad],
   accept: ["Accept", color.good],
+  "No matching shift": ["No matching shift", color.unknown],
 } as const;
 
 export function runOptions() {
