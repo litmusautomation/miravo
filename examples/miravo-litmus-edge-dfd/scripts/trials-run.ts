@@ -81,6 +81,7 @@ type Value = number | string | boolean | null;
 interface Sample {
   second: number;
   readings: Record<Channel, Value>;
+  sourceSeconds: Partial<Record<Channel, number>>;
   bad: Channel[];
   pressFault: boolean;
   inhibited: boolean;
@@ -172,12 +173,15 @@ export async function run(seed: number, mode: Mode, seconds: number) {
         previous = member(drive, "frequency_setpoint")?.value ?? null;
         set(drive, "frequency_setpoint", 55);
       }
-      if (t === (mode === "peak" ? 265 : 280)) recharge(8.2);
+      const rechargeStart = mode === "peak" ? 265 : 280;
+      if (t === rechargeStart) recharge(8.2);
       if (t === 287) {
         if (typeof previous !== "number") throw new Error("Restore numeric drive setpoint.");
+        set(drive, "frequency_setpoint", previous);
+      }
+      if (t === rechargeStart + 22) {
         if (typeof initialPressure !== "number")
           throw new Error("Restore numeric compressor load pressure.");
-        set(drive, "frequency_setpoint", previous);
         recharge(initialPressure);
       }
     }
@@ -192,10 +196,12 @@ export async function run(seed: number, mode: Mode, seconds: number) {
     if (second !== t + 1) throw new Error("Use one second per Detroit tick.");
     if (long && second % 30 !== 0) continue;
     const readings = {} as Record<Channel, Value>;
+    const sourceSeconds: Partial<Record<Channel, number>> = {};
     const bad: Channel[] = [];
     for (const key of keys) {
       const [id, signal] = channels[key];
       const m = member(id, signal);
+      if (m) sourceSeconds[key] = m.timestamp;
       if (m && m.quality !== "good") bad.push(key);
       readings[key] = m?.quality === "good" ? m.value : null;
     }
@@ -205,6 +211,7 @@ export async function run(seed: number, mode: Mode, seconds: number) {
     samples.push({
       second,
       readings,
+      sourceSeconds,
       bad,
       pressFault,
       inhibited: member(source, "coolant_run_inhibit")?.value === 1,

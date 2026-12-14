@@ -30,8 +30,16 @@ function cutting(r: Run, a: number, b: number) {
     load: avg("load"),
   };
 }
+export const demandEnd = 385;
 function demand(r: Run) {
-  const kw = r.samples.slice(265, 287).map((s) => value(r, s.second, "grid"));
+  const rows = r.samples.slice(265, demandEnd);
+  const kw = rows.map((s) => value(r, s.second, "grid"));
+  const start = r.mode === "stagger" ? 280 : 265;
+  const loaded = rows.find((s) => s.second > start && value(r, s.second, "airFlow") > 0)?.second;
+  const unloaded =
+    loaded && rows.find((s) => s.second > loaded && value(r, s.second, "airFlow") === 0)?.second;
+  const discharge = (from: number, to: number) =>
+    r.samples.slice(from, to).reduce((sum, s) => sum + value(r, s.second, "airFlow"), 0) / 60;
   const peakKw = Math.max(...kw);
   const kwh = kw.reduce((a, b) => a + b, 0) / 3600;
   return {
@@ -39,11 +47,14 @@ function demand(r: Run) {
     peakAt: 266 + kw.indexOf(peakKw),
     kwh,
     usd: kwh * 0.12,
-    packed: packed(r, 287) - packed(r, 265),
-    airAmpSeconds: r.samples.slice(265, 287).reduce((a, s) => a + value(r, s.second, "current"), 0),
-    driveKwSeconds: r.samples
-      .slice(265, 287)
-      .reduce((a, s) => a + value(r, s.second, "drivePower"), 0),
+    packed: packed(r, demandEnd) - packed(r, 265),
+    loaded,
+    unloaded,
+    rechargeFt3: discharge(start, start + 22),
+    deliveredFt3: discharge(265, demandEnd),
+    finalBar: value(r, demandEnd, "pressure"),
+    airAmpSeconds: rows.reduce((a, s) => a + value(r, s.second, "current"), 0),
+    driveKwSeconds: rows.reduce((a, s) => a + value(r, s.second, "drivePower"), 0),
   };
 }
 function quality(r: Run, a: number, b: number) {
@@ -328,8 +339,19 @@ export function check(id: Case, r: Run, c: Run, recording: Recording, stagger?: 
       const peak = demand(r),
         base = demand(c),
         delayed = demand(stagger);
+      const workMatched = Boolean(
+        peak.unloaded &&
+          delayed.unloaded &&
+          peak.rechargeFt3 > 0 &&
+          delayed.rechargeFt3 >= 0.99 * peak.rechargeFt3 &&
+          (delayed.deliveredFt3 >= 0.99 * peak.deliveredFt3 ||
+            delayed.finalBar >= peak.finalBar - 0.05),
+      );
       return {
+        endSecond: demandEnd,
+        workMatched,
         verified:
+          workMatched &&
           peak.packed > 0 &&
           peak.packed === base.packed &&
           peak.packed === delayed.packed &&
@@ -337,12 +359,11 @@ export function check(id: Case, r: Run, c: Run, recording: Recording, stagger?: 
           delayed.peakKw < peak.peakKw &&
           peak.airAmpSeconds > base.airAmpSeconds &&
           peak.driveKwSeconds > base.driveKwSeconds &&
-          Boolean(resumed(r, 287)),
+          Boolean(resumed(r, demandEnd)),
         peak,
         base,
         delayed,
-        limit:
-          "Ticks 266–287; assumed USD 0.12/kWh, no demand charge or shift extrapolation. Stagger delays air recharge 15 s.",
+        limit: `Ticks 266–${demandEnd}; assumed USD 0.12/kWh, no demand charge or shift extrapolation. Both recharge commands last 22 s, stagger delayed 15 s. Require both unloads, at least 99% of commanded-window volume and either 99% of total discharge or final pressure within 0.05 bar or higher.`,
       };
     }
     case "09": {

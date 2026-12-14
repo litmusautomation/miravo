@@ -5,7 +5,7 @@ import { loadTemplate } from "../../../packages/core/src/config-loader.ts";
 import { start } from "./campaign-trace.ts";
 import { buildCatalog } from "./catalog.ts";
 import { type Recording, recordingSchema } from "./evidence.ts";
-import { check } from "./trials-checks.ts";
+import { check, demandEnd } from "./trials-checks.ts";
 import { type Case, cases, channels, keys, modes, type Run, run } from "./trials-run.ts";
 
 const usage =
@@ -25,7 +25,7 @@ function window(id: Case, r: Run) {
       return [1, r.seconds + 1] as const;
     }
     case "08":
-      return [230, 301] as const;
+      return [230, demandEnd + 1] as const;
     case "05":
       return [180, 1151] as const;
     case "10":
@@ -58,12 +58,13 @@ function bundle(id: Case, r: Run, source: unknown) {
     } of entries) {
       if (id === "02" && protocol === "mqtt" && s.second > 250 && s.second <= 430) continue;
       const value = s.readings[key];
+      const sourceSecond = s.sourceSeconds[key];
       const base = {
         asset,
         signal,
         observedAt: now,
         ingestedAt: now,
-        sourceAt: null,
+        sourceAt: sourceSecond === undefined ? null : iso(sourceSecond),
         provenance: "miravo" as const,
       };
       recording.observations.push(
@@ -145,9 +146,10 @@ export async function trials(args: string[]) {
     const mode = modes[id];
     const seconds =
       mode === "scheduled" ? 24000 : ["bearing", "cooling", "repair"].includes(mode) ? 2200 : 720;
-    const baseline = await run(seed, mode === "scheduled" ? "early" : "control", seconds);
-    const subject = await run(seed, mode, seconds);
-    const stagger = id === "08" ? await run(seed, "stagger", seconds) : undefined;
+    const caseSeed = (seed + cases.indexOf(id)) >>> 0;
+    const baseline = await run(caseSeed, mode === "scheduled" ? "early" : "control", seconds);
+    const subject = await run(caseSeed, mode, seconds);
+    const stagger = id === "08" ? await run(caseSeed, "stagger", seconds) : undefined;
     const file = `${crypto.randomUUID()}.json`;
     const evidence = bundle(id, subject, source);
     const sha256 = await save(join(operator, file), evidence);
@@ -161,6 +163,7 @@ export async function trials(args: string[]) {
     const checks = check(id, subject, baseline, evidence.recording, stagger);
     results.push({
       id,
+      caseSeed,
       mode,
       file,
       sha256,
