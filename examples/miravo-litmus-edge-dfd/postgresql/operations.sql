@@ -6,10 +6,11 @@ SET LOCAL search_path = pg_catalog, public;
 -- when Edge reuses an event ID. Arrival order only breaks exact ties.
 CREATE OR REPLACE VIEW public.ops_occurrences AS
 WITH transitions AS (
-    SELECT 'stop'::text AS stream, id, site, event_id, status, started_ms, ended_ms
+    SELECT 'stop'::text AS stream, id, site, event_id, status, started_ms, ended_ms,
+           duration_s IS NULL AND reason LIKE 'unobserved:%' AS unobserved
     FROM public.downtime_events
     UNION ALL
-    SELECT 'incident', id, site, event_id, status, started_ms, ended_ms
+    SELECT 'incident', id, site, event_id, status, started_ms, ended_ms, false
     FROM public.correlation_events
 ), occurrences AS (
     SELECT stream, site, event_id, started_ms,
@@ -20,7 +21,7 @@ WITH transitions AS (
            max(ended_ms) FILTER (WHERE status = 'closed'
                AND ended_ms BETWEEN started_ms AND 253402300799999) AS latest_end_ms,
            count(DISTINCT ended_ms) FILTER (WHERE status = 'closed') > 1
-             OR bool_or(status = 'closed' AND (ended_ms IS NULL OR ended_ms < started_ms
+             OR bool_or(status = 'closed' AND (unobserved OR ended_ms IS NULL OR ended_ms < started_ms
                                               OR ended_ms > 253402300799999)) AS invalid_close
     FROM transitions
     WHERE started_ms BETWEEN 0 AND 253402300799999

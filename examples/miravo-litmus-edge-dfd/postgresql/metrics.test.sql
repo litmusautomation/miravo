@@ -1,0 +1,233 @@
+-- Run as owner with psql -X -f metrics.test.sql on a disposable installation.
+\set ON_ERROR_STOP on
+BEGIN;
+SET LOCAL TIME ZONE 'Asia/Tokyo';
+SET LOCAL lock_timeout = '2s';
+TRUNCATE business_requests, business_orders, downtime_events, correlation_events,
+         history_energy, history_line1_oee, history_asset_health CASCADE;
+ALTER TABLE history_energy DISABLE TRIGGER expire;
+ALTER TABLE history_line1_oee DISABLE TRIGGER expire;
+ALTER TABLE history_asset_health DISABLE TRIGGER expire;
+
+INSERT INTO business_orders
+    (request_seq, run_id, order_id, lot_seq, product, revision, material, quantity, planned_at)
+VALUES (1, 'first', 'lot', 1, 'DET-A', 'A1', '4140', 10, '2024-03-09 11:00Z'),
+       (2, 'first', 'reserved', 2, 'DET-A', 'A1', '4140', 20, '2024-03-09 11:01Z'),
+       (3, 'next', 'second', 1, 'DET-B', 'B1', '4340', 30, '2024-11-03 11:00Z');
+INSERT INTO business_acceptances VALUES ('lot', '2024-03-09 11:00Z'), ('second', '2024-11-03 11:00Z');
+INSERT INTO business_receipts
+    (source_seq, order_id, serial_id, station, disposition, occurred_at, history, previous_state)
+SELECT n, 'lot', serial, station, outcome, '2024-03-09 11:00Z'::timestamptz + s * interval '1 second',
+       '[]'::jsonb, prior
+FROM (VALUES (1, 'A', 'cnc-op10', 'good', 10, 'reserved'),
+             (2, 'B', 'cnc-op10', 'scrap', 50, 'reserved'),
+             (3, 'A', 'robot-pack', 'good', 100, 'conveyor-inspect'),
+             (4, 'C', 'robot-pack', 'good', 120, 'gap')) f(n, serial, station, outcome, s, prior);
+
+INSERT INTO downtime_events
+    (site, area, line, station, category, reason, event_id, status, started_ms, ended_ms)
+SELECT 'Detroit', 'Production', 'Line-1', station, 'down_unplanned', 'air', id, 'closed',
+       1000 * extract(epoch FROM '2024-03-09 11:00Z'::timestamptz) + a * 1000,
+       1000 * extract(epoch FROM '2024-03-09 11:00Z'::timestamptz) + b * 1000
+FROM (VALUES ('press-op40', 'a', 10, 25), ('robot-pack', 'b', 20, 40),
+             ('robot-pack', 'break', 14390, 15310)) d(station, id, a, b);
+
+INSERT INTO downtime_events
+    (site, area, line, station, category, reason, event_id, status, started_ms, ended_ms)
+SELECT 'Detroit', 'Production', 'Line-1', 'press-op40', 'down_unplanned', 'unobserved:air',
+       'gap', 'closed', 1000 * extract(epoch FROM ts), 1000 * extract(epoch FROM ts + interval '10 minutes')
+FROM (SELECT '2024-03-09 20:00Z'::timestamptz AS ts) gap;
+
+INSERT INTO history_line1_oee (observed_ms, line_availability, good_parts, scrap_parts)
+SELECT 1000 * extract(epoch FROM '2024-03-09 11:00Z'::timestamptz) + s * 1000,
+       CASE WHEN s >= 65 THEN '0.85' END, '200', '80'
+FROM unnest(ARRAY[15, 30, 65, 90, 105, 180, 210]) s;
+INSERT INTO history_line1_oee (observed_ms, line_availability)
+SELECT 1000 * extract(epoch FROM ts) + s * 1000, '1'
+FROM (VALUES ('2024-03-09 18:59Z'::timestamptz), ('2024-03-10 10:00Z'::timestamptz)) shifts(ts)
+CROSS JOIN unnest(ARRAY[0, 30]) s;
+INSERT INTO history_line1_oee (observed_ms, line_availability)
+SELECT 1000 * extract(epoch FROM '2024-11-03 11:00Z'::timestamptz) + s * 1000, '1'
+FROM unnest(ARRAY[76, 91, 106]) s;
+INSERT INTO history_asset_health (observed_ms, health_pump_coolant, worst_asset)
+VALUES (1000 * extract(epoch FROM '2024-03-09 11:01:20Z'::timestamptz), '86', 'pump-coolant');
+INSERT INTO history_energy (observed_ms, kwh_plant, kw_plant, kw_vfd_001, kw_press_op40,
+                            kw_cnc_op10, kw_cnc_op20, kw_robot_transfer, kw_robot_pack,
+                            kw_conveyor_inspect, kw_compressor_001, kw_chiller_001)
+SELECT 1000 * extract(epoch FROM '2024-03-09 11:00Z'::timestamptz) + s * 1000,
+       meter, demand, drive, press, '5', '4', '1', '1', '1', '5', '2'
+FROM (VALUES (-5,'0','999','2','1'), (0,'10','22','2','1'), (30,'10.2','24','2','3'),
+             (60,'10.4','26','2','5'), (60,'10.4','26','2','5'), (90,'10.6','22','2','1'),
+             (105,'10.7','22','2','1'), (120,'0','22','2','1'), (150,'0.1','22','2','1'),
+             (195,'2','22','2','1'), (210,'2.1','22','2','1'), (225,'0','20',NULL,'1'),
+             (240,'0.1','20',NULL,'1'), (255,'0.2','20',NULL,'-2')) f(s, meter, demand, drive, press);
+
+SET LOCAL ROLE acme_reader;
+DO $$
+DECLARE
+    t timestamptz := '2024-03-09 11:00Z';
+    finish timestamptz := t + interval '120 seconds';
+    edge timestamptz := '2024-11-03 11:00Z';
+    m record;
+BEGIN
+    IF (SELECT planned_s FROM ops_shifts('first', '2024-03-10 03:00Z', '2024-03-10 10:00Z', 'Night'))
+        IS DISTINCT FROM 24300 OR
+       (SELECT planned_s FROM ops_shifts('first', '2024-11-03 02:00Z', edge + interval '1 day', 'Night'))
+        IS DISTINCT FROM 31500 THEN
+        RAISE EXCEPTION 'Civil night must span 7 or 9 hours less one physical break';
+    END IF;
+    IF NOT EXISTS (SELECT FROM ops_shifts('first', t - interval '3 hours', finish, 'All')
+                   WHERE shift_name = 'Day' AND starts_at = t AND ends_at = finish AND planned_s = 120)
+       OR EXISTS (SELECT FROM ops_shifts('next', t, edge, 'All'))
+       OR EXISTS (SELECT FROM ops_shifts('first', finish, finish, 'All')) THEN
+        RAISE EXCEPTION 'Run bounds or empty selection ignored';
+    END IF;
+    SELECT * INTO STRICT m FROM ops_period('first', t - interval '1 hour', finish, 'Day');
+    IF (m.planned_s, m.target_parts, m.started, m.good, m.scrap, m.downtime_s)
+        IS DISTINCT FROM (120::numeric, 10::numeric, 2::numeric, 1::numeric, 1::numeric, 30::numeric)
+       OR (m.availability, m.performance, m.quality, m.oee)
+        IS DISTINCT FROM (0.75, 1::numeric, 0.5, 0.375) THEN
+        RAISE EXCEPTION 'Expected accepted plan, physical output and union of two stops: %', m;
+    END IF;
+    IF (m.kwh, m.peak_kw, m.energy_cost_usd, m.usd_per_good, m.energy_coverage)
+        IS DISTINCT FROM (0.7, 26::numeric, 0.084, 0.084, 'complete'::text) THEN
+        RAISE EXCEPTION 'Duplicates, adjacent run or exclusive end changed energy: %', m;
+    END IF;
+    SELECT * INTO STRICT m FROM ops_period('first', t + interval '15 seconds', t + interval '23 seconds', 'Day');
+    IF m.downtime_s IS DISTINCT FROM 8 THEN
+        RAISE EXCEPTION 'Confirmed overlapping stops cross both cutoffs: %', m;
+    END IF;
+    SELECT * INTO STRICT m FROM ops_period('first', '2024-03-09 18:59Z', '2024-03-10 10:01Z', 'Day');
+    IF m.planned_s IS DISTINCT FROM 120 OR m.downtime_s IS DISTINCT FROM 0
+       OR m.availability IS DISTINCT FROM 1 OR m.performance IS DISTINCT FROM 0 THEN
+        RAISE EXCEPTION 'Afternoon observation gap contaminated consecutive Day windows: %', m;
+    END IF;
+    SELECT * INTO STRICT m FROM ops_period('next', edge, edge + interval '120 seconds', 'Day');
+    IF m.state IS DISTINCT FROM 'unknown' OR m.availability IS NOT NULL THEN
+        RAISE EXCEPTION 'First sample beyond one minute plus one emission interval accepted: %', m;
+    END IF;
+    SELECT * INTO STRICT m FROM ops_period('first', t + interval '1 second', finish, 'All');
+    IF m.state IS DISTINCT FROM 'unknown' OR m.availability IS NOT NULL THEN
+        RAISE EXCEPTION 'A later same-run selection received a cold-start allowance: %', m;
+    END IF;
+    SELECT * INTO STRICT m FROM ops_period('first', t, t + interval '60 seconds', 'All');
+    IF m.state IS DISTINCT FROM 'warming up' OR m.oee IS NOT NULL THEN
+        RAISE EXCEPTION 'Empty startup frames supplied period evidence: %', m;
+    END IF;
+    SELECT * INTO STRICT m FROM ops_period('first', t, t + interval '90 seconds', 'All');
+    IF m.good IS DISTINCT FROM 0 OR m.usd_per_good IS NOT NULL OR m.kwh IS DISTINCT FROM 0.4 THEN
+        RAISE EXCEPTION 'No output, no per-part cost: %', m;
+    END IF;
+    SELECT * INTO STRICT m FROM ops_period('first', t, t + interval '220 seconds', 'All');
+    IF m.kwh IS DISTINCT FROM 0.9 OR m.energy_coverage <> 'partial' OR m.energy_cost_usd IS NOT NULL
+       OR m.oee IS NOT NULL OR m.availability IS NOT NULL OR m.quality IS NOT NULL
+       OR m.good IS DISTINCT FROM 1 OR m.state <> 'unknown' THEN
+        RAISE EXCEPTION 'Reset, three missed beats or incomplete serial counted as continuous: %', m;
+    END IF;
+    SELECT * INTO STRICT m FROM ops_period('first', t, t + interval '255 seconds', 'All');
+    IF m.state IS DISTINCT FROM 'stale' OR m.availability IS NOT NULL OR m.performance IS NOT NULL
+       OR m.kwh IS DISTINCT FROM 1 OR m.energy_coverage IS DISTINCT FROM 'partial' THEN
+        RAISE EXCEPTION 'Stale line frames or changed load coverage scored as continuous: %', m;
+    END IF;
+    SELECT * INTO STRICT m FROM ops_period('first', t + interval '225 seconds', t + interval '255 seconds', 'All');
+    IF m.kwh IS DISTINCT FROM 0.1 OR m.energy_coverage <> 'partial' OR m.usd_per_good IS NOT NULL THEN
+        RAISE EXCEPTION 'Missing drive must leave a labelled subtotal only: %', m;
+    END IF;
+    SELECT * INTO STRICT m FROM ops_period('first', t + interval '14380 seconds', t + interval '15320 seconds', 'All');
+    IF m.planned_s IS DISTINCT FROM 40 OR m.downtime_s IS DISTINCT FROM 20 OR m.availability IS NOT NULL THEN
+        RAISE EXCEPTION 'Break overlap or missing line evidence mishandled: %', m;
+    END IF;
+    SELECT * INTO STRICT m FROM ops_period('first', t, finish, 'Night');
+    IF m.state IS DISTINCT FROM 'missing' OR m.kwh IS NOT NULL OR m.good IS NOT NULL
+       OR m.planned_s IS NOT NULL OR m.downtime_s IS NOT NULL OR m.last_seen IS NOT NULL THEN
+        RAISE EXCEPTION 'Empty shift must not use other observations: %', m;
+    END IF;
+    IF (SELECT count(*) FROM ops_routes('first', t, finish, 'All') WHERE driver_status = 'unknown') <> 11
+       OR NOT EXISTS (SELECT FROM ops_routes('first', t, finish, 'All') WHERE asset = 'press-op40'
+                      AND quality = 'recent' AND age_s = 15 AND expected_s = 15)
+       OR NOT EXISTS (SELECT FROM ops_routes('first', t, finish, 'All') WHERE asset = 'pump-coolant'
+                      AND quality = 'stale' AND age_s = 40)
+       OR NOT EXISTS (SELECT FROM ops_routes('first', t, finish, 'All') WHERE asset = 'genset-001'
+                      AND quality = 'missing' AND observed_at IS NULL)
+       OR NOT EXISTS (SELECT FROM ops_routes('first', t, t + interval '270 seconds', 'All')
+                      WHERE asset = 'press-op40' AND quality = 'bad') THEN
+        RAISE EXCEPTION 'Route evidence must not assert driver health or borrow later observations';
+    END IF;
+    IF has_function_privilege('acme', 'ops_period(text,timestamptz,timestamptz,text)', 'EXECUTE')
+       OR has_function_privilege('detroit_business', 'ops_routes(text,timestamptz,timestamptz,text)', 'EXECUTE')
+       OR has_function_privilege('acme_reader', 'ops_windows(text,timestamptz,timestamptz,text)', 'EXECUTE') THEN
+        RAISE EXCEPTION 'Reporting grants exceeded';
+    END IF;
+END $$;
+RESET ROLE;
+INSERT INTO history_line1_oee (observed_ms, line_availability, cnc_op10_availability)
+SELECT 1000 * extract(epoch FROM '2024-11-03 11:00Z'::timestamptz) + s * 1000,
+       CASE WHEN s = 151 THEN '1' END, CASE WHEN s > 1 THEN '1' END
+FROM unnest(ARRAY[1, 16, 31, 46, 61, 151]) s;
+SET LOCAL ROLE acme_reader;
+DO $$
+DECLARE
+    t timestamptz := '2024-11-03 11:00Z';
+BEGIN
+    IF NOT EXISTS (SELECT FROM ops_period('next', t, t + interval '120 seconds', 'Day')
+                   WHERE availability = 1 AND performance = 0 AND state = 'observed') THEN
+        RAISE EXCEPTION 'Observed legacy startup cadence with first ready frame at +76s was rejected';
+    END IF;
+    IF NOT EXISTS (SELECT FROM ops_period('next', t, t + interval '160 seconds', 'Day')
+                   WHERE availability IS NULL AND state = 'unknown') THEN
+        RAISE EXCEPTION 'Observed startup excused a later 45-second gap';
+    END IF;
+END $$;
+RESET ROLE;
+SAVEPOINT staggered;
+UPDATE history_line1_oee SET observed_ms = observed_ms + frame * 100
+FROM generate_series(0, 7) AS frames(frame)
+WHERE time = '2024-11-03 11:00:01Z'::timestamptz + frame * interval '15 seconds';
+SET LOCAL ROLE acme_reader;
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT FROM ops_period('next', '2024-11-03 11:00Z', '2024-11-03 11:02Z', 'Day')
+                   WHERE availability = 1 AND performance = 0 AND state = 'observed') THEN
+        RAISE EXCEPTION 'Staggered CNC startup with continuous 15.1s frames and readiness at +76.5s rejected';
+    END IF;
+END $$;
+RESET ROLE;
+UPDATE history_line1_oee SET observed_ms = observed_ms + 1000 WHERE time >= '2024-11-03 11:01:01Z';
+SET LOCAL ROLE acme_reader;
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT FROM ops_period('next', '2024-11-03 11:00Z', '2024-11-03 11:02Z', 'Day')
+                   WHERE availability IS NULL AND state = 'unknown') THEN
+        RAISE EXCEPTION 'Legacy startup skew exceeding one poll was accepted';
+    END IF;
+END $$;
+ROLLBACK TO staggered;
+DELETE FROM history_line1_oee WHERE time = '2024-11-03 11:00:31Z';
+INSERT INTO history_energy (observed_ms, kwh_plant, kw_plant, kw_vfd_001, kw_press_op40,
+                            kw_cnc_op10, kw_cnc_op20, kw_robot_transfer, kw_robot_pack,
+                            kw_conveyor_inspect, kw_compressor_001, kw_chiller_001)
+SELECT observed_ms, kwh_plant, kw_plant, kw_vfd_001, kw_press_op40,
+       kw_cnc_op20, kw_cnc_op10, kw_robot_transfer, kw_robot_pack,
+       kw_conveyor_inspect, kw_compressor_001, kw_chiller_001
+FROM history_energy WHERE time = '2024-03-09 11:01:45Z';
+INSERT INTO history_line1_oee (observed_ms, line_availability)
+VALUES (1000 * extract(epoch FROM '2024-03-09 11:01:15Z'::timestamptz), NULL);
+SET LOCAL ROLE acme_reader;
+DO $$
+DECLARE
+    m record;
+BEGIN
+    IF NOT EXISTS (SELECT FROM ops_period('next', '2024-11-03 11:00Z', '2024-11-03 11:02Z', 'Day')
+                   WHERE availability IS NULL AND state = 'unknown') THEN
+        RAISE EXCEPTION 'Interrupted legacy startup counted as continuous evidence';
+    END IF;
+    SELECT * INTO STRICT m FROM ops_period('first', '2024-03-09 11:00Z', '2024-03-09 11:02Z', 'Day');
+    IF m.energy_coverage IS DISTINCT FROM 'partial' OR m.kwh IS DISTINCT FROM 0.6
+       OR m.energy_cost_usd IS NOT NULL OR m.usd_per_good IS NOT NULL THEN
+        RAISE EXCEPTION 'Conflicting device loads with matching aggregate were priced: %', m;
+    END IF;
+    IF m.availability IS NOT NULL OR m.state IS DISTINCT FROM 'unknown' THEN
+        RAISE EXCEPTION 'Missing frame after initial readiness ignored: %', m;
+    END IF;
+END $$;
+ROLLBACK;

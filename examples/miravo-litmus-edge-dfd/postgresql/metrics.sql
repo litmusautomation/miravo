@@ -1,0 +1,225 @@
+\set ON_ERROR_STOP on
+BEGIN;
+SET LOCAL search_path = pg_catalog, public;
+
+CREATE OR REPLACE FUNCTION public.ops_windows(p_run text, p_from timestamptz, p_to timestamptz, p_shift text)
+RETURNS TABLE (shift_name text, starts_at timestamptz, ends_at timestamptz, planned tstzmultirange)
+LANGUAGE sql STABLE STRICT AS $$
+    WITH bounds AS (
+        SELECT started_at AS anchor, greatest(started_at, p_from) AS lo,
+               least(ended_at, p_to, statement_timestamp()) AS hi
+        FROM public.ops_runs WHERE run_id = p_run
+    ), civil AS (
+        SELECT anchor, name,
+               greatest(lo, local_start AT TIME ZONE 'America/Detroit') AS a,
+               least(hi, (local_start + interval '8 hours') AT TIME ZONE 'America/Detroit') AS b
+        FROM bounds CROSS JOIN LATERAL generate_series(
+            date_trunc('day', lo AT TIME ZONE 'America/Detroit') - interval '1 day',
+            hi AT TIME ZONE 'America/Detroit', interval '1 day') AS days(d)
+        CROSS JOIN (VALUES ('Day', 6), ('Afternoon', 14), ('Night', 22)) AS shifts(name, h)
+        CROSS JOIN LATERAL (SELECT d + h * interval '1 hour' AS local_start) AS start_time
+        WHERE lo < hi AND p_shift IN ('All', name)
+    )
+    SELECT name, a, b, tstzmultirange(tstzrange(a, b, '[)')) - coalesce((
+        SELECT range_agg(tstzrange(pause, pause + interval '15 minutes', '[)'))
+        FROM generate_series(date_bin(interval '8 hours', a, anchor + interval '4 hours'),
+                             b, interval '8 hours') AS pauses(pause)
+    ), '{}'::tstzmultirange)
+    FROM civil WHERE a < b
+$$;
+
+CREATE OR REPLACE FUNCTION public.ops_shifts(p_run text, p_from timestamptz, p_to timestamptz, p_shift text)
+RETURNS TABLE (shift_name text, starts_at timestamptz, ends_at timestamptz, planned_s numeric)
+LANGUAGE sql STABLE STRICT SECURITY DEFINER SET search_path = pg_catalog AS $$
+    SELECT w.shift_name, w.starts_at, w.ends_at,
+           coalesce((SELECT sum(extract(epoch FROM upper(r) - lower(r))) FROM unnest(w.planned) AS u(r)), 0)
+    FROM public.ops_windows(p_run, p_from, p_to, p_shift) w ORDER BY w.starts_at
+$$;
+
+CREATE OR REPLACE FUNCTION public.ops_routes(p_run text, p_from timestamptz, p_to timestamptz, p_shift text)
+RETURNS TABLE (asset text, display_tag text, protocol text, route text, quality text, driver_status text,
+               observed_at timestamptz, age_s numeric, expected_s numeric)
+LANGUAGE sql STABLE STRICT SET search_path = pg_catalog AS $$
+    WITH selected AS MATERIALIZED (
+        SELECT lower(r) AS starts_at, upper(r) AS ends_at
+        FROM (SELECT range_agg(tstzrange(starts_at, ends_at, '[)')) AS spans
+              FROM public.ops_shifts(p_run, p_from, p_to, p_shift)) w
+        CROSS JOIN LATERAL unnest(spans) AS u(r) ORDER BY upper(r) DESC LIMIT 1
+    ), energy AS MATERIALIZED (
+        SELECT e.* FROM selected s CROSS JOIN LATERAL (
+            SELECT * FROM public.kpi_energy WHERE time >= s.starts_at AND time < s.ends_at
+            ORDER BY time DESC FETCH FIRST 1 ROW WITH TIES
+        ) e
+    ), health AS MATERIALIZED (
+        SELECT h.* FROM selected s CROSS JOIN LATERAL (
+            SELECT time, health_pump_coolant FROM public.kpi_asset_health
+            WHERE time >= s.starts_at AND time < s.ends_at ORDER BY time DESC FETCH FIRST 1 ROW WITH TIES
+        ) h
+    ), readings AS (
+        SELECT id, tag, source, 'kpi_energy.' || field AS path, e.time AS t, val, 15::numeric AS cadence
+        FROM (SELECT 1) seed LEFT JOIN energy e ON true CROSS JOIN LATERAL (VALUES
+            ('cnc-op10','DET-L01-OP10','OPC UA','kw_cnc_op10',e.kw_cnc_op10),
+            ('cnc-op20','DET-L01-OP20','OPC UA','kw_cnc_op20',e.kw_cnc_op20),
+            ('robot-transfer','DET-L01-RB01','OPC UA','kw_robot_transfer',e.kw_robot_transfer),
+            ('press-op40','DET-L01-OP40','S7','kw_press_op40',e.kw_press_op40),
+            ('conveyor-inspect','DET-L01-CV01','MQTT','kw_conveyor_inspect',e.kw_conveyor_inspect),
+            ('robot-pack','DET-L01-RB02','OPC UA','kw_robot_pack',e.kw_robot_pack),
+            ('compressor-001','DET-UTL-AC01','Modbus TCP','kw_compressor_001',e.kw_compressor_001),
+            ('chiller-001','DET-UTL-CH01','S7','kw_chiller_001',e.kw_chiller_001),
+            ('vfd-001','DET-UTL-VFD01','Modbus TCP','kw_vfd_001',e.kw_vfd_001)
+        ) AS device(id,tag,source,field,val)
+        UNION ALL
+        SELECT 'pump-coolant','DET-UTL-P01','MQTT','kpi_asset_health.health_pump_coolant',
+               h.time, h.health_pump_coolant, 10 FROM (SELECT 1) seed LEFT JOIN health h ON true
+        UNION ALL
+        SELECT 'genset-001','DET-UTL-G01','Modbus TCP','No history route',NULL,NULL,NULL
+    ), latest AS (
+        SELECT id, tag, source, path, cadence, max(t) FILTER (WHERE val IS NOT NULL) AS seen,
+               min(val) < 0 OR min(val) <> max(val) OR count(val) <> count(*)
+                 OR (id = 'pump-coolant' AND max(val) > 100.000001) AS bad
+        FROM readings GROUP BY id, tag, source, path, cadence
+    )
+    SELECT id, tag, source, path,
+           CASE WHEN seen IS NULL THEN 'missing' WHEN bad THEN 'bad'
+                WHEN age >= 3 * cadence THEN 'stale' ELSE 'recent' END,
+           'unknown', seen, age, cadence
+    FROM latest CROSS JOIN LATERAL (SELECT extract(epoch FROM (SELECT ends_at FROM selected) - seen) AS age) a
+$$;
+
+CREATE OR REPLACE FUNCTION public.ops_period(p_run text, p_from timestamptz, p_to timestamptz, p_shift text)
+RETURNS TABLE (planned_s numeric, target_parts numeric, started numeric, good numeric, scrap numeric,
+               downtime_s numeric, availability numeric, performance numeric, quality numeric, oee numeric,
+               kwh numeric, peak_kw numeric, energy_cost_usd numeric, usd_per_good numeric,
+               energy_coverage text, last_seen timestamptz, state text)
+LANGUAGE sql STABLE STRICT SECURITY DEFINER SET search_path = pg_catalog AS $$
+    WITH shifts AS (
+        SELECT * FROM public.ops_windows(p_run, p_from, p_to, p_shift)
+    ), selection AS (
+        SELECT range_agg(tstzrange(starts_at, ends_at, '[)')) AS spans, range_agg(planned) AS active,
+               (SELECT started_at FROM public.ops_runs WHERE run_id = p_run) AS anchor,
+               min(starts_at) AS lo, max(ends_at) AS hi
+        FROM shifts
+    ), windows AS (
+        SELECT lower(r) AS a, upper(r) AS b, lower(r) = anchor AS startup
+        FROM selection CROSS JOIN LATERAL unnest(spans) AS u(r)
+    ), orders AS (
+        SELECT o.order_id, o.quantity, x.accepted_at FROM public.business_orders o
+        JOIN public.business_acceptances x USING (order_id) CROSS JOIN selection s
+        WHERE o.run_id = p_run AND x.accepted_at >= o.planned_at AND x.accepted_at < s.hi
+    ), plan AS (
+        SELECT count(*) AS accepted, coalesce(sum(quantity) FILTER (WHERE spans @> accepted_at), 0) AS target
+        FROM orders CROSS JOIN selection
+    ), pieces AS (
+        SELECT count(*) FILTER (WHERE station = 'cnc-op10')::numeric AS starts,
+               count(*) FILTER (WHERE station = 'robot-pack' AND disposition = 'good'
+                                AND previous_state <> 'gap')::numeric AS packed,
+               count(*) FILTER (WHERE disposition = 'scrap' AND previous_state <> 'gap')::numeric AS rejected,
+               bool_or(previous_state = 'gap') AS unresolved
+        FROM public.business_receipts JOIN orders USING (order_id) CROSS JOIN selection
+        WHERE occurred_at >= accepted_at AND spans @> occurred_at
+    ), stops AS (
+        SELECT range_agg(tstzrange(d.clipped_start, d.clipped_end, '[)'))
+                   FILTER (WHERE d.clipped_end IS NOT NULL) AS confirmed,
+               bool_or(d.clipped_end IS NULL) AS uncertain
+        FROM shifts s CROSS JOIN LATERAL public.ops_downtime(p_run, s.starts_at, s.ends_at) d
+        WHERE (d.category = 'down_unplanned' OR d.category IS NULL)
+          AND (d.line = 'Line-1' OR d.line IS NULL) AND (d.area = 'Production' OR d.area IS NULL)
+          AND s.planned && tstzrange(d.clipped_start, coalesce(d.clipped_end, s.ends_at), '[)')
+    ), timing AS (
+        SELECT (SELECT sum(extract(epoch FROM upper(r) - lower(r))) FROM unnest(active) AS u(r)) AS scheduled,
+               coalesce((SELECT sum(extract(epoch FROM upper(r) - lower(r)))
+                         FROM unnest(active * confirmed) AS u(r)), 0) AS lost, uncertain
+        FROM selection CROSS JOIN stops
+    ), samples AS (
+        SELECT w.a, w.b, w.startup, k.time AS t,
+               count(k.line_availability) > 0 AS present,
+               bool_and(coalesce(k.line_availability BETWEEN 0 AND 1.000001, false))
+                 AND min(k.line_availability) = max(k.line_availability) AS valid
+        FROM windows w JOIN public.kpi_line1_oee k ON k.time >= w.a AND k.time < w.b
+        GROUP BY w.a, w.b, w.startup, k.time
+    ), readiness AS (
+        SELECT *, min(t) FILTER (WHERE present) OVER (PARTITION BY a) AS first_value_at,
+               lag(t) OVER (PARTITION BY a ORDER BY t) AS prev FROM samples
+    ), legacy_start AS (
+        -- M01 emitted on any station, but CNC planned time had to exceed 60s. Its first poll can lag by 1s.
+        SELECT first_value_at FROM readiness
+        WHERE startup AND t <= first_value_at AND first_value_at - a <= interval '90 seconds'
+        GROUP BY a, first_value_at
+        HAVING min(t) - a <= interval '15 seconds' AND count(*) IN (5, 6)
+           AND first_value_at - min(t) > interval '60 seconds'
+           AND max(prev) - min(t) <= CASE WHEN count(*) = 6 THEN interval '61 seconds' ELSE interval '60 seconds' END
+           AND bool_and(prev IS NULL OR (t - prev >= interval '15 seconds' AND t - prev < interval '30 seconds'))
+    ), line_frames AS (
+        SELECT * FROM readiness WHERE NOT startup OR t >= coalesce(first_value_at, a + interval '75 seconds')
+    ), line_status AS (
+        SELECT max(t) AS seen, count(DISTINCT a) = (SELECT count(*) FROM windows)
+               AND bool_and(valid AND CASE WHEN startup AND t = first_value_at
+                    THEN t - a <= interval '75 seconds' OR t IN (SELECT first_value_at FROM legacy_start)
+                    ELSE t - coalesce(prev, a) < interval '45 seconds' END)
+               AND count(DISTINCT a) FILTER (WHERE b - t < interval '45 seconds') = (SELECT count(*) FROM windows)
+               AS covered FROM line_frames
+    ), readings AS (
+        SELECT DISTINCT w.a, w.b, e.time AS t, e.kwh_plant, e.kw_plant, e.kw_vfd_001,
+               e.kw_cnc_op10, e.kw_cnc_op20, e.kw_robot_transfer, e.kw_press_op40,
+               e.kw_conveyor_inspect, e.kw_robot_pack, e.kw_compressor_001, e.kw_chiller_001
+        FROM windows w JOIN public.kpi_energy e ON e.time >= w.a AND e.time < w.b
+    ), energy_frames AS (
+        SELECT a, b, t, min(e.kwh_plant)::numeric AS meter, min(e.kw_plant)::numeric AS demand,
+               bool_and(e.kw_vfd_001 IS NOT NULL) AS drive,
+               count(*) = 1 AND bool_and(coalesce(e.kwh_plant >= 0 AND e.kw_plant >= 0
+                   AND e.kw_cnc_op10 >= 0 AND e.kw_cnc_op20 >= 0 AND e.kw_robot_transfer >= 0
+                   AND e.kw_press_op40 >= 0 AND e.kw_conveyor_inspect >= 0 AND e.kw_robot_pack >= 0
+                   AND e.kw_compressor_001 >= 0 AND e.kw_chiller_001 >= 0
+                   AND (e.kw_vfd_001 IS NULL OR e.kw_vfd_001 >= 0), false)) AS valid
+        FROM readings e GROUP BY a, b, t
+    ), deltas AS (
+        SELECT *, meter - lag(meter) OVER frame AS delta, t - lag(t, 1, a) OVER frame AS elapsed,
+               drive IS DISTINCT FROM lag(drive, 1, drive) OVER frame AS switched,
+               lag(valid, 1, false) OVER frame AS prev_valid
+        FROM energy_frames WINDOW frame AS (PARTITION BY a ORDER BY t)
+    ), energy AS (
+        SELECT sum(delta) FILTER (WHERE valid AND prev_valid AND NOT switched AND delta >= 0
+                                  AND elapsed < interval '45 seconds') AS measured,
+               max(demand) FILTER (WHERE valid) AS peak,
+               bool_and(valid AND drive AND NOT switched AND coalesce(delta >= 0, true)
+                        AND elapsed < interval '45 seconds')
+               AND count(DISTINCT a) FILTER (WHERE b - t < interval '45 seconds' AND delta IS NOT NULL)
+                   = (SELECT count(*) FROM windows) AS complete
+        FROM deltas
+    ), factors AS (
+        SELECT CASE WHEN hi IS NOT NULL THEN coalesce(scheduled, 0) END AS seconds,
+               CASE WHEN hi IS NOT NULL THEN target END AS goal,
+               CASE WHEN accepted > 0 THEN starts END AS receipts,
+               CASE WHEN accepted > 0 THEN packed END AS finished,
+               CASE WHEN accepted > 0 THEN rejected END AS rejects,
+               CASE WHEN lost > 0 OR (covered AND uncertain IS NOT TRUE) THEN lost END AS loss,
+               CASE WHEN covered AND uncertain IS NOT TRUE THEN (scheduled - lost) / nullif(scheduled, 0) END AS av,
+               CASE WHEN covered AND uncertain IS NOT TRUE AND unresolved IS NOT TRUE AND accepted > 0
+                         AND 45 * (packed + rejected) <= scheduled - lost
+                    THEN 45 * (packed + rejected) / nullif(scheduled - lost, 0) END AS perf,
+               CASE WHEN unresolved IS NOT TRUE THEN packed / nullif(packed + rejected, 0) END AS q,
+               seen, CASE WHEN seen IS NULL AND lo = anchor AND hi - anchor <= interval '75 seconds' THEN 'warming up'
+                          WHEN hi IS NULL OR seen IS NULL THEN 'missing'
+                          WHEN hi - seen >= interval '45 seconds' THEN 'stale'
+                          WHEN NOT covered OR uncertain OR unresolved THEN 'unknown'
+                          WHEN accepted = 0 THEN 'awaiting order'
+                          WHEN scheduled IS NULL THEN 'planned break'
+                          WHEN 45 * (packed + rejected) > scheduled - lost THEN 'above ideal rate'
+                          ELSE 'observed' END AS evidence
+        FROM selection CROSS JOIN plan CROSS JOIN pieces CROSS JOIN timing CROSS JOIN line_status
+    )
+    SELECT seconds, goal, receipts, finished, rejects, loss, av, perf, q, av * perf * q,
+           measured, peak, CASE WHEN complete THEN measured * 0.12 END,
+           CASE WHEN complete AND q IS NOT NULL THEN measured * 0.12 / nullif(finished, 0) END,
+           CASE WHEN peak IS NULL THEN 'unknown' WHEN complete THEN 'complete' ELSE 'partial' END,
+           seen, evidence
+    FROM factors CROSS JOIN energy
+$$;
+
+REVOKE ALL ON FUNCTION public.ops_windows(text,timestamptz,timestamptz,text),
+    public.ops_shifts(text,timestamptz,timestamptz,text), public.ops_routes(text,timestamptz,timestamptz,text),
+    public.ops_period(text,timestamptz,timestamptz,text) FROM PUBLIC, acme, acme_reader, detroit_business;
+GRANT EXECUTE ON FUNCTION public.ops_shifts(text,timestamptz,timestamptz,text),
+    public.ops_routes(text,timestamptz,timestamptz,text), public.ops_period(text,timestamptz,timestamptz,text)
+    TO acme_reader;
+COMMIT;
