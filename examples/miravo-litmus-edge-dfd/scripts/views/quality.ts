@@ -1,5 +1,5 @@
 import { cellValue, color, units, viewLink } from "./model.ts";
-import { dashboard, field, panel, status, tone } from "./panels.ts";
+import { dashboard, field, meter, panel, status, tone } from "./panels.ts";
 import { runContext, scoped } from "./sql.ts";
 
 const serialOrAsset = (asset: string) =>
@@ -126,7 +126,7 @@ export const quality = dashboard(
   [
     panel("timeseries", {
       width: 24,
-      height: 8,
+      height: 10,
       title: "Diameter drift against recipe tolerance",
       sql: dimension,
       unit: units.mm,
@@ -135,10 +135,18 @@ export const quality = dashboard(
       description:
         "Measured diameter minus the midpoint of its recorded recipe limits, in mm. Original attempts, including rechecks, are plotted at receipt time for the latest 240 inspections. Tolerances are engineering limits, not statistical control limits.",
       fields: [
-        field("DET-A deviation", { displayName: "DET-A", color: tone(color.measure) }),
-        field("DET-B deviation", { displayName: "DET-B", color: tone(color.compare) }),
+        field("DET-A deviation", {
+          displayName: "DET-A",
+          color: tone(color.measure),
+          "custom.pointSize": 7,
+        }),
+        field("DET-B deviation", {
+          displayName: "DET-B",
+          color: tone(color.good),
+          "custom.pointSize": 7,
+        }),
         ...["Lower tolerance", "Upper tolerance"].map((name) =>
-          field(name, { color: tone(color.warn), "custom.pointSize": 2 }),
+          field(name, { color: tone(color.warn), "custom.pointSize": 4 }),
         ),
       ],
     }),
@@ -160,7 +168,8 @@ export const quality = dashboard(
           displayName: "OP10 wear",
           unit: "percent",
           decimals: 1,
-          "custom.width": 120,
+          ...meter(color.measure, 170),
+          max: 100,
         }),
         ...detail("Rev", "Material", "Lower limit", "Upper limit", "Order ID"),
       ],

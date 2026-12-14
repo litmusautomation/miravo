@@ -254,20 +254,420 @@
         "x": 0,
         "y": 0,
         "w": 24,
-        "h": 2
+        "h": 3
       },
       "options": {
-        "mode": "markdown",
-        "content": "**Detroit 01 / Floor** · Simulation · UTC  \nRun ${resolved_run:text}"
+        "mode": "html",
+        "content": "<div style=\"display:flex;align-items:center;justify-content:space-between;background-color:#10232C;border-left:5px solid #57E6BB;padding:6px 12px\">\n    <div style=\"width:332px;max-width:100%\">\n      <div style=\"font-size:11px;color:#57E6BB;letter-spacing:1px;font-weight:700\">MIRAVO &nbsp; × &nbsp; LITMUS EDGE &nbsp; <span style=\"color:#CCD5DF\">SIMULATION · UTC</span></div>\n      <div style=\"font-size:21px;font-weight:600;color:#F3FAFF\">Detroit 01 <span style=\"color:#58C9FF\"> / </span> Factory floor</div>\n      <div style=\"font-family:monospace;font-size:12px;color:#CCD5DF\">Run ${resolved_run:text}</div>\n    </div>\n    <div style=\"display:flex;align-items:flex-end;justify-content:space-between;flex-grow:1;width:0;max-width:820px;border-bottom:2px solid #377086\">\n    <span style=\"width:2.8%;height:5px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:8px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:13px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:9px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:21px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:13px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:27px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:22px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:14px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:37px;background-color:#204859;border-top:2px solid #6EAABC\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:31px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:12px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:20px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:7px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:10px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span>\n    <span style=\"width:2.8%;height:46px;background-color:#204859;border-top:2px solid #6EAABC\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:41px;background-color:#204859;border-top:2px solid #458098\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:65px;background-color:#204859;border-top:2px solid #57E6BB\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:46px;background-color:#204859;border-top:2px solid #6EAABC\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:41px;background-color:#204859;border-top:2px solid #458098\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:18px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:9px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:13px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:29px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:22px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:11px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:36px;background-color:#204859;border-top:2px solid #6EAABC\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:22px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:18px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:17px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:8px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:13px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:7px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:5px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span>\n  </div>\n  </div>"
+      }
+    },
+    {
+      "id": 10,
+      "gridPos": {
+        "x": 0,
+        "y": 3,
+        "w": 12,
+        "h": 4
+      },
+      "title": "Line 01 / machining → transfer",
+      "description": "Process order at the end of the last selected shift slice. Part seen means a receipt within two minutes, not proof of running. Unknown means no recent delivery or no current evidence. Select a station to inspect delivery.",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "plant-events"
+      },
+      "links": [
+        {
+          "title": "Production",
+          "url": "/d/acme-line/line-1-oee-downtime?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}"
+        },
+        {
+          "title": "Edge operations",
+          "url": "/d/acme-edge/edge-operations?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}"
+        }
+      ],
+      "maxDataPoints": 241,
+      "interval": "1s",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "plant-events"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT \"Station\", \"State\" FROM (WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\n, routes AS MATERIALIZED (\n  SELECT r.*, e.name, e.position FROM selected s\n  CROSS JOIN LATERAL public.ops_routes(s.run_id, s.lo, s.hi, s.shift) r\n  JOIN equipment e ON e.asset = r.asset\n  WHERE s.asset = '*' OR r.asset = s.asset\n), current_stops AS MATERIALIZED (\n  SELECT d.* FROM selected s\n  CROSS JOIN LATERAL (SELECT * FROM windows ORDER BY ends_at DESC LIMIT 1) w\n  CROSS JOIN LATERAL public.ops_downtime(s.run_id, w.starts_at, w.ends_at) d\n  WHERE d.status = 'open'\n)\nSELECT replace(r.display_tag, 'DET-L01-', '') AS \"Station\",\n  CASE WHEN coalesce(r.quality, 'unknown') NOT IN ('fresh', 'recent') THEN 'unknown'\n       WHEN d.category IS NOT NULL THEN d.category WHEN seen.at IS NOT NULL THEN 'receipt_seen'\n       ELSE 'unknown' END AS \"State\",\n  r.quality AS \"Delivery\", concat_ws(' · ', r.display_tag, r.name) AS \"Equipment\",\n  round(r.age_s, 1) AS \"Age (s)\", seen.at AS \"Last receipt\", r.asset AS \"Asset ID\"\nFROM routes r CROSS JOIN selected s\nLEFT JOIN LATERAL (\n  SELECT st.category FROM current_stops st\n  WHERE st.station = r.asset\n  ORDER BY (st.category = 'down_unplanned') DESC, st.started_at DESC LIMIT 1\n) d ON true\nLEFT JOIN LATERAL (\n  SELECT max(p.occurred_at) AS at FROM public.ops_parts p JOIN windows w\n    ON p.occurred_at >= w.starts_at AND p.occurred_at < w.ends_at\n  WHERE p.run_id = s.run_id AND p.station = r.asset\n    AND p.occurred_at >= (SELECT max(ends_at) FROM windows) - interval '2 minutes' AND p.occurred_at < (SELECT max(ends_at) FROM windows)\n) seen ON true\nWHERE r.position BETWEEN 1 AND 3 ORDER BY r.position) AS line"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": ["last"],
+          "fields": "/.*/",
+          "values": false
+        },
+        "orientation": "auto",
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center",
+        "wideLayout": false,
+        "text": {
+          "titleSize": 14,
+          "valueSize": 16
+        }
+      },
+      "transformations": [
+        {
+          "id": "rowsToFields",
+          "options": {
+            "mappings": [
+              {
+                "fieldName": "Station",
+                "handlerKey": "field.name"
+              },
+              {
+                "fieldName": "State",
+                "handlerKey": "field.value"
+              }
+            ]
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No stations in selection",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#324150",
+                "value": null
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "receipt_seen": {
+                  "index": 0,
+                  "text": "Part seen",
+                  "color": "#116052"
+                },
+                "down_planned": {
+                  "index": 1,
+                  "text": "Planned stop",
+                  "color": "#12517B"
+                },
+                "down_unplanned": {
+                  "index": 2,
+                  "text": "Unplanned stop",
+                  "color": "#AB332F"
+                },
+                "blocked": {
+                  "index": 3,
+                  "text": "Blocked",
+                  "color": "#915312"
+                },
+                "starved": {
+                  "index": 4,
+                  "text": "Starved",
+                  "color": "#915312"
+                },
+                "idle": {
+                  "index": 5,
+                  "text": "Idle",
+                  "color": "#394452"
+                },
+                "unknown": {
+                  "index": 6,
+                  "text": "Unknown",
+                  "color": "#394452"
+                }
+              }
+            }
+          ],
+          "custom": {}
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "OP10"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "OP10 · Rough"
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Edge operations",
+                    "url": "/d/acme-edge/edge-operations?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=cnc-op10&var-serial=${serial:percentencode}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "OP20"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "OP20 · Finish"
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Edge operations",
+                    "url": "/d/acme-edge/edge-operations?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=cnc-op20&var-serial=${serial:percentencode}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "RB01"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "RB01 · Transfer"
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Edge operations",
+                    "url": "/d/acme-edge/edge-operations?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=robot-transfer&var-serial=${serial:percentencode}"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 11,
+      "gridPos": {
+        "x": 12,
+        "y": 3,
+        "w": 12,
+        "h": 4
+      },
+      "title": "Line 01 / assembly → packing",
+      "description": "Process order at the end of the last selected shift slice. Part seen means a receipt within two minutes, not proof of running. Unknown means no recent delivery or no current evidence. Select a station to inspect delivery.",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "plant-events"
+      },
+      "links": [
+        {
+          "title": "Production",
+          "url": "/d/acme-line/line-1-oee-downtime?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}"
+        },
+        {
+          "title": "Edge operations",
+          "url": "/d/acme-edge/edge-operations?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}"
+        }
+      ],
+      "maxDataPoints": 241,
+      "interval": "1s",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "plant-events"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT \"Station\", \"State\" FROM (WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\n, routes AS MATERIALIZED (\n  SELECT r.*, e.name, e.position FROM selected s\n  CROSS JOIN LATERAL public.ops_routes(s.run_id, s.lo, s.hi, s.shift) r\n  JOIN equipment e ON e.asset = r.asset\n  WHERE s.asset = '*' OR r.asset = s.asset\n), current_stops AS MATERIALIZED (\n  SELECT d.* FROM selected s\n  CROSS JOIN LATERAL (SELECT * FROM windows ORDER BY ends_at DESC LIMIT 1) w\n  CROSS JOIN LATERAL public.ops_downtime(s.run_id, w.starts_at, w.ends_at) d\n  WHERE d.status = 'open'\n)\nSELECT replace(r.display_tag, 'DET-L01-', '') AS \"Station\",\n  CASE WHEN coalesce(r.quality, 'unknown') NOT IN ('fresh', 'recent') THEN 'unknown'\n       WHEN d.category IS NOT NULL THEN d.category WHEN seen.at IS NOT NULL THEN 'receipt_seen'\n       ELSE 'unknown' END AS \"State\",\n  r.quality AS \"Delivery\", concat_ws(' · ', r.display_tag, r.name) AS \"Equipment\",\n  round(r.age_s, 1) AS \"Age (s)\", seen.at AS \"Last receipt\", r.asset AS \"Asset ID\"\nFROM routes r CROSS JOIN selected s\nLEFT JOIN LATERAL (\n  SELECT st.category FROM current_stops st\n  WHERE st.station = r.asset\n  ORDER BY (st.category = 'down_unplanned') DESC, st.started_at DESC LIMIT 1\n) d ON true\nLEFT JOIN LATERAL (\n  SELECT max(p.occurred_at) AS at FROM public.ops_parts p JOIN windows w\n    ON p.occurred_at >= w.starts_at AND p.occurred_at < w.ends_at\n  WHERE p.run_id = s.run_id AND p.station = r.asset\n    AND p.occurred_at >= (SELECT max(ends_at) FROM windows) - interval '2 minutes' AND p.occurred_at < (SELECT max(ends_at) FROM windows)\n) seen ON true\nWHERE r.position BETWEEN 4 AND 6 ORDER BY r.position) AS line"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": ["last"],
+          "fields": "/.*/",
+          "values": false
+        },
+        "orientation": "auto",
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center",
+        "wideLayout": false,
+        "text": {
+          "titleSize": 14,
+          "valueSize": 16
+        }
+      },
+      "transformations": [
+        {
+          "id": "rowsToFields",
+          "options": {
+            "mappings": [
+              {
+                "fieldName": "Station",
+                "handlerKey": "field.name"
+              },
+              {
+                "fieldName": "State",
+                "handlerKey": "field.value"
+              }
+            ]
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No stations in selection",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#324150",
+                "value": null
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "receipt_seen": {
+                  "index": 0,
+                  "text": "Part seen",
+                  "color": "#116052"
+                },
+                "down_planned": {
+                  "index": 1,
+                  "text": "Planned stop",
+                  "color": "#12517B"
+                },
+                "down_unplanned": {
+                  "index": 2,
+                  "text": "Unplanned stop",
+                  "color": "#AB332F"
+                },
+                "blocked": {
+                  "index": 3,
+                  "text": "Blocked",
+                  "color": "#915312"
+                },
+                "starved": {
+                  "index": 4,
+                  "text": "Starved",
+                  "color": "#915312"
+                },
+                "idle": {
+                  "index": 5,
+                  "text": "Idle",
+                  "color": "#394452"
+                },
+                "unknown": {
+                  "index": 6,
+                  "text": "Unknown",
+                  "color": "#394452"
+                }
+              }
+            }
+          ],
+          "custom": {}
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "OP40"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "OP40 · Press"
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Edge operations",
+                    "url": "/d/acme-edge/edge-operations?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=press-op40&var-serial=${serial:percentencode}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "CV01"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "CV01 · Inspect"
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Edge operations",
+                    "url": "/d/acme-edge/edge-operations?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=conveyor-inspect&var-serial=${serial:percentencode}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "RB02"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "RB02 · Pack"
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Edge operations",
+                    "url": "/d/acme-edge/edge-operations?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=robot-pack&var-serial=${serial:percentencode}"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
       }
     },
     {
       "id": 2,
       "gridPos": {
         "x": 0,
-        "y": 2,
+        "y": 7,
         "w": 7,
-        "h": 3
+        "h": 4
       },
       "title": "Output · selected period",
       "description": "Line totals for the selected run, range and shift. Good packs include carry-in from earlier orders.",
@@ -307,11 +707,11 @@
         "colorMode": "value",
         "graphMode": "none",
         "textMode": "value_and_name",
-        "justifyMode": "auto",
+        "justifyMode": "center",
         "wideLayout": false,
         "text": {
           "titleSize": 14,
-          "valueSize": 26
+          "valueSize": 36
         }
       },
       "fieldConfig": {
@@ -324,7 +724,7 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "#3fbcf0",
+                "color": "#58C9FF",
                 "value": null
               }
             ]
@@ -350,7 +750,7 @@
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "#61cc99"
+                  "fixedColor": "#57E6BB"
                 }
               }
             ]
@@ -373,7 +773,7 @@
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "#a6aab0"
+                  "fixedColor": "#CCD5DF"
                 }
               }
             ]
@@ -385,9 +785,9 @@
       "id": 3,
       "gridPos": {
         "x": 7,
-        "y": 2,
+        "y": 7,
         "w": 8,
-        "h": 3
+        "h": 4
       },
       "title": "Orders · selected period",
       "description": "Released counts all parts in orders accepted during the window. Started counts first-station receipts, including earlier orders. Neither is a production target.",
@@ -427,11 +827,11 @@
         "colorMode": "value",
         "graphMode": "none",
         "textMode": "value_and_name",
-        "justifyMode": "auto",
+        "justifyMode": "center",
         "wideLayout": false,
         "text": {
           "titleSize": 14,
-          "valueSize": 26
+          "valueSize": 36
         }
       },
       "fieldConfig": {
@@ -444,7 +844,7 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "#3fbcf0",
+                "color": "#58C9FF",
                 "value": null
               }
             ]
@@ -470,7 +870,7 @@
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "#a6aab0"
+                  "fixedColor": "#CCD5DF"
                 }
               }
             ]
@@ -493,7 +893,7 @@
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "#3fbcf0"
+                  "fixedColor": "#58C9FF"
                 }
               }
             ]
@@ -505,9 +905,9 @@
       "id": 4,
       "gridPos": {
         "x": 15,
-        "y": 2,
+        "y": 7,
         "w": 9,
-        "h": 3
+        "h": 4
       },
       "title": "Evidence at range end",
       "description": "Overall equipment effectiveness (OEE) is availability × performance × quality over the selected period. N/A means at least one factor is unavailable. A gap names the first missing factor. Age and coverage at the end of the last selected shift slice. Age is seconds since the newest line observation. One recent observation does not establish coverage for every device. See Edge operations for route-level evidence.",
@@ -547,7 +947,7 @@
         "colorMode": "value",
         "graphMode": "none",
         "textMode": "value_and_name",
-        "justifyMode": "auto",
+        "justifyMode": "center",
         "wideLayout": false,
         "text": {
           "titleSize": 14,
@@ -564,7 +964,7 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "#3fbcf0",
+                "color": "#58C9FF",
                 "value": null
               }
             ]
@@ -618,197 +1018,197 @@
                     "options": {
                       "running": {
                         "text": "Running",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 0
                       },
                       "fresh": {
                         "text": "Recent",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 1
                       },
                       "recent": {
                         "text": "Recent",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 2
                       },
                       "stale": {
                         "text": "Stale",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 3
                       },
                       "warming": {
                         "text": "Warming up",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 4
                       },
                       "warming up": {
                         "text": "Warming up",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 5
                       },
                       "partial": {
                         "text": "Partial",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 6
                       },
                       "bad": {
                         "text": "Bad quality",
-                        "color": "#fa676e",
+                        "color": "#FF7069",
                         "index": 7
                       },
                       "missing": {
                         "text": "Missing",
-                        "color": "#b0b8c4",
+                        "color": "#B2BECB",
                         "index": 8
                       },
                       "No run in range": {
                         "text": "No run in range",
-                        "color": "#b0b8c4",
+                        "color": "#B2BECB",
                         "index": 9
                       },
                       "unknown": {
                         "text": "Unknown",
-                        "color": "#b0b8c4",
+                        "color": "#B2BECB",
                         "index": 10
                       },
                       "down_unplanned": {
                         "text": "Unplanned stop",
-                        "color": "#fa676e",
+                        "color": "#FF7069",
                         "index": 11
                       },
                       "down_planned": {
                         "text": "Planned stop",
-                        "color": "#3fbcf0",
+                        "color": "#58C9FF",
                         "index": 12
                       },
                       "starved": {
                         "text": "Starved",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 13
                       },
                       "blocked": {
                         "text": "Blocked",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 14
                       },
                       "idle": {
                         "text": "Idle",
-                        "color": "#b0b8c4",
+                        "color": "#B2BECB",
                         "index": 15
                       },
                       "open": {
                         "text": "Open",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 16
                       },
                       "closed": {
                         "text": "Closed",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 17
                       },
                       "proposed": {
                         "text": "Proposed",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 18
                       },
                       "complete": {
                         "text": "Complete",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 19
                       },
                       "observed": {
                         "text": "Observed",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 20
                       },
                       "receipt_seen": {
                         "text": "Part seen",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 21
                       },
                       "estimated_power": {
                         "text": "Current-based estimate",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 22
                       },
                       "awaiting order": {
                         "text": "Awaiting order",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 23
                       },
                       "planned break": {
                         "text": "Planned break",
-                        "color": "#3fbcf0",
+                        "color": "#58C9FF",
                         "index": 24
                       },
                       "above ideal rate": {
                         "text": "Above ideal rate",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 25
                       },
                       "availability_gap": {
                         "text": "Avail. gap",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 26
                       },
                       "performance_gap": {
                         "text": "Perf. gap",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 27
                       },
                       "quality_gap": {
                         "text": "Quality gap",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 28
                       },
                       "incomplete": {
                         "text": "Incomplete",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 29
                       },
                       "interrupted": {
                         "text": "Interrupted",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 30
                       },
                       "gap": {
                         "text": "Evidence gap",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 31
                       },
                       "unresolved": {
                         "text": "Unresolved",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 32
                       },
                       "good": {
                         "text": "Good",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 33
                       },
                       "shipped": {
                         "text": "Shipped",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 34
                       },
                       "scrap": {
                         "text": "Scrap",
-                        "color": "#fa676e",
+                        "color": "#FF7069",
                         "index": 35
                       },
                       "recheck": {
                         "text": "Recheck",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 36
                       },
                       "reject": {
                         "text": "Reject",
-                        "color": "#fa676e",
+                        "color": "#FF7069",
                         "index": 37
                       },
                       "accept": {
                         "text": "Accept",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 38
                       }
                     }
@@ -830,9 +1230,9 @@
       "id": 5,
       "gridPos": {
         "x": 0,
-        "y": 5,
+        "y": 11,
         "w": 13,
-        "h": 8
+        "h": 9
       },
       "title": "Litmus Edge · rolling OEE (60m)",
       "description": "Bucket means of Edge's rolling 60-minute OEE and factors, shown as reported. A rolling sample can include time before the selected range; gaps show no numeric samples. Not a period total. Zoom to inspect gaps shorter than a bucket.",
@@ -881,13 +1281,13 @@
           "noValue": "—",
           "color": {
             "mode": "fixed",
-            "fixedColor": "#3fbcf0"
+            "fixedColor": "#58C9FF"
           },
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "#3fbcf0",
+                "color": "#58C9FF",
                 "value": null
               }
             ]
@@ -896,7 +1296,8 @@
             "drawStyle": "line",
             "lineInterpolation": "linear",
             "lineWidth": 2,
-            "fillOpacity": 6,
+            "fillOpacity": 22,
+            "gradientMode": "opacity",
             "showPoints": "auto",
             "pointSize": 4,
             "spanNulls": false,
@@ -922,7 +1323,7 @@
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "#3fbcf0"
+                  "fixedColor": "#58C9FF"
                 }
               }
             ]
@@ -937,7 +1338,7 @@
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "#e29b00"
+                  "fixedColor": "#D4E989"
                 }
               }
             ]
@@ -952,7 +1353,7 @@
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "#b8a2ff"
+                  "fixedColor": "#889FFF"
                 }
               }
             ]
@@ -967,7 +1368,7 @@
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "#61cc99"
+                  "fixedColor": "#57E6BB"
                 }
               },
               {
@@ -983,12 +1384,12 @@
       "id": 6,
       "gridPos": {
         "x": 13,
-        "y": 5,
+        "y": 11,
         "w": 11,
-        "h": 8
+        "h": 9
       },
       "title": "Shop air · compressor AC01",
-      "description": "Line-wide context for every station. Mean Modbus header pressure per bucket via Litmus Edge. Compare pressure loss with station symptoms in Incidents before attributing a cause. Zoom to inspect gaps shorter than a bucket.",
+      "description": "Line-wide context for every station. Mean Modbus header pressure per bucket via Litmus Edge. Min and max refer to those means. Compare pressure loss with station symptoms in Incidents before attributing a cause. Zoom to inspect gaps shorter than a bucket.",
       "type": "timeseries",
       "datasource": {
         "type": "grafana-postgresql-datasource",
@@ -1024,7 +1425,7 @@
           "showLegend": true,
           "displayMode": "list",
           "placement": "bottom",
-          "calcs": []
+          "calcs": ["min", "max"]
         },
         "tooltip": {
           "mode": "multi",
@@ -1038,13 +1439,13 @@
           "noValue": "—",
           "color": {
             "mode": "fixed",
-            "fixedColor": "#3fbcf0"
+            "fixedColor": "#58C9FF"
           },
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "#3fbcf0",
+                "color": "#58C9FF",
                 "value": null
               }
             ]
@@ -1053,7 +1454,8 @@
             "drawStyle": "line",
             "lineInterpolation": "linear",
             "lineWidth": 2,
-            "fillOpacity": 6,
+            "fillOpacity": 22,
+            "gradientMode": "opacity",
             "showPoints": "auto",
             "pointSize": 4,
             "spanNulls": false,
@@ -1079,12 +1481,16 @@
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "#3fbcf0"
+                  "fixedColor": "#58C9FF"
                 }
               },
               {
                 "id": "custom.axisSoftMin",
                 "value": 0
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 45
               }
             ]
           }
@@ -1095,8 +1501,8 @@
       "id": 7,
       "gridPos": {
         "x": 0,
-        "y": 13,
-        "w": 24,
+        "y": 20,
+        "w": 15,
         "h": 8
       },
       "title": "Line 01 / station evidence",
@@ -1128,7 +1534,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\n, routes AS MATERIALIZED (\n  SELECT r.*, e.name, e.position FROM selected s\n  CROSS JOIN LATERAL public.ops_routes(s.run_id, s.lo, s.hi, s.shift) r\n  JOIN equipment e ON e.asset = r.asset\n  WHERE s.asset = '*' OR r.asset = s.asset\n), current_stops AS MATERIALIZED (\n  SELECT d.* FROM selected s\n  CROSS JOIN LATERAL (SELECT * FROM windows ORDER BY ends_at DESC LIMIT 1) w\n  CROSS JOIN LATERAL public.ops_downtime(s.run_id, w.starts_at, w.ends_at) d\n  WHERE d.status = 'open'\n)\nSELECT replace(r.display_tag, 'DET-L01-', '') AS \"Station\",\n  CASE WHEN coalesce(r.quality, 'unknown') NOT IN ('fresh', 'recent') THEN 'unknown'\n       WHEN d.category IS NOT NULL THEN d.category WHEN seen.at IS NOT NULL THEN 'receipt_seen'\n       ELSE 'unknown' END AS \"State\",\n  r.quality AS \"Delivery\", concat_ws(' · ', r.display_tag, r.name) AS \"Equipment\",\n  round(r.age_s, 1) AS \"Age (s)\", seen.at AS \"Last receipt\", r.asset AS \"Asset ID\"\nFROM routes r CROSS JOIN selected s\nLEFT JOIN LATERAL (\n  SELECT st.category FROM current_stops st\n  WHERE st.station = r.asset\n  ORDER BY (st.category = 'down_unplanned') DESC, st.started_at DESC LIMIT 1\n) d ON true\nLEFT JOIN LATERAL (\n  SELECT max(p.occurred_at) AS at FROM public.ops_parts p JOIN windows w\n    ON p.occurred_at >= w.starts_at AND p.occurred_at < w.ends_at\n  WHERE p.run_id = s.run_id AND p.station = r.asset\n    AND p.occurred_at >= (SELECT max(ends_at) FROM windows) - interval '2 minutes' AND p.occurred_at < (SELECT max(ends_at) FROM windows)\n) seen ON true\nWHERE r.position <= 6 ORDER BY r.position"
+          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\n, routes AS MATERIALIZED (\n  SELECT r.*, e.name, e.position FROM selected s\n  CROSS JOIN LATERAL public.ops_routes(s.run_id, s.lo, s.hi, s.shift) r\n  JOIN equipment e ON e.asset = r.asset\n  WHERE s.asset = '*' OR r.asset = s.asset\n), current_stops AS MATERIALIZED (\n  SELECT d.* FROM selected s\n  CROSS JOIN LATERAL (SELECT * FROM windows ORDER BY ends_at DESC LIMIT 1) w\n  CROSS JOIN LATERAL public.ops_downtime(s.run_id, w.starts_at, w.ends_at) d\n  WHERE d.status = 'open'\n)\nSELECT replace(r.display_tag, 'DET-L01-', '') AS \"Station\",\n  CASE WHEN coalesce(r.quality, 'unknown') NOT IN ('fresh', 'recent') THEN 'unknown'\n       WHEN d.category IS NOT NULL THEN d.category WHEN seen.at IS NOT NULL THEN 'receipt_seen'\n       ELSE 'unknown' END AS \"State\",\n  r.quality AS \"Delivery\", concat_ws(' · ', r.display_tag, r.name) AS \"Equipment\",\n  round(r.age_s, 1) AS \"Age (s)\", seen.at AS \"Last receipt\", r.asset AS \"Asset ID\"\nFROM routes r CROSS JOIN selected s\nLEFT JOIN LATERAL (\n  SELECT st.category FROM current_stops st\n  WHERE st.station = r.asset\n  ORDER BY (st.category = 'down_unplanned') DESC, st.started_at DESC LIMIT 1\n) d ON true\nLEFT JOIN LATERAL (\n  SELECT max(p.occurred_at) AS at FROM public.ops_parts p JOIN windows w\n    ON p.occurred_at >= w.starts_at AND p.occurred_at < w.ends_at\n  WHERE p.run_id = s.run_id AND p.station = r.asset\n    AND p.occurred_at >= (SELECT max(ends_at) FROM windows) - interval '2 minutes' AND p.occurred_at < (SELECT max(ends_at) FROM windows)\n) seen ON true\nWHERE r.position BETWEEN 1 AND 6 ORDER BY r.position"
         }
       ],
       "options": {
@@ -1146,7 +1552,7 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "#3fbcf0",
+                "color": "#58C9FF",
                 "value": null
               }
             ]
@@ -1192,197 +1598,197 @@
                     "options": {
                       "running": {
                         "text": "Running",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 0
                       },
                       "fresh": {
                         "text": "Recent",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 1
                       },
                       "recent": {
                         "text": "Recent",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 2
                       },
                       "stale": {
                         "text": "Stale",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 3
                       },
                       "warming": {
                         "text": "Warming up",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 4
                       },
                       "warming up": {
                         "text": "Warming up",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 5
                       },
                       "partial": {
                         "text": "Partial",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 6
                       },
                       "bad": {
                         "text": "Bad quality",
-                        "color": "#fa676e",
+                        "color": "#FF7069",
                         "index": 7
                       },
                       "missing": {
                         "text": "Missing",
-                        "color": "#b0b8c4",
+                        "color": "#B2BECB",
                         "index": 8
                       },
                       "No run in range": {
                         "text": "No run in range",
-                        "color": "#b0b8c4",
+                        "color": "#B2BECB",
                         "index": 9
                       },
                       "unknown": {
                         "text": "Unknown",
-                        "color": "#b0b8c4",
+                        "color": "#B2BECB",
                         "index": 10
                       },
                       "down_unplanned": {
                         "text": "Unplanned stop",
-                        "color": "#fa676e",
+                        "color": "#FF7069",
                         "index": 11
                       },
                       "down_planned": {
                         "text": "Planned stop",
-                        "color": "#3fbcf0",
+                        "color": "#58C9FF",
                         "index": 12
                       },
                       "starved": {
                         "text": "Starved",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 13
                       },
                       "blocked": {
                         "text": "Blocked",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 14
                       },
                       "idle": {
                         "text": "Idle",
-                        "color": "#b0b8c4",
+                        "color": "#B2BECB",
                         "index": 15
                       },
                       "open": {
                         "text": "Open",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 16
                       },
                       "closed": {
                         "text": "Closed",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 17
                       },
                       "proposed": {
                         "text": "Proposed",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 18
                       },
                       "complete": {
                         "text": "Complete",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 19
                       },
                       "observed": {
                         "text": "Observed",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 20
                       },
                       "receipt_seen": {
                         "text": "Part seen",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 21
                       },
                       "estimated_power": {
                         "text": "Current-based estimate",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 22
                       },
                       "awaiting order": {
                         "text": "Awaiting order",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 23
                       },
                       "planned break": {
                         "text": "Planned break",
-                        "color": "#3fbcf0",
+                        "color": "#58C9FF",
                         "index": 24
                       },
                       "above ideal rate": {
                         "text": "Above ideal rate",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 25
                       },
                       "availability_gap": {
                         "text": "Avail. gap",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 26
                       },
                       "performance_gap": {
                         "text": "Perf. gap",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 27
                       },
                       "quality_gap": {
                         "text": "Quality gap",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 28
                       },
                       "incomplete": {
                         "text": "Incomplete",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 29
                       },
                       "interrupted": {
                         "text": "Interrupted",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 30
                       },
                       "gap": {
                         "text": "Evidence gap",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 31
                       },
                       "unresolved": {
                         "text": "Unresolved",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 32
                       },
                       "good": {
                         "text": "Good",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 33
                       },
                       "shipped": {
                         "text": "Shipped",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 34
                       },
                       "scrap": {
                         "text": "Scrap",
-                        "color": "#fa676e",
+                        "color": "#FF7069",
                         "index": 35
                       },
                       "recheck": {
                         "text": "Recheck",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 36
                       },
                       "reject": {
                         "text": "Reject",
-                        "color": "#fa676e",
+                        "color": "#FF7069",
                         "index": 37
                       },
                       "accept": {
                         "text": "Accept",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 38
                       }
                     }
@@ -1415,197 +1821,197 @@
                     "options": {
                       "running": {
                         "text": "Running",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 0
                       },
                       "fresh": {
                         "text": "Recent",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 1
                       },
                       "recent": {
                         "text": "Recent",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 2
                       },
                       "stale": {
                         "text": "Stale",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 3
                       },
                       "warming": {
                         "text": "Warming up",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 4
                       },
                       "warming up": {
                         "text": "Warming up",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 5
                       },
                       "partial": {
                         "text": "Partial",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 6
                       },
                       "bad": {
                         "text": "Bad quality",
-                        "color": "#fa676e",
+                        "color": "#FF7069",
                         "index": 7
                       },
                       "missing": {
                         "text": "Missing",
-                        "color": "#b0b8c4",
+                        "color": "#B2BECB",
                         "index": 8
                       },
                       "No run in range": {
                         "text": "No run in range",
-                        "color": "#b0b8c4",
+                        "color": "#B2BECB",
                         "index": 9
                       },
                       "unknown": {
                         "text": "Unknown",
-                        "color": "#b0b8c4",
+                        "color": "#B2BECB",
                         "index": 10
                       },
                       "down_unplanned": {
                         "text": "Unplanned stop",
-                        "color": "#fa676e",
+                        "color": "#FF7069",
                         "index": 11
                       },
                       "down_planned": {
                         "text": "Planned stop",
-                        "color": "#3fbcf0",
+                        "color": "#58C9FF",
                         "index": 12
                       },
                       "starved": {
                         "text": "Starved",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 13
                       },
                       "blocked": {
                         "text": "Blocked",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 14
                       },
                       "idle": {
                         "text": "Idle",
-                        "color": "#b0b8c4",
+                        "color": "#B2BECB",
                         "index": 15
                       },
                       "open": {
                         "text": "Open",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 16
                       },
                       "closed": {
                         "text": "Closed",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 17
                       },
                       "proposed": {
                         "text": "Proposed",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 18
                       },
                       "complete": {
                         "text": "Complete",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 19
                       },
                       "observed": {
                         "text": "Observed",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 20
                       },
                       "receipt_seen": {
                         "text": "Part seen",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 21
                       },
                       "estimated_power": {
                         "text": "Current-based estimate",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 22
                       },
                       "awaiting order": {
                         "text": "Awaiting order",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 23
                       },
                       "planned break": {
                         "text": "Planned break",
-                        "color": "#3fbcf0",
+                        "color": "#58C9FF",
                         "index": 24
                       },
                       "above ideal rate": {
                         "text": "Above ideal rate",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 25
                       },
                       "availability_gap": {
                         "text": "Avail. gap",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 26
                       },
                       "performance_gap": {
                         "text": "Perf. gap",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 27
                       },
                       "quality_gap": {
                         "text": "Quality gap",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 28
                       },
                       "incomplete": {
                         "text": "Incomplete",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 29
                       },
                       "interrupted": {
                         "text": "Interrupted",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 30
                       },
                       "gap": {
                         "text": "Evidence gap",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 31
                       },
                       "unresolved": {
                         "text": "Unresolved",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 32
                       },
                       "good": {
                         "text": "Good",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 33
                       },
                       "shipped": {
                         "text": "Shipped",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 34
                       },
                       "scrap": {
                         "text": "Scrap",
-                        "color": "#fa676e",
+                        "color": "#FF7069",
                         "index": 35
                       },
                       "recheck": {
                         "text": "Recheck",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 36
                       },
                       "reject": {
                         "text": "Reject",
-                        "color": "#fa676e",
+                        "color": "#FF7069",
                         "index": 37
                       },
                       "accept": {
                         "text": "Accept",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 38
                       }
                     }
@@ -1674,10 +2080,10 @@
     {
       "id": 8,
       "gridPos": {
-        "x": 0,
-        "y": 21,
-        "w": 12,
-        "h": 5
+        "x": 15,
+        "y": 20,
+        "w": 9,
+        "h": 8
       },
       "title": "Open incident evidence",
       "description": "Open correlations as of the selected end. Select a source to inspect its incident history. No recorded incident does not establish that the line is healthy.",
@@ -1743,7 +2149,7 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "#3fbcf0",
+                "color": "#58C9FF",
                 "value": null
               }
             ]
@@ -1809,9 +2215,9 @@
     {
       "id": 9,
       "gridPos": {
-        "x": 12,
-        "y": 21,
-        "w": 12,
+        "x": 0,
+        "y": 28,
+        "w": 24,
         "h": 5
       },
       "title": "Runs in range",
@@ -1852,7 +2258,7 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "#3fbcf0",
+                "color": "#58C9FF",
                 "value": null
               }
             ]
@@ -1903,7 +2309,7 @@
             "properties": [
               {
                 "id": "custom.width",
-                "value": 125
+                "value": 350
               },
               {
                 "id": "links",

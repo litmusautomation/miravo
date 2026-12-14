@@ -171,6 +171,34 @@ test("floor age and receipt lookback end with the selected shift, including adja
   expect(evidence.values()).toEqual([[1, null]]);
 });
 
+test("the floor board follows process order and withholds physical state on stale delivery", () => {
+  using db = new Database(":memory:");
+  function board(title: string) {
+    const sql = query(floor, title);
+    const state = /CASE WHEN coalesce\(r\.quality[\s\S]+?END AS "State"/.exec(sql)?.[0];
+    const selection = /WHERE r\.position[^)]+/.exec(sql)?.[0];
+    if (!state || !selection) throw new Error(`Missing station evidence in ${title}.`);
+    return db
+      .query(`WITH r(position,quality) AS (VALUES (6,'fresh'),(4,'recent'),(3,'bad'),
+      (1,'recent'),(5,'stale'),(2,'fresh'),(7,'recent')),
+      d(position,category) AS (VALUES (4,'down_unplanned'),(5,'down_unplanned'),(6,'starved')),
+      seen(position,at) AS (VALUES (1,90),(3,91),(4,92))
+      SELECT r.position, ${state} FROM r LEFT JOIN d USING(position) LEFT JOIN seen USING(position)
+      ${selection}`)
+      .values();
+  }
+  expect(board("Line 01 / machining → transfer")).toEqual([
+    [1, "receipt_seen"],
+    [2, "unknown"],
+    [3, "unknown"],
+  ]);
+  expect(board("Line 01 / assembly → packing")).toEqual([
+    [4, "down_unplanned"],
+    [5, "unknown"],
+    [6, "starved"],
+  ]);
+});
+
 test("timeline emits null at every gap and at the very last confirmed stop end", () => {
   const sql = query(production, "Verified station intervals");
   using db = new Database(":memory:");

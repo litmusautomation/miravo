@@ -72,14 +72,14 @@ export function viewLink(page: Page, select: Partial<Bindings> = {}) {
 export const cellValue = `\${__value.raw:percentencode}`;
 
 export const color = {
-  good: "#61cc99",
-  warn: "#f0a646",
-  bad: "#fa676e",
-  unknown: "#b0b8c4",
-  measure: "#3fbcf0",
-  plan: "#a6aab0",
-  compare: "#b8a2ff",
-  accent: "#e29b00",
+  good: "#57E6BB",
+  warn: "#FFBB57",
+  bad: "#FF7069",
+  unknown: "#B2BECB",
+  measure: "#58C9FF",
+  plan: "#CCD5DF",
+  compare: "#889FFF",
+  accent: "#D4E989",
 };
 
 export const units = {
