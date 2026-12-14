@@ -44,7 +44,7 @@ Connect your running factory to [Litmus Edge](https://litmus.io/litmus-edge). Fo
 
 This demo runs a machining plant, AcmePrecision Detroit: a six-station Line-1 with its shop air, process cooling and standby power, 11 assets in all. Litmus Edge connects to it over OPC UA (CNCs, robots), Siemens S7 (press, chiller skid), Modbus TCP (compressor, VFD, genset) and MQTT (retrofit sensors on the inspection conveyor and coolant pump). Six Analytics workspaces compute OEE, downtime, energy, asset health and predictive maintenance at the edge.
 
-Watch the empty line fill. `robot-pack.last_serial_history` shows the latest successfully packed hub. To [trace the first pack](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#trace-the-first-pack), filter the persisted SQLite journal by `runId` and select the earliest good packing completion by `sequence`.
+Watch the empty line fill. `robot-pack.last_serial_history` shows the latest successfully packed hub. To [trace the first pack](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#trace-the-first-pack), record the station's `run_id`. Filter a consistent SQLite snapshot by that `runId` and select the earliest good pack by `sequence`. If no snapshot is available, defer the trace without stopping the plant.
 
 The line alternates DET-A and DET-B in lots of 400 starts. A compressor leak can stop the robots and press. Losing the separate Mosquitto broker interrupts two sensor feeds without stopping production.
 
@@ -100,7 +100,7 @@ Run the AcmePrecision Detroit Litmus Edge demo with Docker Compose and give me t
 
 </div>
 
-For the bundled demo, follow the [fresh project prerequisites](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#start-a-fresh-project). Use Docker Engine 24+ and Compose 2.24.4+. Load the licensed Edge image locally (default `litmusedge-std-docker:4.4.2`). Compose never pulls it. Configure separate passwords and set `LE_ACCEPT_EULA=Y` only with authorization to accept the terms.
+For the bundled demo, follow the [fresh project prerequisites](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#start-a-fresh-project). Use Docker Engine 24+ and Compose 2.24.4+. Load the licensed Edge image locally (default `litmusedge-std-docker:4.4.2`). Compose never pulls it. Bundled startup on this revision remains unverified. Configure separate passwords and set `LE_ACCEPT_EULA=Y` only with authorization to accept the terms.
 
 From the repository root, choose an unused project name:
 
@@ -115,7 +115,7 @@ docker compose ps -a
 
 Compose builds Miravo and `le-setup` from the same checkout as the Modbus and S7 maps. Start with fresh project volumes, including PostgreSQL. Wait for `le-setup` to exit with code 0 before opening Grafana. Check the actual bindings with `docker compose port`, for example `docker compose port litmus-edge 443`.
 
-For an existing development Edge, use the [appliance overlay and offline address mapping](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#connect-an-assigned-development-appliance) instead. It skips bundled first boot. Never import the bundled configuration directly into an existing site.
+For an existing development Edge, use the [appliance overlay and offline address mapping](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#connect-an-assigned-development-appliance) instead. It skips bundled first boot. Run `bun scripts/appliance-template.ts --preflight` in the example directory before Compose publishes ports. Never import the bundled configuration directly into an existing site.
 
 Default local addresses:
 
@@ -131,8 +131,8 @@ The example's `standby-generator` supplies essential loads before utilities. Pro
 
 <Callout type="success" title="Explore the demo">
   Open **Plant Overview** in Grafana. Then open **DeviceHub**, **Digital Twins**
-  and **Analytics** in Litmus Edge. Trigger `valve_leak` on `compressor-001`
-  in the Miravo Console. Compare pressure in bar, station stops and recovery.
+  and **Analytics** in Litmus Edge. For a recorded `valve_leak` on `compressor-001`,
+  compare pressure in bar, station stops and recovery.
 </Callout>
 
 <Cards>

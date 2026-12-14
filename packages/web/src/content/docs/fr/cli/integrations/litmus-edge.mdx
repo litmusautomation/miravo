@@ -58,7 +58,9 @@ miravo le apply --target demo -t smart-factory --dry-run
 
 ## Mise à jour des ressources
 
-La même commande applique ou met à jour le template. Miravo marque les ressources inchangées `NOOP`. Si tout correspond déjà, la commande affiche `Applied 0 resources.` Un modèle Digital Twins de même nom compte comme inchangé, même si son schéma a changé. Pour le remplacer, prévisualisez le nettoyage, puis nettoyez et appliquez de nouveau.
+La même commande applique ou met à jour le template. Miravo marque les ressources inchangées `NOOP`. Si tout correspond déjà, la commande affiche `Applied 0 resources.` Pour un modèle existant, Miravo lit les attributs dynamiques et vérifie les liaisons réelles. En cas d'écart, l'application s'arrête avant toute écriture. Vérifiez le protocole initial et relancez l'aperçu.
+
+Sans restriction déclarée, les tags dépendent du protocole choisi. Avant le premier import multiprotocole, définissez `protocol_scope` par asset. Les jumeaux partagés ne lient que les tags communs à tous les protocoles déclarés, y compris pour les équipements exclus par un filtre ou en réserve. Par exemple, une chaîne omise du jumeau partagé à cause de Modbus reste disponible sur l'appareil OPC UA.
 
 ```bash
 # Créer ou mettre à jour les ressources
@@ -107,7 +109,7 @@ miravo le export template -t smart-factory
 miravo le export template -t smart-factory --source-hostname 192.168.1.100 --protocol opcua -o ./out/sf
 ```
 
-La commande écrit `<prefix>.le-template.json` et `<prefix>-tags.csv` et indique le nombre d'équipements par protocole. Avec `--protocol`, elle signale les équipements ignorés. Omettez ce flag pour inclure tous les protocoles. Dans Litmus Edge, choisissez **Template Store**, puis **Import** et sélectionnez le fichier JSON.
+La commande écrit `<prefix>.le-template.json` et `<prefix>-tags.csv` et indique le nombre d'équipements par protocole. Avec `--protocol`, elle signale les équipements ignorés. Omettez ce flag pour utiliser le protocole prévu pour chaque équipement. Dans Litmus Edge, choisissez **Template Store**, puis **Import** et sélectionnez le fichier JSON.
 
 ```bash
 # Exporter les tags de l'usine en marche au format CSV
@@ -126,7 +128,7 @@ miravo le export dt centrifugal-pump
 
 ## Ressources créées
 
-- Un appareil par équipement et par protocole, avec des tags pour les membres publiés, leurs unités et leurs niveaux d'accès.
+- Un appareil par équipement sur le protocole prévu, avec des tags pour les membres publiés, leurs unités et leurs niveaux d'accès.
 - Un modèle Digital Twins par modèle d'équipement et une instance Digital Twins par équipement, reliée à son appareil et à ses tags.
 
 Les tags Modbus portent des nombres ou des états booléens. Les tags OPC UA et Siemens S7 peuvent aussi contenir du texte. Les tags Siemens S7 utilisent le numéro de DB et le décalage en octets. Appliquez S7 depuis l'usine en marche pour que les adresses correspondent. Les tags MQTT contiennent le message Miravo complet sous forme de texte (`value`, `timestamp`, `quality`). Avec `protocols.mqtt.payload: plain`, le tag contient la valeur sous forme de texte. Utilisez OPC UA, Modbus ou Siemens S7 pour les tags numériques.

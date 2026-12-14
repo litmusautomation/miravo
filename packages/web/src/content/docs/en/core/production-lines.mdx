@@ -183,7 +183,7 @@ Every stage sets `unit` (the output unit, such as `roll`, `patch` or `pouch`), `
 
 By default, each source cycle starts a new lot of the product the `schedule` names. A schedule entry runs `lots` lots, then the next entry, and the rotation repeats. The lot id is `<lot_prefix>-<lot_seq>` with `lot_seq` as six digits, counted per flow from 1 (`PN-000001`). The lot keeps its product and id through every stage.
 
-To stop an entire flow on power loss, set `power_available: { asset: genset-001, member: grid_closed }` on the flow. Use an explicit asset ID with `count: 1`. The member must have good quality and read Boolean true or a finite number above 0.5. Otherwise all stations receive `power_loss`.
+To stop an entire flow on power loss, set `power_available: { asset: genset-001, member: grid_closed }` on the flow. Use an explicit asset ID with `count: 1`. The member must have good quality and read Boolean true or a finite number above 0.5. Otherwise the whole flow stops. Stations report `down_unplanned` with `stop_reason: power_loss` unless `off_shift` or `down_planned` takes priority.
 
 A `batch` stage can set `minor_stops: { rate_per_hour: 3, mean_s: 40 }`. Both values must be positive. Stops occur at random per processing hour. Durations follow an exponential distribution in simulated seconds. The station resumes the interrupted cycle.
 
@@ -236,7 +236,7 @@ Configure exactly one `machining` stage and one later `inspection` stage on a se
 
 The gauge adds independent noise (`gauge_sigma_mm`). Both standard deviations and `recheck_mm` must be nonnegative. A positive recheck band on either side of either limit triggers one more full cycle. Only a final reading outside the limits causes dimensional rejection. Other scrap rules still apply.
 
-Read `inspection_serial_seq`, `inspection_measured_mm`, `inspection_lower_mm`, `inspection_upper_mm`, `inspection_attempt` and `inspection_rejected` together. They describe the last completed check, including rejects. History records the wear sample and all gauge attempts. The [Detroit example](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd) uses 40 and 42 mm hubs with a ±0.020 mm tolerance.
+Read `inspection_serial_seq`, `inspection_measured_mm`, `inspection_lower_mm`, `inspection_upper_mm`, `inspection_attempt` and `inspection_rejected` together. They describe the last completed check, including rejects. `last_serial_history` still describes the last good handoff. Match `inspection_serial_seq` to `last_serial_seq` within the same run before comparing. For a reject, read `history` on its journal row for the wear sample and all gauge attempts. The [Detroit example](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd) uses 40 and 42 mm hubs with a ±0.020 mm tolerance.
 
 ### Schedule and sanitation
 
@@ -272,7 +272,7 @@ Template inputs can bind these members. An input may read `good_count`, `lot_cou
 
 Batch and rate stations also publish the cycle they run, so a machine model can draw its phases from it. `cycle_progress` (Double, 0 to 1) is the elapsed share of a batch cycle, held while the station is stopped or paused and 1 while its output waits for downstream room. On a rate station it is the share of the current `take` input units consumed (on a source, of the lot). `cycle_length_s` (Double) is the cycle's length in seconds at the present derate and cycle variation. `cycle_input_units` (Double) is the input a batch cycle took: fewer than `take` for the last, partial pack of a lot; 0 on a rate station. `cycle_input_gap` (Double) is the input a batch cycle took that was itself short of a full pack: nonzero only on the cycle that consumes a short pack of an upstream batch stage whole (6 of 12 pouches in a carton is 0.5 cartons), so a model can weigh the carton's real content. The gap travels with the material and is consumed once, whichever route the short pack takes. `short_cycles` (UInt32) counts batch cycles completed with fewer than `take` input units because the lot ran out, when each cycle completes and whatever QA later decides; it is 0 on a rate station and on the source, whose cycles are never short. The first four are 0 while the station holds no work. Hold stations publish none. Bind them to a model input with a self-binding, as the Kestrel booth, kettle, mixers, die cutter, cartoner and case packer do (`cycle_progress: { asset: kettle-01, member: cycle_progress }`). A model must not declare these names.
 
-The Litmus Edge planner uses the same injected member definitions as the runtime. Tag exports include the members for each station, subject to protocol support. A Digital Twin model includes the union of the injected members for its stations.
+The Litmus Edge planner uses the same injected member definitions as the runtime. Tag exports include the members for each station, subject to protocol support. A shared Digital Twin binds only tags available on every participating asset and route. See [protocol selection](/docs/cli/reference#miravo-le-apply).
 
 Lots and counters are not persisted. `miravo status --json` lists a flow with its stations and one buffer per stage that has an input buffer.
 

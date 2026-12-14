@@ -100,8 +100,11 @@ Exit codes: `0` success, `1` unsupported shell.
 To record every station completion on [serial flows](/docs/core/production-lines), including scrap, set `MIRAVO_SERIAL_JOURNAL` to an absolute SQLite file path. Capture is off by default.
 
 ```bash
-MIRAVO_SERIAL_JOURNAL="$PWD/serial.sqlite" miravo start -t smart-factory
+journal_dir=$(mktemp -d) &&
+MIRAVO_SERIAL_JOURNAL="$journal_dir/serial.sqlite" miravo start -t smart-factory
 ```
+
+Keep the directory private. Miravo creates missing directories with mode `0700` and new files with `0600`. It does not tighten existing permissions. SQLite allows 1,048,576 pages (4 GiB with 4 KiB pages). Monitor space. There is no automatic rotation.
 
 Read `completions` by `runId` in `sequence` order. Each row includes `serialId`, `station`, `disposition` and cumulative JSON `history`. `recordedAt` is UTC. `simulationSeconds` marks handoff or, for scrap, cycle finish. A write failure pauses the scheduler and requests shutdown (exit code 4). Check disk space and permissions and reconcile the last sequence before restarting.
 
@@ -1063,6 +1066,10 @@ Exit codes: `0` success, `1` bad local input, missing model, or an existing outp
 
 ## miravo le apply
 
+With no explicit or inherited protocol scope, the selected protocol determines the tags. For example, OPC UA can expose numeric `speed` and string `status`, while Modbus exposes only `speed`. Before the first mixed import, declare `protocol_scope` per asset. A shared twin binds only tags common to all declared routes and assets using that model, including filtered stations and spares. Device tags remain protocol-specific. Check the preview for omissions. `--scope` selects resource types, not protocols.
+
+Miravo needs read access to the existing model's dynamic attributes. It reuses matching bindings, even for older models. A mismatch stops the apply before writes. Compare the bindings and preview again with the original protocol. Miravo does not migrate the model automatically.
+
 Create or update Miravo resources in Litmus Edge. In the browser, use [Console integrations](/docs/console/integrations).
 
 ```bash tab="Dry run"
@@ -1112,7 +1119,7 @@ miravo le apply --le-hostname 10.0.0.20 -t ./plant.miravo.yaml --source-hostname
 
 See [setting precedence](/docs/cli/environment-variables#resolution-order) for how Miravo selects the hostname and API token.
 
-A dry run only plans. A real run checks Litmus Edge auth, resolves the desired state, prints the plan, asks for confirmation, then creates or updates Miravo-managed devices, tags, and Digital Twins resources. If the plan has blockers, nothing is applied. Existing Digital Twins models with the same name count as unchanged, so after a schema change run `le cleanup` and then `le apply`.
+A dry run only plans. A real run checks Litmus Edge auth, resolves the desired state, prints the plan, asks for confirmation, then creates or updates Miravo-managed devices, tags, and Digital Twins resources. If the plan has blockers, nothing is applied.
 
 Exit codes: `0` success, `1` invalid input, blockers, or failed plan entries, `2` integration transport failure, `3` integration rejection.
 

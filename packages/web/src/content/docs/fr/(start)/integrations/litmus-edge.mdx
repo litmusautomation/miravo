@@ -44,7 +44,7 @@ Connectez votre usine en marche à [Litmus Edge](https://litmus.io/litmus-edge).
 
 La démo AcmePrecision Detroit simule une ligne d'usinage de six postes avec de l'air comprimé, du refroidissement et une alimentation de secours. L'usine compte 11 équipements. Litmus Edge lit les CNC et les robots en OPC UA, la presse et le refroidisseur en Siemens S7, le compresseur, le variateur et le groupe électrogène en Modbus TCP. Les capteurs du convoyeur d'inspection et de la pompe de refroidissement publient en MQTT. Six espaces **Analytics** suivent l'OEE, les arrêts, l'énergie et l'état des équipements pour la maintenance prédictive.
 
-Observez le remplissage de la ligne vide. `robot-pack.last_serial_history` indique le dernier moyeu emballé avec succès. Pour [retracer le premier moyeu emballé](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#trace-the-first-pack), filtrez le journal SQLite persistant par `runId` et sélectionnez le premier emballage réussi dans l'ordre de `sequence`.
+Observez le remplissage de la ligne vide. `robot-pack.last_serial_history` indique le dernier moyeu emballé avec succès. Pour [retracer le premier moyeu emballé](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#trace-the-first-pack), relevez le `run_id` du poste. Filtrez un instantané cohérent du journal SQLite par ce `runId` et sélectionnez le premier emballage réussi dans l'ordre de `sequence`. Sans instantané, reportez la recherche sans arrêter l'usine.
 
 La ligne alterne DET-A et DET-B par lots de 400 pièces lancées. Une fuite du compresseur peut arrêter les robots et la presse. La perte du broker Mosquitto indépendant interrompt deux flux de mesures sans arrêter la production.
 
@@ -100,7 +100,7 @@ Lance la démo AcmePrecision Detroit avec Litmus Edge dans Docker Compose et don
 
 </div>
 
-Pour la démo avec Edge inclus, suivez les [prérequis d'un nouveau projet](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#start-a-fresh-project). Utilisez Docker Engine 24+ et Compose 2.24.4+. Chargez localement l'image Edge sous licence (`litmusedge-std-docker:4.4.2` par défaut). Compose ne la télécharge jamais. Configurez des mots de passe distincts. Ne définissez `LE_ACCEPT_EULA=Y` que si vous avez l'autorisation d'accepter les conditions.
+Pour la démo avec Edge inclus, suivez les [prérequis d'un nouveau projet](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#start-a-fresh-project). Utilisez Docker Engine 24+ et Compose 2.24.4+. Chargez localement l'image Edge sous licence (`litmusedge-std-docker:4.4.2` par défaut). Compose ne la télécharge jamais. Le démarrage avec Edge inclus reste à vérifier sur cette révision. Configurez des mots de passe distincts. Ne définissez `LE_ACCEPT_EULA=Y` que si vous avez l'autorisation d'accepter les conditions.
 
 Depuis la racine du dépôt, choisissez un nom de projet inutilisé :
 
@@ -115,7 +115,7 @@ docker compose ps -a
 
 Compose construit Miravo et `le-setup` à partir de la même révision que les tables Modbus et S7. Utilisez des volumes neufs, y compris pour PostgreSQL. Attendez que `le-setup` se termine avec le code 0 avant d'ouvrir Grafana. Vérifiez les ports avec `docker compose port`, par exemple `docker compose port litmus-edge 443`.
 
-Pour un Edge de développement existant, utilisez plutôt la [configuration pour appliance et la réaffectation hors ligne des adresses](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#connect-an-assigned-development-appliance). Elle évite l'initialisation de l'Edge intégré. N'importez jamais directement la configuration fournie sur un site existant.
+Pour un Edge de développement existant, utilisez plutôt la [configuration pour appliance et la réaffectation hors ligne des adresses](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#connect-an-assigned-development-appliance). Elle évite l'initialisation de l'Edge intégré. Exécutez `bun scripts/appliance-template.ts --preflight` dans le dossier de l'exemple avant que Compose ne publie les ports. N'importez jamais directement la configuration fournie sur un site existant.
 
 Adresses locales par défaut :
 
@@ -131,8 +131,8 @@ Le modèle `standby-generator` de l'exemple alimente les charges essentielles av
 
 <Callout type="success" title="Explorer la démo">
   Ouvrez **Plant Overview** dans Grafana. Ouvrez ensuite **DeviceHub**,
-  **Digital Twins** et **Analytics** dans Litmus Edge. Déclenchez `valve_leak` sur
-  `compressor-001` dans la Console Miravo. Comparez la pression en bar, les arrêts des postes et la reprise.
+  **Digital Twins** et **Analytics** dans Litmus Edge. Pour un incident `valve_leak` enregistré sur
+  `compressor-001`, comparez la pression en bar, les arrêts des postes et la reprise.
 </Callout>
 
 <Cards>

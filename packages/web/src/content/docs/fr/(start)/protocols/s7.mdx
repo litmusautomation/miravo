@@ -76,7 +76,7 @@ Relevez le numéro du DB, le décalage en octets et le type dans le plan d'adres
 | `Float`, `Double` | Float32 ou float64, big-endian |
 | `String` | `STRING[254]` en Latin-1, avec octets de capacité et de longueur |
 
-Utilisez MQTT ou OPC UA pour les chaînes qui dépassent la limite S7 de 254 caractères Latin-1. S7 réserve 256 octets pour `last_serial_history` généré par le flux mais omet le tag, y compris dans les exports Litmus Edge. Toute lecture qui recouvre cette zone échoue. Identifiez la pièce avec `last_serial_seq`. Une chaîne du même nom définie par le modèle reste accessible.
+Utilisez MQTT ou OPC UA pour les chaînes qui dépassent la limite S7 de 254 caractères Latin-1. S7 réserve 256 octets pour `last_serial_history` généré par le flux mais omet le tag, y compris dans les exports Litmus Edge. Les lectures par bloc renvoient des zéros dans cette zone réservée. Les écritures dans cette zone échouent. Identifiez la pièce avec `last_serial_seq`. Une chaîne du même nom définie par le modèle reste accessible.
 
 ## Dépannage des adresses et de la connexion
 

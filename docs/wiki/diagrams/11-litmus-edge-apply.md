@@ -17,6 +17,7 @@ sequenceDiagram
     CLI->>LE_DH: ListDriverGroups (resolve driver UUIDs by name)
     CLI->>LE_DH: ListDevices (existing state)
     CLI->>LE_DT: ListModels (existing state)
+    CLI->>LE_DT: ListDynamicAttributes (verify existing model bindings)
     CLI->>LE_DT: ListInstances (existing state — degraded: warns + treats as empty)
     CLI->>LE_DH: ListRegisters (per existing managed device, to detect unchanged)
     CLI->>LE_DT: ListStaticAttributes + ListParameters (per existing instance, to detect unchanged)
@@ -37,7 +38,7 @@ sequenceDiagram
         CLI->>LE_DT: ImportModel (LE DT JSON)
         CLI->>LE_DT: CreateStaticAttributes (ownership markers — best-effort)
     end
-    Note over CLI,LE_DT: Existing single DT model names are planned as noop; schema changes require cleanup + re-apply
+    Note over CLI,LE_DT: Matching model bindings plan as noop. Incompatible bindings block writes.
     loop Each DT instance
         CLI->>LE_DT: CreateInstance / UpdateInstance
         CLI->>LE_DT: CreateStaticAttributes (ownership markers — best-effort)
@@ -131,7 +132,7 @@ When a template declares `protocols`, `miravo start` auto-enables those adapters
 
 ## Modbus Address Planning
 
-Offline planning uses the same pure allocator as the runtime adapter (`packages/protocols/modbus/src/register-allocator.ts`; layout rules in `docs/wiki/09-modbus-adapter.md`), after adding the runtime's injected station members, and allocates all Modbus-scoped assets in template order before export filters apply. Plant-flow stations get their production, lot and stage-specific members before tag planning, including `SERIAL_MEMBERS` only for flows with `serials`. Modbus exposes the numeric sequences and product ID, not the JSON history. Regenerate exports after changing models or switching a line to a tracked flow. Digital Twin models get the union for the stations using that model. A CLI guard test compares every address in `examples/miravo-litmus-edge-dfd/le-setup/le-template.json` with planner output.
+Offline planning uses the same pure allocator as the runtime adapter (`packages/protocols/modbus/src/register-allocator.ts`; layout rules in `docs/wiki/09-modbus-adapter.md`), after adding the runtime's injected station members, and allocates all Modbus-scoped assets in template order before export filters apply. Plant-flow stations get their production, lot and stage-specific members before tag planning, including `SERIAL_MEMBERS` only for flows with `serials`. Modbus exposes the numeric sequences and product ID, not the JSON history. Regenerate exports after changing models or switching a line to a tracked flow. A shared twin binds only tags published by every participating asset and route, including filtered stations and spares. Implicit scope follows the selected protocol. Declare `protocol_scope` per asset before mixed imports. Reuse requires matching live dynamic attributes, not just the same model name. A CLI guard test compares every address in `examples/miravo-litmus-edge-dfd/le-setup/le-template.json` with planner output.
 
 LE Modbus TCP `count` is the number of values, not the register span. Miravo scalar tags use `count: 1` and let `valueType` set the width (Float/Double/Int32/UInt32 take two registers). In LE, `count > 1` returns an array.
 
@@ -161,9 +162,9 @@ flowchart LR
     Q --> G
 ```
 
-The [example setup and appliance instructions](../../../examples/miravo-litmus-edge-dfd/README.md) distinguish bundled first boot from offline address remapping. The bundled project owns fresh volumes and separates plant and operations networks. The appliance overlay skips bundled Edge and setup. It binds OPC UA, Modbus, S7, MQTT and PostgreSQL on `DETROIT_HOST` ports 14840, 1502, 1102, 11883 and 15432 by default. Its Grafana provisioning uses PostgreSQL history unless `LE_TSDB_URL` selects external time series.
+The [example setup and appliance instructions](../../../examples/miravo-litmus-edge-dfd/README.md) distinguish bundled first boot from offline address remapping. The bundled project owns fresh volumes and separates plant and operations networks. `edge-bind` checks ownership before bundled Edge boots. The appliance overlay skips `edge-bind`, bundled Edge and setup. Run `bun scripts/appliance-template.ts --preflight` from the example directory before publishing appliance ports. It binds OPC UA, Modbus, S7, MQTT and PostgreSQL on `DETROIT_HOST` ports 14840, 1502, 1102, 11883 and 15432 by default. Its Grafana provisioning uses PostgreSQL history unless `LE_TSDB_URL` selects external time series.
 
-The v1 catalog joins by asset ID (`cnc-op10`), not display tag (`DET-L01-OP10`). Keep the UNS path, protocol, unit, run and clock with each observation. Use `observedAt` for plain MQTT and register samples. They have no source clock (`sourceAt: null`). `fixtures/edge-v1.json` captures startup samples across four protocols. Replay tests check recorded evidence, not current delivery. Compare fresh values and quality with independent wire reads. Missing MQTT samples alone do not prove downtime.
+The v1 catalog joins by asset ID (`cnc-op10`), not display tag (`DET-L01-OP10`). Keep the UNS path, protocol, unit, run and clock with each observation. Use `observedAt` for plain MQTT and register samples. They have no source clock (`sourceAt: null`). `fixtures/edge-v1.json` captures startup samples across four protocols. Replay tests check recorded evidence, not current delivery. Compare fresh values and quality with independent wire reads. Only pump `elapsed_s` promises a one-second MQTT heartbeat. Without a schedule or an explicit failure, silence on another topic means unknown. Missing MQTT samples alone do not prove downtime.
 
 ## Credential Resolution
 
@@ -195,7 +196,7 @@ Priority: `--target` > `--le-hostname` + `LITMUS_EDGE_API_TOKEN` > `LITMUS_EDGE_
 - `ListInstances` failure at planning: warn and treat all instances as new.
 - `ListStaticAttributes` failure at planning: assume the instance is managed.
 - LE rejects `CreateStaticAttributes` with `InstanceID`. Miravo imports DT models with marker placeholder attributes, then writes instance markers through `TransactionalInstanceUpdate.updateStaticAttributes` after instance create/update. A failure is non-fatal but counted as a failed item (status partial/error).
-- An existing single-name DT model plans as `noop`; schemas are never mutated in place (cleanup + re-apply). Duplicate DT model names block planning, to avoid ambiguous `ImportModel` reconciliation.
+- An existing DT model with matching bindings plans as `noop`. On a mismatch, check the original protocol and preview again. Duplicate DT model names block planning, to avoid ambiguous `ImportModel` reconciliation.
 - Admin apply retries only transport-style failures (502/503/504, timeouts); partial execution failures do not replay the whole apply.
 - Aliases: generated devices, instances, DT topics and the `{device}` parameter replace `-` with `_`. Markers and UNS paths keep the full asset ID. DT dynamic attributes subscribe to DeviceHub alias topics as JSON with a `value` JSONata transform so measurements publish as scalars.
 - Markerless cleanup: resources without a `miravo` marker are never removed, and models are never inferred by name.

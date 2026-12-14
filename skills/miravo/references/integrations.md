@@ -32,6 +32,8 @@ From a running factory: `miravo le export tags --device <name> --protocol <opcua
 
 ## Path B: apply directly
 
+Implicit scope follows the selected protocol. OPC UA can expose `speed` and string `status` where Modbus exposes only `speed`. Before the first mixed import, declare `protocol_scope` per asset. Shared twins bind only common tags across declared routes, filtered siblings and spares. Review omissions without dropping route-specific device tags. `--scope` selects resource types. CLI and Console need read access to the model's dynamic attributes. Matching bindings are reusable, including older models. If they differ, stop and preview with the original protocol. Do not delete or migrate the model to force a match.
+
 1. Check `miravo le target list --json` for the requested target. Use `miravo le target inspect <label>` to confirm the Edge and source. Miravo targets and Litmus Agent Toolkit profiles are separate. Do not infer a target from a matching label or copy credentials between tools.
 2. If a target is missing, have the user supply the key privately to Miravo. Never ask for or reuse a key pasted in chat. For example, in a private Bash terminal:
 
@@ -71,18 +73,18 @@ litmus edge datahub tag watch <device> --profile <profile> --tag <tag> --max-eve
 
 ## AcmePrecision Detroit demo (Docker Compose)
 
-Use the [Detroit runbook](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#start-a-fresh-project) for a separate simulated plant. Preserve the user's target. For an authorized development appliance follow the [appliance procedure](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#connect-an-assigned-development-appliance) instead of bundled setup. Set `DETROIT_HOST` to the isolated lab interface on the Compose host. Remap the export offline. Never send first-boot setup to an existing site.
+Use the [Detroit runbook](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#start-a-fresh-project) for a separate simulated plant. Preserve the user's target. For an authorized development appliance follow the [appliance procedure](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#connect-an-assigned-development-appliance) instead of bundled setup. Set `DETROIT_HOST` to the isolated lab interface on the Compose host. Run `bun scripts/appliance-template.ts --preflight` in the example directory before Compose publishes ports. Remap the export offline. Never send first-boot setup to an existing site.
 
 1. For bundled Edge require Docker Engine 24+, Compose 2.24.4+, a compatible licensed local Edge image (default `litmusedge-std-docker:4.4.2`, never pulled) and explicit authorization to accept terms. Stop without approval. Use the full checkout:
    ```bash
    git clone --depth 1 https://github.com/litmusautomation/miravo.git && cd miravo/examples/miravo-litmus-edge-dfd
    ```
 2. Choose an unused `COMPOSE_PROJECT_NAME` with new volumes. Clear appliance overrides. Configure passwords privately per README. Only after approval set `LE_ACCEPT_EULA=Y`. Check `docker compose config --quiet` and run `docker compose up -d --build`. Keep Miravo, setup and the export on the same revision. Do not reuse old S7 or Modbus maps.
-3. Check `docker compose ps -a`. Allow up to ten minutes after `le-setup` starts. Require exit 0 and check license status. On failure inspect redacted logs before retrying. Resolve links with `docker compose port` for `miravo 8080`, `litmus-edge 443` (HTTPS) and `grafana 3000`.
+3. Check `docker compose ps -a`. Allow up to ten minutes after `le-setup` starts. Require exit 0 and check license status. On failure inspect redacted logs and the import receipt. Never repeat an uncertain upload. Miravo and setup do not restart automatically. Resolve links with `docker compose port` for `miravo 8080`, `litmus-edge 443` (HTTPS) and `grafana 3000`.
 4. Check all eleven devices, six Analytics workspaces, both event routes and four dashboards. Compare fresh OPC UA CNC vibration, S7 press oil temperature, Modbus compressor pressure and plain MQTT conveyor and pump values with Edge. Use asset IDs for joins (`cnc-op10`, display `DET-L01-OP10`). Keep units, quality and receipt times. Replay of the v1 fixture cannot verify a live run.
-5. Watch `/floor/acme-detroit` fill. `robot-pack.last_serial_history` shows only the latest good pack. To [trace the first pack](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#trace-the-first-pack), select the earliest good packing completion by `sequence` for the target `runId` in the persisted SQLite journal. Match its history by `runId` and `serialId`. DET-A and DET-B alternate after 400 starts. For an authorized leak demo compare pressure in bar before robot and press symptoms, then check recovery. Loss of Mosquitto alone interrupts observations, not production. The local `standby-generator` powers essential loads before utilities. Production waits for stable grid power.
+5. Watch `/floor/acme-detroit` fill. `robot-pack.last_serial_history` shows only the latest good pack. To [trace the first pack](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#trace-the-first-pack), select the earliest good packing completion by `sequence` for the target `runId` in the persisted SQLite journal. Use the observed station `run_id` and a consistent snapshot. Match history by `runId` and `serialId`. Without a snapshot, defer the trace. Never stop or restart the plant to read history. DET-A and DET-B alternate after 400 starts. For a recorded leak compare pressure in bar before robot and press symptoms, then check recovery. Loss of Mosquitto alone interrupts observations, not production. The local `standby-generator` powers essential loads before utilities. Production waits for stable grid power.
 
-Stop the selected project with `docker compose down`. Preserve volumes unless the user explicitly requests deletion. This does not undo appliance imports.
+Only on an explicit shutdown request, confirm the project and use `docker compose down`. Preserve volumes unless the user explicitly requests deletion. This does not undo appliance imports.
 
 ## Tips
 

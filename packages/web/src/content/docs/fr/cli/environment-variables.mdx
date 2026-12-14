@@ -22,6 +22,7 @@ Configure mon conteneur Miravo pour lancer water-treatment et ouvrir la Console 
 | --- | --- | --- |
 | `MIRAVO_NAME` | L'usine par défaut du répertoire (`$MIRAVO_HOME/factory-name`) | Nom de l'usine pour `start` |
 | `MIRAVO_TEMPLATE` | Auto-détecté | Id, nom, chemin ou liste séparée par des virgules d'un template |
+| `MIRAVO_SERIAL_JOURNAL` | Non défini | Chemin absolu du fichier SQLite des fins de cycle par poste des flux sérialisés, rebuts compris. Choisissez un dossier privé avant de [lancer Miravo](/fr/docs/cli/reference#miravo-start) |
 | `MIRAVO_HOME` | `~/.miravo` | Dossier de l'état sauvegardé, des templates personnalisés, des réglages de connexion et des cibles d'intégration. Un dossier par usine |
 | `MIRAVO_MQTT_PORT` | `1883` | Port du broker MQTT |
 | `MIRAVO_MQTT_HOST` | `127.0.0.1` | Hôte de bind MQTT |
