@@ -224,7 +224,7 @@ Use the authenticated Miravo console and a second tab with **Plant Overview**. T
 3. When Miravo offers **Review repair**, check the asset and reading. The operator who started the session has up to 60 seconds to approve the simulated repair. If the offer expires, end the drill without service.
 4. Check the recovery in both tabs. Look for pressure recovery, renewed production and a recorded incident closure. If one is absent, report that gap. A local repair does not close an Edge incident or a business work order.
 
-For a second session, select **MQTT outage**. Miravo pauses publication to the site broker. Track inspection and pump delivery in **Edge operations** while other stations continue. End the drill and check for new deliveries. The gap stays in the history.
+For a second session, select **MQTT outage**. Miravo pauses publication to the site broker. Track inspection and pump delivery in **Edge operations** while other stations continue. Wait at least 45 seconds for the delivery indicators to age. Choose **Resume MQTT** and confirm both routes receive new readings. On an existing Edge installation, update both `health-score` and `energy-calc` from the matching template so cached conveyor readings cannot refresh those indicators. End the drill and check for new deliveries. The gap stays in the history.
 
 **Free** gives the presenter manual timing. **Unattended** runs one bounded cycle without approving service. Cancel from the owning login. Closing the tab does not stop the server timer. The presenter records session outcomes in `detroit-presenter.sqlite` under the Miravo home directory.
 
@@ -378,6 +378,20 @@ for scenario in scheduled early-insert healthy bearing; do
   bun scripts/trace.ts "$scenario" > "$runs/$scenario.json"
 done
 ```
+
+### Rehearse the scenarios offline
+
+From the example directory, run the ten comparisons and the normal and ambiguous controls with a fixed seed. Each case uses a distinct seed for its matched runs. The output directory must be new.
+
+```bash
+umask 077
+runs=$(mktemp -d) &&
+  bun scripts/trials.ts --seed 20261008 --shuffle --out "$runs/rehearsal"
+```
+
+Share only the files in `operator/` with an investigator. Keep `private/manifest.json` and the underlying runs separate until the answers are recorded. Use `--case 03` with the same seed and a new directory to reproduce the bearing comparison. A failed comparison returns a nonzero exit code. Check the manifest for missing measurements, mismatched work or unmet criteria before drawing conclusions.
+
+These are accelerated simulator observations. They cannot establish broker delivery, Edge detection, operator approval or model accuracy. Use the live export below for paired investigations.
 
 ### Export read-only evidence
 
