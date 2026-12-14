@@ -1,4 +1,4 @@
-import type { MemberChanged, MemberDefinition, MiravoTemplate, PlantStage } from "@miravo/shared";
+import type { MemberChanged, MemberDefinition, MiravoTemplate } from "@miravo/shared";
 import { MiravoError } from "@miravo/shared";
 import type { EventBus } from "../event-bus.ts";
 import type { SchedulerRuntime } from "../scheduler-helpers.ts";
@@ -18,7 +18,7 @@ import {
   stationsOf,
   unitsOf,
 } from "./plant-flow-types.ts";
-import { checkStageInputs } from "./plant-flow-validate.ts";
+import { checkFeeder, checkStageInputs } from "./plant-flow-validate.ts";
 import { publishMembers } from "./publish.ts";
 import type { LineSummary } from "./runtime.ts";
 
@@ -62,6 +62,9 @@ export class PlantFlowRuntime {
   isStation(id: string): boolean {
     return this.#stationOf(id) !== undefined;
   }
+  poweredFlow(id: string): string | undefined {
+    return this.#flows.find((f) => f.config.power_available?.asset === id)?.name;
+  }
   stationFlow(id: string): string | undefined {
     return this.#flows.find((f) => stationsOf(f).some((s) => s.id === id))?.name;
   }
@@ -73,38 +76,28 @@ export class PlantFlowRuntime {
     return stage ? plantStationMemberDefs(defs, stage.config, stage.tracked) : undefined;
   }
 
-  #validateControl(template: MiravoTemplate, stage: PlantStage): void {
-    const id = stage.stations[0];
-    const bound = template.areas
-      .flatMap((area) => area.lines.flatMap((line) => line.assets))
-      .find((a) => a.id === id);
-    const model = bound && this.runtime.getModel(bound.model);
-    if (!bound || !model) return;
-    checkStageInputs(stage, {
-      name: bound.model,
-      faults: new Set((model.faults ?? []).map((f) => f.name)),
-      defs: model.memberDefs,
-    });
-  }
-
   validate(template: MiravoTemplate, known: Set<string>): void {
+    const assets = template.areas.flatMap((area) => area.lines.flatMap((line) => line.assets));
+    const modelOf = (id: string) => {
+      const asset = assets.find((a) => a.id === id);
+      const model = asset && this.runtime.getModel(asset.model);
+      return (
+        model && {
+          name: model.name,
+          parameters: model.parameters,
+          faults: new Set((model.faults ?? []).map((f) => f.name)),
+          defs: model.membersByName,
+        }
+      );
+    };
     for (const flow of template.flows ?? []) {
       validateFlow(flow);
       const feeder = flow.power_available;
-      if (feeder) {
-        const source = template.areas
-          .flatMap((area) => area.lines.flatMap((line) => line.assets))
-          .find((asset) => asset.id === feeder.asset);
-        const signal = source && this.runtime.getModel(source.model)?.memberDefs.get(feeder.member);
-        if (!signal || signal.dataType === "String")
-          throw new MiravoError(
-            `Invalid feeder '${feeder.asset}.${feeder.member}'.`,
-            "Bind power_available to a Boolean or numeric member.",
-          );
-      }
-      for (const stage of flow.stages) this.#validateControl(template, stage);
+      if (feeder) checkFeeder(feeder, modelOf(feeder.asset));
       for (const stage of flow.stages)
         for (const id of stage.stations) {
+          const model = modelOf(id);
+          if (model) checkStageInputs(stage, model);
           if (known.has(id))
             throw new MiravoError(
               `Station '${id}' already belongs to a line or flow.`,
@@ -123,13 +116,12 @@ export class PlantFlowRuntime {
     return {
       completed: (event) => this.bus.emit("flow:serial", event),
       readNumber(id, member) {
-        const value = runtime.getAssets().get(id)?.members.get(member)?.value;
-        if (typeof value !== "number" || !Number.isFinite(value))
-          throw new MiravoError(
-            `Unreadable ${id}.${member}.`,
-            "Provide a finite numeric tool wear percentage.",
-          );
-        return value;
+        const sample = runtime.getAssets().get(id)?.members.get(member);
+        return sample?.quality === "good" &&
+          typeof sample.value === "number" &&
+          Number.isFinite(sample.value)
+          ? sample.value
+          : undefined;
       },
       resetMembers: (id, names) => runtime.resetMembers(id, names),
       effectsOf(id, baseScrap) {

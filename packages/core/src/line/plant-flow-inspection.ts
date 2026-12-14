@@ -20,12 +20,20 @@ function noise(flow: Flow, s: FlowStation, sigma: number): number {
   return s.dimensionRng?.nextGaussian(0, sigma) ?? 0;
 }
 
+export function wearStop(flow: Flow, s: FlowStation): string {
+  const config = s.stage.config;
+  if (config.mode !== "batch" || !config.machining) return "";
+  return flow.env.readNumber(s.id, config.machining.wear_pct_member) === undefined
+    ? "wear_unavailable"
+    : "";
+}
+
 export function checkDimension(
   flow: Flow,
   s: FlowStation,
   work: Work,
   time: number,
-): Reading["decision"] {
+): Reading["decision"] | "unavailable" {
   const config = s.stage.config;
   const serial = work.serial;
   if (!serial || config.mode !== "batch") return "accept";
@@ -36,6 +44,7 @@ export function checkDimension(
       throw new MiravoError("Missing machining recipe.", "Add a recipe for each product.");
     const wearMember = machining.wear_pct_member;
     const wearPct = flow.env.readNumber(s.id, wearMember);
+    if (wearPct === undefined) return "unavailable";
     work.machining = Object.freeze({ wearMember, wearPct });
     dimensions.set(serial, {
       actual:

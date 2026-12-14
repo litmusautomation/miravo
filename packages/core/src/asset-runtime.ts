@@ -13,6 +13,7 @@ import type {
 import {
   buildGeneratedAssetName,
   IDENTIFIER_REGEX,
+  LifecycleSchema,
   MAX_ASSET_COUNT,
   MAX_CONFIGURABLE_ASSET_COUNT,
   MiravoError,
@@ -26,6 +27,7 @@ import { AssetRuntimeWriters } from "./asset-runtime-writers.ts";
 import type { EventBus } from "./event-bus.ts";
 import type { FaultState, FaultTriggerResult } from "./fault-engine.ts";
 import { createGenerator } from "./generators/index.ts";
+import { resolveParamRef } from "./generators/param-ref.ts";
 import type { PersistedLifecycleState } from "./lifecycle.ts";
 import { forkAssetRng } from "./line/rng.ts";
 import { LineRuntime } from "./line/runtime.ts";
@@ -34,6 +36,7 @@ import { compileModel } from "./model-compiler.ts";
 import { createObservationChain, type ObservationChain } from "./observation/index.ts";
 import { isBoundRangePhrase, numericOverrideError } from "./parameter-validation.ts";
 import { checkpointRNG } from "./rng.ts";
+import { coerceToDataType } from "./scheduler-helpers.ts";
 import { maintenanceReferenceIssue } from "./template-lifecycle.ts";
 
 /** Thrown when an asset ID is already taken; `assetId` names the claimed ID. */
@@ -133,9 +136,16 @@ function validateBrowsePathPrefix(prefix: string): void {
 function validateMaintenanceOption(
   modelName: string,
   compiled: CompiledModel,
-  maintenance: SpawnOptions["maintenance"],
-): void {
-  if (!maintenance) return;
+  raw: SpawnOptions["maintenance"],
+): SpawnOptions["maintenance"] {
+  if (raw === undefined) return;
+  const parsed = LifecycleSchema.shape.maintenance.unwrap().safeParse(raw);
+  if (!parsed.success)
+    throw new MiravoError(
+      `spawn("${modelName}"): invalid maintenance plan.`,
+      parsed.error.issues.map((issue) => `${issue.path.join(".")} ${issue.message}`).join("; "),
+    );
+  const maintenance = parsed.data;
   if (!compiled.lifecycle) {
     throw new MiravoError(
       `spawn("${modelName}"): maintenance is set but model "${modelName}" has no lifecycle.`,
@@ -152,6 +162,7 @@ function validateMaintenanceOption(
       `Use one of [${[...compiled.lifecycleStagesByName.keys()].join(", ")}].`,
     );
   }
+  return maintenance;
 }
 
 function isNumericParameterDefinition(
@@ -370,7 +381,7 @@ class AssetRuntime {
       }
     }
 
-    validateMaintenanceOption(modelName, compiled, options?.maintenance);
+    const maintenance = validateMaintenanceOption(modelName, compiled, options?.maintenance);
 
     const explicitPrefix = options?.assetPrefix?.trim();
     if (explicitPrefix !== undefined) {
@@ -448,12 +459,7 @@ class AssetRuntime {
       this.#assets.set(id, node);
       this.graph.addNode(node);
 
-      this.lifecycleEngine.initializeAsset(
-        node,
-        compiled.lifecycle,
-        assetRng,
-        options?.maintenance,
-      );
+      this.lifecycleEngine.initializeAsset(node, compiled.lifecycle, assetRng, maintenance);
 
       if (node.operatingHours > 0 && compiled.lifecycle) {
         const hours = node.operatingHours;
@@ -744,10 +750,42 @@ class AssetRuntime {
     const generators = this.#assetGenerators.get(assetId);
     const asset = this.#assets.get(assetId);
     const model = asset && this.#models.get(asset.assetType);
-    if (!generators || !model) return;
-    for (const member of model.evaluableMembers)
-      if (member.generator && memberNames.includes(member.name))
-        generators.set(member.name, createGenerator(member.generator, model.name, member.name));
+    if (!generators || !model || !asset) return;
+    for (const name of memberNames) {
+      const member = model.membersByName.get(name);
+      if (!member?.generator) continue;
+      const config = member.generator;
+      generators.set(name, createGenerator(config, model.name, name));
+      const sample = asset.members.get(name);
+      if (!sample || this.getMemberOverride(assetId, name) !== undefined) continue;
+      const initial = "initial_value" in config ? config.initial_value : undefined;
+      if (initial === undefined) {
+        asset.members.set(name, { ...sample, quality: "uncertain" });
+        continue;
+      }
+      const parameters: Record<string, number> = {};
+      for (const [key, value] of Object.entries(asset.parameters))
+        if (typeof value === "number") parameters[key] = value;
+      try {
+        const value = coerceToDataType(
+          resolveParamRef(initial, parameters, model.name),
+          member.dataType,
+        );
+        if (typeof value !== "number" || !Number.isFinite(value)) {
+          asset.members.set(name, { ...sample, quality: "bad" });
+          continue;
+        }
+        asset.members.set(name, { ...sample, value });
+        asset.previousMembers.set(name, value);
+        asset.previousProcessValues.set(name, value);
+      } catch (error) {
+        asset.members.set(name, { ...sample, quality: "bad" });
+        this.bus.emit("engine:error", {
+          error: error instanceof Error ? error : new Error(String(error)),
+          context: `Resetting ${assetId}.${name}`,
+        });
+      }
+    }
   }
 
   /** Override a parameter value on a running asset. Takes effect on the next tick. */

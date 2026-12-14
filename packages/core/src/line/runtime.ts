@@ -175,6 +175,9 @@ export class LineRuntime {
   stationRuns(id: string, state: unknown): boolean {
     return this.#plants.stageOf(id)?.config.mode === "hold" ? holdRuns(state) : state === "running";
   }
+  poweredFlow(id: string): string | undefined {
+    return this.#plants.poweredFlow(id);
+  }
   stationLine(id: string): string | undefined {
     return (
       this.#lines.find((l) => l.stations.some((s) => s.config.asset === id))?.name ??

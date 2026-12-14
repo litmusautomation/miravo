@@ -159,6 +159,12 @@ export async function executeCommand(
         );
         return fail(error.message, error.fix);
       }
+      const poweredFlow = runtime.lines.poweredFlow(command.assetId);
+      if (poweredFlow)
+        return fail(
+          `Asset '${command.assetId}' is the feeder for flow '${poweredFlow}'.`,
+          "Unload its template to remove the flow.",
+        );
       runtime.remove(command.assetId);
       scheduler.removeAsset(command.assetId);
       return ok(`Removed asset "${command.assetId}".`);

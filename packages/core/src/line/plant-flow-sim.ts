@@ -7,7 +7,7 @@ import {
   trailerOf,
 } from "./plant-flow-dock.ts";
 import { inControl, settleHold } from "./plant-flow-hold.ts";
-import { checkDimension } from "./plant-flow-inspection.ts";
+import { checkDimension, wearStop } from "./plant-flow-inspection.ts";
 import {
   advanceQa,
   closeCounted,
@@ -153,7 +153,10 @@ function gateOf(flow: Flow, s: FlowStation, time: number, calendar: Calendar) {
   return resolveState({
     scheduled: calendar.scheduled,
     planned,
-    fault: s.effects.stop || (s.minorStop && time < s.minorStop.until - EPS ? "minor_stop" : ""),
+    fault:
+      s.effects.stop ||
+      wearStop(flow, s) ||
+      (s.minorStop && time < s.minorStop.until - EPS ? "minor_stop" : ""),
     blocked: false,
     starved: false,
   });
@@ -249,6 +252,7 @@ function bankEarned(flow: Flow, s: FlowStation, time: number): boolean {
   if (s.stage.config.mode === "batch") {
     if (s.phase === "cycle" && s.progress >= 1 - EPS) {
       const decision = checkDimension(flow, s, w, time);
+      if (decision === "unavailable") return false;
       if (decision === "recheck") {
         s.progress = 0;
         return true;
