@@ -1,0 +1,152 @@
+\set ON_ERROR_STOP on
+BEGIN;
+SET LOCAL search_path = pg_catalog, public;
+
+-- M01 has no transition UUID. A recurrence has a new source start, even
+-- when Edge reuses an event ID. Arrival order only breaks exact ties.
+CREATE OR REPLACE VIEW public.ops_occurrences AS
+WITH transitions AS (
+    SELECT 'stop'::text AS stream, id, site, event_id, status, started_ms, ended_ms
+    FROM public.downtime_events
+    UNION ALL
+    SELECT 'incident', id, site, event_id, status, started_ms, ended_ms
+    FROM public.correlation_events
+), occurrences AS (
+    SELECT stream, site, event_id, started_ms,
+           min(id) FILTER (WHERE status = 'open') AS open_id,
+           min(id) FILTER (WHERE status = 'closed') AS close_id,
+           min(ended_ms) FILTER (WHERE status = 'closed'
+               AND ended_ms BETWEEN started_ms AND 253402300799999) AS first_end_ms,
+           max(ended_ms) FILTER (WHERE status = 'closed'
+               AND ended_ms BETWEEN started_ms AND 253402300799999) AS latest_end_ms,
+           count(DISTINCT ended_ms) FILTER (WHERE status = 'closed') > 1
+             OR bool_or(status = 'closed' AND (ended_ms IS NULL OR ended_ms < started_ms
+                                              OR ended_ms > 253402300799999)) AS invalid_close
+    FROM transitions
+    WHERE started_ms BETWEEN 0 AND 253402300799999
+    GROUP BY stream, site, event_id, started_ms
+)
+SELECT stream, site, event_id, open_id, close_id, invalid_close,
+       to_timestamp(started_ms / 1000.0) AS started_at,
+       CASE WHEN NOT invalid_close THEN to_timestamp(latest_end_ms / 1000.0) END AS ended_at,
+       to_timestamp(latest_end_ms / 1000.0) AS overlap_end,
+       to_timestamp(first_end_ms / 1000.0) AS first_close_at
+FROM occurrences;
+
+CREATE OR REPLACE VIEW public.downtime AS
+SELECT d.event_id, d.status, d.site, d.area, d.line, d.station, d.category, d.reason,
+       e.started_at, e.overlap_end AS ended_at,
+       extract(epoch FROM e.ended_at - e.started_at)::double precision AS duration_s
+FROM public.ops_occurrences e
+JOIN public.downtime_events d ON d.id = coalesce(e.close_id, e.open_id)
+WHERE e.stream = 'stop' AND (NOT e.invalid_close OR e.overlap_end IS NOT NULL);
+
+CREATE OR REPLACE VIEW public.correlations AS
+SELECT c.event_id, c.status, c.site, c.root_asset, c.root_signal, c.root_value,
+       c.affected_assets, c.summary, e.started_at, e.overlap_end AS ended_at,
+       extract(epoch FROM e.ended_at - e.started_at)::double precision AS duration_s,
+       CASE WHEN e.ended_at IS NOT NULL THEN c.lost_parts END AS lost_parts
+FROM public.ops_occurrences e
+JOIN public.correlation_events c ON c.id = coalesce(e.close_id, e.open_id)
+WHERE e.stream = 'incident' AND (NOT e.invalid_close OR e.overlap_end IS NOT NULL);
+
+-- Equal anchors make assignment ambiguous. Keep the boundary but do not
+-- assign its observations to either run. Pre-order events remain in M01.
+CREATE OR REPLACE VIEW public.ops_runs AS
+WITH anchors AS (
+    SELECT run_id, min(planned_at) AS first_at FROM public.ops_orders
+    WHERE planned_at IS NOT NULL GROUP BY run_id
+)
+SELECT CASE WHEN count(*) = 1 THEN min(run_id) END AS run_id, first_at AS started_at,
+       lead(first_at) OVER (ORDER BY first_at) AS ended_at
+FROM anchors GROUP BY first_at;
+
+CREATE OR REPLACE FUNCTION public.ops_event_window(p_run text, p_from timestamptz, p_to timestamptz)
+RETURNS TABLE (
+    stream text, site text, event_id text, open_id bigint, close_id bigint,
+    status text, started_at timestamptz, ended_at timestamptz,
+    clipped_start timestamptz, clipped_end timestamptz, uncertainty text
+) LANGUAGE sql STABLE STRICT AS $$
+    WITH scoped AS (
+        SELECT e.*, greatest(p_from, e.started_at) AS lo, least(p_to, r.ended_at) AS hi,
+               r.ended_at AS run_end,
+               NOT e.invalid_close AND e.ended_at IS NOT NULL
+                 AND (r.ended_at IS NULL OR e.ended_at < r.ended_at) AS confirmed
+        FROM public.ops_runs r JOIN public.ops_occurrences e
+          ON e.started_at >= r.started_at AND (r.ended_at IS NULL OR e.started_at < r.ended_at)
+        WHERE r.run_id = p_run AND e.started_at < p_to AND e.site = 'Detroit'
+    )
+    SELECT s.stream, s.site, s.event_id, s.open_id,
+           CASE WHEN confirmed AND (s.ended_at < hi OR (s.stream = 'stop' AND s.open_id IS NULL))
+                THEN s.close_id END,
+           CASE WHEN confirmed AND s.ended_at < hi THEN 'closed'
+                WHEN s.open_id IS NULL OR run_end < p_to THEN 'unknown'
+                WHEN s.close_id IS NULL OR s.first_close_at >= hi THEN 'open'
+                ELSE 'unknown' END,
+           s.started_at, CASE WHEN confirmed AND s.ended_at < hi THEN s.ended_at END,
+           lo, CASE WHEN confirmed THEN least(s.ended_at, hi) END,
+           CASE WHEN s.invalid_close THEN 'invalid or conflicting close'
+                WHEN NOT confirmed AND run_end <= p_to THEN 'interrupted run'
+                WHEN NOT confirmed THEN 'unconfirmed duration'
+                WHEN s.open_id IS NULL THEN 'missing open' END
+    FROM scoped s
+    WHERE lo < hi AND (s.overlap_end IS NULL OR s.overlap_end > lo)
+$$;
+
+CREATE OR REPLACE FUNCTION public.ops_downtime(p_run text, p_from timestamptz, p_to timestamptz)
+RETURNS TABLE (
+    run_id text, site text, event_id text, status text, area text, line text, station text,
+    category text, reason text, started_at timestamptz, ended_at timestamptz,
+    clipped_start timestamptz, clipped_end timestamptz, duration_s double precision, uncertainty text
+) LANGUAGE sql STABLE STRICT SECURITY DEFINER SET search_path = pg_catalog AS $$
+    SELECT p_run, w.site, w.event_id, w.status, d.area, d.line, d.station, d.category, d.reason,
+           w.started_at, w.ended_at, w.clipped_start, w.clipped_end,
+           extract(epoch FROM w.clipped_end - w.clipped_start)::double precision, w.uncertainty
+    FROM public.ops_event_window(p_run, p_from, p_to) w
+    LEFT JOIN public.downtime_events d ON d.id = coalesce(w.close_id, w.open_id)
+    WHERE w.stream = 'stop'
+$$;
+
+CREATE OR REPLACE FUNCTION public.ops_incidents(p_run text, p_from timestamptz, p_to timestamptz)
+RETURNS TABLE (
+    run_id text, site text, event_id text, status text, root_asset text, root_signal text,
+    root_value double precision, affected_assets text, summary text, started_at timestamptz,
+    ended_at timestamptz, duration_s double precision, estimated_lost_parts integer, uncertainty text
+) LANGUAGE sql STABLE STRICT SECURITY DEFINER SET search_path = pg_catalog AS $$
+    SELECT p_run, w.site, w.event_id, w.status, c.root_asset, c.root_signal, c.root_value,
+           c.affected_assets, c.summary, w.started_at, w.ended_at,
+           extract(epoch FROM w.clipped_end - w.clipped_start)::double precision,
+           CASE WHEN w.status = 'closed' AND w.started_at >= p_from THEN c.lost_parts END,
+           concat_ws('; ', 'correlation only', w.uncertainty)
+    FROM public.ops_event_window(p_run, p_from, p_to) w
+    LEFT JOIN public.correlation_events c ON c.id = coalesce(w.close_id, w.open_id)
+    WHERE w.stream = 'incident'
+$$;
+
+CREATE OR REPLACE FUNCTION public.ops_line_loss(p_run text, p_from timestamptz, p_to timestamptz)
+RETURNS TABLE (run_id text, site text, area text, line text, duration_s double precision)
+LANGUAGE sql STABLE STRICT SET search_path = pg_catalog AS $$
+    WITH losses AS (
+        SELECT d.site, d.area, d.line, range_agg(tstzrange(d.clipped_start, d.clipped_end, '[)')) AS spans
+        FROM public.ops_downtime(p_run, p_from, p_to) d
+        WHERE d.category = 'down_unplanned' AND d.clipped_end IS NOT NULL
+        GROUP BY d.site, d.area, d.line
+    )
+    SELECT p_run, l.site, l.area, l.line,
+           sum(extract(epoch FROM upper(span) - lower(span)))::double precision
+    FROM losses l CROSS JOIN LATERAL unnest(l.spans) AS u(span)
+    GROUP BY l.site, l.area, l.line
+$$;
+
+REVOKE ALL ON public.ops_occurrences, public.ops_runs, public.downtime, public.correlations
+    FROM PUBLIC, acme, acme_reader, detroit_business;
+GRANT SELECT ON public.ops_runs, public.downtime, public.correlations TO acme_reader;
+REVOKE ALL ON FUNCTION public.ops_event_window(text, timestamptz, timestamptz),
+    public.ops_downtime(text, timestamptz, timestamptz),
+    public.ops_incidents(text, timestamptz, timestamptz),
+    public.ops_line_loss(text, timestamptz, timestamptz)
+    FROM PUBLIC, acme, acme_reader, detroit_business;
+GRANT EXECUTE ON FUNCTION public.ops_downtime(text, timestamptz, timestamptz),
+    public.ops_incidents(text, timestamptz, timestamptz),
+    public.ops_line_loss(text, timestamptz, timestamptz) TO acme_reader;
+COMMIT;
