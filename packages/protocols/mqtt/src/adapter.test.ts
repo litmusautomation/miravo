@@ -1512,6 +1512,142 @@ describeIfTcp("MQTTAdapter delta pipeline", () => {
 
   afterEach(() => cleanupAdaptersAndClients(adapters, clients));
 
+  async function readRetained(url: string) {
+    const reader = connect(url, { reconnectPeriod: 0 });
+    clients.add(reader);
+    await waitForClientConnect(reader);
+    const retained = new Map<string, string>();
+    reader.on("message", (topic, payload, packet) => {
+      if (packet.retain) retained.set(topic, payload.toString());
+    });
+    await subscribe(reader, "#");
+    await waitUntil(() => retained.has("line/run_id") && retained.has("line/count"));
+    return retained;
+  }
+
+  for (const [deltaDriven, rbe] of [
+    [true, false],
+    [true, true],
+    [false, true],
+  ] as const) {
+    test(`external reconnect restores current retained values (bus=${deltaDriven}, RBE=${rbe})`, async () => {
+      const broker = new EmbeddedBroker();
+      await broker.start(0, "127.0.0.1");
+      const port = broker.port;
+      const external = `mqtt://127.0.0.1:${port}`;
+      const deltaBus = deltaDriven ? createDeltaBus() : undefined;
+      const adapter = new MQTTAdapter(deltaBus?.bus);
+      adapters.add(adapter);
+      try {
+        await adapter.start(
+          createTestConfig({
+            embedded: false,
+            external,
+            payload: "plain",
+            rbe: { enabled: rbe },
+            reconnect: { initialDelayMs: 20, maxDelayMs: 50 },
+          }),
+        );
+        const constant = { topic: "line/run_id", value: "run-1" };
+        await adapter.onTick(createTestSnapshot([constant, { topic: "line/count", value: 1 }]));
+        await waitUntil(() => adapter.getMetrics().messagesPublished === 2);
+        await broker.stop();
+        await waitUntil(() => !adapter.getMetrics().connected);
+        const offline = createTestSnapshot([constant, { topic: "removed/rpm", value: 42 }]);
+        deltaBus?.emitTickComplete({
+          graph: offline,
+          delta: {
+            memberChanged: [{ assetId: "removed", memberName: "rpm", value: 42, quality: "good" }],
+          },
+        });
+        await adapter.onTick(offline);
+        await broker.start(port, "127.0.0.1");
+        await waitUntil(() => adapter.getClient()?.connected === true);
+
+        const current = createTestSnapshot([constant, { topic: "line/count", value: 2 }]);
+        await adapter.onTick(current);
+        expect(adapter.getMetrics().messagesAttempted).toBe(4);
+        expect(await readRetained(external)).toEqual(
+          new Map([
+            ["line/run_id", "run-1"],
+            ["line/count", "2"],
+          ]),
+        );
+        await adapter.onTick(current);
+        expect(adapter.getMetrics().messagesAttempted).toBe(4);
+      } finally {
+        await cleanupAdaptersAndClients(adapters, clients);
+        await broker.stop();
+      }
+    });
+  }
+
+  for (const embedded of [false, true]) {
+    test(`seed drain respects removal and replacement during yield (embedded=${embedded})`, async () => {
+      const { bus, emitAssetRemoved, emitTickComplete } = createDeltaBus();
+      const broker = embedded ? null : new EmbeddedBroker();
+      const constant = { topic: "line/run_id", value: "run-1" };
+      const seed = createTestSnapshot([
+        constant,
+        { topic: "line/count", value: 1 },
+        { topic: "pump/rpm", value: 42 },
+      ]);
+      let updateDuringYield = false;
+      const adapter = new MQTTAdapter(bus, {
+        publishBatchSize: 1,
+        yieldToEventLoop: async () => {
+          if (!updateDuringYield) return;
+          updateDuringYield = false;
+          emitAssetRemoved({ id: "pump" });
+          emitTickComplete({
+            graph: createTestSnapshot([constant, { topic: "line/count", value: 3 }]),
+            delta: {
+              memberChanged: [{ assetId: "line", memberName: "count", value: 3, quality: "good" }],
+            },
+          });
+        },
+      });
+      adapters.add(adapter);
+      try {
+        await broker?.start(0, "127.0.0.1");
+        await adapter.start(
+          createTestConfig({
+            embedded,
+            payload: "plain",
+            ...(broker && {
+              external: `mqtt://127.0.0.1:${broker.port}`,
+              reconnect: { initialDelayMs: 20, maxDelayMs: 50 },
+            }),
+          }),
+        );
+        if (broker) {
+          const port = broker.port;
+          await adapter.onTick(seed);
+          await waitUntil(() => adapter.getMetrics().messagesPublished === 3);
+          await broker.stop();
+          await waitUntil(() => !adapter.getMetrics().connected);
+          await broker.start(port, "127.0.0.1");
+          await waitUntil(() => adapter.getClient()?.connected === true);
+        }
+        updateDuringYield = true;
+        const before = adapter.getMetrics().messagesAttempted;
+        await adapter.onTick(seed);
+        const url = adapter.brokerUrl;
+        if (!url) throw new Error("Missing broker URL");
+        expect(await readRetained(url)).toEqual(
+          new Map([
+            ["line/run_id", "run-1"],
+            ["line/count", "3"],
+          ]),
+        );
+        expect(adapter.getMetrics().messagesAttempted - before).toBe(3);
+      } finally {
+        await cleanupAdaptersAndClients(adapters, clients);
+        await broker?.stop();
+      }
+    });
+  }
+
   test("adapter consumes delta through the bus while keeping onTick(graph)", async () => {
     const { bus, emitTickComplete } = createDeltaBus();
     const adapter = new MQTTAdapter(bus);

@@ -360,7 +360,7 @@ class MQTTAdapter implements ProtocolAdapter {
       // No event bus: full projection on every tick (no-bus mode)
       this.#populateFromProjection(graph);
     } else if (!this.#coldStartSeeded) {
-      // First tick with bus: seed full projection for cold start
+      // Seed from the current graph on startup or retained-state reconnect.
       this.#populateFromProjection(graph);
       this.#coldStartSeeded = true;
     }
@@ -495,8 +495,9 @@ class MQTTAdapter implements ProtocolAdapter {
       const idx = (startIdx + i) % total;
       processed = i + 1;
       const topicPath = topicKeys[idx];
-      const value = topicValues[idx];
-      if (!topicPath || !value) continue;
+      if (!topicPath) continue;
+      const value = this.#tickCompleteHandler ? snapshot.get(topicPath) : topicValues[idx];
+      if (!value) continue;
 
       // RBE: skip values that haven't changed beyond the deadband
       if (this.#rbeEnabled && !this.#hasChanged(topicPath, value)) {
@@ -611,7 +612,7 @@ class MQTTAdapter implements ProtocolAdapter {
       if (!topicPath) {
         continue;
       }
-      const value = topicValues[idx];
+      const value = this.#tickCompleteHandler ? snapshot.get(topicPath) : topicValues[idx];
       if (!value) {
         continue;
       }
@@ -1498,6 +1499,12 @@ class MQTTAdapter implements ProtocolAdapter {
       this.#clientHandlers = handlers;
       this.#connected = true;
       this.#reconnectAttempts = 0;
+      if (this.#retain) {
+        this.#pendingSnapshot = null;
+        this.#pendingPublishes.clear();
+        this.#lastPublished.clear();
+        this.#coldStartSeeded = false;
+      }
     } catch (err) {
       // Clean up the failed reconnect client so its permanent close handler
       // cannot fire #scheduleReconnect a second time (double-timer leak).
