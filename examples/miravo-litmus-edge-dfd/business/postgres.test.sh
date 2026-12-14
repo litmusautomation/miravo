@@ -82,6 +82,9 @@ SET ROLE acme;
 INSERT INTO correlation_events(event_id,status,site,root_asset,root_signal,root_value,affected_assets,summary,started_ms)
 SELECT 'case-1',s,'Detroit','compressor-001','pressure',5,'press-op40','Low pressure',1735689601000
 FROM unnest(ARRAY['closed','open','open']) s;
+INSERT INTO correlation_events(event_id,status,site,root_asset,root_signal,root_value,affected_assets,summary,started_ms)
+SELECT 'invalid-'||ms,'open','Detroit','compressor-001','pressure',5,'press-op40','Invalid time',ms
+FROM unnest(ARRAY['-9223372036854775808'::bigint,9223372036854775807]) ms;
 SQL
 balanced() {
   [ "$(psql -c "SET ROLE acme_reader; SELECT ops_orders.status,ops_orders.consumed,ops_orders.shipped,ops_orders.scrapped,(SELECT count(*) FROM ops_service),(SELECT count(*) FROM ops_parts),ops_inventory.available,ops_inventory.reserved,ops_inventory.on_hand FROM ops_orders JOIN ops_inventory USING(material)")" = 'complete|2|1|1|1|7|99998|0|99998' ]
@@ -116,6 +119,7 @@ unresolved() {
   [ "$(psql -c "SELECT string_agg(status || ':' || shipped, ',' ORDER BY planned_at) FROM ops_orders")" = 'complete:1,gap:0,interrupted:0,reserved:0' ]
 }
 wait_for unresolved
+[ "$(psql -c "SET ROLE acme_reader; SELECT previous_state FROM ops_parts WHERE serial_id='$run:3'")" = gap ]
 fixture <<'JS'
 import {Database} from 'bun:sqlite';
 const db=new Database('/journal/plant.sqlite');
@@ -166,8 +170,11 @@ psql -c "INSERT INTO correlation_events(event_id,status,site,root_asset,root_sig
 retried() { [ "$(docker logs "$worker" 2>&1 | grep -c 'Insufficient 4140 stock')" -ge 2 ]; }
 wait_for retried
 [ "$(psql -c 'SELECT count(*) FROM ops_service')" = 2 ]
+funded_at=$(psql -c 'SELECT clock_timestamp()')
 psql -c "UPDATE business_stock SET opening=100001 WHERE material='4140'"
 wait_for released
+[ "$(psql -c "SET ROLE acme_reader; SELECT state,source_at=CASE state WHEN 'reserved' THEN '2025-01-05 00:00:00+00'::timestamptz ELSE '2025-01-05 00:00:01+00'::timestamptz END,occurred_at>='$funded_at' FROM ops_business_audit WHERE run_id='77efcf3d-c08c-40e3-bc43-2cc45259c47d' ORDER BY state")" = 'proposed|t|t
+reserved|t|t' ]
 psql -c "INSERT INTO correlation_events(event_id,status,site,root_asset,root_signal,root_value,affected_assets,summary,started_ms) VALUES('case-3','closed','Detroit','compressor-001','pressure',7,'press-op40','Air restored',1736035201000)"
 fixture <<'JS'
 import {Database} from 'bun:sqlite';
@@ -283,4 +290,38 @@ done
 audit "$other" "$other:2" gauge-3 39.97 2025-01-06T00:03:00.000Z
 [ "$(psql -c "SELECT count(*) FROM ops_containment WHERE audit_id='gauge-3' AND scope='unsent-candidate' AND serial_id<>escaped_serial_id")" = 10 ]
 [ "$(psql -c "SELECT has_table_privilege('detroit_business','business_quality_audits','UPDATE,DELETE') OR has_table_privilege('acme_reader','business_quality_audits','SELECT') OR has_table_privilege('acme','business_quality_audits','INSERT')")" = f ]
+docker stop -t 1 "$worker" >/dev/null
+covered=$(psql -c 'SELECT receipts_through FROM business_cursor')
+[ -n "$covered" ]
+fixture <<'JS'
+import {Database} from 'bun:sqlite';
+const db=new Database('/journal/plant.sqlite');
+const run='c59f9f2b-c3c0-4275-961b-64a7cd3a8681';
+db.run(`INSERT INTO completions VALUES(18,1,'detroit',?,1,'DET-B',?,1,'cnc-op10','scrap','2025-01-09T00:01:00.000Z',?)`,[run,run+':1',JSON.stringify([{station:'cnc-op10',disposition:'scrap'}])]);
+JS
+docker start "$worker" >/dev/null
+missing_request() { docker logs "$worker" 2>&1 | grep -q 'Missing accepted order at completion 18'; }
+wait_for missing_request
+[ "$(psql -c 'SELECT completion_seq,receipts_through FROM business_cursor')" = "17|$covered" ]
+fixture <<'JS'
+import {Database} from 'bun:sqlite';
+const db=new Database('/journal/plant.sqlite');
+const {runId}=db.query('SELECT runId FROM completions WHERE sequence=18').get();
+db.transaction(()=>{
+ db.run(`INSERT INTO order_requests VALUES(10,?,'detroit',1,'DET-B',2,'2025-01-09T00:00:00.000Z',?,'2025-01-09T00:00:01.000Z')`,[runId,`DET-${runId}-1`]);
+ db.exec(`INSERT INTO order_requests VALUES
+ (11,'d42518ad-e62e-43c6-b3ed-387a36ef946c','detroit',1,'DET-B',2,'2025-01-10T00:00:00.000Z',NULL,NULL),
+ (12,'dfeb3951-ee73-4f25-93fe-a28beee8152c','detroit',1,'DET-B',2,'2025-01-10T00:00:00.000Z',NULL,NULL)`);
+})();
+JS
+restored() { [ "$(psql -c "SELECT completion_seq,receipts_through>'$covered', (SELECT count(*) FROM business_receipts WHERE source_seq=18) FROM business_cursor")" = '18|t|1' ]; }
+wait_for restored
+psql <<'SQL'
+INSERT INTO correlation_events(event_id,status,site,root_asset,root_signal,root_value,affected_assets,summary,started_ms)
+SELECT 'anchor-'||ms,'open','Detroit','compressor-001','pressure',5,'press-op40','Anchor check',ms
+FROM unnest(ARRAY[1736467200000,1736467199999]) ms;
+SQL
+before_tie() { [ "$(psql -c "SELECT count(*) FROM ops_service WHERE occurred_at='2025-01-09 23:59:59.999+00' AND run_id='c59f9f2b-c3c0-4275-961b-64a7cd3a8681'")" = 1 ]; }
+wait_for before_tie
+[ "$(psql -c "SELECT count(*) FROM ops_service WHERE occurred_at>='2025-01-10 00:00:00+00'")" = 0 ]
 echo 'Business restart, replay, stock, gaps, service, audits, containment and permissions passed.'

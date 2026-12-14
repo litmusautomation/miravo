@@ -1,4 +1,5 @@
-import type { Database } from "bun:sqlite";
+import { Database } from "bun:sqlite";
+import { rename, rm } from "node:fs/promises";
 
 interface Request {
   sequence: number;
@@ -128,6 +129,26 @@ export function receipt(row: Completion, quantity: number) {
   return { station, previous: route[index - 1] ?? null, history: JSON.stringify(measured) };
 }
 
+interface Poll {
+  pending?: ReturnType<typeof releaseFor> | undefined;
+  shortage?: string | undefined;
+}
+
+export async function publish(release: string, poll: () => Promise<Poll>) {
+  using lock = new Database(`${release}.lock`);
+  lock.exec("PRAGMA busy_timeout = 0; BEGIN IMMEDIATE");
+  try {
+    const { pending, shortage } = await poll();
+    if (pending) {
+      await Bun.write(`${release}.next`, JSON.stringify(pending));
+      await rename(`${release}.next`, release);
+    } else await rm(release, { force: true });
+    return shortage;
+  } finally {
+    lock.exec("ROLLBACK");
+  }
+}
+
 export function snapshot(db: Database, request: number, completion: number) {
   return db.transaction(() => {
     const requests = db
@@ -173,6 +194,13 @@ export function snapshot(db: Database, request: number, completion: number) {
       }
       previous = row.sequence;
     }
-    return { requests: requests.slice(0, 32), completions, caughtUp: requests.length < 33 };
+    const caughtUp = requests.length < 33;
+    return {
+      requests: requests.slice(0, 32),
+      completions,
+      cutover: first?.requestedAt,
+      caughtUp,
+      drained: caughtUp && requests.length > 0 && completions.length < 128,
+    };
   })();
 }

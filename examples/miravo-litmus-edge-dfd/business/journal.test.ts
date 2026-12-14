@@ -1,6 +1,9 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { receipt, releaseFor, snapshot } from "./journal.ts";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { publish, receipt, releaseFor, snapshot } from "./journal.ts";
 
 const runId = "33f7a750-0316-41f4-8bdc-6c0f8720e1bb";
 const request = {
@@ -81,7 +84,12 @@ test("journal replay bounds both streams and waits for order context before cons
   const initial = snapshot(db, 0, 0);
   expect(initial.requests.at(-1)?.sequence).toBe(32);
   expect(initial.completions).toHaveLength(0);
-  expect(snapshot(db, 32, 0).completions.at(-1)?.sequence).toBe(128);
+  expect(initial.drained).toBe(false);
+  const backlog = snapshot(db, 32, 0);
+  expect(backlog.completions.at(-1)?.sequence).toBe(128);
+  expect(backlog.drained).toBe(false);
+  expect(snapshot(db, 33, 128).drained).toBe(true);
+  expect(snapshot(db, 33, 129).drained).toBe(true);
   expect(snapshot(db, 33, 128).completions.map((row) => row.sequence)).toEqual([129]);
   expect(() => snapshot(db, 34, 129)).toThrow("Missing order cursor");
   db.exec("DELETE FROM completions WHERE sequence=1");
@@ -95,4 +103,23 @@ test("journal replay bounds both streams and waits for order context before cons
   expect(snapshot(db, 33, 127).completions.at(-1)?.sequence).toBe(129);
   db.exec("DELETE FROM order_requests WHERE sequence=32");
   expect(() => snapshot(db, 31, 127)).toThrow("Missing order sequence 32");
+});
+
+test("an overlapping poll cannot supersede a publisher between reservation and rename", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "detroit-publish-"));
+  const path = join(dir, "release.json");
+  try {
+    const pending = releaseFor(request);
+    await publish(path, async () => {
+      await expect(publish(path, async () => ({ pending }))).rejects.toThrow("locked");
+      expect(await Bun.file(path).exists()).toBe(false);
+      return {};
+    });
+    await publish(path, async () => ({ pending }));
+    expect(await Bun.file(path).json()).toEqual(pending);
+    await publish(path, async () => ({}));
+    expect(await Bun.file(path).exists()).toBe(false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
