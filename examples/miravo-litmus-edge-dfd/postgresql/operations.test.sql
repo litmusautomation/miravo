@@ -147,6 +147,10 @@ BEGIN
 END $$;
 RESET ROLE;
 
+CREATE TEMP TABLE prior_incident AS
+SELECT * FROM ops_incidents('one', '2024-01-01 00:00:00+00', '2024-01-01 00:00:37+00')
+WHERE event_id = 'air';
+
 INSERT INTO downtime_events
     (site, area, line, station, category, reason, event_id, status, started_ms, ended_ms)
 VALUES ('Detroit', 'Production', 'Line-1', 'press', 'down_unplanned', 'air', 'repeat',
@@ -169,6 +173,17 @@ DECLARE
     a timestamptz := t + interval '51 seconds';
     b timestamptz := t + interval '60 seconds';
 BEGIN
+    IF NOT EXISTS (SELECT FROM ops_incidents('one', t, t + interval '37 seconds')
+                   WHERE event_id = 'air' AND status = 'closed' AND duration_s = 30
+                     AND root_value = 4.2 AND estimated_lost_parts = 1
+                     AND uncertainty = 'correlation only') THEN
+        RAISE EXCEPTION 'A future conflicting close suppressed a confirmed recovery';
+    END IF;
+    IF NOT EXISTS (SELECT FROM ops_incidents('one', t, t + interval '37.000001 seconds')
+                   WHERE event_id = 'air' AND status = 'unknown' AND duration_s IS NULL
+                     AND estimated_lost_parts IS NULL) THEN
+        RAISE EXCEPTION 'A visible conflicting close must invalidate duration';
+    END IF;
     FOREACH cutoff IN ARRAY ARRAY[t + interval '30 seconds', t + interval '35 seconds'] LOOP
         IF NOT EXISTS (SELECT FROM ops_downtime('one', t + interval '10 seconds', cutoff)
                        WHERE event_id = 'repeat' AND status = 'open' AND station = 'press'
@@ -275,6 +290,58 @@ BEGIN
                       AND summary = 'suspected' AND duration_s IS NULL
                       AND uncertainty = 'correlation only; unconfirmed duration') THEN
         RAISE EXCEPTION 'Interrupted incident must retain observed recovery but not infer loss';
+    END IF;
+END $$;
+RESET ROLE;
+DO $$
+BEGIN
+    IF EXISTS (TABLE prior_incident EXCEPT SELECT * FROM ops_incidents(
+        'one', '2024-01-01 00:00:00+00', '2024-01-01 00:00:37+00')) THEN
+        RAISE EXCEPTION 'Future close altered a historical incident';
+    END IF;
+END $$;
+
+INSERT INTO correlation_events
+    (site, root_asset, root_signal, event_id, status, started_ms, ended_ms,
+     root_value, affected_assets, summary, lost_parts)
+SELECT 'Detroit', asset, signal, event, state, 1704067200000, 1704067200000 + finish,
+       5.8, 'press', 'pressure', 2
+FROM (VALUES
+    ('asset', 'open', 'pump', 'pressure', NULL),
+    ('signal', 'open', 'compressor', 'flow', NULL),
+    ('opens', 'open', 'compressor', 'pressure', NULL),
+    ('opens', 'open', 'pump', 'pressure', NULL),
+    ('closes', 'open', 'compressor', 'pressure', NULL),
+    ('closes', 'closed', 'compressor', 'flow', 4000),
+    ('replay', 'open', 'compressor', 'pressure', NULL),
+    ('replay', 'open', 'compressor', 'pressure', NULL),
+    ('replay', 'closed', 'compressor', 'pressure', 4000),
+    ('replay', 'closed', 'pump', 'flow', 7000)
+) t(event, state, asset, signal, finish);
+INSERT INTO correlation_events
+    (site, root_asset, root_signal, event_id, status, started_ms, ended_ms,
+     root_value, affected_assets, summary, lost_parts)
+SELECT 'Detroit', 'compressor', 'pressure', event, 'closed', 1704067200000, 1704067204000,
+       5.8, 'press', 'pressure', 2
+FROM unnest(ARRAY['asset','signal','opens','closes','replay']) AS event;
+SET LOCAL ROLE acme_reader;
+DO $$
+DECLARE
+    a timestamptz := '2024-01-01 00:00:00+00';
+    b timestamptz := a + interval '5 seconds';
+BEGIN
+    IF (SELECT count(*) FROM ops_incidents('one', a, b)
+        WHERE event_id IN ('asset','signal','opens','closes') AND status = 'unknown'
+          AND duration_s IS NULL AND estimated_lost_parts IS NULL
+          AND uncertainty <> 'correlation only') <> 4
+       OR EXISTS (SELECT FROM correlations WHERE event_id IN ('asset','signal','opens','closes')
+                  AND (duration_s IS NOT NULL OR lost_parts IS NOT NULL)) THEN
+        RAISE EXCEPTION 'Mismatched roots confirmed an incident';
+    END IF;
+    IF (SELECT count(*) FROM ops_incidents('one', a, b) WHERE event_id = 'replay'
+        AND status = 'closed' AND duration_s = 4 AND estimated_lost_parts = 2
+        AND uncertainty = 'correlation only') <> 1 THEN
+        RAISE EXCEPTION 'Identical replays or a future root change invalidated a confirmed incident';
     END IF;
 END $$;
 ROLLBACK;

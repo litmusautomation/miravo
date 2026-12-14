@@ -29,9 +29,30 @@ try {
       (-6, 'queued', 'open', 5.8, 'private', 1000, NULL, NULL),
       (-7, 'conflict', 'open', 5.5, 'private', 0, NULL, NULL),
       (-8, 'conflict', 'closed', 5.5, 'private', 0, 4000, 4),
-      (-9, 'conflict', 'closed', 5.5, 'private', 0, 7000, 7)
+      (-11, 'mismatch', 'closed', 5.4, 'private', 0, 3000, 3)
     ) AS transitions(id, event, state, pressure, note, onset, finish, duration)`;
+  await tx`INSERT INTO correlation_events
+    (id, event_id, status, site, root_asset, root_signal, root_value, affected_assets, summary, started_ms)
+    VALUES (-12, 'mismatch', 'open', 'Detroit', 'pump-coolant', 'header_pressure', 5.4, 'private', 'private', 1767225600000)`;
+  const cutoff = [run, start, "2026-01-01T00:00:05Z", "--edge"];
   await tx`SET LOCAL ROLE acme_reader`;
+  const before = (await exportBundle(tx, cutoff)).edge?.correlations.rows;
+  assert.deepEqual(before, [
+    {
+      started_at: start,
+      ended_at: "2026-01-01T00:00:04.000Z",
+      root_asset: "compressor-001",
+      root_signal: "header_pressure",
+      root_value: 5.5,
+      uncertainty: "correlation only",
+    },
+  ]);
+  await tx`RESET ROLE`;
+  await tx`INSERT INTO correlation_events
+    (id, event_id, status, site, root_asset, root_signal, root_value, affected_assets, summary, started_ms, ended_ms, duration_s)
+    VALUES (-9, 'conflict', 'closed', 'Detroit', 'compressor-001', 'header_pressure', 5.5, 'private', 'private', 1767225600000, 1767225607000, 7)`;
+  await tx`SET LOCAL ROLE acme_reader`;
+  assert.deepEqual((await exportBundle(tx, cutoff)).edge?.correlations.rows, before);
   assert.deepEqual((await exportBundle(tx, args)).edge?.correlations.rows, []);
   await tx`RESET ROLE`;
   await tx`INSERT INTO correlation_events
@@ -49,11 +70,7 @@ try {
       uncertainty: "correlation only",
     },
   ]);
-  assert.deepEqual(
-    (await exportBundle(tx, [run, start, "2026-01-01T00:00:05Z", "--edge"])).edge?.correlations
-      .rows,
-    [],
-  );
+  assert.deepEqual((await exportBundle(tx, cutoff)).edge?.correlations.rows, before);
 } finally {
   await tx`ROLLBACK`;
   tx.release();
