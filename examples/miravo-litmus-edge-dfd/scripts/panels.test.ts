@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { cp, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -9,7 +10,12 @@ interface Check {
   to: string;
   bindings: Record<string, string | null>;
   queries: { refId: string; datasource: { uid: string }; rawSql: string; format: string }[];
-  artifacts: { file: string; uid: string; sha256: string; panels: { refs: string[] }[] }[];
+  artifacts: {
+    file: string;
+    uid: string;
+    sha256: string;
+    panels: { title: string; refs: string[] }[];
+  }[];
   variables: { resolvedRun: { rawSql: string } };
 }
 
@@ -18,6 +24,8 @@ interface Dashboard {
   tags: string[];
   links: { type: string; tags: string[]; includeVars: boolean; keepTime: boolean }[];
   panels: {
+    title?: string;
+    options?: { reduceOptions?: { fields: string } };
     links?: { url: string }[];
     targets?: { datasource: { uid: string }; rawSql: string }[];
     fieldConfig?: {
@@ -61,6 +69,15 @@ function panelLinks(panel: Dashboard["panels"][number]) {
     }
   }
   return urls;
+}
+
+function panelSql(check: Check, uid: string, title: string) {
+  const ref = check.artifacts
+    .find((artifact) => artifact.uid === uid)
+    ?.panels.find((panel) => panel.title === title)?.refs[0];
+  const query = check.queries.find(({ refId }) => refId === ref);
+  if (!query) throw new Error(`Missing ${uid} / ${title} query.`);
+  return query.rawSql;
 }
 
 const uids = new Set([
@@ -164,6 +181,89 @@ test("check exposes executable Grafana requests for both resolved and latest-run
   expect(latest.queries[0]?.rawSql).toContain(
     latest.variables.resolvedRun.rawSql.slice("SELECT ".length, -" AS __value".length),
   );
+});
+
+test("floor and incident drill-downs recognize affected IDs with or without Edge descriptions", () => {
+  const check = result(runCheckedIn("--check"));
+  const cases = [
+    ["press-op40, robot-transfer", ["press-op40", "robot-transfer"]],
+    [
+      " press-op40 (air_pressure_loss); robot-transfer (gripper_misgrip)",
+      ["press-op40", "robot-transfer"],
+    ],
+    ["press-op40 (air loss, valve closed), robot-transfer", ["press-op40", "robot-transfer"]],
+    ["press-op400 (air_pressure_loss)", ["press-op400"]],
+  ] as const;
+  for (const uid of ["acme-overview", "acme-incidents"]) {
+    const sql = check.queries.find(
+      ({ refId, rawSql }) =>
+        refId.startsWith(`${uid}-`) && rawSql.includes("public.ops_incidents("),
+    )?.rawSql;
+    if (!sql) throw new Error(`${uid} is missing its incident query.`);
+    const pattern = /regexp_matches\(i\.affected_assets, '([^']+)', 'g'\)/.exec(sql)?.[1];
+    if (!pattern) throw new Error(`${uid} must normalize both descriptions and bare station IDs.`);
+    for (const [source, expected] of cases) {
+      expect(Array.from(source.matchAll(new RegExp(pattern, "g")), (match) => match[1])).toEqual([
+        ...expected,
+      ]);
+    }
+    expect(sql).toMatch(/s\.asset\s*=\s*ANY\(i\.affected_ids\)/);
+    if (uid === "acme-incidents") expect(sql).toMatch(/a\.asset\s*=\s*ANY\(i\.affected_ids\)/);
+  }
+});
+
+test("floor and energy Stat selectors retain text coverage alongside numeric readings", async () => {
+  for (const [file, reading] of [
+    ["01-plant-overview.json", "Age (s)"],
+    ["04-energy-utilities.json", "Measured energy"],
+  ] as const) {
+    const dashboard: Dashboard = await Bun.file(join(checkedIn, file)).json();
+    const stat = dashboard.panels.find((panel) =>
+      panel.targets?.some(({ rawSql }) => rawSql.includes('AS "Coverage"')),
+    );
+    const pattern = stat?.options?.reduceOptions?.fields.match(/^\/(.*)\/$/)?.[1];
+    if (pattern === undefined) throw new Error(`${file} defaults to numeric-only reductions.`);
+    const included = new RegExp(pattern);
+    expect([reading, "Coverage"].filter((field) => included.test(field))).toEqual([
+      reading,
+      "Coverage",
+    ]);
+  }
+});
+
+test("an exact serial clicked from the packing station still shows its inspection attempts", () => {
+  const check = result(runCheckedIn("--check"));
+  using db = new Database(":memory:");
+  for (const title of [
+    "Diameter drift against recipe tolerance",
+    "Inspection attempts and tool wear",
+  ]) {
+    const sql = panelSql(check, "acme-quality", title);
+    const where = /(WHERE p\.station = 'conveyor-inspect'[\s\S]+?)\s+AND p\.occurred_at >=/.exec(
+      sql,
+    )?.[1];
+    if (!where) throw new Error(`Cannot find the inspection selection in ${title}.`);
+    const results = db.query(`WITH s(asset, serial) AS (VALUES (?1, ?2)),
+      p(station, serial_id) AS (VALUES ('conveyor-inspect', 'run:1'), ('conveyor-inspect', 'run:2'), ('robot-pack', 'run:2'))
+      SELECT p.serial_id FROM s CROSS JOIN p ${where} ORDER BY p.serial_id`);
+    expect(results.values("robot-pack", "run:2")).toEqual([["run:2"]]);
+    expect(results.values("robot-pack", "")).toEqual([]);
+    expect(results.values("cnc-op10", "")).toEqual([["run:1"], ["run:2"]]);
+  }
+});
+
+test("the run register does not reveal restarts at or after the replay cutoff", () => {
+  const sql = panelSql(result(runCheckedIn("--check")), "acme-overview", "Runs in range");
+  const expression = /SELECT r\.started_at AS "Run started",\s*([^,]+) AS "Run ended"/.exec(
+    sql,
+  )?.[1];
+  if (!expression) throw new Error("Cannot find the run-end projection.");
+  using db = new Database(":memory:");
+  const results = db.query(`WITH r(ended_at) AS (VALUES (12)), i(to_at) AS (VALUES (?1))
+    SELECT ${expression} FROM r CROSS JOIN i`);
+  expect(results.values(11)).toEqual([[null]]);
+  expect(results.values(12)).toEqual([[null]]);
+  expect(results.values(13)).toEqual([[12]]);
 });
 
 test("generation from a fresh checkout repairs missing or drifted outputs deterministically", async () => {

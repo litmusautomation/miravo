@@ -22,6 +22,8 @@ interface PanelSpec {
   readonly height?: number;
   readonly nullText?: string;
   readonly points?: boolean;
+  readonly statFields?: string;
+  readonly readout?: boolean;
 }
 
 type PanelType = "table" | "timeseries" | "stat" | "state-timeline" | "barchart";
@@ -41,8 +43,12 @@ export function field(name: string, properties: Record<string, unknown>): Field 
   };
 }
 
-export function status(name: string) {
-  return field(name, { mappings: mapping, "custom.cellOptions": { type: "color-text" } });
+export function status(name: string, width?: number) {
+  return field(name, {
+    mappings: mapping,
+    "custom.cellOptions": { type: "color-text" },
+    ...(width === undefined ? {} : { "custom.width": width }),
+  });
 }
 
 export function tone(shade: string) {
@@ -77,13 +83,14 @@ export function panel(type: PanelType, spec: PanelSpec) {
     switch (type) {
       case "stat":
         return {
-          reduceOptions: { calcs: ["last"], fields: "", values: false },
+          reduceOptions: { calcs: ["last"], fields: spec.statFields ?? "", values: false },
           orientation: "auto",
           colorMode: "value",
           graphMode: "none",
           textMode: "value_and_name",
           justifyMode: "auto",
           wideLayout: false,
+          ...(spec.readout ? { text: { titleSize: 14, valueSize: 22 } } : {}),
         };
       case "table":
         return { showHeader: true, cellHeight: "sm", enablePagination: true };
@@ -153,7 +160,7 @@ export function panel(type: PanelType, spec: PanelSpec) {
 export function dashboard(page: Page, lead: string, panels: ReturnType<typeof panel>[]) {
   const [file, uid, title, section] = pages[page];
   let x = 0;
-  const headerHeight = 5;
+  const headerHeight = 3;
   let y = headerHeight;
   let rowHeight = 0;
   const positioned = panels.map(({ width, height, panel: item }, index) => {
@@ -205,7 +212,7 @@ export function dashboard(page: Page, lead: string, panels: ReturnType<typeof pa
           gridPos: { x: 0, y: 0, w: 24, h: headerHeight },
           options: {
             mode: "markdown",
-            content: `#### AcmePrecision Detroit / ${section}\n\n${lead}\n\n**Simulation · Line 01** · UTC timestamps · Detroit civil shifts`,
+            content: `#### AcmePrecision Detroit / ${section}\n\n**Simulation · Line 01** · UTC timestamps · Detroit shifts`,
           },
         },
         ...positioned,

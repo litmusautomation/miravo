@@ -1,19 +1,16 @@
 import { cellValue, color, units, viewLink } from "./model.ts";
 import { dashboard, field, panel, status, tone } from "./panels.ts";
-import { routes, scoped, sensors, stops, trend } from "./sql.ts";
+import { incidentWindow, routes, scoped, sensors, stops, trend } from "./sql.ts";
 
-const incidentEvidence =
-  scoped(`SELECT i.started_at AS "First observation", i.status AS "At range end",
+const incidentEvidence = scoped(`${incidentWindow}
+SELECT i.started_at AS "First observation", i.status AS "At range end",
        e.tag AS "Candidate source", i.ended_at AS "Closure observed", i.root_signal AS "Observed signal",
        CASE WHEN i.root_signal = 'header_pressure' THEN i.root_value END AS "Header pressure",
        string_agg(a.tag, ', ' ORDER BY a.position) AS "Affected equipment",
        i.summary AS "Edge report", i.uncertainty AS "Evidence limit", i.event_id AS "Incident ID", i.root_asset AS "Asset ID"
-FROM selected s CROSS JOIN LATERAL public.ops_incidents(s.run_id, s.lo, s.hi) i
+FROM incidents i
 LEFT JOIN equipment e ON e.asset = i.root_asset
-LEFT JOIN equipment a ON a.asset = ANY(regexp_split_to_array(i.affected_assets, '\\s*,\\s*'))
-WHERE (s.asset IN ('*', i.root_asset) OR s.asset = ANY(regexp_split_to_array(i.affected_assets, '\\s*,\\s*')))
-  AND EXISTS (SELECT FROM windows w WHERE i.started_at < w.ends_at
-              AND (i.started_at >= w.starts_at OR coalesce(i.ended_at, s.hi) > w.starts_at))
+LEFT JOIN equipment a ON a.asset = ANY(i.affected_ids)
 GROUP BY i.started_at, i.ended_at, e.tag, i.status, i.root_signal, i.root_value, i.summary, i.uncertainty, i.event_id, i.root_asset
 ORDER BY i.started_at DESC, i.event_id LIMIT 180`);
 

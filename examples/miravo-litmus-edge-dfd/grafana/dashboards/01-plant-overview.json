@@ -201,23 +201,23 @@
         "x": 0,
         "y": 0,
         "w": 24,
-        "h": 5
+        "h": 3
       },
       "options": {
         "mode": "markdown",
-        "content": "#### AcmePrecision Detroit / Floor\n\nCheck good output, then separate physical constraints from missing observations.\n\n**Simulation · Line 01** · UTC timestamps · Detroit civil shifts"
+        "content": "#### AcmePrecision Detroit / Floor\n\n**Simulation · Line 01** · UTC timestamps · Detroit shifts"
       }
     },
     {
       "id": 2,
       "gridPos": {
         "x": 0,
-        "y": 5,
-        "w": 24,
-        "h": 5
+        "y": 3,
+        "w": 14,
+        "h": 4
       },
-      "title": "Line 01 / period readout",
-      "description": "Line totals for the selected run, range and shift. Good packs are verified terminal dispositions; plan is the accepted-order target. OEE is availability × performance × quality. Evidence age is the age of the newest line observation at the selected end; this does not certify individual devices.",
+      "title": "Line 01 / period output",
+      "description": "Line totals for the selected run, range and shift. Good packs are verified terminal dispositions; plan is the accepted-order target. Overall equipment effectiveness (OEE) is availability × performance × quality. A dash means unknown.",
       "type": "stat",
       "datasource": {
         "type": "grafana-postgresql-datasource",
@@ -231,10 +231,6 @@
         {
           "title": "Quality",
           "url": "/d/acme-quality/quality-genealogy?from=${__from}&to=${__to}&var-run=${run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}"
-        },
-        {
-          "title": "Edge operations",
-          "url": "/d/acme-edge/edge-operations?from=${__from}&to=${__to}&var-run=${run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}"
         }
       ],
       "maxDataPoints": 241,
@@ -249,7 +245,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "WITH input AS (\n  SELECT ${run:sqlstring} AS pick, ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE (i.pick = '@latest' AND i.resolved = coalesce((SELECT run_id FROM public.ops_runs WHERE started_at < least(i.to_at, now())\n    AND (i.pick = '@latest' OR run_id = i.pick) ORDER BY started_at DESC LIMIT 1), '@none')\n      OR i.pick = i.resolved)\n    AND greatest(i.from_at, r.started_at) < least(i.to_at, r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\nSELECT p.good AS \"Good packs\", p.target_parts AS \"Plan\", p.oee AS \"OEE\",\n       extract(epoch FROM s.hi - p.last_seen)::double precision AS \"Evidence age\",\n       CASE WHEN s.run_id IS NULL THEN 'No run in range' ELSE p.state END AS \"Coverage\"\nFROM input i LEFT JOIN selected s ON true\nLEFT JOIN LATERAL public.ops_period(s.run_id, s.lo, s.hi, s.shift) p ON true"
+          "rawSql": "WITH input AS (\n  SELECT ${run:sqlstring} AS pick, ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE (i.pick = '@latest' AND i.resolved = coalesce((SELECT run_id FROM public.ops_runs WHERE started_at < least(i.to_at, now())\n    AND (i.pick = '@latest' OR run_id = i.pick) ORDER BY started_at DESC LIMIT 1), '@none')\n      OR i.pick = i.resolved)\n    AND greatest(i.from_at, r.started_at) < least(i.to_at, r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\nSELECT p.good AS \"Good packs\", p.target_parts AS \"Plan\", p.oee AS \"OEE\"\nFROM selected s CROSS JOIN LATERAL public.ops_period(s.run_id, s.lo, s.hi, s.shift) p"
         }
       ],
       "options": {
@@ -263,11 +259,15 @@
         "graphMode": "none",
         "textMode": "value_and_name",
         "justifyMode": "auto",
-        "wideLayout": false
+        "wideLayout": false,
+        "text": {
+          "titleSize": 14,
+          "valueSize": 22
+        }
       },
       "fieldConfig": {
         "defaults": {
-          "noValue": "Unknown",
+          "noValue": "—",
           "color": {
             "mode": "thresholds"
           },
@@ -344,16 +344,90 @@
                 "value": 1
               }
             ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 3,
+      "gridPos": {
+        "x": 14,
+        "y": 3,
+        "w": 10,
+        "h": 4
+      },
+      "title": "Evidence at range end",
+      "description": "Age in seconds of the newest line observation at the selected end. One recent observation does not establish coverage for every device. See Edge operations for route-level evidence.",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "plant-events"
+      },
+      "links": [
+        {
+          "title": "Edge operations",
+          "url": "/d/acme-edge/edge-operations?from=${__from}&to=${__to}&var-run=${run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}"
+        }
+      ],
+      "maxDataPoints": 241,
+      "interval": "1s",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "plant-events"
           },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH input AS (\n  SELECT ${run:sqlstring} AS pick, ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE (i.pick = '@latest' AND i.resolved = coalesce((SELECT run_id FROM public.ops_runs WHERE started_at < least(i.to_at, now())\n    AND (i.pick = '@latest' OR run_id = i.pick) ORDER BY started_at DESC LIMIT 1), '@none')\n      OR i.pick = i.resolved)\n    AND greatest(i.from_at, r.started_at) < least(i.to_at, r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\nSELECT extract(epoch FROM s.hi - p.last_seen)::double precision AS \"Age (s)\",\n       CASE WHEN s.run_id IS NULL THEN 'No run in range' ELSE p.state END AS \"Coverage\"\nFROM input i LEFT JOIN selected s ON true\nLEFT JOIN LATERAL public.ops_period(s.run_id, s.lo, s.hi, s.shift) p ON true"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": ["last"],
+          "fields": "/^(Age \\(s\\)|Coverage)$/",
+          "values": false
+        },
+        "orientation": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "auto",
+        "wideLayout": false,
+        "text": {
+          "titleSize": 14,
+          "valueSize": 22
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "—",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#3fbcf0",
+                "value": null
+              }
+            ]
+          },
+          "custom": {}
+        },
+        "overrides": [
           {
             "matcher": {
               "id": "byName",
-              "options": "Evidence age"
+              "options": "Age (s)"
             },
             "properties": [
               {
-                "id": "unit",
-                "value": "dtdurations"
+                "id": "decimals",
+                "value": 0
               }
             ]
           },
@@ -414,135 +488,140 @@
                         "color": "#9a9fa3",
                         "index": 8
                       },
+                      "No run in range": {
+                        "text": "No run in range",
+                        "color": "#9a9fa3",
+                        "index": 9
+                      },
                       "unknown": {
                         "text": "Unknown",
                         "color": "#9a9fa3",
-                        "index": 9
+                        "index": 10
                       },
                       "down_unplanned": {
                         "text": "Unplanned stop",
                         "color": "#fa676e",
-                        "index": 10
+                        "index": 11
                       },
                       "down_planned": {
                         "text": "Planned stop",
                         "color": "#3fbcf0",
-                        "index": 11
+                        "index": 12
                       },
                       "starved": {
                         "text": "Starved",
                         "color": "#f0a646",
-                        "index": 12
+                        "index": 13
                       },
                       "blocked": {
                         "text": "Blocked",
                         "color": "#f0a646",
-                        "index": 13
+                        "index": 14
                       },
                       "idle": {
                         "text": "Idle",
                         "color": "#9a9fa3",
-                        "index": 14
+                        "index": 15
                       },
                       "open": {
                         "text": "Open",
                         "color": "#f0a646",
-                        "index": 15
+                        "index": 16
                       },
                       "closed": {
                         "text": "Closed",
                         "color": "#49a46e",
-                        "index": 16
+                        "index": 17
                       },
                       "proposed": {
                         "text": "Proposed",
                         "color": "#f0a646",
-                        "index": 17
+                        "index": 18
                       },
                       "complete": {
                         "text": "Complete",
                         "color": "#49a46e",
-                        "index": 18
+                        "index": 19
                       },
                       "observed": {
                         "text": "Observed",
                         "color": "#49a46e",
-                        "index": 19
+                        "index": 20
                       },
                       "receipt_seen": {
                         "text": "Recent receipt",
                         "color": "#49a46e",
-                        "index": 20
+                        "index": 21
                       },
                       "estimated_power": {
                         "text": "Current-based estimate",
                         "color": "#f0a646",
-                        "index": 21
+                        "index": 22
                       },
                       "awaiting order": {
                         "text": "Awaiting order",
                         "color": "#f0a646",
-                        "index": 22
+                        "index": 23
                       },
                       "planned break": {
                         "text": "Planned break",
                         "color": "#3fbcf0",
-                        "index": 23
+                        "index": 24
                       },
                       "above ideal rate": {
                         "text": "Above ideal rate",
                         "color": "#f0a646",
-                        "index": 24
+                        "index": 25
                       },
                       "incomplete": {
                         "text": "Incomplete",
                         "color": "#f0a646",
-                        "index": 25
+                        "index": 26
                       },
                       "interrupted": {
                         "text": "Interrupted",
                         "color": "#f0a646",
-                        "index": 26
+                        "index": 27
                       },
                       "gap": {
                         "text": "Evidence gap",
                         "color": "#f0a646",
-                        "index": 27
+                        "index": 28
                       },
                       "unresolved": {
                         "text": "Unresolved",
                         "color": "#f0a646",
-                        "index": 28
+                        "index": 29
                       },
                       "good": {
                         "text": "Good",
                         "color": "#49a46e",
-                        "index": 29
+                        "index": 30
                       },
                       "shipped": {
                         "text": "Shipped",
                         "color": "#49a46e",
-                        "index": 30
+                        "index": 31
                       },
                       "scrap": {
                         "text": "Scrap",
                         "color": "#fa676e",
-                        "index": 31
+                        "index": 32
                       },
                       "recheck": {
                         "text": "Recheck",
                         "color": "#f0a646",
-                        "index": 32
+                        "index": 33
                       },
                       "reject": {
                         "text": "Reject",
                         "color": "#fa676e",
-                        "index": 33
+                        "index": 34
                       },
                       "accept": {
                         "text": "Accept",
                         "color": "#49a46e",
-                        "index": 34
+                        "index": 35
                       }
                     }
                   }
@@ -560,11 +639,11 @@
       }
     },
     {
-      "id": 3,
+      "id": 4,
       "gridPos": {
         "x": 0,
-        "y": 10,
-        "w": 14,
+        "y": 7,
+        "w": 16,
         "h": 9
       },
       "title": "Line 01 / station evidence",
@@ -596,7 +675,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "WITH input AS (\n  SELECT ${run:sqlstring} AS pick, ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE (i.pick = '@latest' AND i.resolved = coalesce((SELECT run_id FROM public.ops_runs WHERE started_at < least(i.to_at, now())\n    AND (i.pick = '@latest' OR run_id = i.pick) ORDER BY started_at DESC LIMIT 1), '@none')\n      OR i.pick = i.resolved)\n    AND greatest(i.from_at, r.started_at) < least(i.to_at, r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\n, routes AS MATERIALIZED (\n  SELECT r.*, e.name, e.position FROM selected s\n  CROSS JOIN LATERAL public.ops_routes(s.run_id, s.lo, s.hi, s.shift) r\n  JOIN equipment e ON e.asset = r.asset\n  WHERE s.asset = '*' OR r.asset = s.asset\n), stops AS MATERIALIZED (\n  SELECT d.*, e.tag, e.name, greatest(d.clipped_start, w.starts_at) AS span_start,\n         CASE WHEN d.clipped_end IS NOT NULL THEN least(d.clipped_end, w.ends_at) END AS span_end,\n         w.ends_at AS window_end\n  FROM selected s CROSS JOIN LATERAL public.ops_downtime(s.run_id, s.lo, s.hi) d\n  LEFT JOIN equipment e ON e.asset = d.station\n  JOIN windows w ON d.clipped_start < w.ends_at AND (d.clipped_end IS NULL OR d.clipped_end > w.starts_at)\n  WHERE (s.asset = '*' OR d.station = s.asset)\n)\nSELECT r.display_tag AS \"Station\",\n  CASE WHEN coalesce(r.quality, 'unknown') NOT IN ('fresh', 'recent') THEN 'unknown'\n       WHEN d.category IS NOT NULL THEN d.category WHEN seen.at IS NOT NULL THEN 'receipt_seen'\n       ELSE 'unknown' END AS \"Station evidence\",\n  r.age_s AS \"Age\", r.quality AS \"Delivery\", seen.at AS \"Recent receipt\",\n  r.name AS \"Equipment\", r.asset AS \"Asset ID\"\nFROM routes r CROSS JOIN selected s\nLEFT JOIN LATERAL (\n  SELECT st.category FROM stops st\n  WHERE st.station = r.asset AND st.status = 'open' AND st.window_end = s.hi\n  ORDER BY (st.category = 'down_unplanned') DESC, st.started_at DESC LIMIT 1\n) d ON true\nLEFT JOIN LATERAL (\n  SELECT max(p.occurred_at) AS at FROM public.ops_parts p JOIN windows w ON w.ends_at = s.hi\n  WHERE p.run_id = s.run_id AND p.station = r.asset\n    AND p.occurred_at >= greatest(w.starts_at, s.hi - interval '2 minutes') AND p.occurred_at < s.hi\n) seen ON true\nWHERE r.position <= 6 ORDER BY r.position"
+          "rawSql": "WITH input AS (\n  SELECT ${run:sqlstring} AS pick, ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE (i.pick = '@latest' AND i.resolved = coalesce((SELECT run_id FROM public.ops_runs WHERE started_at < least(i.to_at, now())\n    AND (i.pick = '@latest' OR run_id = i.pick) ORDER BY started_at DESC LIMIT 1), '@none')\n      OR i.pick = i.resolved)\n    AND greatest(i.from_at, r.started_at) < least(i.to_at, r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\n, routes AS MATERIALIZED (\n  SELECT r.*, e.name, e.position FROM selected s\n  CROSS JOIN LATERAL public.ops_routes(s.run_id, s.lo, s.hi, s.shift) r\n  JOIN equipment e ON e.asset = r.asset\n  WHERE s.asset = '*' OR r.asset = s.asset\n), stops AS MATERIALIZED (\n  SELECT d.*, e.tag, e.name, greatest(d.clipped_start, w.starts_at) AS span_start,\n         CASE WHEN d.clipped_end IS NOT NULL THEN least(d.clipped_end, w.ends_at) END AS span_end,\n         w.ends_at AS window_end\n  FROM selected s CROSS JOIN LATERAL public.ops_downtime(s.run_id, s.lo, s.hi) d\n  LEFT JOIN equipment e ON e.asset = d.station\n  JOIN windows w ON d.clipped_start < w.ends_at AND (d.clipped_end IS NULL OR d.clipped_end > w.starts_at)\n  WHERE (s.asset = '*' OR d.station = s.asset)\n)\nSELECT r.display_tag AS \"Station\",\n  CASE WHEN coalesce(r.quality, 'unknown') NOT IN ('fresh', 'recent') THEN 'unknown'\n       WHEN d.category IS NOT NULL THEN d.category WHEN seen.at IS NOT NULL THEN 'receipt_seen'\n       ELSE 'unknown' END AS \"State\",\n  r.quality AS \"Delivery\", r.age_s AS \"Age\", seen.at AS \"Last receipt\",\n  r.name AS \"Equipment\", r.asset AS \"Asset ID\"\nFROM routes r CROSS JOIN selected s\nLEFT JOIN LATERAL (\n  SELECT st.category FROM stops st\n  WHERE st.station = r.asset AND st.status = 'open' AND st.window_end = s.hi\n  ORDER BY (st.category = 'down_unplanned') DESC, st.started_at DESC LIMIT 1\n) d ON true\nLEFT JOIN LATERAL (\n  SELECT max(p.occurred_at) AS at FROM public.ops_parts p JOIN windows w ON w.ends_at = s.hi\n  WHERE p.run_id = s.run_id AND p.station = r.asset\n    AND p.occurred_at >= greatest(w.starts_at, s.hi - interval '2 minutes') AND p.occurred_at < s.hi\n) seen ON true\nWHERE r.position <= 6 ORDER BY r.position"
         }
       ],
       "options": {
@@ -628,7 +707,28 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Station evidence"
+              "options": "Station"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 112
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Edge operations",
+                    "url": "/d/acme-edge/edge-operations?from=${__from}&to=${__to}&var-run=${run:percentencode}&var-shift=${shift:percentencode}&var-asset=${__data.fields[\"Asset ID\"]:percentencode}&var-serial=${serial:percentencode}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "State"
             },
             "properties": [
               {
@@ -682,135 +782,140 @@
                         "color": "#9a9fa3",
                         "index": 8
                       },
+                      "No run in range": {
+                        "text": "No run in range",
+                        "color": "#9a9fa3",
+                        "index": 9
+                      },
                       "unknown": {
                         "text": "Unknown",
                         "color": "#9a9fa3",
-                        "index": 9
+                        "index": 10
                       },
                       "down_unplanned": {
                         "text": "Unplanned stop",
                         "color": "#fa676e",
-                        "index": 10
+                        "index": 11
                       },
                       "down_planned": {
                         "text": "Planned stop",
                         "color": "#3fbcf0",
-                        "index": 11
+                        "index": 12
                       },
                       "starved": {
                         "text": "Starved",
                         "color": "#f0a646",
-                        "index": 12
+                        "index": 13
                       },
                       "blocked": {
                         "text": "Blocked",
                         "color": "#f0a646",
-                        "index": 13
+                        "index": 14
                       },
                       "idle": {
                         "text": "Idle",
                         "color": "#9a9fa3",
-                        "index": 14
+                        "index": 15
                       },
                       "open": {
                         "text": "Open",
                         "color": "#f0a646",
-                        "index": 15
+                        "index": 16
                       },
                       "closed": {
                         "text": "Closed",
                         "color": "#49a46e",
-                        "index": 16
+                        "index": 17
                       },
                       "proposed": {
                         "text": "Proposed",
                         "color": "#f0a646",
-                        "index": 17
+                        "index": 18
                       },
                       "complete": {
                         "text": "Complete",
                         "color": "#49a46e",
-                        "index": 18
+                        "index": 19
                       },
                       "observed": {
                         "text": "Observed",
                         "color": "#49a46e",
-                        "index": 19
+                        "index": 20
                       },
                       "receipt_seen": {
                         "text": "Recent receipt",
                         "color": "#49a46e",
-                        "index": 20
+                        "index": 21
                       },
                       "estimated_power": {
                         "text": "Current-based estimate",
                         "color": "#f0a646",
-                        "index": 21
+                        "index": 22
                       },
                       "awaiting order": {
                         "text": "Awaiting order",
                         "color": "#f0a646",
-                        "index": 22
+                        "index": 23
                       },
                       "planned break": {
                         "text": "Planned break",
                         "color": "#3fbcf0",
-                        "index": 23
+                        "index": 24
                       },
                       "above ideal rate": {
                         "text": "Above ideal rate",
                         "color": "#f0a646",
-                        "index": 24
+                        "index": 25
                       },
                       "incomplete": {
                         "text": "Incomplete",
                         "color": "#f0a646",
-                        "index": 25
+                        "index": 26
                       },
                       "interrupted": {
                         "text": "Interrupted",
                         "color": "#f0a646",
-                        "index": 26
+                        "index": 27
                       },
                       "gap": {
                         "text": "Evidence gap",
                         "color": "#f0a646",
-                        "index": 27
+                        "index": 28
                       },
                       "unresolved": {
                         "text": "Unresolved",
                         "color": "#f0a646",
-                        "index": 28
+                        "index": 29
                       },
                       "good": {
                         "text": "Good",
                         "color": "#49a46e",
-                        "index": 29
+                        "index": 30
                       },
                       "shipped": {
                         "text": "Shipped",
                         "color": "#49a46e",
-                        "index": 30
+                        "index": 31
                       },
                       "scrap": {
                         "text": "Scrap",
                         "color": "#fa676e",
-                        "index": 31
+                        "index": 32
                       },
                       "recheck": {
                         "text": "Recheck",
                         "color": "#f0a646",
-                        "index": 32
+                        "index": 33
                       },
                       "reject": {
                         "text": "Reject",
                         "color": "#fa676e",
-                        "index": 33
+                        "index": 34
                       },
                       "accept": {
                         "text": "Accept",
                         "color": "#49a46e",
-                        "index": 34
+                        "index": 35
                       }
                     }
                   }
@@ -821,6 +926,10 @@
                 "value": {
                   "type": "color-text"
                 }
+              },
+              {
+                "id": "custom.width",
+                "value": 116
               }
             ]
           },
@@ -881,135 +990,140 @@
                         "color": "#9a9fa3",
                         "index": 8
                       },
+                      "No run in range": {
+                        "text": "No run in range",
+                        "color": "#9a9fa3",
+                        "index": 9
+                      },
                       "unknown": {
                         "text": "Unknown",
                         "color": "#9a9fa3",
-                        "index": 9
+                        "index": 10
                       },
                       "down_unplanned": {
                         "text": "Unplanned stop",
                         "color": "#fa676e",
-                        "index": 10
+                        "index": 11
                       },
                       "down_planned": {
                         "text": "Planned stop",
                         "color": "#3fbcf0",
-                        "index": 11
+                        "index": 12
                       },
                       "starved": {
                         "text": "Starved",
                         "color": "#f0a646",
-                        "index": 12
+                        "index": 13
                       },
                       "blocked": {
                         "text": "Blocked",
                         "color": "#f0a646",
-                        "index": 13
+                        "index": 14
                       },
                       "idle": {
                         "text": "Idle",
                         "color": "#9a9fa3",
-                        "index": 14
+                        "index": 15
                       },
                       "open": {
                         "text": "Open",
                         "color": "#f0a646",
-                        "index": 15
+                        "index": 16
                       },
                       "closed": {
                         "text": "Closed",
                         "color": "#49a46e",
-                        "index": 16
+                        "index": 17
                       },
                       "proposed": {
                         "text": "Proposed",
                         "color": "#f0a646",
-                        "index": 17
+                        "index": 18
                       },
                       "complete": {
                         "text": "Complete",
                         "color": "#49a46e",
-                        "index": 18
+                        "index": 19
                       },
                       "observed": {
                         "text": "Observed",
                         "color": "#49a46e",
-                        "index": 19
+                        "index": 20
                       },
                       "receipt_seen": {
                         "text": "Recent receipt",
                         "color": "#49a46e",
-                        "index": 20
+                        "index": 21
                       },
                       "estimated_power": {
                         "text": "Current-based estimate",
                         "color": "#f0a646",
-                        "index": 21
+                        "index": 22
                       },
                       "awaiting order": {
                         "text": "Awaiting order",
                         "color": "#f0a646",
-                        "index": 22
+                        "index": 23
                       },
                       "planned break": {
                         "text": "Planned break",
                         "color": "#3fbcf0",
-                        "index": 23
+                        "index": 24
                       },
                       "above ideal rate": {
                         "text": "Above ideal rate",
                         "color": "#f0a646",
-                        "index": 24
+                        "index": 25
                       },
                       "incomplete": {
                         "text": "Incomplete",
                         "color": "#f0a646",
-                        "index": 25
+                        "index": 26
                       },
                       "interrupted": {
                         "text": "Interrupted",
                         "color": "#f0a646",
-                        "index": 26
+                        "index": 27
                       },
                       "gap": {
                         "text": "Evidence gap",
                         "color": "#f0a646",
-                        "index": 27
+                        "index": 28
                       },
                       "unresolved": {
                         "text": "Unresolved",
                         "color": "#f0a646",
-                        "index": 28
+                        "index": 29
                       },
                       "good": {
                         "text": "Good",
                         "color": "#49a46e",
-                        "index": 29
+                        "index": 30
                       },
                       "shipped": {
                         "text": "Shipped",
                         "color": "#49a46e",
-                        "index": 30
+                        "index": 31
                       },
                       "scrap": {
                         "text": "Scrap",
                         "color": "#fa676e",
-                        "index": 31
+                        "index": 32
                       },
                       "recheck": {
                         "text": "Recheck",
                         "color": "#f0a646",
-                        "index": 32
+                        "index": 33
                       },
                       "reject": {
                         "text": "Reject",
                         "color": "#fa676e",
-                        "index": 33
+                        "index": 34
                       },
                       "accept": {
                         "text": "Accept",
                         "color": "#49a46e",
-                        "index": 34
+                        "index": 35
                       }
                     }
                   }
@@ -1020,6 +1134,10 @@
                 "value": {
                   "type": "color-text"
                 }
+              },
+              {
+                "id": "custom.width",
+                "value": 110
               }
             ]
           },
@@ -1032,18 +1150,38 @@
               {
                 "id": "unit",
                 "value": "dtdurations"
+              },
+              {
+                "id": "custom.width",
+                "value": 88
               }
             ]
           },
           {
             "matcher": {
               "id": "byName",
-              "options": "Recent receipt"
+              "options": "Last receipt"
             },
             "properties": [
               {
                 "id": "unit",
                 "value": "dateTimeAsIso"
+              },
+              {
+                "id": "custom.width",
+                "value": 177
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Equipment"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 205
               }
             ]
           },
@@ -1054,13 +1192,8 @@
             },
             "properties": [
               {
-                "id": "links",
-                "value": [
-                  {
-                    "title": "Edge operations",
-                    "url": "/d/acme-edge/edge-operations?from=${__from}&to=${__to}&var-run=${run:percentencode}&var-shift=${shift:percentencode}&var-asset=${__value.raw:percentencode}&var-serial=${serial:percentencode}"
-                  }
-                ]
+                "id": "custom.hidden",
+                "value": true
               }
             ]
           }
@@ -1068,15 +1201,15 @@
       }
     },
     {
-      "id": 4,
+      "id": 5,
       "gridPos": {
-        "x": 14,
-        "y": 10,
-        "w": 10,
+        "x": 16,
+        "y": 7,
+        "w": 8,
         "h": 9
       },
-      "title": "Unclosed incident evidence",
-      "description": "Open correlations as of the selected end. No rows means no matching open record was delivered, not that the line is healthy. A candidate source is not a confirmed cause.",
+      "title": "Open incident evidence",
+      "description": "Open correlations as of the selected end. No recorded incident does not establish that the line is healthy. Open the Incidents view for affected equipment and measured evidence.",
       "type": "table",
       "datasource": {
         "type": "grafana-postgresql-datasource",
@@ -1100,7 +1233,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "WITH input AS (\n  SELECT ${run:sqlstring} AS pick, ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE (i.pick = '@latest' AND i.resolved = coalesce((SELECT run_id FROM public.ops_runs WHERE started_at < least(i.to_at, now())\n    AND (i.pick = '@latest' OR run_id = i.pick) ORDER BY started_at DESC LIMIT 1), '@none')\n      OR i.pick = i.resolved)\n    AND greatest(i.from_at, r.started_at) < least(i.to_at, r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\nSELECT i.started_at AS \"First observation\", e.tag AS \"Candidate source\",\n       i.root_signal AS \"Signal\", i.summary AS \"Edge finding\", i.root_asset AS \"Asset ID\"\nFROM selected s CROSS JOIN LATERAL public.ops_incidents(s.run_id, s.lo, s.hi) i\nLEFT JOIN equipment e ON e.asset = i.root_asset\nWHERE i.status = 'open' AND EXISTS (SELECT FROM windows WHERE ends_at = s.hi)\n  AND (s.asset = '*' OR i.root_asset = s.asset OR s.asset = ANY(regexp_split_to_array(i.affected_assets, '\\s*[,;]\\s*')))\nORDER BY i.started_at DESC LIMIT 30"
+          "rawSql": "WITH input AS (\n  SELECT ${run:sqlstring} AS pick, ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE (i.pick = '@latest' AND i.resolved = coalesce((SELECT run_id FROM public.ops_runs WHERE started_at < least(i.to_at, now())\n    AND (i.pick = '@latest' OR run_id = i.pick) ORDER BY started_at DESC LIMIT 1), '@none')\n      OR i.pick = i.resolved)\n    AND greatest(i.from_at, r.started_at) < least(i.to_at, r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\n, incident_window AS (\n  SELECT i.*, ARRAY(\n    SELECT DISTINCT captures[1]\n    FROM regexp_matches(i.affected_assets, '(?:^|[,;])\\s*([a-z0-9-]+)\\s*(?:\\([^)]*\\)\\s*)?(?=[,;]|$)', 'g') AS matches(captures)\n  ) AS affected_ids\n  FROM selected s CROSS JOIN LATERAL public.ops_incidents(s.run_id, s.lo, s.hi) i\n  WHERE EXISTS (SELECT FROM windows w WHERE i.started_at < w.ends_at\n                AND (i.started_at >= w.starts_at OR coalesce(i.ended_at, s.hi) > w.starts_at))\n), incidents AS (\n  SELECT i.* FROM incident_window i CROSS JOIN selected s\n  WHERE s.asset IN ('*', i.root_asset) OR s.asset = ANY(i.affected_ids)\n), open_incidents AS MATERIALIZED (\n  SELECT concat_ws(' · ', coalesce(e.tag, i.root_asset), replace(i.root_signal, '_', ' ')) AS evidence,\n         i.started_at AS first_seen\n  FROM incidents i CROSS JOIN selected s\n  LEFT JOIN equipment e ON e.asset = i.root_asset\n  WHERE i.status = 'open' AND EXISTS (SELECT FROM windows WHERE ends_at = s.hi)\n  ORDER BY i.started_at DESC LIMIT 30\n)\nSELECT evidence AS \"Evidence\", first_seen AS \"First seen\" FROM open_incidents\nUNION ALL\nSELECT CASE WHEN NOT EXISTS (SELECT FROM selected) THEN 'No run in range'\n            WHEN NOT EXISTS (SELECT FROM windows w JOIN selected s ON w.ends_at = s.hi)\n              THEN 'No shift slice at range end'\n            ELSE 'No open record; check coverage' END, NULL::timestamptz\nWHERE NOT EXISTS (SELECT FROM open_incidents)\nORDER BY \"First seen\" DESC NULLS LAST"
         }
       ],
       "options": {
@@ -1132,29 +1265,28 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "First observation"
+              "options": "Evidence"
             },
             "properties": [
               {
-                "id": "unit",
-                "value": "dateTimeAsIso"
+                "id": "custom.width",
+                "value": 245
               }
             ]
           },
           {
             "matcher": {
               "id": "byName",
-              "options": "Asset ID"
+              "options": "First seen"
             },
             "properties": [
               {
-                "id": "links",
-                "value": [
-                  {
-                    "title": "Incidents",
-                    "url": "/d/acme-incidents/incident-evidence?from=${__from}&to=${__to}&var-run=${run:percentencode}&var-shift=${shift:percentencode}&var-asset=${__value.raw:percentencode}&var-serial=${serial:percentencode}"
-                  }
-                ]
+                "id": "unit",
+                "value": "dateTimeAsIso"
+              },
+              {
+                "id": "custom.width",
+                "value": 165
               }
             ]
           }
@@ -1162,11 +1294,11 @@
       }
     },
     {
-      "id": 5,
+      "id": 6,
       "gridPos": {
         "x": 0,
-        "y": 19,
-        "w": 15,
+        "y": 16,
+        "w": 14,
         "h": 9
       },
       "title": "Edge rolling effectiveness",
@@ -1311,11 +1443,11 @@
       }
     },
     {
-      "id": 6,
+      "id": 7,
       "gridPos": {
-        "x": 15,
-        "y": 19,
-        "w": 9,
+        "x": 14,
+        "y": 16,
+        "w": 10,
         "h": 9
       },
       "title": "Runs in range",
@@ -1338,7 +1470,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "WITH input AS (\n  SELECT ${run:sqlstring} AS pick, ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE (i.pick = '@latest' AND i.resolved = coalesce((SELECT run_id FROM public.ops_runs WHERE started_at < least(i.to_at, now())\n    AND (i.pick = '@latest' OR run_id = i.pick) ORDER BY started_at DESC LIMIT 1), '@none')\n      OR i.pick = i.resolved)\n    AND greatest(i.from_at, r.started_at) < least(i.to_at, r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\nSELECT r.started_at AS \"Run started\", r.ended_at AS \"Run ended\",\n       r.run_id AS \"Run ID\", CASE WHEN r.run_id = s.run_id THEN 'Selected' END AS \"Selection\"\nFROM input i JOIN public.ops_runs r ON r.started_at < i.to_at AND coalesce(r.ended_at > i.from_at, true)\nLEFT JOIN selected s ON true\nWHERE r.run_id IS NOT NULL\nORDER BY r.started_at DESC LIMIT 200"
+          "rawSql": "WITH input AS (\n  SELECT ${run:sqlstring} AS pick, ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE (i.pick = '@latest' AND i.resolved = coalesce((SELECT run_id FROM public.ops_runs WHERE started_at < least(i.to_at, now())\n    AND (i.pick = '@latest' OR run_id = i.pick) ORDER BY started_at DESC LIMIT 1), '@none')\n      OR i.pick = i.resolved)\n    AND greatest(i.from_at, r.started_at) < least(i.to_at, r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\nSELECT r.started_at AS \"Run started\",\n       CASE WHEN r.ended_at < i.to_at THEN r.ended_at END AS \"Run ended\",\n       r.run_id AS \"Run ID\", CASE WHEN r.run_id = s.run_id THEN 'Selected' END AS \"Selection\"\nFROM input i JOIN public.ops_runs r ON r.started_at < i.to_at AND coalesce(r.ended_at > i.from_at, true)\nLEFT JOIN selected s ON true\nWHERE r.run_id IS NOT NULL\nORDER BY r.started_at DESC LIMIT 200"
         }
       ],
       "options": {
@@ -1376,6 +1508,10 @@
               {
                 "id": "unit",
                 "value": "dateTimeAsIso"
+              },
+              {
+                "id": "custom.width",
+                "value": 165
               }
             ]
           },
@@ -1388,6 +1524,10 @@
               {
                 "id": "unit",
                 "value": "dateTimeAsIso"
+              },
+              {
+                "id": "custom.width",
+                "value": 165
               }
             ]
           },
@@ -1397,6 +1537,10 @@
               "options": "Run ID"
             },
             "properties": [
+              {
+                "id": "custom.width",
+                "value": 125
+              },
               {
                 "id": "links",
                 "value": [

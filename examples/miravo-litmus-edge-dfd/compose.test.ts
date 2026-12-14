@@ -118,7 +118,12 @@ test("Edge writes as acme and the provisioned Grafana datasource receives only r
       datasources: {
         uid: string;
         user: string;
-        jsonData: { database: string };
+        jsonData: {
+          database: string;
+          maxOpenConns: number;
+          maxIdleConns: number;
+          maxIdleConnsAuto: boolean;
+        };
         secureJsonData: { password: string };
       }[];
     };
@@ -126,7 +131,12 @@ test("Edge writes as acme and the provisioned Grafana datasource receives only r
     if (!events) throw new Error("Missing Plant Events datasource");
     expect(db?.POSTGRES_USER).not.toBe("acme");
     expect(events.user).toBe("acme_reader");
-    expect(events.jsonData.database).toBe(db?.POSTGRES_DB);
+    expect(events.jsonData).toMatchObject({
+      database: db?.POSTGRES_DB,
+      maxOpenConns: 12,
+      maxIdleConns: 4,
+      maxIdleConnsAuto: false,
+    });
     expect(events.secureJsonData.password).toBeTruthy();
     expect(events.secureJsonData.password).toBe(db?.POSTGRES_READER_PASSWORD);
     expect(setup?.PLANT_EVENTS_PASSWORD).toBe(db?.PLANT_EVENTS_PASSWORD);
@@ -230,6 +240,7 @@ test("appliance shares bundled dashboards, with TSDB available only when supplie
     expect(config.datasources.at(-1)).toMatchObject({
       user: "acme_reader",
       isDefault: true,
+      jsonData: { maxOpenConns: 12, maxIdleConns: 4, maxIdleConnsAuto: false },
       secureJsonData: { password: passwords.POSTGRES_READER_PASSWORD },
     });
   }

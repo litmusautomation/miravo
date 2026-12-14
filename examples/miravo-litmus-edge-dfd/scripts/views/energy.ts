@@ -60,6 +60,7 @@ export const energy = dashboard(
       width: 24,
       height: 5,
       title: "Period energy and cost",
+      statFields: "/.*/",
       nullText: "Unknown",
       sql: period(`p.kwh AS "Measured energy", p.peak_kw AS "Observed peak",
        CASE WHEN p.energy_coverage = 'complete' THEN p.kwh / nullif(p.good, 0) END AS "Energy / good pack",

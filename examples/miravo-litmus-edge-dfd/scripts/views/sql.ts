@@ -46,7 +46,21 @@ export const stops = `, stops AS MATERIALIZED (
   WHERE (s.asset = '*' OR d.station = s.asset)
 )`;
 
-export const runRegister = scoped(`SELECT r.started_at AS "Run started", r.ended_at AS "Run ended",
+export const incidentWindow = `, incident_window AS (
+  SELECT i.*, ARRAY(
+    SELECT DISTINCT captures[1]
+    FROM regexp_matches(i.affected_assets, '(?:^|[,;])\\s*([a-z0-9-]+)\\s*(?:\\([^)]*\\)\\s*)?(?=[,;]|$)', 'g') AS matches(captures)
+  ) AS affected_ids
+  FROM selected s CROSS JOIN LATERAL public.ops_incidents(s.run_id, s.lo, s.hi) i
+  WHERE EXISTS (SELECT FROM windows w WHERE i.started_at < w.ends_at
+                AND (i.started_at >= w.starts_at OR coalesce(i.ended_at, s.hi) > w.starts_at))
+), incidents AS (
+  SELECT i.* FROM incident_window i CROSS JOIN selected s
+  WHERE s.asset IN ('*', i.root_asset) OR s.asset = ANY(i.affected_ids)
+)`;
+
+export const runRegister = scoped(`SELECT r.started_at AS "Run started",
+       CASE WHEN r.ended_at < i.to_at THEN r.ended_at END AS "Run ended",
        r.run_id AS "Run ID", CASE WHEN r.run_id = s.run_id THEN 'Selected' END AS "Selection"
 FROM input i JOIN public.ops_runs r ON r.started_at < i.to_at AND coalesce(r.ended_at > i.from_at, true)
 LEFT JOIN selected s ON true

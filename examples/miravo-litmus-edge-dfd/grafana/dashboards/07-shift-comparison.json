@@ -201,18 +201,18 @@
         "x": 0,
         "y": 0,
         "w": 24,
-        "h": 5
+        "h": 3
       },
       "options": {
         "mode": "markdown",
-        "content": "#### AcmePrecision Detroit / Executive\n\nCompare equal elapsed slices of the same Detroit shift. Check recipe mix and evidence coverage before attributing a change.\n\n**Simulation · Line 01** · UTC timestamps · Detroit civil shifts"
+        "content": "#### AcmePrecision Detroit / Executive\n\n**Simulation · Line 01** · UTC timestamps · Detroit shifts"
       }
     },
     {
       "id": 2,
       "gridPos": {
         "x": 0,
-        "y": 5,
+        "y": 3,
         "w": 24,
         "h": 8
       },
@@ -439,135 +439,140 @@
                         "color": "#9a9fa3",
                         "index": 8
                       },
+                      "No run in range": {
+                        "text": "No run in range",
+                        "color": "#9a9fa3",
+                        "index": 9
+                      },
                       "unknown": {
                         "text": "Unknown",
                         "color": "#9a9fa3",
-                        "index": 9
+                        "index": 10
                       },
                       "down_unplanned": {
                         "text": "Unplanned stop",
                         "color": "#fa676e",
-                        "index": 10
+                        "index": 11
                       },
                       "down_planned": {
                         "text": "Planned stop",
                         "color": "#3fbcf0",
-                        "index": 11
+                        "index": 12
                       },
                       "starved": {
                         "text": "Starved",
                         "color": "#f0a646",
-                        "index": 12
+                        "index": 13
                       },
                       "blocked": {
                         "text": "Blocked",
                         "color": "#f0a646",
-                        "index": 13
+                        "index": 14
                       },
                       "idle": {
                         "text": "Idle",
                         "color": "#9a9fa3",
-                        "index": 14
+                        "index": 15
                       },
                       "open": {
                         "text": "Open",
                         "color": "#f0a646",
-                        "index": 15
+                        "index": 16
                       },
                       "closed": {
                         "text": "Closed",
                         "color": "#49a46e",
-                        "index": 16
+                        "index": 17
                       },
                       "proposed": {
                         "text": "Proposed",
                         "color": "#f0a646",
-                        "index": 17
+                        "index": 18
                       },
                       "complete": {
                         "text": "Complete",
                         "color": "#49a46e",
-                        "index": 18
+                        "index": 19
                       },
                       "observed": {
                         "text": "Observed",
                         "color": "#49a46e",
-                        "index": 19
+                        "index": 20
                       },
                       "receipt_seen": {
                         "text": "Recent receipt",
                         "color": "#49a46e",
-                        "index": 20
+                        "index": 21
                       },
                       "estimated_power": {
                         "text": "Current-based estimate",
                         "color": "#f0a646",
-                        "index": 21
+                        "index": 22
                       },
                       "awaiting order": {
                         "text": "Awaiting order",
                         "color": "#f0a646",
-                        "index": 22
+                        "index": 23
                       },
                       "planned break": {
                         "text": "Planned break",
                         "color": "#3fbcf0",
-                        "index": 23
+                        "index": 24
                       },
                       "above ideal rate": {
                         "text": "Above ideal rate",
                         "color": "#f0a646",
-                        "index": 24
+                        "index": 25
                       },
                       "incomplete": {
                         "text": "Incomplete",
                         "color": "#f0a646",
-                        "index": 25
+                        "index": 26
                       },
                       "interrupted": {
                         "text": "Interrupted",
                         "color": "#f0a646",
-                        "index": 26
+                        "index": 27
                       },
                       "gap": {
                         "text": "Evidence gap",
                         "color": "#f0a646",
-                        "index": 27
+                        "index": 28
                       },
                       "unresolved": {
                         "text": "Unresolved",
                         "color": "#f0a646",
-                        "index": 28
+                        "index": 29
                       },
                       "good": {
                         "text": "Good",
                         "color": "#49a46e",
-                        "index": 29
+                        "index": 30
                       },
                       "shipped": {
                         "text": "Shipped",
                         "color": "#49a46e",
-                        "index": 30
+                        "index": 31
                       },
                       "scrap": {
                         "text": "Scrap",
                         "color": "#fa676e",
-                        "index": 31
+                        "index": 32
                       },
                       "recheck": {
                         "text": "Recheck",
                         "color": "#f0a646",
-                        "index": 32
+                        "index": 33
                       },
                       "reject": {
                         "text": "Reject",
                         "color": "#fa676e",
-                        "index": 33
+                        "index": 34
                       },
                       "accept": {
                         "text": "Accept",
                         "color": "#49a46e",
-                        "index": 34
+                        "index": 35
                       }
                     }
                   }
@@ -638,135 +643,140 @@
                         "color": "#9a9fa3",
                         "index": 8
                       },
+                      "No run in range": {
+                        "text": "No run in range",
+                        "color": "#9a9fa3",
+                        "index": 9
+                      },
                       "unknown": {
                         "text": "Unknown",
                         "color": "#9a9fa3",
-                        "index": 9
+                        "index": 10
                       },
                       "down_unplanned": {
                         "text": "Unplanned stop",
                         "color": "#fa676e",
-                        "index": 10
+                        "index": 11
                       },
                       "down_planned": {
                         "text": "Planned stop",
                         "color": "#3fbcf0",
-                        "index": 11
+                        "index": 12
                       },
                       "starved": {
                         "text": "Starved",
                         "color": "#f0a646",
-                        "index": 12
+                        "index": 13
                       },
                       "blocked": {
                         "text": "Blocked",
                         "color": "#f0a646",
-                        "index": 13
+                        "index": 14
                       },
                       "idle": {
                         "text": "Idle",
                         "color": "#9a9fa3",
-                        "index": 14
+                        "index": 15
                       },
                       "open": {
                         "text": "Open",
                         "color": "#f0a646",
-                        "index": 15
+                        "index": 16
                       },
                       "closed": {
                         "text": "Closed",
                         "color": "#49a46e",
-                        "index": 16
+                        "index": 17
                       },
                       "proposed": {
                         "text": "Proposed",
                         "color": "#f0a646",
-                        "index": 17
+                        "index": 18
                       },
                       "complete": {
                         "text": "Complete",
                         "color": "#49a46e",
-                        "index": 18
+                        "index": 19
                       },
                       "observed": {
                         "text": "Observed",
                         "color": "#49a46e",
-                        "index": 19
+                        "index": 20
                       },
                       "receipt_seen": {
                         "text": "Recent receipt",
                         "color": "#49a46e",
-                        "index": 20
+                        "index": 21
                       },
                       "estimated_power": {
                         "text": "Current-based estimate",
                         "color": "#f0a646",
-                        "index": 21
+                        "index": 22
                       },
                       "awaiting order": {
                         "text": "Awaiting order",
                         "color": "#f0a646",
-                        "index": 22
+                        "index": 23
                       },
                       "planned break": {
                         "text": "Planned break",
                         "color": "#3fbcf0",
-                        "index": 23
+                        "index": 24
                       },
                       "above ideal rate": {
                         "text": "Above ideal rate",
                         "color": "#f0a646",
-                        "index": 24
+                        "index": 25
                       },
                       "incomplete": {
                         "text": "Incomplete",
                         "color": "#f0a646",
-                        "index": 25
+                        "index": 26
                       },
                       "interrupted": {
                         "text": "Interrupted",
                         "color": "#f0a646",
-                        "index": 26
+                        "index": 27
                       },
                       "gap": {
                         "text": "Evidence gap",
                         "color": "#f0a646",
-                        "index": 27
+                        "index": 28
                       },
                       "unresolved": {
                         "text": "Unresolved",
                         "color": "#f0a646",
-                        "index": 28
+                        "index": 29
                       },
                       "good": {
                         "text": "Good",
                         "color": "#49a46e",
-                        "index": 29
+                        "index": 30
                       },
                       "shipped": {
                         "text": "Shipped",
                         "color": "#49a46e",
-                        "index": 30
+                        "index": 31
                       },
                       "scrap": {
                         "text": "Scrap",
                         "color": "#fa676e",
-                        "index": 31
+                        "index": 32
                       },
                       "recheck": {
                         "text": "Recheck",
                         "color": "#f0a646",
-                        "index": 32
+                        "index": 33
                       },
                       "reject": {
                         "text": "Reject",
                         "color": "#fa676e",
-                        "index": 33
+                        "index": 34
                       },
                       "accept": {
                         "text": "Accept",
                         "color": "#49a46e",
-                        "index": 34
+                        "index": 35
                       }
                     }
                   }
@@ -787,7 +797,7 @@
       "id": 3,
       "gridPos": {
         "x": 0,
-        "y": 13,
+        "y": 11,
         "w": 12,
         "h": 4
       },
@@ -853,7 +863,7 @@
       "id": 4,
       "gridPos": {
         "x": 12,
-        "y": 13,
+        "y": 11,
         "w": 12,
         "h": 7
       },
@@ -917,7 +927,7 @@
       "id": 5,
       "gridPos": {
         "x": 0,
-        "y": 20,
+        "y": 18,
         "w": 24,
         "h": 9
       },

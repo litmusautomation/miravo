@@ -2,12 +2,15 @@ import { cellValue, color, units, viewLink } from "./model.ts";
 import { dashboard, field, panel, status, tone } from "./panels.ts";
 import { scoped } from "./sql.ts";
 
+const serialOrAsset = (asset: string) =>
+  `(s.serial <> '' AND p.serial_id = s.serial OR s.serial = '' AND ${asset})`;
+
 const inspections = `, inspected AS MATERIALIZED (
   SELECT p.*, o.product, o.revision, o.material, o.lot_seq
   FROM selected s JOIN public.ops_parts p ON p.run_id = s.run_id
   JOIN public.ops_orders o ON o.run_id = p.run_id AND o.order_id = p.order_id
-  WHERE p.station = 'conveyor-inspect' AND s.asset IN ('*', 'conveyor-inspect', 'cnc-op10')
-    AND (s.serial = '' OR p.serial_id = s.serial)
+  WHERE p.station = 'conveyor-inspect'
+    AND ${serialOrAsset("s.asset IN ('*', 'conveyor-inspect', 'cnc-op10')")}
     AND p.occurred_at >= s.lo AND p.occurred_at < s.hi
     AND EXISTS (SELECT FROM windows w WHERE p.occurred_at >= w.starts_at AND p.occurred_at < w.ends_at)
   ORDER BY p.occurred_at DESC, p.serial_id LIMIT 240
@@ -47,7 +50,7 @@ const genealogy = scoped(`SELECT p.occurred_at AS "Receipt recorded", p.serial_i
 FROM selected s JOIN public.ops_parts p ON p.run_id = s.run_id
 JOIN public.ops_orders o ON o.run_id = p.run_id AND o.order_id = p.order_id
 JOIN equipment e ON e.asset = p.station
-WHERE (s.serial <> '' AND p.serial_id = s.serial OR s.serial = '' AND s.asset IN ('*', p.station))
+WHERE ${serialOrAsset("s.asset IN ('*', p.station)")}
   AND p.occurred_at >= s.lo AND p.occurred_at < s.hi
   AND EXISTS (SELECT FROM windows w WHERE p.occurred_at >= w.starts_at AND p.occurred_at < w.ends_at)
 ORDER BY p.occurred_at DESC, p.serial_id, e.position DESC LIMIT 200`);

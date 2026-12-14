@@ -109,6 +109,7 @@ export const states = {
   partial: ["Partial", color.warn],
   bad: ["Bad quality", color.bad],
   missing: ["Missing", color.unknown],
+  "No run in range": ["No run in range", color.unknown],
   unknown: ["Unknown", color.unknown],
   down_unplanned: ["Unplanned stop", color.bad],
   down_planned: ["Planned stop", color.measure],

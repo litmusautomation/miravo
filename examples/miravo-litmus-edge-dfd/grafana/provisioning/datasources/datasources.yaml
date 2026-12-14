@@ -28,6 +28,9 @@ datasources:
       sslmode: disable
       postgresVersion: 1600
       timescaledb: false
+      maxOpenConns: 12
+      maxIdleConns: 4
+      maxIdleConnsAuto: false
     secureJsonData:
       password: $POSTGRES_READER_PASSWORD
     isDefault: true
