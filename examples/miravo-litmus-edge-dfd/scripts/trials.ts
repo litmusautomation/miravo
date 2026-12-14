@@ -161,9 +161,12 @@ export async function trials(args: string[]) {
           ? bearingEnd
           : ["cooling", "repair"].includes(mode)
             ? 2200
-            : 720;
+            : mode === "peak"
+              ? 900
+              : 720;
     const caseSeed = (seed + cases.indexOf(id)) >>> 0;
-    const baseline = await run(caseSeed, mode === "scheduled" ? "early" : "control", seconds);
+    const reference = mode === "scheduled" ? "early" : mode === "peak" ? "drain" : "control";
+    const baseline = await run(caseSeed, reference, seconds);
     const subject = await run(caseSeed, mode, seconds);
     const stagger = id === "08" ? await run(caseSeed, "stagger", seconds) : undefined;
     const file = `${crypto.randomUUID()}.json`;
