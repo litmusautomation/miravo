@@ -34,10 +34,29 @@ reject grants 'GRANT UPDATE (summary) ON correlations TO acme_reader'
 reject grants 'GRANT UPDATE ON business_orders TO detroit_business'
 reject grants 'GRANT SELECT ON business_receipts TO acme_reader'
 reject grants 'GRANT INSERT ON business_requests TO acme'
-reject grants 'REVOKE SELECT ON ops_orders FROM acme_reader'
+for view in ops_orders ops_business_audit ops_quality_audits ops_containment; do
+  reject grants "REVOKE SELECT ON $view FROM acme_reader"
+done
+reject grants 'GRANT SELECT ON ops_occurrences TO acme_reader'
+reject grants 'GRANT SELECT ON business_releases TO acme'
+reject grants 'GRANT SELECT ON business_quality_audits TO acme_reader'
+reject grants 'REVOKE INSERT ON business_quality_audits FROM detroit_business'
+reject grants 'GRANT UPDATE ON business_quality_audits TO detroit_business'
+reject grants 'GRANT SELECT ON ops_containment TO detroit_business'
+reject grants 'ALTER TABLE business_quality_audits DISABLE TRIGGER verify_quality_audit'
+reject grants 'GRANT EXECUTE ON FUNCTION verify_quality_audit() TO detroit_business'
 for routine in ops_downtime ops_incidents ops_line_loss; do
   reject grants "REVOKE EXECUTE ON FUNCTION $routine(text,timestamptz,timestamptz) FROM acme_reader"
 done
+for routine in ops_shifts ops_routes ops_period ops_loss_estimate; do
+  reject grants "REVOKE EXECUTE ON FUNCTION $routine(text,timestamptz,timestamptz,text) FROM acme_reader"
+done
+reject grants 'DROP FUNCTION ops_loss_estimate(text,timestamptz,timestamptz,text)'
+reject grants 'GRANT EXECUTE ON FUNCTION ops_routes(text,timestamptz,timestamptz,text) TO acme'
+reject grants 'GRANT EXECUTE ON FUNCTION ops_period(text,timestamptz,timestamptz,text) TO detroit_business'
+reject grants 'GRANT EXECUTE ON FUNCTION ops_windows(text,timestamptz,timestamptz,text) TO acme_reader'
+reject grants 'GRANT EXECUTE ON FUNCTION history_number(text) TO acme'
+reject grants 'GRANT EXECUTE ON FUNCTION expire_history() TO acme_reader'
 reject grants 'GRANT EXECUTE ON FUNCTION ops_line_loss(text,timestamptz,timestamptz) TO PUBLIC'
 reject grants 'GRANT EXECUTE ON FUNCTION ops_event_window(text,timestamptz,timestamptz) TO acme_reader'
 reject grants 'REVOKE UPDATE ON business_cursor FROM detroit_business'
