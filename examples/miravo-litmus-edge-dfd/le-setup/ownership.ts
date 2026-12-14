@@ -13,6 +13,61 @@ interface Device extends Resource {
   Properties: { Name: string; Value: string }[];
 }
 
+interface Register extends Resource {
+  DeviceID: string;
+  TagName: string;
+  ValueType: string;
+  Properties: Device["Properties"];
+}
+
+interface RegisterPage {
+  Registers: Register[];
+  TotalCount: number;
+  Last: boolean;
+}
+
+function checkSettings(
+  name: string,
+  properties: Device["Properties"],
+  settings: Partial<Record<string, string>>,
+) {
+  for (const [key, value] of Object.entries(settings)) {
+    const values = properties?.filter((p) => p.Name === key);
+    if (values?.length !== 1 || values[0]?.Value !== value) mismatch(`${name} ${key}`);
+  }
+}
+
+function checkRegisters(
+  device: Device,
+  expected: DetroitExport["devicehub"]["Devs"][number]["Registers"],
+  page: RegisterPage,
+) {
+  if (
+    !expected.length ||
+    page?.Last !== true ||
+    page.TotalCount !== expected.length ||
+    !Array.isArray(page.Registers) ||
+    page.Registers.length !== expected.length
+  )
+    mismatch(`${device.Name} register inventory`);
+  const rows = new Map(page.Registers.map((r) => [r.ID, r]));
+  for (const reg of expected) {
+    const row = rows.get(reg.id);
+    const route = `${device.Name}.${reg.tag_name}`;
+    if (
+      !row ||
+      reg.deviceId !== device.ID ||
+      row.DeviceID !== device.ID ||
+      row.TagName !== reg.tag_name ||
+      row.Name !== reg.name ||
+      row.ValueType !== reg.value_type
+    )
+      mismatch(route);
+    checkSettings(route, row.Properties, reg.settings ?? {});
+    rows.delete(reg.id);
+  }
+}
+
 function mismatch(name: string): never {
   throw new FatalError(
     `Edge ownership mismatch for ${name}. Use a fresh bundled project or restore its matching plant and Edge volumes.`,
@@ -58,6 +113,10 @@ async function checkSubscription(client: LEClient, auth: string, connector: Expo
         "Cannot read connector subscriptions. Check Integration readiness and cc:View.",
       );
     });
+  if (result.status >= 500)
+    throw new Error(
+      `Integration subscriptions unavailable (${result.status}). Check service readiness.`,
+    );
   const page = result.data?.ListSubscriptionsWithPagingAndFilter;
   if (
     result.status !== 200 ||
@@ -106,6 +165,10 @@ async function checkConnectors(
         "Cannot read connector inventory. Check Integration service readiness and cc:View.",
       );
     });
+  if (inventory.status >= 500)
+    throw new Error(
+      `Integration inventory unavailable (${inventory.status}). Check service readiness.`,
+    );
   const list = inventory.data?.ListInstances;
   if (
     inventory.status !== 200 ||
@@ -159,7 +222,7 @@ export async function ownedResources(
 ) {
   const auth = basicAuth(token);
   await checkConnectors(client, auth, template, phase === "before");
-  async function query<T>(path: string, query: string, variables?: Record<string, string>) {
+  async function query<T>(path: string, query: string, variables?: Record<string, unknown>) {
     const result = await client.gql<T>(path, query, variables, auth);
     if (result.status !== 200 || result.errors?.length || !result.data) {
       throw new Error(
@@ -205,27 +268,23 @@ export async function ownedResources(
       mismatch(expected.name);
     return found[0];
   }
-  for (const { Dev } of template.devicehub.Devs) {
+  for (const { Dev, Registers } of template.devicehub.Devs) {
     const device = match(live.ListDevices ?? [], Dev);
     const { driverId, settings } = Dev;
     if (!driverId || device.DriverID !== driverId) mismatch(Dev.name);
-    for (const key of [
-      "ServerURL",
-      "networkAddress",
-      "networkPort",
-      "slotNumber",
-      "stationId",
-      "Address",
-      "BrokerAddress",
-      "Port",
-    ]) {
-      if (!(key in settings)) continue;
-      const values = device.Properties?.filter((p) => p.Name === key);
-      if (values?.length !== 1 || values[0]?.Value !== settings[key]) mismatch(Dev.name);
-    }
+    checkSettings(Dev.name, device.Properties, settings);
     const markers = device.MetaData?.filter((item) => item.Name === "miravo");
     const tags = typeof Dev.meta_tags === "string" ? JSON.parse(Dev.meta_tags) : Dev.meta_tags;
     if (markers?.length !== 1 || markers[0]?.Value !== tags.miravo) mismatch(Dev.name);
+    const { ListRegisters } = await query<{ ListRegisters: RegisterPage }>(
+      "/devicehub/v2",
+      `query($i: ListRegistersRequest!) { ListRegisters(input: $i) {
+        Registers { ID DeviceID Name TagName ValueType Properties { Name Value } }
+        TotalCount Last
+      } }`,
+      { i: { DeviceID: device.ID, Limit: Registers.length + 1 } },
+    );
+    checkRegisters(device, Registers, ListRegisters);
     devices.push(device);
   }
   for (const [kind, list, expected] of [

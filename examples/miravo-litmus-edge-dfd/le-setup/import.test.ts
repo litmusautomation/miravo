@@ -3,7 +3,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ensureDevicesRunning } from "./device-activation.js";
-import { LEClient } from "./http.js";
+import { DeviceHub, inventory } from "./devicehub.fixture.js";
 import {
   bindDetroitIdentity,
   bundledTarget,
@@ -38,16 +38,6 @@ test("identity binding encodes twin units without changing DeviceHub engineering
   );
 });
 
-function inventory(t: typeof template) {
-  return t.devicehub.Devs.map(({ Dev }) => ({
-    ID: Dev.id,
-    Name: Dev.name,
-    DriverID: Dev.driverId,
-    MetaData: [{ Name: "miravo", Value: Dev.meta_tags.miravo }],
-    Properties: Object.entries(Dev.settings).map(([Name, Value]) => ({ Name, Value })),
-  }));
-}
-
 function connectorInventory(t: typeof template) {
   return t.cc.instances.map((c) => ({
     InstanceID: c.id,
@@ -78,16 +68,11 @@ function subscriptionInventory(t: typeof template) {
   );
 }
 
-class Edge extends LEClient {
-  constructor() {
-    super({ baseUrl: "https://unused.invalid" });
-  }
-  devices: ReturnType<typeof inventory> = [];
+class Edge extends DeviceHub {
   connectors: ReturnType<typeof connectorInventory> = [];
   subscriptions: ReturnType<typeof subscriptionInventory> = new Map();
   omitSubscription = false;
   imported = false;
-  pendingSamples = 0;
   checkouts = 0;
   checkoutInterrupted = false;
   lockOwner = "guest";
@@ -95,11 +80,10 @@ class Edge extends LEClient {
   unlocked = new Set<string>();
   omitWriter = false;
   rejectInventory = false;
+  outage = "";
   sessions = 0;
-  starts: string[] = [];
   outcome: "ok" | "lost" | "failed" | "missing" = "ok";
   groups: string[] = [];
-  invalidLog = false;
   override async delete(): Promise<never> {
     throw new Error("Unexpected global session delete");
   }
@@ -132,8 +116,12 @@ class Edge extends LEClient {
   }
   override async gql<T>(path: string, query: string, vars?: Record<string, unknown>) {
     const twins = [...template.dtwin.instances, ...template.dtwin.models];
-    const input = vars?.i as { DevID: string; IDs: string[] };
+    if (path === "/devicehub/v2") return super.gql<T>(path, query, vars);
     let data: unknown;
+    if (this.imported && path === "/cc/v2" && this.outage && query.includes(this.outage)) {
+      this.outage = "";
+      return { status: 503, data: null as T };
+    }
     if (path === "/cc/v2" && query.includes("ListInstances")) {
       if (this.rejectInventory)
         return { status: 200, data: null as T, errors: [{ message: "denied" }] };
@@ -142,8 +130,7 @@ class Edge extends LEClient {
       if (!vars?.input) throw new Error("Missing connector subscription input");
       const { InstanceID } = vars.input as { InstanceID: string };
       data = { ListSubscriptionsWithPagingAndFilter: this.subscriptions.get(InstanceID) };
-    } else if (query.includes("ListDevices")) data = { ListDevices: this.devices };
-    else if (query.includes("ListModels"))
+    } else if (query.includes("ListModels"))
       data = {
         ListInstances: this.imported
           ? template.dtwin.instances.map((i) => ({
@@ -179,31 +166,6 @@ class Edge extends LEClient {
           .find((t) => t.id === vars?.id)
           ?.staticAttributes.map((a) => ({ Key: a.key, Value: a.value })),
       };
-    else if (query.includes("ListDriverGroups"))
-      data = {
-        ListDriverGroups: [
-          {
-            Drivers: [
-              {
-                Name: "OPC UA Client Advanced",
-                ID: template.devicehub.Devs.find((d) => d.Dev.settings.ServerURL)?.Dev.driverId,
-              },
-            ],
-          },
-        ],
-      };
-    else if (query.includes("DownloadDeviceLog")) {
-      if (this.invalidLog) return { status: 503, data: null as T };
-      if (!this.starts.includes(input.DevID))
-        return { status: 200, data: null as T, errors: [{ message: "not found" }] };
-      data = { DownloadDeviceLog: "" };
-    } else if (query.includes("StartDevices")) {
-      this.starts.push(...input.IDs);
-      data = { StartDevices: true };
-    } else if (query.includes("ListRegisters"))
-      data = { ListRegisters: { Registers: [{ ID: "probe" }] } };
-    else if (query.includes("RegistersStates"))
-      data = { RegistersStates: this.pendingSamples-- > 0 ? [] : [{ ID: "probe", State: "OK" }] };
     else throw new Error("Unexpected request");
     return { status: 200, data: data as T };
   }
@@ -443,6 +405,16 @@ test("reruns reject changed or incomplete subscriptions even with both writers o
   expect(edge.checkouts).toBe(6);
 });
 
+for (const operation of ["ListInstances", "ListSubscriptionsWithPagingAndFilter"]) {
+  test(`transient Integration ${operation} outage after upload retries without replay`, async () => {
+    const { edge, run } = project();
+    edge.outage = operation;
+    expect((await run()).groupsReady).toBe(6);
+    expect(edge.sessions).toBe(1);
+    expect(edge.checkouts).toBe(6);
+  });
+}
+
 test("offline writers cannot pass rerun verification", async () => {
   const { edge, run } = project();
   await run();
@@ -480,18 +452,47 @@ test("interrupted checkout blocks success and never forces another checkout", as
   expect(edge.sessions).toBe(1);
 });
 
-test("an empty initial OPC UA sample is polled without restarting a running driver", async () => {
-  const { edge, run } = project();
-  const { devices } = await run();
-  edge.pendingSamples = 1;
-  expect(await ensureDevicesRunning(edge, token, devices)).toBe(11);
-  expect(edge.starts).toHaveLength(11);
-});
+for (const [suffix, key] of [
+  ["conveyor_inspect", "EnableTLS"],
+  ["compressor_001", "Zero-Based Addressing"],
+]) {
+  test(`rerun refuses live ${key} drift`, async () => {
+    const { edge, run } = project();
+    await run();
+    const device = edge.devices.find((d) => d.Name.endsWith(suffix));
+    const setting = device?.Properties.find((p) => p.Name === key);
+    if (!setting) throw new Error(`Missing ${suffix} ${key}`);
+    setting.Value = "0";
+    await expect(run()).rejects.toThrow("ownership mismatch");
+    expect(edge.sessions).toBe(1);
+  });
+}
 
-test("unknown device health is neither a successful start nor permission to restart", async () => {
-  const { edge, run } = project();
-  const { devices } = await run();
-  edge.invalidLog = true;
-  await expect(ensureDevicesRunning(edge, token, devices)).rejects.toThrow("Cannot verify");
-  expect(edge.starts).toHaveLength(0);
-});
+for (const [suffix, key] of [
+  ["press_op40", "address"],
+  ["compressor_001", "endianness"],
+  ["pump_coolant", "Name"],
+  ["cnc_op10", "Name"],
+  ["genset_001", "ValueType"],
+  ["vfd_001", "duplicate"],
+  ["robot_pack", "missing"],
+]) {
+  test(`rerun refuses ${suffix} register drift: ${key}`, async () => {
+    const { edge, run } = project();
+    await run();
+    const device = edge.devices.find((d) => d.Name.endsWith(suffix));
+    const rows = edge.registers.filter((r) => r.DeviceID === device?.ID);
+    const row = rows.at(-1);
+    if (!row) throw new Error(`Missing ${suffix} registers`);
+    if (key === "missing") edge.registers = edge.registers.filter((r) => r !== row);
+    else if (key === "duplicate") Object.assign(row, rows[0]);
+    else if (key === "Name" || key === "ValueType") row[key] = "other";
+    else {
+      const property = row.Properties.find((p) => p.Name === key);
+      if (!property) throw new Error(`Missing ${suffix} ${key}`);
+      property.Value = "999";
+    }
+    await expect(run()).rejects.toThrow("ownership mismatch");
+    expect(edge.sessions).toBe(1);
+  });
+}
