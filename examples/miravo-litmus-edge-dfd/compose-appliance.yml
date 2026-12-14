@@ -36,11 +36,6 @@ services:
       - "${DETROIT_HOST:?Set DETROIT_HOST to the lab interface IP}:${DETROIT_POSTGRES_PORT:-15432}:5432"
 
   grafana:
-    depends_on: !override
-      business:
-        condition: service_healthy
-      postgresql:
-        condition: service_healthy
     environment:
       LE_TSDB_URL: ${LE_TSDB_URL:-}
       LE_TSDB_USER: ${LE_TSDB_USER:-grafana}

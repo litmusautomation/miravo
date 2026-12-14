@@ -236,15 +236,15 @@ export function commissioningExport(source: string) {
   return template;
 }
 
-function routeTemplate(source: string, env: Environment, includeHistory = true): Template {
+function routeTemplate(source: string, env: Environment): Template {
   const target = routes(env);
   const template = checkedExport(source, target);
-  routeWriters(template, target, env["DETROIT_MIRAVO_ID"], includeHistory);
+  routeWriters(template, target, env["DETROIT_MIRAVO_ID"], true);
   return template;
 }
 
 export function renderApplianceTemplate(source: string, env: Environment): string {
-  return `${JSON.stringify(routeTemplate(source, env, !env["LE_TSDB_URL"]), null, 2)}\n`;
+  return `${JSON.stringify(routeTemplate(source, env), null, 2)}\n`;
 }
 
 function renderUpload(source: string, env: Environment): string {
@@ -286,4 +286,8 @@ if (import.meta.path === Bun.main) {
   const source = await Bun.file(exportPath).text();
   const render = flag === "--upload-output" ? renderUpload : renderApplianceTemplate;
   await writeFile(output, render(source, Bun.env), { flag: "wx", mode: 0o600 });
+  if (flag === "--output" && Bun.env["LE_TSDB_URL"])
+    console.error(
+      "LE_TSDB_URL adds a Grafana datasource. The import still uses all 16 PostgreSQL connectors.",
+    );
 }

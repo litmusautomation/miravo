@@ -80,7 +80,19 @@ function expected(ports: number[]): Template {
   return template;
 }
 
-test("external TSDB preview changes only the eleven routes and two masked connectors and never overwrites", async () => {
+function checkPreview(preview: Template, routed: Template) {
+  const history = preview.cc.instances.splice(2);
+  expect(history).toHaveLength(14);
+  for (const { config } of history) {
+    expect(typeof config === "string" ? JSON.parse(config) : config).toMatchObject({
+      hostname: host,
+      password: "***",
+    });
+  }
+  expect(preview).toEqual(routed);
+}
+
+test("external TSDB preview includes all masked routes and never overwrites", async () => {
   const dir = await mkdtemp(join(tmpdir(), "detroit-export-"));
   try {
     const output = join(dir, "appliance.json");
@@ -88,9 +100,11 @@ test("external TSDB preview changes only the eleven routes and two masked connec
       Bun.$`bun ${script} --output ${output}`
         .env({ PATH: Bun.env["PATH"], DETROIT_HOST: host, ...externalHistory })
         .quiet();
-    await render();
+    const result = await render();
+    expect(result.stderr.toString()).toContain("LE_TSDB_URL");
+    expect(result.stderr.toString()).not.toContain(externalHistory.LE_TSDB_URL);
     if (process.platform !== "win32") expect((await stat(output)).mode & 0o777).toBe(0o600);
-    expect(await Bun.file(output).json()).toEqual(expected([14840, 1502, 1102, 11883, 15432]));
+    checkPreview(await Bun.file(output).json(), expected([14840, 1502, 1102, 11883, 15432]));
     await Bun.write(output, "keep");
     expect((await render().nothrow()).exitCode).not.toBe(0);
     expect(await Bun.file(output).text()).toBe("keep");
@@ -180,9 +194,13 @@ interface Connector {
 
 test("the native upload adds project-scoped history routes without exposing credentials in the preview", async () => {
   const password = crypto.randomUUID();
-  await using fixture = await uploadFixture(id, password, { DETROIT_POSTGRES_PORT: "25432" });
+  await using fixture = await uploadFixture(id, password, {
+    ...externalHistory,
+    DETROIT_POSTGRES_PORT: "25432",
+  });
   const { env } = fixture;
   const preview = renderApplianceTemplate(source, env);
+  expect(preview).toBe(renderApplianceTemplate(source, { ...env, LE_TSDB_URL: "" }));
   expect(preview).not.toContain(password);
   const expected: Connector[] = JSON.parse(preview).cc.instances;
   const other: Connector[] = JSON.parse(
@@ -297,7 +315,7 @@ test("published ports override every route without changing mixed Edge encodings
     DETROIT_POSTGRES_PORT: "25432",
     POSTGRES_PASSWORD: "not-for-export",
   });
-  expect(JSON.parse(rendered)).toEqual(mixEncodings(expected([24840, 2502, 2102, 21883, 25432])));
+  checkPreview(JSON.parse(rendered), mixEncodings(expected([24840, 2502, 2102, 21883, 25432])));
 });
 
 test.each([

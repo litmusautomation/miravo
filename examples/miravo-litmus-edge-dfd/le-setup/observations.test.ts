@@ -1,8 +1,45 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
+import { SQL } from "bun";
 import { getAssetDetails } from "../../../packages/core/src/engine-introspection.ts";
 import { bootTemplate } from "../../../tests/validation/template-stack.ts";
-import { verifyEdgeHistory, verifyPlantProgress } from "./observations.ts";
+import { verifyEdgeHistory, verifyPlantProgress, verifyPostgresHistory } from "./observations.ts";
+
+test("bundled readiness needs usable sensor and KPI deliveries after activation, not a non-null OEE ratio", async () => {
+  await using db = new SQL("sqlite://:memory:");
+  const now = Date.now();
+  const iso = (offset: number) => new Date(now + offset).toISOString();
+  const verify = () => verifyPostgresHistory(db, now - 10000, now);
+  await db`CREATE TABLE sensor_history (time text, tag text, value real)`;
+  for (const tag of [
+    "bearing_temp",
+    "vibration_x",
+    "vibration_y",
+    "vibration_z",
+    "header_pressure",
+    "discharge_flow",
+    "motor_current",
+    "supply_temp",
+    "supply_target",
+  ]) {
+    await db`INSERT INTO sensor_history VALUES (${iso(-5000)}, ${tag}, 0)`;
+  }
+  await db`CREATE TABLE kpi_line1_oee (time text, good_parts real, line_oee real)`;
+  await db`CREATE TABLE kpi_energy (time text, kw_plant real)`;
+  await db`CREATE TABLE kpi_asset_health (time text, health_min real)`;
+  await db`CREATE TABLE kpi_predictive (time text, cnc_op10_vibration_rms real, cnc_op20_vibration_rms real)`;
+  await db`CREATE TABLE kpi_anomaly (time text, value real)`;
+  await db`INSERT INTO kpi_line1_oee VALUES (${iso(-5000)}, 0, NULL)`;
+  await db`INSERT INTO kpi_energy VALUES (${iso(-5000)}, 0)`;
+  await db`INSERT INTO kpi_predictive VALUES (${iso(-5000)}, NULL, 1)`;
+  await db`INSERT INTO kpi_anomaly VALUES (${iso(-5000)}, 2)`;
+  await db`INSERT INTO kpi_asset_health VALUES (${iso(-10000)}, 90), (${iso(1000)}, 80), (${iso(-1000)}, NULL)`;
+  await expect(verify()).rejects.toThrow("asset_health");
+  await db`INSERT INTO kpi_asset_health VALUES (${iso(-1000)}, 95)`;
+  await verify();
+  await db`UPDATE sensor_history SET time = ${iso(-120000)} WHERE tag = 'supply_target'`;
+  await expect(verifyPostgresHistory(db, now - 180000, now)).rejects.toThrow("supply_target");
+});
 
 const routes = [
   ["opcua", "cnc-op10", "bearing_temp"],

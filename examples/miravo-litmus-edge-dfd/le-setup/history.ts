@@ -182,6 +182,8 @@ for (const [device, tags] of Object.entries({
   }
 }
 
+export const historyStreams = streams.map(({ table }) => table.slice("history_".length));
+
 function historyId(namespace: string, name: string) {
   const bytes = createHash("sha1")
     .update(Buffer.from(namespace.replaceAll("-", ""), "hex"))
@@ -210,42 +212,56 @@ export const publishers = [
   {
     topic: "acme.detroit.events.downtime",
     group: "downtime-events",
+    producer: "201ED536-2846-482D-B769-7DF74CEDC13B",
+    field: "event_id",
     id: "DA5E771D-E3DB-4151-98FE-5A6105DDE98F",
     input: "1DA10D38-846C-4F47-9454-18901EA94F71",
   },
   {
     topic: "acme.detroit.events.correlation",
     group: "air-cascade",
+    producer: "38D9DF0D-13F9-4AEE-BB32-864E053A4068",
+    field: "event_id",
     id: "575E1BA8-4140-44EB-9445-261F1DB6A6ED",
     input: "5430F8EA-7238-4542-BA92-4B38909A6C0B",
   },
   {
     topic: "acme.detroit.kpi.line1.oee",
     group: "line1-oee",
+    producer: "3D79901A-EF7D-457E-9EE2-65F3883CED04",
+    field: "timestamp",
     id: "3564403B-C906-4E1B-AC96-B1C010C441FB",
     input: "608E1E08-E44F-471C-A604-273F9A4FEDD1",
   },
   {
     topic: "acme.detroit.kpi.energy",
     group: "energy",
+    producer: "754CC0CF-54C2-4581-B171-6BEFB58D1CDE",
+    field: "kw_plant",
     id: "59D87D30-EBE0-48B3-B080-EFA63D58E804",
     input: "E3946437-9964-4F0F-BDBD-D334E4071089",
   },
   {
     topic: "acme.detroit.kpi.predictive",
     group: "predictive",
+    producer: "06CFBFB5-1D7C-4626-AA9B-11C66ABB7AC9",
+    field: "model",
     id: "B34C21F2-E8F1-428B-B8F8-4221EEB46FDE",
     input: "F16EB72D-817E-4AA1-AAA8-9923C50F29AD",
   },
   {
     topic: "acme.detroit.kpi.health",
     group: "condition-health",
+    producer: "F0637AFE-DAF9-4774-8D43-F2FD1602C2FD",
+    field: "health_min",
     id: "7D0915A7-3156-48A7-BC68-54A29C84B01A",
     input: "B4C2E514-9ED7-4EDA-BA80-D6C5977E16A2",
   },
   {
     topic: "acme.detroit.kpi.anomaly",
     group: "condition-health",
+    producer: "995CE0F0-9066-46EF-A180-E1E54C7C6686",
+    field: "source",
     id: "5F90B040-A422-4480-9474-A86F46ED18DE",
     input: "DC02A108-0BF4-48C4-880F-1F8185237678",
   },
@@ -253,6 +269,21 @@ export const publishers = [
 
 export function publisherSettings(topic: string) {
   return { topic, dynamic_topic: false, single_topic: true, use_destination_topic: false };
+}
+
+export function publisherChain({ id, input, producer, topic, field }: (typeof publishers)[number]) {
+  const gate = {
+    check_value: "",
+    check_value_type: ["timestamp", "kw_plant", "health_min"].includes(field) ? "float" : "string",
+    field_name: field,
+    output: "",
+    rule: "is not null",
+  };
+  return [
+    { key: id, fn: "DataHub Publish", from: input, settings: publisherSettings(topic) },
+    { key: input, fn: "Switch", from: producer, settings: gate },
+    { key: producer, fn: "JavaScript processor" },
+  ] as const;
 }
 
 export function historyConnectors(
@@ -285,7 +316,8 @@ export function historyConnectors(
   );
   if (Processors.filter((p) => p.FunctionName === "DataHub Publish").length !== publishers.length)
     throw invalid;
-  for (const { topic, group, id, input } of publishers) {
+  for (const publisher of publishers) {
+    const { topic, group } = publisher;
     const workspace = Workspaces.filter((w) => w.Name === group);
     const workspaceId = workspace[0]?.ID;
     if (
@@ -294,10 +326,8 @@ export function historyConnectors(
       Workspaces.filter((w) => w.ID === workspaceId).length !== 1
     )
       throw invalid;
-    for (const [key, fn] of [
-      [id, "DataHub Publish"],
-      [input, "Switch"],
-    ] as const) {
+    for (const node of publisherChain(publisher)) {
+      const { key, fn } = node;
       const positions = Positions.filter((p) => p.ID === key);
       const matches = Processors.filter((p) => p.ID === key);
       const processor = matches[0];
@@ -311,9 +341,9 @@ export function historyConnectors(
       )
         throw invalid;
       if (
-        key === id &&
-        (!Bun.deepEquals(processor.InputEvents, [input], true) ||
-          !Bun.deepEquals(processor.Config.settings, publisherSettings(topic), true))
+        "from" in node &&
+        (!Bun.deepEquals(processor.InputEvents, [node.from], true) ||
+          !Bun.deepEquals(processor.Config.settings, node.settings, true))
       )
         throw invalid;
     }

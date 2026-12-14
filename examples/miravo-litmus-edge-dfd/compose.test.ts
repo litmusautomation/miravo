@@ -79,13 +79,12 @@ test("bundled import waits for healthy inputs and requires license consent", () 
   expect(services["litmus-edge"]?.environment?.ACCEPT_EULA).toBe("N");
   const setup = services["le-setup"];
   expect(setup?.environment?.LE_ACCEPT_EULA).toBe("N");
-  for (const input of ["litmus-edge", "miravo", "postgresql", "mqtt", "business"]) {
+  expect(setup?.depends_on?.business).toBeUndefined();
+  for (const input of ["litmus-edge", "miravo", "postgresql", "mqtt"]) {
     expect(setup?.depends_on?.[input]?.condition).toBe("service_healthy");
   }
   expect(services.miravo?.depends_on?.mqtt?.condition).toBe("service_healthy");
-  expect(services.grafana?.depends_on?.["le-setup"]?.condition).toBe(
-    "service_completed_successfully",
-  );
+  expect(services.grafana?.depends_on?.["le-setup"]).toBeUndefined();
   expect(Object.keys(services.mqtt?.networks ?? {})).toEqual(["plant"]);
   for (const name of ["grafana", "postgresql"]) {
     expect(Object.keys(services[name]?.networks ?? {})).toEqual(["operations"]);
@@ -140,6 +139,7 @@ test("Edge writes as acme and the provisioned Grafana datasource receives only r
     expect(events.secureJsonData.password).toBeTruthy();
     expect(events.secureJsonData.password).toBe(db?.POSTGRES_READER_PASSWORD);
     expect(setup?.PLANT_EVENTS_PASSWORD).toBe(db?.PLANT_EVENTS_PASSWORD);
+    expect(setup?.POSTGRES_READER_PASSWORD).toBe(db?.POSTGRES_READER_PASSWORD);
     expect(events.secureJsonData.password).not.toBe(setup?.PLANT_EVENTS_PASSWORD);
     if (env === passwords) {
       expect(setup?.PLANT_EVENTS_PASSWORD).toBe(passwords.POSTGRES_PASSWORD);
@@ -285,7 +285,25 @@ test("business reads only the journal and publishes orders without plant or Edge
     expect(Object.keys(business?.networks ?? {})).toEqual(["operations"]);
     for (const input of ["miravo", "postgresql"])
       expect(business?.depends_on?.[input]?.condition).toBe("service_healthy");
-    expect(services.grafana?.depends_on?.business?.condition).toBe("service_healthy");
+    expect(services.grafana?.depends_on?.business).toBeUndefined();
+    expect(services.grafana?.depends_on?.postgresql?.condition).toBe("service_healthy");
+  }
+});
+
+test("preflight and business accept only read-only journal mounts", async () => {
+  for (const [file, target] of [
+    ["preflight.sh", "/probe"],
+    ["docker-compose.yml", "/journal"],
+  ] as const) {
+    const text = await Bun.file(join(import.meta.dir, file)).text();
+    const command = text.match(/grep -Eq [^\n]+(?= \/proc\/mounts)/)?.[0];
+    if (!command) throw new Error(`Missing journal mount check in ${file}`);
+    for (const options of ["ro", "ro,nosuid,nodev", "rw", "rw,relatime", "root"]) {
+      const result = Bun.spawnSync(["sh", "-c", command], {
+        stdin: Buffer.from(`/dev/disk ${target} ext4 ${options} 0 0\n`),
+      });
+      expect(result.exitCode).toBe(options.split(",")[0] === "ro" ? 0 : 1);
+    }
   }
 });
 

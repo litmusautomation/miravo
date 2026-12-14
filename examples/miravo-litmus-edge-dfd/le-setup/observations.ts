@@ -1,4 +1,6 @@
+import { SQL } from "bun";
 import type { ConsoleBootstrapResponse } from "../../../packages/shared/src/index.ts";
+import { historyStreams } from "./history.js";
 import { FatalError, log, retry } from "./retry.js";
 import { observeWire } from "./wire.js";
 import { wireRoutes } from "./wire-routes.js";
@@ -110,6 +112,51 @@ export async function waitForPlant(template: unknown) {
     { label: "plant/publishing", maxAttempts: 3, initialDelayMs: 1000, maxDelayMs: 2000 },
   );
   log("plant/publishing", "All four simulated endpoints delivered changing values", { samples });
+}
+
+export async function verifyPostgresHistory(db: SQL, since: number, now: number) {
+  const start = new Date(Math.max(since, now - 90000)).toISOString();
+  const end = new Date(now).toISOString();
+  const rows = await db`SELECT DISTINCT stream FROM (
+    SELECT time, tag AS stream FROM sensor_history WHERE value IS NOT NULL
+    UNION ALL SELECT time, 'line1_oee' FROM kpi_line1_oee WHERE good_parts IS NOT NULL
+    UNION ALL SELECT time, 'energy' FROM kpi_energy WHERE kw_plant IS NOT NULL
+    UNION ALL SELECT time, 'asset_health' FROM kpi_asset_health WHERE health_min IS NOT NULL
+    UNION ALL SELECT time, 'predictive' FROM kpi_predictive
+      WHERE cnc_op10_vibration_rms IS NOT NULL OR cnc_op20_vibration_rms IS NOT NULL
+    UNION ALL SELECT time, 'anomaly' FROM kpi_anomaly WHERE value IS NOT NULL
+  ) AS delivered WHERE time > ${start} AND time <= ${end}`.catch(() => {
+    throw new Error(
+      "Cannot query PostgreSQL history. Check acme_reader credentials and dashboard views.",
+    );
+  });
+  const delivered = new Set(rows.map(({ stream }: { stream: string }) => stream));
+  const missing = historyStreams.filter((stream) => !delivered.has(stream));
+  if (missing.length)
+    throw new Error(
+      `No fresh PostgreSQL history for ${missing.join(", ")}. Check source activity, Analytics and Integration delivery.`,
+    );
+}
+
+export async function waitForPostgresHistory(password: string, since: number) {
+  await using db = new SQL({
+    adapter: "postgres",
+    hostname: "postgresql",
+    port: 5432,
+    database: "acme",
+    username: "acme_reader",
+    password,
+    max: 1,
+    connectionTimeout: 5,
+    connection: { statement_timeout: "5000", default_transaction_read_only: "on" },
+  });
+  await retry(() => verifyPostgresHistory(db, since, Date.now()), {
+    label: "postgres/history",
+    maxAttempts: 32,
+    initialDelayMs: 2000,
+    maxDelayMs: 5000,
+  });
+  log("postgres/history", "Fresh sensor and KPI samples reached all 14 dashboard streams");
 }
 
 interface History {
