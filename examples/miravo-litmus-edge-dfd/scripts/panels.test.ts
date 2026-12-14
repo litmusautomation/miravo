@@ -127,6 +127,7 @@ test("the eight views share one datasource and preserve filter context in naviga
           const value = link.searchParams.get(`var-${key}`);
           expect(value).toMatch(/^(\*|[a-z0-9-]+|\$\{[^}]+:percentencode\})$/);
           if (value === `\${__value.raw:percentencode}`) drills.add(key);
+          else if (key === "run") expect(value).toBe(`\${resolved_run:percentencode}`);
         }
       }
     }
@@ -184,6 +185,27 @@ test("check exposes executable Grafana requests for both resolved and latest-run
   );
 });
 
+test("latest keeps the dashboard snapshot across a restart and a deliberate run selection wins", () => {
+  const check = result(runCheckedIn("--check", "--resolved-run", "A"));
+  using db = new Database(":memory:");
+  db.exec(`ATTACH ':memory:' AS public;
+    CREATE TABLE public.ops_runs(run_id,started_at,ended_at);
+    INSERT INTO public.ops_runs VALUES ('A',1,3),('B',3,NULL);`);
+  function selection(uid: string, title: string) {
+    const sql = panelSql(check, uid, title);
+    const context = sql.slice(sql.indexOf("FROM input i JOIN public.ops_runs")).split("\n),")[0];
+    return db.query(`WITH input(pick,resolved,from_at,to_at) AS (VALUES (?1,'A',?2,4))
+      SELECT r.run_id ${context}`);
+  }
+  const pick = selection("acme-overview", "Runs in range");
+  expect(pick.values("@latest", 1)).toEqual([["A"]]);
+  expect(pick.values("B", 1)).toEqual([["B"]]);
+  expect(pick.values("A", 3)).toEqual([]);
+  for (const title of ["Later audits / original gauge", "Proposed containment / lot review"]) {
+    expect(selection("acme-quality", title).values("A", 3)).toEqual([["A"]]);
+  }
+});
+
 test("floor and incident drill-downs recognize affected IDs with or without Edge descriptions", () => {
   const check = result(runCheckedIn("--check"));
   const cases = [
@@ -232,7 +254,7 @@ test("floor stations have distinct short codes and keep their asset-specific rou
     value: [
       expect.objectContaining({
         url: expect.stringContaining(
-          `/d/acme-edge/edge-operations?from=\${__from}&to=\${__to}&var-run=\${run:percentencode}&var-shift=\${shift:percentencode}&var-asset=\${__data.fields["Asset ID"]:percentencode}`,
+          `/d/acme-edge/edge-operations?from=\${__from}&to=\${__to}&var-run=\${resolved_run:percentencode}&var-shift=\${shift:percentencode}&var-asset=\${__data.fields["Asset ID"]:percentencode}`,
         ),
       }),
     ],
@@ -275,7 +297,7 @@ test("the floor incident table links real sources and never assigns a source to 
     value: [
       expect.objectContaining({
         url: expect.stringContaining(
-          `/d/acme-incidents/incident-evidence?from=\${__from}&to=\${__to}&var-run=\${run:percentencode}&var-shift=\${shift:percentencode}&var-asset=\${__value.raw:percentencode}`,
+          `/d/acme-incidents/incident-evidence?from=\${__from}&to=\${__to}&var-run=\${resolved_run:percentencode}&var-shift=\${shift:percentencode}&var-asset=\${__value.raw:percentencode}`,
         ),
       }),
     ],
@@ -345,14 +367,17 @@ test("audit recording reveals an escape without backdating sibling shipments or 
   function replay(title: string) {
     const sql = panelSql(check, "acme-quality", title);
     return db.query(`WITH selected(run_id,asset,serial) AS (VALUES ('run','robot-pack',?2)),
-      windows(starts_at,ends_at) AS (VALUES (3,?1))
+      windows(starts_at,ends_at) AS (SELECT 1,3 WHERE false),
+      audit_windows(starts_at,ends_at) AS (VALUES (?3,?1))
       ${sql.slice(sql.indexOf(", audits AS")).replaceAll("-> -1", "-> '$[#-1]'")}`);
   }
   const audits = replay("Later audits / original gauge");
   const lot = replay("Proposed containment / lot review");
-  expect(audits.all(4, "A")).toEqual([]);
-  expect(lot.all(4, "A")).toEqual([]);
-  expect(audits.all(6, "A")).toEqual([
+  expect(audits.all(4, "A", 3)).toEqual([]);
+  expect(lot.all(4, "A", 3)).toEqual([]);
+  expect(audits.all(6, "A", 5)).toEqual([]);
+  expect(lot.all(6, "A", 5)).toEqual([]);
+  expect(audits.all(6, "A", 4)).toEqual([
     expect.objectContaining({ Audit: "Escape", Serial: "A", Lot: 7, "Original gauge": "accept" }),
   ]);
   const siblings = [
@@ -360,11 +385,11 @@ test("audit recording reveals an escape without backdating sibling shipments or 
     ["Unsent candidate", "B", 7, 2, "order"],
     ["Unresolved", "C", 7, 3, "order"],
   ];
-  expect(lot.values(6, "A")).toEqual(siblings);
-  expect(lot.values(7, "A")[1]).toEqual(["Trace-back", "B", 7, 6, "order"]);
-  expect(audits.all(6, "B")).toEqual([]);
-  expect(lot.values(6, "B")).toEqual(siblings);
-  for (const serial of ["D", "E", "F"]) expect(lot.all(6, serial)).toEqual([]);
+  expect(lot.values(6, "A", 3)).toEqual(siblings);
+  expect(lot.values(7, "A", 3)[1]).toEqual(["Trace-back", "B", 7, 6, "order"]);
+  expect(audits.all(6, "B", 3)).toEqual([]);
+  expect(lot.values(6, "B", 3)).toEqual(siblings);
+  for (const serial of ["D", "E", "F"]) expect(lot.all(6, serial, 3)).toEqual([]);
 });
 
 test("MQTT coverage uses the individual health observations even when conveyor power is absent", () => {

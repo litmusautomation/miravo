@@ -10,7 +10,14 @@ const stationFields = equipment.slice(0, 6).map(
 
 const routeQuality = "('fresh', 'recent')";
 
-const stationEvidence = scoped(`${routes}${stops}
+const shiftEnd = "(SELECT max(ends_at) FROM windows)";
+
+const stationEvidence = scoped(`${routes}, current_stops AS MATERIALIZED (
+  SELECT d.* FROM selected s
+  CROSS JOIN LATERAL (SELECT * FROM windows ORDER BY ends_at DESC LIMIT 1) w
+  CROSS JOIN LATERAL public.ops_downtime(s.run_id, w.starts_at, w.ends_at) d
+  WHERE d.status = 'open'
+)
 SELECT replace(r.display_tag, 'DET-L01-', '') AS "Station",
   CASE WHEN coalesce(r.quality, 'unknown') NOT IN ${routeQuality} THEN 'unknown'
        WHEN d.category IS NOT NULL THEN d.category WHEN seen.at IS NOT NULL THEN 'receipt_seen'
@@ -19,14 +26,15 @@ SELECT replace(r.display_tag, 'DET-L01-', '') AS "Station",
   round(r.age_s, 1) AS "Age (s)", seen.at AS "Last receipt", r.asset AS "Asset ID"
 FROM routes r CROSS JOIN selected s
 LEFT JOIN LATERAL (
-  SELECT st.category FROM stops st
-  WHERE st.station = r.asset AND st.status = 'open' AND st.window_end = s.hi
+  SELECT st.category FROM current_stops st
+  WHERE st.station = r.asset
   ORDER BY (st.category = 'down_unplanned') DESC, st.started_at DESC LIMIT 1
 ) d ON true
 LEFT JOIN LATERAL (
-  SELECT max(p.occurred_at) AS at FROM public.ops_parts p JOIN windows w ON w.ends_at = s.hi
+  SELECT max(p.occurred_at) AS at FROM public.ops_parts p JOIN windows w
+    ON p.occurred_at >= w.starts_at AND p.occurred_at < w.ends_at
   WHERE p.run_id = s.run_id AND p.station = r.asset
-    AND p.occurred_at >= greatest(w.starts_at, s.hi - interval '2 minutes') AND p.occurred_at < s.hi
+    AND p.occurred_at >= ${shiftEnd} - interval '2 minutes' AND p.occurred_at < ${shiftEnd}
 ) seen ON true
 WHERE r.position <= 6 ORDER BY r.position`);
 
@@ -50,7 +58,7 @@ const timeline = scoped(`${stops}, recent AS MATERIALIZED (
 )
 SELECT t.at AS "time", t.until AS "timeEnd", ${stationFields.join(",\n  ")}
 FROM slices t LEFT JOIN recent d ON d.span_start <= t.at AND d.span_end > t.at
-WHERE t.until IS NOT NULL GROUP BY t.at, t.until ORDER BY t.at`);
+GROUP BY t.at, t.until ORDER BY t.at`);
 
 const stopLog = scoped(`${stops}
 SELECT span_start AS "Window start", span_end AS "Window end", coalesce(tag, station) AS "Station",
@@ -94,7 +102,7 @@ const oeeFields = [
 ];
 
 const floorCoverage =
-  scoped(`SELECT extract(epoch FROM s.hi - p.last_seen)::double precision AS "Age (s)",
+  scoped(`SELECT extract(epoch FROM ${shiftEnd} - p.last_seen)::double precision AS "Age (s)",
        CASE WHEN s.run_id IS NULL THEN 'No run in range' ELSE p.state END AS "Coverage"
 FROM input i LEFT JOIN selected s ON true
 LEFT JOIN LATERAL public.ops_period(s.run_id, s.lo, s.hi, s.shift) p ON true`);
@@ -126,7 +134,7 @@ export const floor = dashboard(
       readout: true,
       statFields: "/^(Age \\(s\\)|Coverage)$/",
       description:
-        "Age in seconds of the newest line observation at the selected end. One recent observation does not establish coverage for every device. See Edge operations for route-level evidence.",
+        "Age and coverage at the end of the last selected shift slice. Age is seconds since the newest line observation. One recent observation does not establish coverage for every device. See Edge operations for route-level evidence.",
       fields: [field("Age (s)", { decimals: 0 }), status("Coverage")],
       links: ["routes"],
     }),
@@ -136,7 +144,7 @@ export const floor = dashboard(
       title: "Line 01 / station evidence",
       sql: stationEvidence,
       description:
-        "In process order. A current stop category needs an open physical event and recent SQL delivery. A recent receipt means a piece was recorded within two minutes of the range end; it does not certify that the station is still running. Missing delivery leaves state unknown.",
+        "In process order at the end of the last selected shift slice. A current stop category needs an open physical event and recent SQL delivery. A recent receipt means a piece was recorded within the last two selected minutes before that cutoff; it does not certify that the station is still running. Missing delivery leaves state unknown.",
       fields: [
         field("Station", {
           "custom.width": 70,

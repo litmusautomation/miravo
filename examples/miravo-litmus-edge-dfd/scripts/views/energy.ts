@@ -63,7 +63,7 @@ export const energy = dashboard(
       statFields: "/.*/",
       nullText: "Unknown",
       sql: period(`p.kwh AS "Measured energy", p.peak_kw AS "Observed peak",
-       CASE WHEN p.energy_coverage = 'complete' THEN p.kwh / nullif(p.good, 0) END AS "Energy / good pack",
+       CASE WHEN p.energy_coverage = 'complete' AND p.usd_per_good IS NOT NULL THEN p.kwh / nullif(p.good, 0) END AS "Energy / good pack",
        p.usd_per_good AS "Estimated cost / good pack", p.energy_coverage AS "Coverage"`),
       description:
         "Line-wide energy from signed, valid same-run meter increments; resets and missing intervals are not bridged. Peak is the largest reported subtotal. Coverage reflects the SQL read model, not a whole-site utility bill. Intensity and cost are withheld if their denominator or coverage is unsupported.",

@@ -195,7 +195,7 @@ export function dashboard(page: Page, lead: string, panels: ReturnType<typeof pa
       templating: { list: variables() },
       links: [
         {
-          title: "Detroit views",
+          title: "Detroit views · follows Run selector",
           type: "dashboards",
           tags: ["detroit-simulation"],
           asDropdown: true,
@@ -214,7 +214,7 @@ export function dashboard(page: Page, lead: string, panels: ReturnType<typeof pa
           gridPos: { x: 0, y: 0, w: 24, h: headerHeight },
           options: {
             mode: "markdown",
-            content: `#### AcmePrecision Detroit / ${section}\n\n**Simulation · Line 01** · UTC timestamps · Detroit shifts`,
+            content: `#### AcmePrecision Detroit / ${section}\n\n**Simulation · Line 01** · UTC timestamps · Detroit shifts · Run \${resolved_run:text}`,
           },
         },
         ...positioned,

@@ -1,6 +1,6 @@
 import { cellValue, color, units, viewLink } from "./model.ts";
 import { dashboard, field, panel, status, tone } from "./panels.ts";
-import { incidentWindow, routes, scoped, sensors, stops, trend } from "./sql.ts";
+import { incidentWindow, routes, scoped, sensors, symptoms, trend } from "./sql.ts";
 
 const incidentEvidence = scoped(`${incidentWindow}
 SELECT i.started_at AS "First observation", i.status AS "At range end",
@@ -14,7 +14,7 @@ LEFT JOIN equipment a ON a.asset = ANY(i.affected_ids)
 GROUP BY i.started_at, i.ended_at, e.tag, i.status, i.root_signal, i.root_value, i.summary, i.uncertainty, i.event_id, i.root_asset
 ORDER BY i.started_at DESC, i.event_id LIMIT 180`);
 
-const symptomLog = scoped(`${stops}
+const symptomLog = scoped(`${symptoms}
 SELECT span_start AS "First in range", coalesce(tag, station) AS "Station", category AS "State",
        replace(reason, '_', ' ') AS "Observed reason", status AS "At range end",
        extract(epoch FROM span_end - span_start)::double precision AS "Verified duration", station AS "Asset ID"
@@ -108,7 +108,7 @@ export const incidents = dashboard(
       title: "Independent station symptoms",
       sql: symptomLog,
       description:
-        "Newest 160 station transitions clipped to each selected Detroit shift. Compare their UTC timestamps with pressure and incident closure; this register contains no inferred stop for a communication outage.",
+        "Newest 160 station transitions clipped to each selected Detroit shift. A source selection includes overlapping stops at its reported affected stations. Compare their UTC timestamps with pressure and incident closure; this register contains no inferred stop for a communication outage.",
       fields: [
         instant("First in range"),
         status("State"),

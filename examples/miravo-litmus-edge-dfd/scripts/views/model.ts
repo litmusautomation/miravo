@@ -60,7 +60,8 @@ export function viewLink(page: Page, select: Partial<Bindings> = {}) {
   const query = Object.keys(defaults).map((key) => {
     const variable = key as Variable;
     const chosen = select[variable];
-    return `var-${key}=${chosen ?? `\${${key}:percentencode}`}`;
+    const source = variable === "run" ? resolvedRunVariable : variable;
+    return `var-${key}=${chosen ?? `\${${source}:percentencode}`}`;
   });
   return {
     title: label,

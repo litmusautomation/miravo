@@ -42,15 +42,16 @@ WHERE o.accepted_at >= s.lo AND o.accepted_at < s.hi
   AND EXISTS (SELECT FROM windows w WHERE o.accepted_at >= w.starts_at AND o.accepted_at < w.ends_at)
 GROUP BY o.product, o.revision, o.material ORDER BY "Released quantity" DESC, o.product, o.revision, o.material LIMIT 40`);
 
-const orders =
-  scoped(`SELECT o.planned_at AS "Requested", CASE WHEN o.accepted_at < s.hi THEN o.accepted_at END AS "Accepted",
-       o.lot_seq AS "Lot", o.product AS "Recipe", o.revision AS "Rev", o.material AS "Material",
-       o.quantity AS "Requested quantity", o.order_id AS "Order ID"
-FROM selected s JOIN public.ops_orders o ON o.run_id = s.run_id
-WHERE (o.accepted_at >= s.lo AND o.accepted_at < s.hi OR o.planned_at >= s.lo AND o.planned_at < s.hi)
-  AND EXISTS (SELECT FROM windows w WHERE o.planned_at >= w.starts_at AND o.planned_at < w.ends_at
+const orders = scoped(`SELECT r.planned_at AS "Requested",
+       CASE WHEN o.accepted_at < (SELECT max(ends_at) FROM windows) THEN o.accepted_at END AS "Accepted",
+       o.lot_seq AS "Lot", r.product AS "Recipe", o.revision AS "Rev", o.material AS "Material",
+       r.quantity AS "Requested quantity", r.order_id AS "Order ID"
+FROM selected s JOIN public.ops_requests r ON r.run_id = s.run_id
+LEFT JOIN public.ops_orders o ON o.run_id = r.run_id AND o.order_id = r.order_id
+WHERE (o.accepted_at >= s.lo AND o.accepted_at < s.hi OR r.planned_at >= s.lo AND r.planned_at < s.hi)
+  AND EXISTS (SELECT FROM windows w WHERE r.planned_at >= w.starts_at AND r.planned_at < w.ends_at
                  OR o.accepted_at >= w.starts_at AND o.accepted_at < w.ends_at)
-ORDER BY o.planned_at DESC, o.order_id LIMIT 150`);
+ORDER BY r.planned_at DESC, r.order_id LIMIT 150`);
 
 export const executive = dashboard(
   "executive",
@@ -122,7 +123,7 @@ FROM selected s CROSS JOIN LATERAL public.ops_period(s.run_id, s.lo, s.hi, s.shi
       title: "Order release register",
       sql: orders,
       description:
-        "Newest 150 orders requested or accepted in the selected shift windows. Acceptance is an observed handoff, not completion. Later acknowledgments are not shown in historical views.",
+        "Newest 150 orders requested or accepted in the selected shift windows. Requests can await stock before reservation. Acceptance is an observed handoff, not completion. Later acknowledgments are not shown in historical views.",
       fields: [
         field("Requested", { unit: units.instant }),
         field("Accepted", { unit: units.instant }),
