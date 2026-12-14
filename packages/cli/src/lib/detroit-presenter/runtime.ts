@@ -65,14 +65,15 @@ export function openDetroitPresenter(
     }
   }
   const timer = setInterval(tick, 1000);
-  function onStateChange({ to }: MiravoEvents["engine:state-changed"]) {
-    if (to === "paused") tick();
+  function onRuntimeChange({ assetId }: MiravoEvents["runtime:changed"]) {
+    if (assetId !== undefined) return;
+    if (engine.scheduler.isPaused() || engine.getTimeMultiplier() !== 1) tick();
   }
   function close() {
     if (closed) return;
     closed = true;
     clearInterval(timer);
-    engine.bus.off("engine:state-changed", onStateChange);
+    engine.bus.off("runtime:changed", onRuntimeChange);
     engine.bus.off("asset:created", close);
     engine.bus.off("asset:removed", close);
     engine.bus.off("engine:reset", close);
@@ -82,7 +83,7 @@ export function openDetroitPresenter(
       controlLog.error("Presenter close failed. Inspect the simulation and audit storage.", error);
     }
   }
-  engine.bus.on("engine:state-changed", onStateChange);
+  engine.bus.on("runtime:changed", onRuntimeChange);
   engine.bus.on("asset:created", close);
   engine.bus.on("asset:removed", close);
   engine.bus.on("engine:reset", close);

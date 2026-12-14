@@ -4,21 +4,22 @@ import { copyFile, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { ContentCatalog, createEngine } from "@miravo/core";
+import { withEnvVar } from "../../commands/cli-test-setup.ts";
 import {
   buildRuntimeTemplateBundleMap,
   createRuntimeTemplateLoader,
 } from "../../commands/start/template-loader.ts";
 import { DetroitPresenter } from "./index.ts";
+import { openDetroitPresenter } from "./runtime.ts";
 
-const cleanup: (() => Promise<void>)[] = [];
+const cleanup: (() => void | Promise<void>)[] = [];
 afterEach(async () => {
   for (const dispose of cleanup.splice(0)) await dispose();
 });
 const air = "acme-detroit-compressor-001";
 const start = { action: "start", mode: "free", drill: "air" };
-async function plant(mqtt?: () => () => void, persist = false) {
+async function warmPlant(persist = false) {
   const home = await mkdtemp(join(tmpdir(), "miravo-presenter-"));
-  const path = join(home, "presenter.db");
   const boot = async () => {
     const engine = createEngine({
       factoryName: "presenter",
@@ -43,6 +44,15 @@ async function plant(mqtt?: () => () => void, persist = false) {
   const engine = await boot();
   for (let i = 0; i < 250; i++) engine.scheduler.tick();
   const runId = String(engine.graph.getNode("acme-detroit-cnc-op10")?.members.get("run_id")?.value);
+  cleanup.push(async () => {
+    await engine.stop();
+    await rm(home, { recursive: true, force: true });
+  });
+  return { engine, boot, runId, home };
+}
+
+async function plant(mqtt?: () => () => void, persist = false) {
+  const { engine, boot, runId, home } = await warmPlant(persist);
   let time = Date.now();
   let elapsed = 0;
   function move(wallMs: number, elapsedMs: number) {
@@ -52,17 +62,13 @@ async function plant(mqtt?: () => () => void, persist = false) {
   const options = {
     engine,
     runId,
-    path,
+    path: join(home, "presenter.db"),
     now: () => time,
     monotonic: () => elapsed,
     ...(mqtt && { mqtt }),
   };
   const manager = new DetroitPresenter(options);
-  cleanup.push(async () => {
-    manager.close();
-    await engine.stop();
-    await rm(home, { recursive: true, force: true });
-  });
+  cleanup.unshift(() => manager.close());
   function advance(seconds: number, simulate = true) {
     for (let i = 0; i < seconds; i++) {
       move(1000, 1000);
@@ -77,6 +83,7 @@ async function plant(mqtt?: () => () => void, persist = false) {
   }
   return { options, manager, send, advance, engine, boot, move };
 }
+
 test("air service needs measured loss, then pressure and new good output before verification", async () => {
   const { send, advance, manager, engine } = await plant();
   const { sessionId } = send({ action: "start", mode: "guided", drill: "air" });
@@ -103,6 +110,60 @@ test("air service needs measured loss, then pressure and new good output before 
   expect(manager.status()?.phase).toBe("recovering");
   advance(220);
   expect(manager.status()).toMatchObject({ phase: "complete", service: "verified" });
+});
+
+async function activeDrill() {
+  const { engine, runId, home } = await warmPlant();
+  const presenter = await withEnvVar("MIRAVO_HOME", home, () =>
+    openDetroitPresenter(engine, runId, () => null),
+  );
+  if (!presenter) throw new Error("Expected the Detroit presenter to be enabled");
+  cleanup.unshift(presenter.close);
+  const send = (data: object) =>
+    presenter.state("sam", { runId, requestId: crypto.randomUUID(), ...data }).session;
+  const sessionId = send(start)?.sessionId;
+  send({ action: "trigger", sessionId });
+  return { engine, presenter, sessionId, send };
+}
+
+test.each([
+  ["speed change", { type: "setSpeed", multiplier: 2 }, { type: "setSpeed", multiplier: 1 }],
+  ["pause", { type: "pause" }, { type: "resume" }],
+] as const)(
+  "a %s releases the drill before the next tick even if reversed before polling",
+  async (_, change, reverse) => {
+    const { engine, presenter, sessionId } = await activeDrill();
+    const faults = engine.graph.getNode(air)?.activeFaults;
+    expect(faults?.has("valve_leak")).toBe(true);
+    await engine.execute(change);
+    expect(faults?.has("valve_leak")).toBe(false);
+    if (change.type === "setSpeed") engine.scheduler.tick();
+    await engine.execute(reverse);
+    expect(presenter.state("sam")).toMatchObject({
+      ownsSession: true,
+      session: { sessionId, phase: "interrupted" },
+    });
+  },
+);
+
+test("accelerated output cannot verify a repair after speed returns to 1×", async () => {
+  const { engine, presenter, sessionId, send } = await activeDrill();
+  const { scheduler } = engine;
+  for (let i = 0; i < 35; i++) scheduler.tick();
+  const proposalId = presenter.state("sam").session?.proposalId;
+  send({ action: "approve", sessionId, proposalId, asset: "compressor-001" });
+  for (let i = 0; i < 40; i++) scheduler.tick();
+  expect(presenter.state("sam").session).toMatchObject({
+    phase: "recovering",
+    service: "acknowledged",
+  });
+  scheduler.setTimeMultiplier(2);
+  for (let i = 0; i < 100; i++) scheduler.tick();
+  scheduler.setTimeMultiplier(1);
+  expect(presenter.state("sam").session).toMatchObject({
+    phase: "interrupted",
+    service: "cancelled",
+  });
 });
 
 test("only the current run, original operator and session may apply a bounded command once", async () => {
