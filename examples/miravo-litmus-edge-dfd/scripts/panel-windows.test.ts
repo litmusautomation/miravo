@@ -89,14 +89,24 @@ test("complete meters still require eligible pack counts for intensity", () => {
   expect(periods.values().map((row) => row[2])).toEqual([null, 0.5, null]);
 });
 
-test("register shows stock-blocked requests without inventing an acceptance or borrowing another run", () => {
+test("register shows stock-blocked requests without inventing an acceptance or borrowing another run", async () => {
   const sql = query(executive, "Order release register");
+  const schema = await Bun.file(`${import.meta.dir}/../postgresql/business.sql`).text();
+  const view = /CREATE OR REPLACE VIEW ops_requests AS\s+([^;]+);/i.exec(schema)?.[1];
+  if (!view) throw new Error("Missing the reader projection for requests before reservation.");
   using db = new Database(":memory:");
   db.exec(`ATTACH ':memory:' AS public;
-    CREATE TABLE public.ops_requests(run_id,order_id,product,quantity,planned_at);
-    INSERT INTO public.ops_requests VALUES ('A','blocked','DET-A',7,4), ('B','other','DET-B',9,4), ('A','late','DET-A',3,2), ('A','outside','DET-A',3,5);
+    CREATE TABLE public.business_requests(run_id,order_id,product,quantity,planned_at,request_seq);
+    CREATE VIEW public.ops_requests AS ${view};
+    INSERT INTO public.business_requests(run_id,order_id,product,quantity,planned_at) VALUES ('A','blocked','DET-A',7,4), ('B','other','DET-B',9,4), ('A','late','DET-A',3,2), ('A','outside','DET-A',3,5);
     CREATE TABLE public.ops_orders(run_id,order_id,product,quantity,planned_at,lot_seq,revision,material,accepted_at);
     INSERT INTO public.ops_orders VALUES ('A','late','DET-A',3,2,1,'A1','4140',5);`);
+  expect(
+    Object.keys(
+      db.query<Record<string, unknown>, []>("SELECT * FROM public.ops_requests LIMIT 1").get() ??
+        {},
+    ).sort(),
+  ).toEqual(["order_id", "planned_at", "product", "quantity", "run_id"]);
   const register =
     db.query(`WITH selected(run_id,lo,hi) AS (VALUES ('A',1,6)), windows(starts_at,ends_at) AS (VALUES (1,5))
     ${sql.slice(sql.lastIndexOf("\nSELECT ")).replaceAll("SELECT FROM", "SELECT 1 FROM")}`);

@@ -1,18 +1,17 @@
-import { bind, defaults, equipment, resolvedRunVariable, sqlString } from "./model.ts";
+import { bind, equipment, resolvedRunVariable, sqlString } from "./model.ts";
 
 const equipmentRows = equipment
   .map((row, index) => `(${row.map(sqlString).join(", ")}, ${index + 1})`)
   .join(",\n  ");
 
 export const runContext = `WITH input AS (
-  SELECT ${bind("run")} AS pick, ${bind(resolvedRunVariable)} AS resolved,
+  SELECT ${bind(resolvedRunVariable)} AS resolved,
          ${bind("shift")} AS shift, ${bind("asset")} AS asset, ${bind("serial")} AS serial,
          $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at
 ), selected AS MATERIALIZED (
   SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,
          greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi
-  FROM input i JOIN public.ops_runs r
-    ON r.run_id = CASE WHEN i.pick = ${sqlString(defaults.run)} THEN i.resolved ELSE i.pick END
+  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved
   WHERE r.started_at < i.to_at AND i.from_at < i.to_at`;
 
 const context = `${runContext}

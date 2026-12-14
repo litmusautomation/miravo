@@ -176,6 +176,9 @@ SELECT material, opening, opening - coalesce(total,0) AS available,
 FROM business_stock LEFT JOIN reserved USING(material) LEFT JOIN used USING(material);
 GRANT SELECT ON ops_inventory TO detroit_business;
 
+CREATE OR REPLACE VIEW ops_requests AS
+SELECT run_id, order_id, product, quantity, planned_at FROM business_requests;
+
 CREATE OR REPLACE VIEW ops_orders AS
 WITH totals AS (
   SELECT order_id, count(*) FILTER (WHERE station = 'cnc-op10') AS consumed,
@@ -233,6 +236,6 @@ UNION ALL SELECT 'audit:' || audit_id, run_id, measured_at, serial_id || ':conve
   'accepted', CASE WHEN escaped THEN 'escaped' ELSE 'confirmed' END, measured_at FROM ops_quality_audits
 UNION ALL SELECT 'contain:' || audit_id, run_id, recorded_at, 'audit:' || audit_id,
   'escaped', 'proposed', measured_at FROM ops_quality_audits WHERE escaped;
-GRANT SELECT ON ops_orders, ops_parts, ops_service, ops_business_audit, ops_inventory,
+GRANT SELECT ON ops_requests, ops_orders, ops_parts, ops_service, ops_business_audit, ops_inventory,
   ops_quality_audits, ops_containment TO acme_reader;
 COMMIT;

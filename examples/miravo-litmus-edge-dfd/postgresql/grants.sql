@@ -1,5 +1,7 @@
 WITH required(relation, kind, columns) AS (
   VALUES
+    (to_regclass('public.ops_requests'), 'v', ARRAY[
+      'run_id text', 'order_id text', 'product text', 'quantity bigint', 'planned_at timestamp with time zone']),
     ('public.ops_quality_audits'::regclass, 'v', ARRAY[
       'run_id text', 'order_id text', 'serial_id text', 'audit_id text', 'measured_mm numeric',
       'lower_mm numeric', 'upper_mm numeric', 'inspected_at timestamp with time zone',
@@ -42,7 +44,7 @@ WITH required(relation, kind, columns) AS (
          ('business_acceptances', 'append'), ('business_receipts', 'append'),
          ('business_quality_audits', 'append'), ('ops_quality_audits', 'reader'), ('ops_containment', 'reader'),
          ('business_proposals', 'append'), ('correlation_events', 'read'),
-         ('ops_inventory', 'shared'), ('ops_orders', 'reader'), ('ops_parts', 'reader'),
+         ('ops_inventory', 'shared'), ('ops_requests', 'reader'), ('ops_orders', 'reader'), ('ops_parts', 'reader'),
          ('ops_service', 'reader'), ('ops_business_audit', 'reader'), ('ops_runs', 'reader')
 )
 SELECT pg_get_userbyid(datdba) = 'detroit_owner'
@@ -67,6 +69,7 @@ SELECT pg_get_userbyid(datdba) = 'detroit_owner'
          AND NOT has_schema_privilege(rolname, 'public', 'CREATE'))
   AND (SELECT bool_and(
          c.oid IS NOT NULL AND c.relowner = datdba
+         AND (b.name <> 'ops_requests' OR c.relnatts = 5)
          AND c.relkind::text = CASE WHEN b.access IN ('reader', 'shared', 'private') THEN 'v' ELSE 'r' END
          AND CASE WHEN b.access IN ('reader', 'shared') THEN has_table_privilege('acme_reader', c.oid, 'SELECT')
                   ELSE NOT has_any_column_privilege('acme_reader', c.oid, 'SELECT') END

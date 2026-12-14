@@ -22,10 +22,10 @@ interface Check {
 interface Dashboard {
   uid: string;
   tags: string[];
-  links: { type: string; tags: string[]; includeVars: boolean; keepTime: boolean }[];
+  links: { type: string; url: string; includeVars: boolean; keepTime: boolean }[];
   panels: {
     title?: string;
-    options?: { reduceOptions?: { fields: string } };
+    options?: { content?: string; reduceOptions?: { fields: string } };
     links?: { url: string }[];
     targets?: { datasource: { uid: string }; rawSql: string }[];
     transformations?: { id: string; options: Record<string, unknown> }[];
@@ -103,14 +103,20 @@ test("the eight views share one datasource and preserve filter context in naviga
     expect(Bun.SHA256.hash(await provisioned.text(), "hex")).toBe(artifact.sha256);
     const dashboard: Dashboard = await provisioned.json();
     expect(dashboard.uid).toBe(artifact.uid);
-    expect(dashboard.links).toContainEqual(
-      expect.objectContaining({
-        type: "dashboards",
-        tags: ["detroit-simulation"],
-        includeVars: true,
-        keepTime: true,
-      }),
-    );
+    expect(dashboard.panels[0]?.options?.content).toContain(`\${resolved_run:text}`);
+    const menu = new Set<string>();
+    for (const item of dashboard.links) {
+      expect(item).toMatchObject({ type: "link", includeVars: false, keepTime: false });
+      const url = new URL(item.url, "https://grafana.example.invalid");
+      menu.add(url.pathname.split("/")[2] ?? "");
+      expect(url.searchParams.getAll("var-run")).toEqual([`\${resolved_run:percentencode}`]);
+      expect(url.searchParams.get("from")).toBe(`\${__from}`);
+      expect(url.searchParams.get("to")).toBe(`\${__to}`);
+      for (const key of ["shift", "asset", "serial"]) {
+        expect(url.searchParams.get(`var-${key}`)).toBe(`\${${key}:percentencode}`);
+      }
+    }
+    expect(menu).toEqual(new Set([...uids].filter((uid) => uid !== dashboard.uid)));
     expect(dashboard.tags).toContain("detroit-simulation");
     expect(dashboard.panels.filter(({ targets }) => targets?.length).length).toBeGreaterThan(0);
     for (const panel of dashboard.panels) {
@@ -185,7 +191,7 @@ test("check exposes executable Grafana requests for both resolved and latest-run
   );
 });
 
-test("latest keeps the dashboard snapshot across a restart and a deliberate run selection wins", () => {
+test("queries keep the linked snapshot during a restart or selection change until the new run resolves", () => {
   const check = result(runCheckedIn("--check", "--resolved-run", "A"));
   using db = new Database(":memory:");
   db.exec(`ATTACH ':memory:' AS public;
@@ -194,15 +200,28 @@ test("latest keeps the dashboard snapshot across a restart and a deliberate run 
   function selection(uid: string, title: string) {
     const sql = panelSql(check, uid, title);
     const context = sql.slice(sql.indexOf("FROM input i JOIN public.ops_runs")).split("\n),")[0];
-    return db.query(`WITH input(pick,resolved,from_at,to_at) AS (VALUES (?1,'A',?2,4))
+    return db.query(`WITH input(pick,resolved,from_at,to_at) AS (VALUES (?1,?3,?2,4))
       SELECT r.run_id ${context}`);
   }
   const pick = selection("acme-overview", "Runs in range");
-  expect(pick.values("@latest", 1)).toEqual([["A"]]);
-  expect(pick.values("B", 1)).toEqual([["B"]]);
-  expect(pick.values("A", 3)).toEqual([]);
+  expect(pick.values("@latest", 1, "A")).toEqual([["A"]]);
+  expect(pick.values("B", 1, "A")).toEqual([["A"]]);
+  for (const run of ["A", "B"]) {
+    const resolve = result(runCheckedIn("--check", "--run", run)).variables.resolvedRun.rawSql;
+    const snapshot = db
+      .query(
+        resolve
+          .replace("$__timeTo()::timestamptz", "4")
+          .replace("now()", "5")
+          .replace("least(", "min("),
+      )
+      .values()[0]?.[0];
+    expect(snapshot).toBe(run);
+    expect(pick.values(run, 1, String(snapshot))).toEqual([[run]]);
+  }
+  expect(pick.values("A", 3, "A")).toEqual([]);
   for (const title of ["Later audits / original gauge", "Proposed containment / lot review"]) {
-    expect(selection("acme-quality", title).values("A", 3)).toEqual([["A"]]);
+    expect(selection("acme-quality", title).values("A", 3, "A")).toEqual([["A"]]);
   }
 });
 
