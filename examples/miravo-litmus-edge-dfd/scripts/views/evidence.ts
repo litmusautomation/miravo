@@ -1,5 +1,6 @@
 import { cellValue, color, units, viewLink } from "./model.ts";
 import { dashboard, field, panel, status, tone } from "./panels.ts";
+import { stationTimeline } from "./production.ts";
 import { incidentWindow, routes, scoped, sensors, symptoms, trend } from "./sql.ts";
 
 const incidentSummary = scoped(`${incidentWindow}
@@ -87,6 +88,19 @@ export const incidents = dashboard(
       readout: true,
       decimals: 0,
       sql: incidentSummary,
+      fields: [
+        field("Confirmed open", {
+          thresholds: {
+            mode: "absolute",
+            steps: [
+              { color: color.plan, value: null },
+              { color: color.warn, value: 1 },
+            ],
+          },
+        }),
+        field("Unknown status", { color: tone(color.unknown) }),
+        field("Affected assets", { color: tone(color.plan) }),
+      ],
       description:
         "Reports overlapping the selection and distinct equipment named as affected. At range end, unknown status means neither open nor closed is confirmed. Check SQL delivery before interpreting an empty log.",
       links: ["routes"],
@@ -105,11 +119,24 @@ export const incidents = dashboard(
       fields: [
         field("Header pressure · gaps mean no samples", {
           links: [viewLink("energy", { asset: "compressor-001" })],
+          "custom.axisSoftMin": 0,
+          "custom.fillOpacity": 45,
+          "custom.axisWidth": 122,
         }),
       ],
       description:
         "Mean Modbus TCP header pressure per time bucket. Look for a decline before station symptoms and recovery before output. Unobserved samples are gaps.",
       links: ["energy"],
+    }),
+    panel("state-timeline", {
+      width: 24,
+      height: 8,
+      id: 6,
+      title: "Verified station symptoms",
+      sql: stationTimeline(symptoms),
+      description:
+        "Latest 180 verified station intervals in the selected shifts. A selected source also shows overlapping stops at its reported affected stations. Red indicates unplanned stops, amber blocked or starved and blue planned. Gaps are unclassified. Compare timestamps with pressure above, not just the shape of the trace.",
+      links: ["production"],
     }),
     panel("table", {
       width: 24,
@@ -161,6 +188,20 @@ export const incidents = dashboard(
   ],
 );
 
+function coverage(code: string, shade: string) {
+  return field(`${code} health proxy present`, {
+    min: 0,
+    max: 1,
+    color: tone(shade),
+    "custom.drawStyle": "bars",
+    "custom.barAlignment": 1,
+    "custom.fillOpacity": 75,
+    "custom.lineWidth": 0,
+    "custom.showPoints": "always",
+    "custom.pointSize": 3,
+  });
+}
+
 export const edge = dashboard(
   "routes",
   "Check when each path last delivered to SQL. A recent Analytics row cannot prove that a driver or its source is healthy.",
@@ -176,7 +217,7 @@ export const edge = dashboard(
       description:
         "Device counts as of the last selected shift slice. Stale means at least three missed expected reporting intervals. Counts describe observations, not physical line state or driver connection.",
       fields: [
-        field("Recent", { color: tone(color.measure) }),
+        field("Recent", { color: tone(color.good) }),
         field("Stale", {
           thresholds: {
             mode: "absolute",
@@ -234,7 +275,7 @@ export const edge = dashboard(
       width: 12,
       height: 7,
       title: "MQTT / CV01 delivery coverage",
-      fields: [field("CV01 health proxy present", { min: 0, max: 1 })],
+      fields: [coverage("CV01", color.measure)],
       unit: units.percent,
       decimals: 0,
       sql: mqttEvidence,
@@ -245,7 +286,7 @@ export const edge = dashboard(
       width: 12,
       height: 7,
       title: "MQTT / P01 delivery coverage",
-      fields: [field("P01 health proxy present", { min: 0, max: 1 })],
+      fields: [coverage("P01", color.good)],
       unit: units.percent,
       decimals: 0,
       sql: coolantEvidence,

@@ -254,20 +254,20 @@
         "x": 0,
         "y": 0,
         "w": 24,
-        "h": 2
+        "h": 3
       },
       "options": {
-        "mode": "markdown",
-        "content": "**Detroit 01 / Executive** · Simulation · UTC  \nRun ${resolved_run:text}"
+        "mode": "html",
+        "content": "<div style=\"display:flex;align-items:center;justify-content:space-between;background-color:#10232C;border-left:5px solid #57E6BB;padding:6px 12px\">\n    <div style=\"width:332px;max-width:100%\">\n      <div style=\"font-size:11px;color:#57E6BB;letter-spacing:1px;font-weight:700\">MIRAVO &nbsp; × &nbsp; LITMUS EDGE &nbsp; <span style=\"color:#CCD5DF\">SIMULATION · UTC</span></div>\n      <div style=\"font-size:21px;font-weight:600;color:#F3FAFF\">Detroit 01 <span style=\"color:#58C9FF\"> / </span> Shift comparison</div>\n      <div style=\"font-family:monospace;font-size:12px;color:#CCD5DF\">Run ${resolved_run:text}</div>\n    </div>\n    <div style=\"display:flex;align-items:flex-end;justify-content:space-between;flex-grow:1;width:0;max-width:820px;border-bottom:2px solid #377086\">\n    <span style=\"width:2.8%;height:5px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:8px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:13px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:9px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:21px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:13px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:27px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:22px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:14px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:37px;background-color:#204859;border-top:2px solid #6EAABC\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:31px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:12px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:20px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:7px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:10px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span>\n    <span style=\"width:2.8%;height:46px;background-color:#204859;border-top:2px solid #6EAABC\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:41px;background-color:#204859;border-top:2px solid #458098\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:65px;background-color:#204859;border-top:2px solid #57E6BB\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:46px;background-color:#204859;border-top:2px solid #6EAABC\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:41px;background-color:#204859;border-top:2px solid #458098\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:18px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:9px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:13px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:29px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:22px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:11px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:36px;background-color:#204859;border-top:2px solid #6EAABC\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:22px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:18px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:17px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:8px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:13px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:7px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:5px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span>\n  </div>\n  </div>"
       }
     },
     {
       "id": 2,
       "gridPos": {
         "x": 0,
-        "y": 2,
+        "y": 3,
         "w": 13,
-        "h": 3
+        "h": 4
       },
       "title": "Selected shifts · production",
       "description": "Line totals across selected shifts. Released counts whole orders accepted in range. Good packs can include earlier orders, so the difference is not lost output.",
@@ -307,11 +307,11 @@
         "colorMode": "value",
         "graphMode": "none",
         "textMode": "value_and_name",
-        "justifyMode": "auto",
+        "justifyMode": "center",
         "wideLayout": false,
         "text": {
           "titleSize": 14,
-          "valueSize": 21
+          "valueSize": 26
         }
       },
       "fieldConfig": {
@@ -325,7 +325,7 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "#3fbcf0",
+                "color": "#58C9FF",
                 "value": null
               }
             ]
@@ -347,7 +347,7 @@
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "#61cc99"
+                  "fixedColor": "#57E6BB"
                 }
               }
             ]
@@ -378,7 +378,7 @@
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "#a6aab0"
+                  "fixedColor": "#CCD5DF"
                 }
               }
             ]
@@ -390,9 +390,9 @@
       "id": 3,
       "gridPos": {
         "x": 13,
-        "y": 2,
+        "y": 3,
         "w": 11,
-        "h": 3
+        "h": 4
       },
       "title": "Selected shifts · effectiveness",
       "description": "OEE = availability × performance × quality. Check Production for missing factors.",
@@ -436,11 +436,11 @@
         "colorMode": "value",
         "graphMode": "none",
         "textMode": "value_and_name",
-        "justifyMode": "auto",
+        "justifyMode": "center",
         "wideLayout": false,
         "text": {
           "titleSize": 14,
-          "valueSize": 18
+          "valueSize": 26
         }
       },
       "fieldConfig": {
@@ -453,7 +453,7 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "#3fbcf0",
+                "color": "#58C9FF",
                 "value": null
               }
             ]
@@ -491,197 +491,197 @@
                     "options": {
                       "running": {
                         "text": "Running",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 0
                       },
                       "fresh": {
                         "text": "Recent",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 1
                       },
                       "recent": {
                         "text": "Recent",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 2
                       },
                       "stale": {
                         "text": "Stale",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 3
                       },
                       "warming": {
                         "text": "Warming up",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 4
                       },
                       "warming up": {
                         "text": "Warming up",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 5
                       },
                       "partial": {
                         "text": "Partial",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 6
                       },
                       "bad": {
                         "text": "Bad quality",
-                        "color": "#fa676e",
+                        "color": "#FF7069",
                         "index": 7
                       },
                       "missing": {
                         "text": "Missing",
-                        "color": "#b0b8c4",
+                        "color": "#B2BECB",
                         "index": 8
                       },
                       "No run in range": {
                         "text": "No run in range",
-                        "color": "#b0b8c4",
+                        "color": "#B2BECB",
                         "index": 9
                       },
                       "unknown": {
                         "text": "Unknown",
-                        "color": "#b0b8c4",
+                        "color": "#B2BECB",
                         "index": 10
                       },
                       "down_unplanned": {
                         "text": "Unplanned stop",
-                        "color": "#fa676e",
+                        "color": "#FF7069",
                         "index": 11
                       },
                       "down_planned": {
                         "text": "Planned stop",
-                        "color": "#3fbcf0",
+                        "color": "#58C9FF",
                         "index": 12
                       },
                       "starved": {
                         "text": "Starved",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 13
                       },
                       "blocked": {
                         "text": "Blocked",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 14
                       },
                       "idle": {
                         "text": "Idle",
-                        "color": "#b0b8c4",
+                        "color": "#B2BECB",
                         "index": 15
                       },
                       "open": {
                         "text": "Open",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 16
                       },
                       "closed": {
                         "text": "Closed",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 17
                       },
                       "proposed": {
                         "text": "Proposed",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 18
                       },
                       "complete": {
                         "text": "Complete",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 19
                       },
                       "observed": {
                         "text": "Observed",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 20
                       },
                       "receipt_seen": {
                         "text": "Part seen",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 21
                       },
                       "estimated_power": {
                         "text": "Current-based estimate",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 22
                       },
                       "awaiting order": {
                         "text": "Awaiting order",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 23
                       },
                       "planned break": {
                         "text": "Planned break",
-                        "color": "#3fbcf0",
+                        "color": "#58C9FF",
                         "index": 24
                       },
                       "above ideal rate": {
                         "text": "Above ideal rate",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 25
                       },
                       "availability_gap": {
                         "text": "Avail. gap",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 26
                       },
                       "performance_gap": {
                         "text": "Perf. gap",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 27
                       },
                       "quality_gap": {
                         "text": "Quality gap",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 28
                       },
                       "incomplete": {
                         "text": "Incomplete",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 29
                       },
                       "interrupted": {
                         "text": "Interrupted",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 30
                       },
                       "gap": {
                         "text": "Evidence gap",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 31
                       },
                       "unresolved": {
                         "text": "Unresolved",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 32
                       },
                       "good": {
                         "text": "Good",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 33
                       },
                       "shipped": {
                         "text": "Shipped",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 34
                       },
                       "scrap": {
                         "text": "Scrap",
-                        "color": "#fa676e",
+                        "color": "#FF7069",
                         "index": 35
                       },
                       "recheck": {
                         "text": "Recheck",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 36
                       },
                       "reject": {
                         "text": "Reject",
-                        "color": "#fa676e",
+                        "color": "#FF7069",
                         "index": 37
                       },
                       "accept": {
                         "text": "Accept",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 38
                       }
                     }
@@ -703,7 +703,7 @@
       "id": 4,
       "gridPos": {
         "x": 0,
-        "y": 5,
+        "y": 7,
         "w": 24,
         "h": 5
       },
@@ -754,7 +754,7 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "#3fbcf0",
+                "color": "#58C9FF",
                 "value": null
               }
             ]
@@ -785,7 +785,20 @@
             "properties": [
               {
                 "id": "custom.width",
-                "value": 75
+                "value": 80
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#57E6BB"
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
               }
             ]
           },
@@ -808,16 +821,16 @@
             },
             "properties": [
               {
+                "id": "custom.width",
+                "value": 90
+              },
+              {
                 "id": "unit",
                 "value": "percentunit"
               },
               {
                 "id": "decimals",
                 "value": 1
-              },
-              {
-                "id": "custom.width",
-                "value": 80
               }
             ]
           },
@@ -835,197 +848,197 @@
                     "options": {
                       "running": {
                         "text": "Running",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 0
                       },
                       "fresh": {
                         "text": "Recent",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 1
                       },
                       "recent": {
                         "text": "Recent",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 2
                       },
                       "stale": {
                         "text": "Stale",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 3
                       },
                       "warming": {
                         "text": "Warming up",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 4
                       },
                       "warming up": {
                         "text": "Warming up",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 5
                       },
                       "partial": {
                         "text": "Partial",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 6
                       },
                       "bad": {
                         "text": "Bad quality",
-                        "color": "#fa676e",
+                        "color": "#FF7069",
                         "index": 7
                       },
                       "missing": {
                         "text": "Missing",
-                        "color": "#b0b8c4",
+                        "color": "#B2BECB",
                         "index": 8
                       },
                       "No run in range": {
                         "text": "No run in range",
-                        "color": "#b0b8c4",
+                        "color": "#B2BECB",
                         "index": 9
                       },
                       "unknown": {
                         "text": "Unknown",
-                        "color": "#b0b8c4",
+                        "color": "#B2BECB",
                         "index": 10
                       },
                       "down_unplanned": {
                         "text": "Unplanned stop",
-                        "color": "#fa676e",
+                        "color": "#FF7069",
                         "index": 11
                       },
                       "down_planned": {
                         "text": "Planned stop",
-                        "color": "#3fbcf0",
+                        "color": "#58C9FF",
                         "index": 12
                       },
                       "starved": {
                         "text": "Starved",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 13
                       },
                       "blocked": {
                         "text": "Blocked",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 14
                       },
                       "idle": {
                         "text": "Idle",
-                        "color": "#b0b8c4",
+                        "color": "#B2BECB",
                         "index": 15
                       },
                       "open": {
                         "text": "Open",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 16
                       },
                       "closed": {
                         "text": "Closed",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 17
                       },
                       "proposed": {
                         "text": "Proposed",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 18
                       },
                       "complete": {
                         "text": "Complete",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 19
                       },
                       "observed": {
                         "text": "Observed",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 20
                       },
                       "receipt_seen": {
                         "text": "Part seen",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 21
                       },
                       "estimated_power": {
                         "text": "Current-based estimate",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 22
                       },
                       "awaiting order": {
                         "text": "Awaiting order",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 23
                       },
                       "planned break": {
                         "text": "Planned break",
-                        "color": "#3fbcf0",
+                        "color": "#58C9FF",
                         "index": 24
                       },
                       "above ideal rate": {
                         "text": "Above ideal rate",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 25
                       },
                       "availability_gap": {
                         "text": "Avail. gap",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 26
                       },
                       "performance_gap": {
                         "text": "Perf. gap",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 27
                       },
                       "quality_gap": {
                         "text": "Quality gap",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 28
                       },
                       "incomplete": {
                         "text": "Incomplete",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 29
                       },
                       "interrupted": {
                         "text": "Interrupted",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 30
                       },
                       "gap": {
                         "text": "Evidence gap",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 31
                       },
                       "unresolved": {
                         "text": "Unresolved",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 32
                       },
                       "good": {
                         "text": "Good",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 33
                       },
                       "shipped": {
                         "text": "Shipped",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 34
                       },
                       "scrap": {
                         "text": "Scrap",
-                        "color": "#fa676e",
+                        "color": "#FF7069",
                         "index": 35
                       },
                       "recheck": {
                         "text": "Recheck",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 36
                       },
                       "reject": {
                         "text": "Reject",
-                        "color": "#fa676e",
+                        "color": "#FF7069",
                         "index": 37
                       },
                       "accept": {
                         "text": "Accept",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 38
                       }
                     }
@@ -1098,197 +1111,197 @@
                     "options": {
                       "running": {
                         "text": "Running",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 0
                       },
                       "fresh": {
                         "text": "Recent",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 1
                       },
                       "recent": {
                         "text": "Recent",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 2
                       },
                       "stale": {
                         "text": "Stale",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 3
                       },
                       "warming": {
                         "text": "Warming up",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 4
                       },
                       "warming up": {
                         "text": "Warming up",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 5
                       },
                       "partial": {
                         "text": "Partial",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 6
                       },
                       "bad": {
                         "text": "Bad quality",
-                        "color": "#fa676e",
+                        "color": "#FF7069",
                         "index": 7
                       },
                       "missing": {
                         "text": "Missing",
-                        "color": "#b0b8c4",
+                        "color": "#B2BECB",
                         "index": 8
                       },
                       "No run in range": {
                         "text": "No run in range",
-                        "color": "#b0b8c4",
+                        "color": "#B2BECB",
                         "index": 9
                       },
                       "unknown": {
                         "text": "Unknown",
-                        "color": "#b0b8c4",
+                        "color": "#B2BECB",
                         "index": 10
                       },
                       "down_unplanned": {
                         "text": "Unplanned stop",
-                        "color": "#fa676e",
+                        "color": "#FF7069",
                         "index": 11
                       },
                       "down_planned": {
                         "text": "Planned stop",
-                        "color": "#3fbcf0",
+                        "color": "#58C9FF",
                         "index": 12
                       },
                       "starved": {
                         "text": "Starved",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 13
                       },
                       "blocked": {
                         "text": "Blocked",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 14
                       },
                       "idle": {
                         "text": "Idle",
-                        "color": "#b0b8c4",
+                        "color": "#B2BECB",
                         "index": 15
                       },
                       "open": {
                         "text": "Open",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 16
                       },
                       "closed": {
                         "text": "Closed",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 17
                       },
                       "proposed": {
                         "text": "Proposed",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 18
                       },
                       "complete": {
                         "text": "Complete",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 19
                       },
                       "observed": {
                         "text": "Observed",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 20
                       },
                       "receipt_seen": {
                         "text": "Part seen",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 21
                       },
                       "estimated_power": {
                         "text": "Current-based estimate",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 22
                       },
                       "awaiting order": {
                         "text": "Awaiting order",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 23
                       },
                       "planned break": {
                         "text": "Planned break",
-                        "color": "#3fbcf0",
+                        "color": "#58C9FF",
                         "index": 24
                       },
                       "above ideal rate": {
                         "text": "Above ideal rate",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 25
                       },
                       "availability_gap": {
                         "text": "Avail. gap",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 26
                       },
                       "performance_gap": {
                         "text": "Perf. gap",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 27
                       },
                       "quality_gap": {
                         "text": "Quality gap",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 28
                       },
                       "incomplete": {
                         "text": "Incomplete",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 29
                       },
                       "interrupted": {
                         "text": "Interrupted",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 30
                       },
                       "gap": {
                         "text": "Evidence gap",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 31
                       },
                       "unresolved": {
                         "text": "Unresolved",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 32
                       },
                       "good": {
                         "text": "Good",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 33
                       },
                       "shipped": {
                         "text": "Shipped",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 34
                       },
                       "scrap": {
                         "text": "Scrap",
-                        "color": "#fa676e",
+                        "color": "#FF7069",
                         "index": 35
                       },
                       "recheck": {
                         "text": "Recheck",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 36
                       },
                       "reject": {
                         "text": "Reject",
-                        "color": "#fa676e",
+                        "color": "#FF7069",
                         "index": 37
                       },
                       "accept": {
                         "text": "Accept",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 38
                       }
                     }
@@ -1394,9 +1407,9 @@
       "id": 5,
       "gridPos": {
         "x": 0,
-        "y": 10,
-        "w": 24,
-        "h": 6
+        "y": 12,
+        "w": 13,
+        "h": 5
       },
       "title": "Last shift slice / estimated lost opportunity",
       "description": "Line-wide unplanned seconds counted once × mean good parts per planned second. Low and high use observed rates from healthy slices at the same Detroit hours with the same recipe in the prior seven days. Incomplete evidence or fewer than two matches leaves the estimate unknown. This is potential output, not a count of missed orders.",
@@ -1441,7 +1454,7 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "#3fbcf0",
+                "color": "#58C9FF",
                 "value": null
               }
             ]
@@ -1542,9 +1555,9 @@
     {
       "id": 6,
       "gridPos": {
-        "x": 0,
-        "y": 16,
-        "w": 24,
+        "x": 13,
+        "y": 12,
+        "w": 11,
         "h": 5
       },
       "title": "Accepted mix / full selection",
@@ -1590,7 +1603,7 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "#3fbcf0",
+                "color": "#58C9FF",
                 "value": null
               }
             ]
@@ -1600,14 +1613,74 @@
             "align": "auto"
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Rev"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 60
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Accepted orders"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Orders"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Released quantity"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#58C9FF"
+                }
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "custom.width",
+                "value": 180
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic",
+                  "valueDisplayMode": "text"
+                }
+              },
+              {
+                "id": "displayName",
+                "value": "Released"
+              }
+            ]
+          }
+        ]
       }
     },
     {
       "id": 7,
       "gridPos": {
         "x": 0,
-        "y": 21,
+        "y": 17,
         "w": 24,
         "h": 8
       },
@@ -1658,7 +1731,7 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "#3fbcf0",
+                "color": "#58C9FF",
                 "value": null
               }
             ]

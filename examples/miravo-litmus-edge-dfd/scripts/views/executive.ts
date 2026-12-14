@@ -1,5 +1,5 @@
 import { color, units } from "./model.ts";
-import { dashboard, field, panel, status, tone } from "./panels.ts";
+import { dashboard, field, meter, panel, status, tone } from "./panels.ts";
 import { period, scoped } from "./sql.ts";
 
 const compare = scoped(`, focus AS (
@@ -76,7 +76,7 @@ export const executive = dashboard(
     panel("stat", {
       width: 11,
       title: "Selected shifts · effectiveness",
-      readout: "compact",
+      readout: true,
       nullText: "N/A",
       statFields: "/.*/",
       sql: period(`p.oee AS "OEE", p.state AS "Evidence"`),
@@ -94,8 +94,13 @@ export const executive = dashboard(
         "Last selected Detroit shift slice vs. the prior day in this run. No match means the same elapsed offsets and planned time were unavailable. Compare mix before attributing changes. Line loss counts overlapping unplanned stops once. Energy shows meter coverage. Estimated costs assume $0.12/kWh.",
       fields: [
         field("Window", { "custom.width": 100 }),
-        ...["Good", "Scrap"].map((name) => field(name, { "custom.width": 75 })),
-        field("OEE", { unit: units.percent, decimals: 1, "custom.width": 80 }),
+        field("Good", {
+          "custom.width": 80,
+          color: tone(color.good),
+          "custom.cellOptions": { type: "color-text" },
+        }),
+        field("Scrap", { "custom.width": 75 }),
+        field("OEE", { "custom.width": 90, unit: units.percent, decimals: 1 }),
         status("Evidence", 145),
         field("Est. cost", { unit: units.usd, decimals: 2, "custom.width": 100 }),
         field("Est. cost / good", { unit: units.usdPerGood, decimals: 3, "custom.width": 145 }),
@@ -108,8 +113,8 @@ export const executive = dashboard(
       links: ["production", "energy"],
     }),
     panel("table", {
-      width: 24,
-      height: 6,
+      width: 13,
+      height: 5,
       title: "Last shift slice / estimated lost opportunity",
       sql: scoped(`SELECT m.low AS "Low", m.estimate AS "Estimate", m.high AS "High",
        m.matched_windows AS "Matches", m.basis AS "Baseline and coverage"
@@ -126,10 +131,15 @@ FROM selected s CROSS JOIN LATERAL public.ops_loss_estimate(s.run_id, s.lo, s.hi
       links: ["production"],
     }),
     panel("table", {
-      width: 24,
+      width: 11,
       height: 5,
       title: "Accepted mix / full selection",
       sql: mix,
+      fields: [
+        field("Rev", { "custom.width": 60 }),
+        field("Accepted orders", { displayName: "Orders" }),
+        field("Released quantity", { ...meter(color.measure, 180), displayName: "Released" }),
+      ],
       description:
         "Order releases accepted within the selected run and Detroit shift windows, grouped by recipe and revision. Released quantity is not the number completed.",
       links: ["quality"],

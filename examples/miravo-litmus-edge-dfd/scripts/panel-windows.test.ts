@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { energy } from "./views/energy.ts";
-import { incidents } from "./views/evidence.ts";
+import { edge, incidents } from "./views/evidence.ts";
 import { executive } from "./views/executive.ts";
 import { floor, production } from "./views/production.ts";
 
@@ -78,6 +78,30 @@ test("each shift asks for possible event overlap from its own start but observes
       ]);
     }
   }
+});
+
+function trace(view: typeof production, title: string, series: string) {
+  for (const panel of view.model.panels) {
+    if (!("targets" in panel) || panel.title !== title) continue;
+    const field = panel.fieldConfig.overrides.find(({ matcher }) => matcher.options === series);
+    if (field) return new Map(field.properties.map(({ id, value }) => [id, value]));
+  }
+  throw new Error(`Missing ${title} / ${series} trace.`);
+}
+
+test("MQTT bars start at the reported bucket boundary, never in the previous gap", () => {
+  for (const code of ["CV01", "P01"]) {
+    const title = `MQTT / ${code} delivery coverage`;
+    const series = trace(edge, title, `${code} health proxy present`);
+    expect(series.get("custom.drawStyle")).toBe("bars");
+    expect(series.get("custom.barAlignment")).toBe(1);
+  }
+});
+
+test("finish machining and transfer demand remain distinguishable without color", () => {
+  const style = (code: string) =>
+    trace(energy, "Reported demand by load", code).get("custom.lineStyle") ?? { fill: "solid" };
+  expect(style("OP20")).not.toEqual(style("RB01"));
 });
 
 function energyPeriods(db: Database, title: string) {
@@ -169,6 +193,34 @@ test("floor age and receipt lookback end with the selected shift, including adja
   expect(evidence.values()).toEqual([[1, 99]]);
   db.run("DELETE FROM windows WHERE ends_at = 100");
   expect(evidence.values()).toEqual([[1, null]]);
+});
+
+test("the floor board follows process order and withholds physical state on stale delivery", () => {
+  using db = new Database(":memory:");
+  function board(title: string) {
+    const sql = query(floor, title);
+    const state = /CASE WHEN coalesce\(r\.quality[\s\S]+?END AS "State"/.exec(sql)?.[0];
+    const selection = /WHERE r\.position[^)]+/.exec(sql)?.[0];
+    if (!state || !selection) throw new Error(`Missing station evidence in ${title}.`);
+    return db
+      .query(`WITH r(position,quality) AS (VALUES (6,'fresh'),(4,'recent'),(3,'bad'),
+      (1,'recent'),(5,'stale'),(2,'fresh'),(7,'recent')),
+      d(position,category) AS (VALUES (4,'down_unplanned'),(5,'down_unplanned'),(6,'starved')),
+      seen(position,at) AS (VALUES (1,90),(3,91),(4,92))
+      SELECT r.position, ${state} FROM r LEFT JOIN d USING(position) LEFT JOIN seen USING(position)
+      ${selection}`)
+      .values();
+  }
+  expect(board("Line 01 / machining → transfer")).toEqual([
+    [1, "receipt_seen"],
+    [2, "unknown"],
+    [3, "unknown"],
+  ]);
+  expect(board("Line 01 / assembly → packing")).toEqual([
+    [4, "down_unplanned"],
+    [5, "unknown"],
+    [6, "starved"],
+  ]);
 });
 
 test("timeline emits null at every gap and at the very last confirmed stop end", () => {

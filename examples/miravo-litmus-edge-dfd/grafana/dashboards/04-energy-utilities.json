@@ -254,22 +254,22 @@
         "x": 0,
         "y": 0,
         "w": 24,
-        "h": 2
+        "h": 3
       },
       "options": {
-        "mode": "markdown",
-        "content": "**Detroit 01 / Energy** · Simulation · UTC  \nRun ${resolved_run:text}"
+        "mode": "html",
+        "content": "<div style=\"display:flex;align-items:center;justify-content:space-between;background-color:#10232C;border-left:5px solid #57E6BB;padding:6px 12px\">\n    <div style=\"width:332px;max-width:100%\">\n      <div style=\"font-size:11px;color:#57E6BB;letter-spacing:1px;font-weight:700\">MIRAVO &nbsp; × &nbsp; LITMUS EDGE &nbsp; <span style=\"color:#CCD5DF\">SIMULATION · UTC</span></div>\n      <div style=\"font-size:21px;font-weight:600;color:#F3FAFF\">Detroit 01 <span style=\"color:#58C9FF\"> / </span> Energy & utilities</div>\n      <div style=\"font-family:monospace;font-size:12px;color:#CCD5DF\">Run ${resolved_run:text}</div>\n    </div>\n    <div style=\"display:flex;align-items:flex-end;justify-content:space-between;flex-grow:1;width:0;max-width:820px;border-bottom:2px solid #377086\">\n    <span style=\"width:2.8%;height:5px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:8px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:13px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:9px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:21px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:13px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:27px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:22px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:14px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:37px;background-color:#204859;border-top:2px solid #6EAABC\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:31px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:12px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:20px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:7px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:10px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span>\n    <span style=\"width:2.8%;height:46px;background-color:#204859;border-top:2px solid #6EAABC\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:41px;background-color:#204859;border-top:2px solid #458098\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:65px;background-color:#204859;border-top:2px solid #57E6BB\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:46px;background-color:#204859;border-top:2px solid #6EAABC\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:41px;background-color:#204859;border-top:2px solid #458098\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:18px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:9px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:13px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:29px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:22px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:11px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:36px;background-color:#204859;border-top:2px solid #6EAABC\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:22px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"><span style=\"width:60%;height:25%;border-top:1px dashed #78A8B2;border-bottom:1px dashed #528396\"></span></span></span><span style=\"width:2.8%;height:18px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:17px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:8px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:13px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:7px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span><span style=\"width:2.8%;height:5px;background-color:#204859;border-top:2px solid #377086\"><span style=\"display:flex;justify-content:center;align-items:center;width:69%;height:100%;background-color:#183948\"></span></span>\n  </div>\n  </div>"
       }
     },
     {
       "id": 2,
       "gridPos": {
         "x": 0,
-        "y": 2,
+        "y": 3,
         "w": 13,
         "h": 4
       },
-      "title": "Period energy and cost",
+      "title": "Meter totals · selected period",
       "description": "Totals ignore the equipment filter. Partial coverage can exclude the drive or missing intervals. Peak is the highest reported subtotal. Meter changes exclude resets and gaps.",
       "type": "stat",
       "datasource": {
@@ -307,11 +307,11 @@
         "colorMode": "value",
         "graphMode": "none",
         "textMode": "value_and_name",
-        "justifyMode": "auto",
+        "justifyMode": "center",
         "wideLayout": false,
         "text": {
           "titleSize": 14,
-          "valueSize": 21
+          "valueSize": 26
         }
       },
       "fieldConfig": {
@@ -324,7 +324,7 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "#3fbcf0",
+                "color": "#58C9FF",
                 "value": null
               }
             ]
@@ -349,6 +349,13 @@
               {
                 "id": "decimals",
                 "value": 2
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#57E6BB"
+                }
               }
             ]
           },
@@ -382,197 +389,197 @@
                     "options": {
                       "running": {
                         "text": "Running",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 0
                       },
                       "fresh": {
                         "text": "Recent",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 1
                       },
                       "recent": {
                         "text": "Recent",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 2
                       },
                       "stale": {
                         "text": "Stale",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 3
                       },
                       "warming": {
                         "text": "Warming up",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 4
                       },
                       "warming up": {
                         "text": "Warming up",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 5
                       },
                       "partial": {
                         "text": "Partial",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 6
                       },
                       "bad": {
                         "text": "Bad quality",
-                        "color": "#fa676e",
+                        "color": "#FF7069",
                         "index": 7
                       },
                       "missing": {
                         "text": "Missing",
-                        "color": "#b0b8c4",
+                        "color": "#B2BECB",
                         "index": 8
                       },
                       "No run in range": {
                         "text": "No run in range",
-                        "color": "#b0b8c4",
+                        "color": "#B2BECB",
                         "index": 9
                       },
                       "unknown": {
                         "text": "Unknown",
-                        "color": "#b0b8c4",
+                        "color": "#B2BECB",
                         "index": 10
                       },
                       "down_unplanned": {
                         "text": "Unplanned stop",
-                        "color": "#fa676e",
+                        "color": "#FF7069",
                         "index": 11
                       },
                       "down_planned": {
                         "text": "Planned stop",
-                        "color": "#3fbcf0",
+                        "color": "#58C9FF",
                         "index": 12
                       },
                       "starved": {
                         "text": "Starved",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 13
                       },
                       "blocked": {
                         "text": "Blocked",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 14
                       },
                       "idle": {
                         "text": "Idle",
-                        "color": "#b0b8c4",
+                        "color": "#B2BECB",
                         "index": 15
                       },
                       "open": {
                         "text": "Open",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 16
                       },
                       "closed": {
                         "text": "Closed",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 17
                       },
                       "proposed": {
                         "text": "Proposed",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 18
                       },
                       "complete": {
                         "text": "Complete",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 19
                       },
                       "observed": {
                         "text": "Observed",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 20
                       },
                       "receipt_seen": {
                         "text": "Part seen",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 21
                       },
                       "estimated_power": {
                         "text": "Current-based estimate",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 22
                       },
                       "awaiting order": {
                         "text": "Awaiting order",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 23
                       },
                       "planned break": {
                         "text": "Planned break",
-                        "color": "#3fbcf0",
+                        "color": "#58C9FF",
                         "index": 24
                       },
                       "above ideal rate": {
                         "text": "Above ideal rate",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 25
                       },
                       "availability_gap": {
                         "text": "Avail. gap",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 26
                       },
                       "performance_gap": {
                         "text": "Perf. gap",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 27
                       },
                       "quality_gap": {
                         "text": "Quality gap",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 28
                       },
                       "incomplete": {
                         "text": "Incomplete",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 29
                       },
                       "interrupted": {
                         "text": "Interrupted",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 30
                       },
                       "gap": {
                         "text": "Evidence gap",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 31
                       },
                       "unresolved": {
                         "text": "Unresolved",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 32
                       },
                       "good": {
                         "text": "Good",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 33
                       },
                       "shipped": {
                         "text": "Shipped",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 34
                       },
                       "scrap": {
                         "text": "Scrap",
-                        "color": "#fa676e",
+                        "color": "#FF7069",
                         "index": 35
                       },
                       "recheck": {
                         "text": "Recheck",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 36
                       },
                       "reject": {
                         "text": "Reject",
-                        "color": "#fa676e",
+                        "color": "#FF7069",
                         "index": 37
                       },
                       "accept": {
                         "text": "Accept",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 38
                       }
                     }
@@ -594,7 +601,7 @@
       "id": 3,
       "gridPos": {
         "x": 13,
-        "y": 2,
+        "y": 3,
         "w": 11,
         "h": 4
       },
@@ -636,11 +643,11 @@
         "colorMode": "value",
         "graphMode": "none",
         "textMode": "value_and_name",
-        "justifyMode": "auto",
+        "justifyMode": "center",
         "wideLayout": false,
         "text": {
           "titleSize": 14,
-          "valueSize": 21
+          "valueSize": 26
         }
       },
       "fieldConfig": {
@@ -653,7 +660,7 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "#3fbcf0",
+                "color": "#58C9FF",
                 "value": null
               }
             ]
@@ -700,9 +707,9 @@
       "id": 4,
       "gridPos": {
         "x": 0,
-        "y": 6,
+        "y": 7,
         "w": 24,
-        "h": 8
+        "h": 10
       },
       "title": "Reported demand by load",
       "description": "Mean of reported kW per bucket; gaps are not zero demand. Compressor and conveyor kW are estimated from current (400 V, power factor 0.86, three phase). A missing drive is not counted as measured. Series are not stacked. Zoom to inspect gaps shorter than a bucket.",
@@ -751,13 +758,13 @@
           "noValue": "—",
           "color": {
             "mode": "fixed",
-            "fixedColor": "#3fbcf0"
+            "fixedColor": "#58C9FF"
           },
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "#3fbcf0",
+                "color": "#58C9FF",
                 "value": null
               }
             ]
@@ -766,7 +773,8 @@
             "drawStyle": "line",
             "lineInterpolation": "linear",
             "lineWidth": 2,
-            "fillOpacity": 6,
+            "fillOpacity": 22,
+            "gradientMode": "opacity",
             "showPoints": "auto",
             "pointSize": 4,
             "spanNulls": false,
@@ -792,7 +800,7 @@
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "#3fbcf0"
+                  "fixedColor": "#58C9FF"
                 }
               },
               {
@@ -820,7 +828,7 @@
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "#b8a2ff"
+                  "fixedColor": "#889FFF"
                 }
               },
               {
@@ -848,12 +856,19 @@
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "#7c9eff"
+                  "fixedColor": "#57E6BB"
                 }
               },
               {
                 "id": "custom.fillOpacity",
                 "value": 0
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [6, 4]
+                }
               },
               {
                 "id": "links",
@@ -876,7 +891,7 @@
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "#e29b00"
+                  "fixedColor": "#D4E989"
                 }
               },
               {
@@ -960,7 +975,7 @@
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "#f0a646"
+                  "fixedColor": "#FFBB57"
                 }
               },
               {
@@ -1041,7 +1056,7 @@
       "id": 5,
       "gridPos": {
         "x": 0,
-        "y": 14,
+        "y": 17,
         "w": 24,
         "h": 12
       },
@@ -1083,7 +1098,7 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "#3fbcf0",
+                "color": "#58C9FF",
                 "value": null
               }
             ]
@@ -1113,16 +1128,35 @@
             },
             "properties": [
               {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#58C9FF"
+                }
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "custom.width",
+                "value": 260
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic",
+                  "valueDisplayMode": "text"
+                }
+              },
+              {
                 "id": "unit",
                 "value": "kwatt"
               },
               {
                 "id": "decimals",
                 "value": 2
-              },
-              {
-                "id": "custom.width",
-                "value": 110
               }
             ]
           },
@@ -1156,197 +1190,197 @@
                     "options": {
                       "running": {
                         "text": "Running",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 0
                       },
                       "fresh": {
                         "text": "Recent",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 1
                       },
                       "recent": {
                         "text": "Recent",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 2
                       },
                       "stale": {
                         "text": "Stale",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 3
                       },
                       "warming": {
                         "text": "Warming up",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 4
                       },
                       "warming up": {
                         "text": "Warming up",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 5
                       },
                       "partial": {
                         "text": "Partial",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 6
                       },
                       "bad": {
                         "text": "Bad quality",
-                        "color": "#fa676e",
+                        "color": "#FF7069",
                         "index": 7
                       },
                       "missing": {
                         "text": "Missing",
-                        "color": "#b0b8c4",
+                        "color": "#B2BECB",
                         "index": 8
                       },
                       "No run in range": {
                         "text": "No run in range",
-                        "color": "#b0b8c4",
+                        "color": "#B2BECB",
                         "index": 9
                       },
                       "unknown": {
                         "text": "Unknown",
-                        "color": "#b0b8c4",
+                        "color": "#B2BECB",
                         "index": 10
                       },
                       "down_unplanned": {
                         "text": "Unplanned stop",
-                        "color": "#fa676e",
+                        "color": "#FF7069",
                         "index": 11
                       },
                       "down_planned": {
                         "text": "Planned stop",
-                        "color": "#3fbcf0",
+                        "color": "#58C9FF",
                         "index": 12
                       },
                       "starved": {
                         "text": "Starved",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 13
                       },
                       "blocked": {
                         "text": "Blocked",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 14
                       },
                       "idle": {
                         "text": "Idle",
-                        "color": "#b0b8c4",
+                        "color": "#B2BECB",
                         "index": 15
                       },
                       "open": {
                         "text": "Open",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 16
                       },
                       "closed": {
                         "text": "Closed",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 17
                       },
                       "proposed": {
                         "text": "Proposed",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 18
                       },
                       "complete": {
                         "text": "Complete",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 19
                       },
                       "observed": {
                         "text": "Observed",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 20
                       },
                       "receipt_seen": {
                         "text": "Part seen",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 21
                       },
                       "estimated_power": {
                         "text": "Current-based estimate",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 22
                       },
                       "awaiting order": {
                         "text": "Awaiting order",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 23
                       },
                       "planned break": {
                         "text": "Planned break",
-                        "color": "#3fbcf0",
+                        "color": "#58C9FF",
                         "index": 24
                       },
                       "above ideal rate": {
                         "text": "Above ideal rate",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 25
                       },
                       "availability_gap": {
                         "text": "Avail. gap",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 26
                       },
                       "performance_gap": {
                         "text": "Perf. gap",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 27
                       },
                       "quality_gap": {
                         "text": "Quality gap",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 28
                       },
                       "incomplete": {
                         "text": "Incomplete",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 29
                       },
                       "interrupted": {
                         "text": "Interrupted",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 30
                       },
                       "gap": {
                         "text": "Evidence gap",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 31
                       },
                       "unresolved": {
                         "text": "Unresolved",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 32
                       },
                       "good": {
                         "text": "Good",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 33
                       },
                       "shipped": {
                         "text": "Shipped",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 34
                       },
                       "scrap": {
                         "text": "Scrap",
-                        "color": "#fa676e",
+                        "color": "#FF7069",
                         "index": 35
                       },
                       "recheck": {
                         "text": "Recheck",
-                        "color": "#f0a646",
+                        "color": "#FFBB57",
                         "index": 36
                       },
                       "reject": {
                         "text": "Reject",
-                        "color": "#fa676e",
+                        "color": "#FF7069",
                         "index": 37
                       },
                       "accept": {
                         "text": "Accept",
-                        "color": "#61cc99",
+                        "color": "#57E6BB",
                         "index": 38
                       }
                     }
@@ -1372,7 +1406,7 @@
       "id": 6,
       "gridPos": {
         "x": 0,
-        "y": 26,
+        "y": 29,
         "w": 12,
         "h": 7
       },
@@ -1409,7 +1443,7 @@
           "showLegend": true,
           "displayMode": "list",
           "placement": "bottom",
-          "calcs": []
+          "calcs": ["min", "max"]
         },
         "tooltip": {
           "mode": "multi",
@@ -1423,13 +1457,13 @@
           "noValue": "—",
           "color": {
             "mode": "fixed",
-            "fixedColor": "#3fbcf0"
+            "fixedColor": "#58C9FF"
           },
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "#3fbcf0",
+                "color": "#58C9FF",
                 "value": null
               }
             ]
@@ -1438,7 +1472,8 @@
             "drawStyle": "line",
             "lineInterpolation": "linear",
             "lineWidth": 2,
-            "fillOpacity": 6,
+            "fillOpacity": 22,
+            "gradientMode": "opacity",
             "showPoints": "auto",
             "pointSize": 4,
             "spanNulls": false,
@@ -1460,7 +1495,7 @@
       "id": 7,
       "gridPos": {
         "x": 12,
-        "y": 26,
+        "y": 29,
         "w": 12,
         "h": 7
       },
@@ -1511,13 +1546,13 @@
           "noValue": "—",
           "color": {
             "mode": "fixed",
-            "fixedColor": "#3fbcf0"
+            "fixedColor": "#58C9FF"
           },
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "#3fbcf0",
+                "color": "#58C9FF",
                 "value": null
               }
             ]
@@ -1526,7 +1561,8 @@
             "drawStyle": "line",
             "lineInterpolation": "linear",
             "lineWidth": 2,
-            "fillOpacity": 6,
+            "fillOpacity": 22,
+            "gradientMode": "opacity",
             "showPoints": "auto",
             "pointSize": 4,
             "spanNulls": false,
@@ -1552,7 +1588,7 @@
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "#a6aab0"
+                  "fixedColor": "#CCD5DF"
                 }
               },
               {
@@ -1571,7 +1607,7 @@
       "id": 8,
       "gridPos": {
         "x": 0,
-        "y": 33,
+        "y": 36,
         "w": 12,
         "h": 7
       },
@@ -1617,13 +1653,13 @@
           "noValue": "—",
           "color": {
             "mode": "fixed",
-            "fixedColor": "#3fbcf0"
+            "fixedColor": "#58C9FF"
           },
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "#3fbcf0",
+                "color": "#58C9FF",
                 "value": null
               }
             ]
@@ -1632,7 +1668,8 @@
             "drawStyle": "line",
             "lineInterpolation": "linear",
             "lineWidth": 2,
-            "fillOpacity": 6,
+            "fillOpacity": 22,
+            "gradientMode": "opacity",
             "showPoints": "auto",
             "pointSize": 4,
             "spanNulls": false,
@@ -1647,14 +1684,30 @@
             }
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Discharge flow"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#57E6BB"
+                }
+              }
+            ]
+          }
+        ]
       }
     },
     {
       "id": 9,
       "gridPos": {
         "x": 12,
-        "y": 33,
+        "y": 36,
         "w": 12,
         "h": 7
       },
@@ -1700,13 +1753,13 @@
           "noValue": "—",
           "color": {
             "mode": "fixed",
-            "fixedColor": "#3fbcf0"
+            "fixedColor": "#58C9FF"
           },
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "#3fbcf0",
+                "color": "#58C9FF",
                 "value": null
               }
             ]
@@ -1715,7 +1768,8 @@
             "drawStyle": "line",
             "lineInterpolation": "linear",
             "lineWidth": 2,
-            "fillOpacity": 6,
+            "fillOpacity": 22,
+            "gradientMode": "opacity",
             "showPoints": "auto",
             "pointSize": 4,
             "spanNulls": false,
@@ -1730,7 +1784,23 @@
             }
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Motor current"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#889FFF"
+                }
+              }
+            ]
+          }
+        ]
       }
     }
   ]

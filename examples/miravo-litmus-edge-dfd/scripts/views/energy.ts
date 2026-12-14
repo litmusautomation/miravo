@@ -1,5 +1,5 @@
 import { color, equipment, sqlString, units, viewLink } from "./model.ts";
-import { dashboard, field, panel, status, tone } from "./panels.ts";
+import { dashboard, field, meter, panel, status, tone } from "./panels.ts";
 import { period, scoped, sensors, trend } from "./sql.ts";
 
 const loads = equipment
@@ -44,7 +44,7 @@ const demand = trend({
 const loadTones = [
   color.measure,
   color.compare,
-  "#7c9eff",
+  color.good,
   color.accent,
   "#b7c688",
   "#d6a587",
@@ -65,14 +65,19 @@ export const energy = dashboard(
       width: 13,
       height: 4,
       readout: true,
-      title: "Period energy and cost",
+      title: "Meter totals · selected period",
       statFields: "/^(Measured energy|Energy|Peak|Coverage)$/",
       nullText: "N/A",
       sql: energySummary,
       description:
         "Totals ignore the equipment filter. Partial coverage can exclude the drive or missing intervals. Peak is the highest reported subtotal. Meter changes exclude resets and gaps.",
       fields: [
-        field("Measured energy", { displayName: "Energy", unit: units.kwh, decimals: 2 }),
+        field("Measured energy", {
+          displayName: "Energy",
+          unit: units.kwh,
+          decimals: 2,
+          color: tone(color.good),
+        }),
         field("Peak", { unit: units.kw, decimals: 1 }),
         status("Coverage"),
       ],
@@ -96,7 +101,7 @@ export const energy = dashboard(
     }),
     panel("timeseries", {
       width: 24,
-      height: 8,
+      height: 10,
       title: "Reported demand by load",
       sql: demand,
       unit: units.kw,
@@ -107,6 +112,9 @@ export const energy = dashboard(
         field(label, {
           color: tone(loadTones[index] ?? color.measure),
           "custom.fillOpacity": 0,
+          ...(asset === "robot-transfer"
+            ? { "custom.lineStyle": { fill: "dash", dash: [6, 4] } }
+            : {}),
           links: [viewLink("routes", { asset })],
         }),
       ),
@@ -121,7 +129,7 @@ export const energy = dashboard(
         "Loads ranked at the line peak, before the equipment filter. A missing drive makes the subtotal partial. Compressor and conveyor estimates use current, not direct power readings.",
       fields: [
         field("Equipment", { "custom.width": 145 }),
-        field("Demand", { unit: units.kw, decimals: 2, "custom.width": 110 }),
+        field("Demand", { ...meter(color.measure, 260), unit: units.kw, decimals: 2 }),
         field("Observed", { unit: "time:YYYY-MM-DD HH:mm:ss", "custom.width": 175 }),
         status("Basis", 200),
       ],
@@ -130,6 +138,7 @@ export const energy = dashboard(
       width: 12,
       height: 7,
       title: "AC01 shop-air header",
+      legendStats: ["min", "max"],
       sql: sensors("compressor-001", [{ tag: "header_pressure", label: "Header pressure" }]),
       unit: units.bar,
       decimals: 2,
@@ -161,6 +170,7 @@ export const energy = dashboard(
       width: 12,
       height: 7,
       title: "AC01 discharge flow",
+      fields: [field("Discharge flow", { color: tone(color.good) })],
       sql: sensors("compressor-001", [{ tag: "discharge_flow", label: "Discharge flow" }]),
       unit: units.flow,
       decimals: 1,
@@ -171,6 +181,7 @@ export const energy = dashboard(
       width: 12,
       height: 7,
       title: "AC01 motor current",
+      fields: [field("Motor current", { color: tone(color.compare) })],
       sql: sensors("compressor-001", [{ tag: "motor_current", label: "Motor current" }]),
       unit: units.amps,
       decimals: 1,

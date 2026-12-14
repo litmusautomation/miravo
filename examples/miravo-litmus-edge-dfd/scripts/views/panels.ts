@@ -1,3 +1,4 @@
+import { masthead } from "./masthead.ts";
 import { color, datasource, type Page, pages, states, variables, viewLink } from "./model.ts";
 
 interface Option {
@@ -11,6 +12,7 @@ interface Field {
 }
 
 interface PanelSpec {
+  readonly id?: number;
   readonly width: number;
   readonly title: string;
   readonly description: string;
@@ -22,12 +24,14 @@ interface PanelSpec {
   readonly height?: number;
   readonly nullText?: string;
   readonly points?: boolean;
+  readonly labels?: Record<string, { text: string; color: string; index: number }>;
+  readonly legendStats?: string[];
   readonly statFields?: string;
-  readonly readout?: true | "large" | "compact";
+  readonly readout?: true | "large" | "compact" | "station";
   readonly transformations?: readonly { id: string; options: Record<string, unknown> }[];
 }
 
-type PanelType = "table" | "timeseries" | "stat" | "state-timeline" | "barchart";
+type PanelType = "table" | "timeseries" | "stat" | "state-timeline" | "barchart" | "gauge";
 
 const stateOptions = Object.fromEntries(
   Object.entries(states).map(([value, [text, shade]], index) => [
@@ -56,17 +60,33 @@ export function tone(shade: string) {
   return { mode: "fixed", fixedColor: shade };
 }
 
+export function meter(shade: string, width: number) {
+  return {
+    color: tone(shade),
+    min: 0,
+    "custom.width": width,
+    "custom.cellOptions": { type: "gauge", mode: "basic", valueDisplayMode: "text" },
+  };
+}
+
 export function panel(type: PanelType, spec: PanelSpec) {
   const { title, description, sql, unit, decimals, links, fields = [], points } = spec;
   const series = type === "timeseries";
   const timeline = type === "state-timeline";
-  const legend = { showLegend: true, displayMode: "list", placement: "bottom", calcs: [] };
+  const station = spec.readout === "station";
+  const legend = {
+    showLegend: true,
+    displayMode: "list",
+    placement: "bottom",
+    calcs: spec.legendStats ?? [],
+  };
   const custom = series
     ? {
         drawStyle: "line",
         lineInterpolation: "linear",
         lineWidth: points ? 0 : 2,
-        fillOpacity: points ? 0 : 6,
+        fillOpacity: points ? 0 : 22,
+        gradientMode: "opacity",
         showPoints: points ? "always" : "auto",
         pointSize: 4,
         spanNulls: false,
@@ -82,20 +102,33 @@ export function panel(type: PanelType, spec: PanelSpec) {
         : {};
   const options = (() => {
     switch (type) {
+      case "gauge":
+        return {
+          reduceOptions: { calcs: ["last"], fields: "", values: false },
+          orientation: "auto",
+          showThresholdLabels: false,
+          showThresholdMarkers: false,
+        };
       case "stat":
         return {
           reduceOptions: { calcs: ["last"], fields: spec.statFields ?? "", values: false },
           orientation: "auto",
-          colorMode: "value",
+          colorMode: station ? "background" : "value",
           graphMode: "none",
           textMode: "value_and_name",
-          justifyMode: "auto",
+          justifyMode: "center",
           wideLayout: false,
           ...(spec.readout
             ? {
                 text: {
                   titleSize: 14,
-                  valueSize: spec.readout === "compact" ? 18 : spec.readout === "large" ? 26 : 21,
+                  valueSize: station
+                    ? 16
+                    : spec.readout === "compact"
+                      ? 18
+                      : spec.readout === "large"
+                        ? 36
+                        : 26,
                 },
               }
             : {}),
@@ -107,7 +140,7 @@ export function panel(type: PanelType, spec: PanelSpec) {
       case "state-timeline":
         return {
           legend: { ...legend, showLegend: false },
-          rowHeight: 0.8,
+          rowHeight: 0.7,
           mergeValues: true,
           showValue: "auto",
           tooltip: { mode: "single" },
@@ -125,8 +158,9 @@ export function panel(type: PanelType, spec: PanelSpec) {
     }
   })();
   return {
+    id: spec.id,
     width: spec.width,
-    height: spec.height ?? (type === "stat" ? 3 : 8),
+    height: spec.height ?? (type === "stat" ? 4 : 8),
     panel: {
       title,
       description:
@@ -156,8 +190,13 @@ export function panel(type: PanelType, spec: PanelSpec) {
           decimals,
           noValue: spec.nullText ?? "—",
           color: series ? tone(color.measure) : { mode: "thresholds" },
-          thresholds: { mode: "absolute", steps: [{ color: color.measure, value: null }] },
+          thresholds: {
+            mode: "absolute",
+            steps: [{ color: station ? "#324150" : color.measure, value: null }],
+          },
+          ...(type === "gauge" ? { min: 0, max: 1 } : {}),
           ...(timeline ? { mappings: mapping } : {}),
+          ...(spec.labels ? { mappings: [{ type: "value", options: spec.labels }] } : {}),
           custom,
         },
         overrides: fields,
@@ -167,12 +206,14 @@ export function panel(type: PanelType, spec: PanelSpec) {
 }
 
 export function dashboard(page: Page, lead: string, panels: ReturnType<typeof panel>[]) {
-  const [file, uid, title, section] = pages[page];
+  const [file, uid, title] = pages[page];
   let x = 0;
-  const headerHeight = 2;
+  const headerHeight = 3;
   let y = headerHeight;
   let rowHeight = 0;
-  const positioned = panels.map(({ width, height, panel: item }, index) => {
+  const reserved = new Set(panels.map(({ id }) => id));
+  let nextId = 2;
+  const positioned = panels.map(({ id, width, height, panel: item }) => {
     if (x + width > 24) {
       y += rowHeight;
       x = 0;
@@ -181,7 +222,8 @@ export function dashboard(page: Page, lead: string, panels: ReturnType<typeof pa
     const gridPos = { x, y, w: width, h: height };
     x += width;
     rowHeight = Math.max(rowHeight, height);
-    return { id: index + 2, gridPos, ...item };
+    while (reserved.has(nextId)) nextId++;
+    return { id: id ?? nextId++, gridPos, ...item };
   });
   return {
     file: `${file}.json`,
@@ -217,8 +259,8 @@ export function dashboard(page: Page, lead: string, panels: ReturnType<typeof pa
           transparent: true,
           gridPos: { x: 0, y: 0, w: 24, h: headerHeight },
           options: {
-            mode: "markdown",
-            content: `**Detroit 01 / ${section}** · Simulation · UTC  \nRun \${resolved_run:text}`,
+            mode: "html",
+            content: masthead(page),
           },
         },
         ...positioned,

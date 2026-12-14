@@ -51,9 +51,10 @@ export const maintenance = dashboard(
   "Check wear against load and review service requests. Remaining life is withheld until a forecast passes held-out tests.",
   [
     panel("timeseries", {
-      width: 12,
-      height: 8,
+      width: 15,
+      height: 9,
       title: "Spindle vibration trend",
+      legendStats: ["max"],
       sql: machiningTrend("vibration_rms"),
       unit: units.vibration,
       decimals: 2,
@@ -75,8 +76,8 @@ export const maintenance = dashboard(
       links: ["energy", "routes"],
     }),
     panel("timeseries", {
-      width: 12,
-      height: 8,
+      width: 9,
+      height: 9,
       title: "Tool wear trend",
       sql: machiningTrend("tool_wear_pct"),
       unit: "percent",
@@ -87,7 +88,7 @@ export const maintenance = dashboard(
       links: ["quality"],
     }),
     panel("timeseries", {
-      width: 12,
+      width: 9,
       height: 8,
       title: "Machining load",
       unit: units.kw,
@@ -105,7 +106,7 @@ export const maintenance = dashboard(
         "Mean reported demand. Compare vibration and wear at similar loads, recipes and operating states. Load alone cannot identify a comparable cut.",
     }),
     panel("timeseries", {
-      width: 12,
+      width: 15,
       height: 8,
       title: "OP10 vibration bands",
       sql: vibrationBands,
@@ -115,7 +116,11 @@ export const maintenance = dashboard(
         "Bucket means for the measured signal and rolling statistical bands, plus the highest flagged point per bucket. The bands mark deviations; they are not engineering limits or a life forecast.",
       fields: [
         field("Vibration RMS", { displayName: "RMS" }),
-        field("Moving baseline", { displayName: "Baseline", color: tone(color.plan) }),
+        field("Moving baseline", {
+          displayName: "Baseline",
+          color: tone(color.plan),
+          "custom.fillOpacity": 0,
+        }),
         ...["Upper", "Lower"].map((displayName) =>
           field(`${displayName} band`, {
             displayName,
@@ -128,6 +133,7 @@ export const maintenance = dashboard(
           displayName: "Flagged max",
           color: tone(color.bad),
           "custom.lineWidth": 0,
+          "custom.fillOpacity": 0,
           "custom.showPoints": "always",
           "custom.pointSize": 6,
         }),
@@ -138,6 +144,7 @@ export const maintenance = dashboard(
       width: 12,
       height: 7,
       title: "OP10 bearing temperature",
+      fields: [field("Bearing temperature", { color: tone(color.accent) })],
       unit: units.temp,
       decimals: 1,
       sql: sensors("cnc-op10", [{ tag: "bearing_temp", label: "Bearing temperature" }]),

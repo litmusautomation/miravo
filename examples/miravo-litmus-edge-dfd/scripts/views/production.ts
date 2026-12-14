@@ -1,4 +1,4 @@
-import { cellValue, color, equipment, sqlString, units, viewLink } from "./model.ts";
+import { cellValue, color, equipment, sqlString, states, units, viewLink } from "./model.ts";
 import { dashboard, field, panel, status, tone } from "./panels.ts";
 import { incidentWindow, period, routes, runRegister, scoped, stops, trend } from "./sql.ts";
 
@@ -12,7 +12,8 @@ const routeQuality = "('fresh', 'recent')";
 
 const shiftEnd = "(SELECT max(ends_at) FROM windows)";
 
-const stationEvidence = scoped(`${routes}, current_stops AS MATERIALIZED (
+const stationEvidence = (first = 1, last = 6) =>
+  scoped(`${routes}, current_stops AS MATERIALIZED (
   SELECT d.* FROM selected s
   CROSS JOIN LATERAL (SELECT * FROM windows ORDER BY ends_at DESC LIMIT 1) w
   CROSS JOIN LATERAL public.ops_downtime(s.run_id, w.starts_at, w.ends_at) d
@@ -36,7 +37,57 @@ LEFT JOIN LATERAL (
   WHERE p.run_id = s.run_id AND p.station = r.asset
     AND p.occurred_at >= ${shiftEnd} - interval '2 minutes' AND p.occurred_at < ${shiftEnd}
 ) seen ON true
-WHERE r.position <= 6 ORDER BY r.position`);
+WHERE r.position BETWEEN ${first} AND ${last} ORDER BY r.position`);
+
+const processes = ["Rough", "Finish", "Transfer", "Press", "Inspect", "Pack"];
+const lamps = [
+  ["receipt_seen", "#116052"],
+  ["down_planned", "#12517B"],
+  ["down_unplanned", "#AB332F"],
+  ["blocked", "#915312"],
+  ["starved", "#915312"],
+  ["idle", "#394452"],
+  ["unknown", "#394452"],
+] as const;
+const stationLabels = Object.fromEntries(
+  lamps.map(([key, color], index) => [key, { index, text: states[key][0], color }]),
+);
+
+function stage(title: string, start: 0 | 3) {
+  const stations = equipment.slice(start, start + 3);
+  return panel("stat", {
+    id: start === 0 ? 10 : 11,
+    width: 12,
+    height: 4,
+    nullText: "No stations in selection",
+    title,
+    readout: "station",
+    sql: `SELECT "Station", "State" FROM (${stationEvidence(start + 1, start + 3)}) AS line`,
+    labels: stationLabels,
+    statFields: "/.*/",
+    transformations: [
+      {
+        id: "rowsToFields",
+        options: {
+          mappings: [
+            { fieldName: "Station", handlerKey: "field.name" },
+            { fieldName: "State", handlerKey: "field.value" },
+          ],
+        },
+      },
+    ],
+    description:
+      "Process order at the end of the last selected shift slice. Part seen means a receipt within two minutes, not proof of running. Unknown means no recent delivery or no current evidence. Select a station to inspect delivery.",
+    fields: stations.map(([asset, tag], index) => {
+      const code = tag.slice(-4);
+      return field(code, {
+        displayName: `${code} · ${processes[start + index]}`,
+        links: [viewLink("routes", { asset })],
+      });
+    }),
+    links: ["production", "routes"],
+  });
+}
 
 const reason = scoped(`${stops}, reasons AS (
   SELECT station, reason, range_agg(tstzrange(span_start, span_end, '[)')) AS ranges
@@ -48,7 +99,8 @@ SELECT replace(coalesce(reason, 'unclassified'), '_', ' ') AS "Reason",
 FROM reasons CROSS JOIN LATERAL unnest(ranges) AS r(span)
 GROUP BY reason ORDER BY "Station time" DESC LIMIT 8`);
 
-const timeline = scoped(`${stops}, recent AS MATERIALIZED (
+export const stationTimeline = (source: string) =>
+  scoped(`${source}, recent AS MATERIALIZED (
   SELECT * FROM stops WHERE span_start < span_end AND station IS NOT NULL
   ORDER BY span_start DESC, station, event_id LIMIT 180
 ), boundaries AS (
@@ -117,6 +169,8 @@ export const floor = dashboard(
   "floor",
   "Check good output, then separate physical constraints from missing observations.",
   [
+    stage("Line 01 / machining → transfer", 0),
+    stage("Line 01 / assembly → packing", 3),
     panel("stat", {
       width: 7,
       title: "Output · selected period",
@@ -161,6 +215,7 @@ export const floor = dashboard(
     panel("timeseries", {
       width: 13,
       title: "Litmus Edge · rolling OEE (60m)",
+      height: 9,
       unit: units.percent,
       decimals: 1,
       sql: rollingOee,
@@ -172,6 +227,8 @@ export const floor = dashboard(
     panel("timeseries", {
       width: 11,
       title: "Shop air · compressor AC01",
+      height: 9,
+      legendStats: ["min", "max"],
       unit: units.bar,
       decimals: 2,
       sql: trend({
@@ -180,16 +237,22 @@ export const floor = dashboard(
         where: "h.asset = 'compressor-001' AND h.tag = 'header_pressure'",
         fields: [{ column: "h.value", label: "Header pressure" }],
       }),
-      fields: [field("Header pressure", { color: tone(color.measure), "custom.axisSoftMin": 0 })],
+      fields: [
+        field("Header pressure", {
+          color: tone(color.measure),
+          "custom.axisSoftMin": 0,
+          "custom.fillOpacity": 45,
+        }),
+      ],
       description:
-        "Line-wide context for every station. Mean Modbus header pressure per bucket via Litmus Edge. Compare pressure loss with station symptoms in Incidents before attributing a cause.",
+        "Line-wide context for every station. Mean Modbus header pressure per bucket via Litmus Edge. Min and max refer to those means. Compare pressure loss with station symptoms in Incidents before attributing a cause.",
       links: ["incidents", "energy"],
     }),
     panel("table", {
-      width: 24,
+      width: 15,
       height: 8,
       title: "Line 01 / station evidence",
-      sql: stationEvidence,
+      sql: stationEvidence(),
       description:
         "In process order at the end of the last selected shift slice. A current stop category needs an open physical event and recent SQL delivery. A recent receipt means a piece was recorded within the last two selected minutes before that cutoff; it does not certify that the station is still running. Missing delivery leaves state unknown.",
       fields: [
@@ -207,8 +270,8 @@ export const floor = dashboard(
       links: ["production", "routes"],
     }),
     panel("table", {
-      width: 12,
-      height: 5,
+      width: 9,
+      height: 8,
       title: "Open incident evidence",
       sql: activeIncidents,
       description:
@@ -236,7 +299,7 @@ export const floor = dashboard(
       links: ["incidents"],
     }),
     panel("table", {
-      width: 12,
+      width: 24,
       height: 5,
       title: "Runs in range",
       sql: runRegister,
@@ -245,7 +308,7 @@ export const floor = dashboard(
       fields: [
         field("Run started", { unit: units.instant, "custom.width": 165 }),
         field("Run ended", { unit: units.instant, "custom.width": 165 }),
-        field("Run ID", { "custom.width": 125, links: [viewLink("floor", { run: cellValue })] }),
+        field("Run ID", { "custom.width": 350, links: [viewLink("floor", { run: cellValue })] }),
       ],
     }),
   ],
@@ -257,6 +320,7 @@ export const production = dashboard(
   [
     panel("stat", {
       width: 12,
+      height: 6,
       title: "Period score and time",
       readout: true,
       sql: period(
@@ -271,10 +335,10 @@ export const production = dashboard(
       ],
       links: ["quality", "executive"],
     }),
-    panel("stat", {
+    panel("gauge", {
       width: 12,
+      height: 6,
       title: "OEE factors",
-      readout: true,
       unit: units.percent,
       decimals: 1,
       sql: period(
@@ -288,7 +352,7 @@ export const production = dashboard(
       width: 16,
       height: 10,
       title: "Verified station intervals",
-      sql: timeline,
+      sql: stationTimeline(stops),
       description:
         "Newest 180 confirmed station intervals clipped to run, range and shift. Red is unplanned; amber is blocked or starved; blue is planned. Gaps are unclassified, including outages. Unconfirmed durations are not painted as stops.",
       links: ["routes"],
@@ -297,7 +361,8 @@ export const production = dashboard(
       width: 8,
       height: 10,
       title: "Unplanned time by reason",
-      unit: units.seconds,
+      unit: "suffix: s",
+      decimals: 1,
       sql: reason,
       description:
         "Top eight reasons by station-time across clipped and verified intervals. Overlap within each station/reason is unioned. Bars are not additive line loss. Unconfirmed durations are excluded.",
