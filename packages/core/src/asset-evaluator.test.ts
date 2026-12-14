@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import type { ObservationEffectConfig } from "@miravo/shared";
 import { createBareSchedulerStack, createPumpModel } from "./test-fixtures.ts";
 
 function feeder(gap = false, permit = 1) {
@@ -69,7 +70,7 @@ test("an asset failure invalidates process history until each source recovers", 
   expect(asset.previousProcessValues.has("line_speed")).toBe(false);
 });
 
-function resetPump(gap = false) {
+function resetPump(effect?: ObservationEffectConfig) {
   const { runtime, scheduler } = createBareSchedulerStack();
   const reading = { kind: "variable", data_type: "Double", access: "read" } as const;
   runtime.registerModel(
@@ -83,7 +84,7 @@ function resetPump(gap = false) {
         },
         pressure: {
           ...reading,
-          observation_effects: gap ? [{ type: "gap", probability: 1, duration: 2 }] : [],
+          observation_effects: effect ? [effect] : [],
           generator: {
             type: "first-order-lag",
             input: { previous_member: "speed" },
@@ -149,16 +150,32 @@ test("a reset applies current fault quality without waiting for another tick", (
   expect(asset.members.get("pressure")?.quality).toBe("good");
 });
 
-test("a reset updates the process but leaves a sensor gap frozen", () => {
-  const { runtime, scheduler, asset } = resetPump(true);
-  scheduler.tick();
-  const frozen = asset.members.get("pressure");
-  expect(frozen).toMatchObject({ value: 1, quality: "bad" });
-  expect(runtime.setParameter(asset.id, "rated_rpm", 750).success).toBe(true);
-  runtime.resetMembers(asset.id, ["pressure"], 10);
-  expect(asset.previousProcessValues.get("pressure")).toBe(2);
-  expect(asset.members.get("pressure")).toEqual(frozen);
-});
+test.each([
+  { effect: { type: "gap", probability: 1, duration: 2 }, quality: "bad" },
+  {
+    effect: { type: "stuck", probability: 1, duration_s: 60, quality: "uncertain" },
+    quality: "uncertain",
+  },
+  { effect: { type: "gap", probability: 0, duration: 2 }, quality: "good" },
+] as const)(
+  "a reset preserves observations of $quality quality until evaluation",
+  ({ effect, quality }) => {
+    const { runtime, scheduler, asset } = resetPump(effect);
+    scheduler.tick();
+    const frozen = { value: 1, timestamp: 1, quality };
+    expect(asset.members.get("pressure")).toEqual(frozen);
+    expect(runtime.setParameter(asset.id, "rated_rpm", 750).success).toBe(true);
+    runtime.resetMembers(asset.id, ["pressure"], 10);
+    expect(asset.previousProcessValues.get("pressure")).toBe(2);
+    expect(asset.members.get("pressure")).toEqual(frozen);
+    runtime.triggerFault(asset.id, "sensor");
+    runtime.resetMembers(asset.id, ["pressure"], 11);
+    expect(asset.members.get("pressure")).toEqual({
+      ...frozen,
+      quality: quality === "bad" ? "bad" : "uncertain",
+    });
+  },
+);
 
 test("a threshold follows current process values during an observation gap", () => {
   const { runtime, asset, sample, powered } = feeder(true);

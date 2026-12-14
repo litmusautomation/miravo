@@ -34,7 +34,11 @@ import { forkAssetRng } from "./line/rng.ts";
 import { LineRuntime } from "./line/runtime.ts";
 import type { CompiledMember, CompiledModel } from "./model-compiler.ts";
 import { compileModel } from "./model-compiler.ts";
-import { createObservationChain, type ObservationChain } from "./observation/index.ts";
+import {
+  createObservationChain,
+  type ObservationChain,
+  worstQuality,
+} from "./observation/index.ts";
 import { isBoundRangePhrase, numericOverrideError } from "./parameter-validation.ts";
 import { checkpointRNG } from "./rng.ts";
 import { coerceToDataType, type SchedulerFaultEngine } from "./scheduler-helpers.ts";
@@ -810,16 +814,13 @@ class AssetRuntime {
         );
         if (!writable) continue;
         if (hasProcessHistory) asset.previousProcessValues.set(name, process);
-        const observations = this.#observationChains.get(assetId)?.get(name)?.serialize();
-        if (
-          member.observationEffects?.some(
-            (effect, i) => effect.type === "gap" && observations?.[i]?.["active"] === true,
-          )
-        ) {
-          asset.members.set(name, { ...sample, quality: "bad" });
+        const quality = this.faultEngine.getFaultQuality(name, asset, model);
+        if (this.#observationChains.get(assetId)?.has(name)) {
+          const combined = worstQuality(sample.quality, quality);
+          if (combined !== sample.quality)
+            asset.members.set(name, { ...sample, quality: combined });
           continue;
         }
-        const quality = this.faultEngine.getFaultQuality(name, asset, model);
         const value = member.euRange
           ? coerceToDataType(clampValue(process, ...member.euRange), member.dataType)
           : process;
