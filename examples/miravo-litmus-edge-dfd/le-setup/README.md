@@ -6,7 +6,7 @@ flowchart LR
   Bind --> Edge[Bundled Edge]
   Edge --> Setup[le-setup]
   Plant --> Setup
-  Setup -->|exit 0| Grafana
+  Setup -->|verify fresh history as acme_reader| SQL
   Edge -->|16 native connectors| SQL[(PostgreSQL)] --> Grafana
   Business -->|orders and receipts| SQL
   Setup -->|private token volume| Plant
@@ -14,7 +14,7 @@ flowchart LR
 
 Use the [fresh project procedure](../README.md#start-the-bundled-edge). `le-setup` is a one-shot Compose service for a new, disposable simulation. It can accept terms, configure accounts, import resources and start devices. It is not a standalone installer or a recovery tool for an existing Edge. The bundled image target is 4.4.2. End-to-end startup on this revision remains unverified.
 
-For an [assigned development appliance](../README.md#connect-an-assigned-development-appliance), the overlay excludes `edge-bind`, bundled Edge and `le-setup`. Run `bun scripts/appliance-template.ts --preflight` from the example directory before publishing ports.
+For an [assigned development appliance](../README.md#connect-an-assigned-development-appliance), the overlay excludes `edge-bind`, bundled Edge and `le-setup`. Run `bun scripts/appliance-template.ts --preflight` from the example directory before publishing ports. Both preview and upload include all 16 PostgreSQL routes regardless of `LE_TSDB_URL`. For older installations, [upgrade SQL and reconcile Edge](../README.md#upgrade-an-owned-database) separately.
 
 ## What happens on first boot
 
@@ -23,7 +23,11 @@ For an [assigned development appliance](../README.md#connect-an-assigned-develop
 3. Setup waits for Edge, establishes the admin account and saves the API key privately. Optional activation can fail with a warning. Verify the license in Edge. Setup waits for Analytics and Stats, then checks changing Miravo readings and independent samples on all four protocols.
 4. Setup binds a private copy of the [export](./le-template.json) to the plant and fills in the PostgreSQL writer password. It imports stopped devices, twins, six Analytics workspaces, two event connectors and 14 [history connectors](./history.ts). All 16 connectors write to PostgreSQL. It records upload acknowledgement and individual workspace checkouts. It checks ownership before releasing import locks.
 5. Setup verifies the device inventory and register mappings before activation. It starts stopped devices. A running OPC UA device qualifies for a targeted restart only after repeated failures across three distinct registers and a final check. Missing or unknown samples do not establish failure.
-6. Setup configures the `tsdata` reader for optional exploration and checks fresh, changing samples in Edge history on each protocol. It writes the token to `/data/.env` in the private bootstrap volume. Miravo reads it to save the **Litmus Edge Demo** target. Grafana waits for exit 0 and healthy PostgreSQL and business services. All eight dashboards read PostgreSQL. These samples do not verify every twin, dashboard or event route. [Check delivery separately](../README.md#verify-the-live-plant).
+6. Setup configures the `tsdata` reader for optional exploration and checks fresh, changing samples in Edge history on each protocol.
+7. Setup connects read-only to PostgreSQL as `acme_reader` using `POSTGRES_READER_PASSWORD`. It requires usable samples from nine sensor and five KPI streams after activation and within the last 90 seconds. Check the missing stream names in `postgres/history`, source activity, processor switches and connector mappings. A quiet or warming source can delay or fail verification.
+8. Setup attempts to write the token to `/data/.env` in the private bootstrap volume. Miravo reads it to save the **Litmus Edge Demo** target.
+
+Grafana requires healthy PostgreSQL, not business readiness or setup success. Use it to diagnose missing data or a pending request. Require setup exit 0 separately. History checks do not verify every twin, dashboard or event route. [Check delivery separately](../README.md#verify-the-live-plant).
 
 ## If setup stops
 

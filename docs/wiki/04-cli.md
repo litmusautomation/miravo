@@ -59,11 +59,11 @@ Shutdown invariants:
 
 ### Detroit order handoff
 
-The [Detroit Compose example](../../examples/miravo-litmus-edge-dfd/README.md) sets `MIRAVO_ORDER_RELEASE` and `MIRAVO_SERIAL_JOURNAL` to distinct absolute file paths. `start/order-release.ts` requires one template with a single serial flow named `detroit` scheduled for DET-A or DET-B. Leave `MIRAVO_ORDER_RELEASE` unset for standalone scheduling, even when recording completions.
+The [Detroit Compose example](../../examples/miravo-litmus-edge-dfd/README.md) sets `MIRAVO_ORDER_RELEASE` and `MIRAVO_SERIAL_JOURNAL` to distinct absolute file paths. `start/order-release.ts` requires one template with a single serial flow named `detroit` scheduled for DET-A or DET-B. Preserve the six-station route, recipe dimensions and gauge limits. Keep the release and its `.next` file separate from the journal and SQLite sidecars. Use regular files without links. Leave `MIRAVO_ORDER_RELEASE` unset for standalone scheduling, even when recording completions.
 
-Before each lot, the CLI inserts one `order_requests` row per `(runId, flow, lotSeq)` in SQLite. The business simulator reads the journal, reserves stock in PostgreSQL and atomically replaces `/orders/current.json`. Miravo reads this file from a separate read-only mount. The strict v1 JSON must match the request, including quantity, `plannedAt` equal to `requestedAt`, `orderId` of `DET-<runId>-<lotSeq>` and the product's revision and material (DET-A: A1, 4140; DET-B: B1, 4340).
+The first `flow:run` records a request even if the line starts stopped. Subsequent requests occur at `flow:lot`. The CLI inserts one `order_requests` row per `(runId, flow, lotSeq)` in SQLite. The business simulator reads the journal, reserves stock in PostgreSQL and atomically replaces `/orders/current.json`. Miravo reads this file from a separate read-only mount. The strict v1 JSON must match the request, including quantity, `plannedAt` equal to `requestedAt`, `orderId` of `DET-<runId>-<lotSeq>` and the product's revision and material (DET-A: A1, 4140; DET-B: B1, 4340).
 
-A missing, invalid, oversized (over 4,096 bytes) or previous run's release leaves the source waiting. Check the business logs, stock and mounts. Miravo commits `orderId` and `acceptedAt` before the first start. Restarting Miravo creates a new run.
+A missing, invalid, oversized (over 4,096 bytes) or previous run's release leaves the source waiting. Check the business logs, stock and mounts. Stock reservation does not override a start hold. Miravo commits `orderId` and `acceptedAt` on `flow:admitted` before the first start. Restarting Miravo creates a new run.
 
 ### Detached mode (`start -d`)
 

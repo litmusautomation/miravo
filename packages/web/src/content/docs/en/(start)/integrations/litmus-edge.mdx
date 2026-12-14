@@ -44,7 +44,7 @@ Connect your running factory to [Litmus Edge](https://litmus.io/litmus-edge). Fo
 
 This demo runs a machining plant, AcmePrecision Detroit: a six-station Line-1 with its shop air, process cooling and standby power, 11 assets in all. Litmus Edge connects to it over OPC UA (CNCs, robots), Siemens S7 (press, chiller skid), Modbus TCP (compressor, VFD, genset) and MQTT (retrofit sensors on the inspection conveyor and coolant pump). Six Analytics workspaces compute OEE, downtime, energy, asset health and predictive maintenance at the edge.
 
-Miravo alternates DET-A and DET-B in lots of 400 starts. Before each lot, the business simulator reserves stock and releases the order. It counts a blank at the first station and a shipment only at a successful pack. Scrap counts separately. A service proposal does not trigger a repair.
+Miravo alternates DET-A and DET-B in lots of 400 starts. The first request anchors the run even if the line starts stopped. The business simulator reserves stock and releases each order. A start hold can delay acceptance after reservation. It counts a blank at the first station and a shipment only at a successful pack. Scrap counts separately. A service proposal does not trigger a repair.
 
 Watch the empty line fill. `robot-pack.last_serial_history` shows the latest successfully packed hub. To [trace the first pack](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#trace-the-first-pack), record the station's `run_id`. Filter a consistent SQLite snapshot by that `runId` and select the earliest good pack by `sequence`. If no snapshot is available, defer the trace without stopping the plant.
 
@@ -106,6 +106,7 @@ For the bundled demo, follow the [fresh project prerequisites](https://github.co
 From the repository root, choose an unused project name:
 
 ```bash
+bun install --frozen-lockfile
 cd examples/miravo-litmus-edge-dfd
 export COMPOSE_PROJECT_NAME=detroit-local-01
 unset DETROIT_HOST COMPOSE_FILE COMPOSE_PROFILES
@@ -113,9 +114,11 @@ docker compose config --quiet && ./preflight.sh && docker compose up -d --build
 docker compose ps -a
 ```
 
-Compose builds Miravo and `le-setup` from the same checkout as the Modbus and S7 maps. Start with fresh project volumes, including PostgreSQL. Wait for `le-setup` to exit with code 0 before opening Grafana. Check the actual bindings with `docker compose port`, for example `docker compose port litmus-edge 443`.
+Compose builds Miravo and `le-setup` from the same checkout as the Modbus and S7 maps. Start with fresh project volumes, including PostgreSQL. Grafana opens once PostgreSQL is healthy, even if business or setup fails. Check `le-setup` separately for fresh samples across all 14 history streams and exit code 0. Check the actual bindings with `docker compose port`, for example `docker compose port litmus-edge 443`.
 
-For an existing development Edge, use the [appliance overlay and offline address mapping](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#connect-an-assigned-development-appliance) instead. It skips bundled first boot. Leave `LE_TSDB_URL` unset to include the history connectors in the preview. Run `bun scripts/appliance-template.ts --preflight` in the example directory before Compose publishes ports. Never import the bundled configuration directly into an existing site.
+For an existing development Edge, use the [appliance overlay and offline address mapping](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#connect-an-assigned-development-appliance) instead. It skips bundled first boot. Preview and upload include all 16 PostgreSQL connectors regardless of `LE_TSDB_URL`. Run `bun scripts/appliance-template.ts --preflight` in the example directory before Compose publishes ports. Never import the bundled configuration directly into an existing site.
+
+For an older deployment, [upgrade the database and reconcile Edge](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#upgrade-an-owned-database). SQL migration does not update the history mappings, Analytics variables, switch or scripts.
 
 Default local addresses:
 
@@ -127,12 +130,14 @@ Default local addresses:
 
 [Verify the live plant](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#verify-the-live-plant) by comparing fresh readings, units and quality on all four protocols. Match display tags such as `DET-L01-OP10` to stable IDs such as `cnc-op10`. The v1 recording shows startup samples, not the health of your run.
 
-In **Plant Overview**, select one run, time range and shift. **Shift Comparison** uses Detroit local time. The simulated calendar starts Monday at 06:00 with a fixed UTC−4 offset.
+In **Plant Overview**, start with the last hour. Pin a run under **Runs in range** and select a shift. Check equipment and serial filters after following a link. **Shift Comparison** uses Detroit local time. The simulated calendar starts Monday at 06:00 with a fixed UTC−4 offset.
 
-- **Line-1 OEE & Downtime** counts overlapping stops once. Period OEE multiplies availability, performance and quality. Edge's rolling 60-minute trend can include earlier production.
+- **Line-1 OEE & Downtime** counts overlapping stops once. Period OEE multiplies availability, performance and quality. Edge's rolling trend can include up to an hour of data. If receipt processing lags the selected end by more than 15 seconds, period counts and OEE stay blank.
 - **Quality & Genealogy** traces a serial to its order. Check **Asset Condition & Predictive** for measured wear indicators and service proposals.
 - **Incident Evidence** shows the sequence of events. Check **Edge Operations** for gaps before attributing a stop to equipment.
-- **Energy & Utilities** marks coverage as partial when drive readings are missing. A blank cost per good part does not mean zero cost.
+- **Energy & Utilities** marks coverage as partial when drive readings are missing. Consumption excludes changes across meter resets or replacements. A blank cost per good part does not mean zero cost.
+
+For a [paired evidence export](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#export-read-only-evidence), use `--pair` once. Review the observations before revealing the Edge conclusions from the same snapshot.
 
 The [optional Redpanda test](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd/stream) compares Kafka delivery against SQL after a consumer restart. The default demo needs no Kafka broker.
 

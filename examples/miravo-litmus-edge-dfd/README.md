@@ -4,7 +4,7 @@ Follow a hub from a 400-piece order through six simulated stations. Use Grafana 
 
 ![Plant Overview showing output, OEE and station evidence from the Detroit simulation](img/plant-overview.png)
 
-In the hour shown, the plant released 400 parts and shipped 55, including carry-in from earlier orders. Overall equipment effectiveness (OEE) was 68.8%. The difference between releases and shipments is **not** a count of lost parts.
+This screenshot illustrates an earlier run. Shipments can include carry-in from earlier orders. The difference between releases and shipments is **not** a count of lost parts.
 
 ## Start a fresh project
 
@@ -42,7 +42,7 @@ docker compose port litmus-edge 443
 
 The preflight tests journal isolation with a temporary volume. Stop if it fails. Compose builds Miravo, setup and business from this checkout. If using `MIRAVO_IMAGE` and `LE_SETUP_IMAGE`, use builds of this revision.
 
-Wait for `le-setup complete` and exit 0. [Bundled setup](./le-setup/README.md) has ten minutes after it starts. Check the license in Edge even if setup succeeds. Activation can warn and continue. Bundled first boot remains unverified on this revision. An appliance run cannot certify it.
+Grafana starts once PostgreSQL is healthy, even if business or Edge setup fails. Use it for diagnostics. For commissioning, require fresh readings on all 14 PostgreSQL history streams, `le-setup complete` and exit 0. [Bundled setup](./le-setup/README.md) has ten minutes after it starts. Check the license in Edge even if setup succeeds. Activation can warn and continue. Bundled first boot remains unverified on this revision. An appliance run cannot certify it.
 
 Continue to [verify the live plant](#verify-the-live-plant).
 
@@ -52,7 +52,7 @@ Use a licensed development Edge with the four drivers, Digital Twins, Analytics 
 
 1. Confirm the assigned profile with `litmus profile test "$EDGE_PROFILE"`. Use `--profile "$EDGE_PROFILE"` for every target operation. Inventory devices, twins, workspaces and connectors. Stop on a name collision or uncertain ownership. Use one active Detroit project per appliance.
 2. Export `DETROIT_HOST` as the Compose host's non-loopback lab IPv4 address, not the Edge address. Restrict the five data ports below to approved lab participants. Edge must reach this host.
-3. Start the local services. Leave `LE_TSDB_URL` unset so the preview includes all native history routes.
+3. Start the local services. `LE_TSDB_URL` only adds an optional Grafana data source. Preview and upload both include two event and 14 history routes.
 
 ```bash
 export COMPOSE_PROJECT_NAME=detroit-lab-01
@@ -157,7 +157,7 @@ The Miravo floor starts empty. Follow roughing → finishing → transfer → pr
 
 The schedule alternates 400 standard hubs (`DET-A`, revision `A1`, material `4140`) and 400 hardened hubs (`DET-B`, `B1`, `4340`). Allow 60 seconds for stock transfer and 15 minutes for recipe cleaning. OP10 changes tools every 400 parts. The final cut keeps its original wear reading. Inspection measures 40 or 42 mm respectively, both ±0.020 mm. A recheck near a limit uses the same serial. Gauge noise can hide a defect.
 
-In **Quality & Genealogy**, select the serial to see its station receipts. `robot-pack.last_serial_history` only describes the latest pack. For an independent first-pack check, use a private consistent SQLite snapshot as `JOURNAL`. Never copy an open database. If the project is already stopped cleanly, use `docker compose cp miravo:/data/miravo/journal/serial.sqlite "$JOURNAL"`.
+In **Quality & Genealogy**, select a serial to see station receipts within the selected shifts and range. An exact serial takes precedence over equipment for this trace. `robot-pack.last_serial_history` only describes the latest pack. For an independent first-pack check, use a private consistent SQLite snapshot as `JOURNAL`. Never copy an open database. If the project is already stopped cleanly, use `docker compose cp miravo:/data/miravo/journal/serial.sqlite "$JOURNAL"`.
 
 ```bash
 [[ ${RUN_UUID:?Use the observed run_id} =~ ^[[:xdigit:]]{8}(-[[:xdigit:]]{4}){3}-[[:xdigit:]]{12}$ ]] &&
@@ -182,11 +182,11 @@ Expect six ordered completions for a good pack. The second query returns the fir
 
 Miravo owns the schedule. With `MIRAVO_ORDER_RELEASE` and `MIRAVO_SERIAL_JOURNAL` set, the [order gate](../../packages/cli/src/commands/start/order-release.ts) waits at each lot boundary. Standalone operation without the release setting follows the template directly.
 
-1. Miravo journals one request before the first blank. Earlier work can finish while the source waits.
+1. Miravo journals the first request on the first flow step, even during a stop. Later requests occur at lot admission. Earlier work can finish while the source waits.
 2. [Business](./business/main.ts) reads only the journal subdirectory. It reserves the full quantity once in PostgreSQL, then atomically publishes `/orders/current.json` until acknowledged. Miravo mounts the release volume read-only. Business has no Edge credentials.
-3. Miravo requires a regular UTF-8 JSON file of at most 4,096 bytes. Version 1 must match the run, `detroit` flow, lot sequence, product, quantity, revision, material, `DET-<runId>-<lotSeq>` order ID and request time (`plannedAt`). Extra fields, missing files, mismatches and old releases cannot start a lot. Miravo records acceptance before admitting material.
+3. Miravo requires a regular UTF-8 JSON file of at most 4,096 bytes. Version 1 must match the run, `detroit` flow, lot sequence, product, quantity, revision, material, `DET-<runId>-<lotSeq>` order ID and request time (`plannedAt`). Extra fields, missing files, mismatches and old releases cannot start a lot. Miravo records acceptance only after all start holds clear, before admitting material. A hold can leave stock reserved without consuming it.
 4. Each material starts with 100,000 blanks. An OP10 receipt moves one reserved blank to consumed. `on_hand = opening − consumed = available + reserved`. Insufficient available stock blocks release and fails business readiness. Reconcile inventory with the owner before replenishment. Never edit the release file.
-5. A verified good pack counts as shipped in this simulation. Scrap is terminal. A complete order requires `consumed = shipped + scrapped = quantity` with no gaps. Missing predecessors remain unresolved. A new run frees unaccepted reservations, but interrupted accepted work stays visible.
+5. A verified good pack counts as shipped in this simulation. Scrap is terminal. A complete order requires `consumed = shipped + scrapped = quantity` with no gaps. Missing predecessors remain unresolved. A new run frees unaccepted reservations, but interrupted accepted work retains outstanding reservations. Do not count these as available stock.
 
 Use the reader for current balances and proposals. These views show the latest reconciliation, not a historical dashboard cutoff:
 
@@ -194,11 +194,14 @@ Use the reader for current balances and proposals. These views show the latest r
 docker compose exec -T postgresql psql -X -v ON_ERROR_STOP=1 -U acme_reader -d acme \
   -v run="${RUN_UUID:?Use the observed run_id}" <<'SQL'
 SELECT * FROM ops_inventory ORDER BY material;
+SELECT * FROM ops_requests WHERE run_id = :'run' ORDER BY planned_at DESC LIMIT 10;
 SELECT * FROM ops_orders WHERE run_id = :'run' ORDER BY lot_seq DESC LIMIT 10;
 SELECT * FROM ops_service WHERE run_id = :'run' ORDER BY occurred_at DESC LIMIT 10;
 SELECT * FROM ops_business_audit WHERE run_id = :'run' ORDER BY occurred_at DESC LIMIT 20;
 SQL
 ```
+
+A request without an `ops_orders` row has no reservation. Check available stock. A blank acceptance in **Shift Comparison** means no acceptance by the cutoff, not necessarily a shortage.
 
 A Detroit correlation can create one service proposal per run, start time and event ID. Check the asset and reason against **Incident Evidence**. `proposed` records a request for review. It does not authorize or perform service.
 
@@ -210,11 +213,11 @@ This command **writes** a simulated remeasurement. Use it only with approval and
 docker compose exec -T business bun audit.ts "$RUN_UUID" "$SERIAL" "$TRACE_ID" "$MM" "$MEASURED_AT"
 ```
 
-An identical retry returns `replay: true`. A conflicting reference or serial measurement time fails. An out-of-tolerance reading returns `escaped: true`. In **Quality & Genealogy**, open the later audit and select a sibling in the proposed lot review. The original gauge decision remains intact. `ops_quality_audits` and `ops_containment` distinguish shipped trace-back, unsent candidates, scrap and unresolved history. A proposal does not hold or recall stock.
+An identical retry returns `replay: true`. A conflicting reference or serial measurement time fails. An out-of-tolerance reading returns `escaped: true`. In **Quality & Genealogy**, pin the original run and include the later audit's recording time, even after the run ends. Select a sibling in the proposed lot review. The original gauge decision remains intact. `ops_quality_audits` and `ops_containment` distinguish shipped trace-back, unsent candidates, scrap and unresolved history. A proposal does not hold or recall stock.
 
 ### Verify dashboards and event delivery
 
-Start with the last hour. Under **Runs in range**, select a run ID to pin it instead of following **Latest run at range end**. Choose **Detroit shift**, **Equipment** and optionally **Exact serial**. Use **Detroit views** or panel links to keep time and filters. Clear the serial and restore **All equipment** before switching investigations. Line totals stay line-wide.
+Start with the last hour. Under **Runs in range**, select a run ID to pin it instead of following **Latest run at range end**. Choose **Detroit shift**, **Equipment** and optionally **Exact serial**. From **Plant Overview**, follow dashboard links such as **Production** or **Maintenance** to keep the resolved run and time range. Panel links also carry this context. A drill can change a filter. Check the destination equipment and serial. Selecting an incident source can also show overlapping stops at affected stations. Clear the serial and restore **All equipment** before switching investigations. Line totals stay line-wide.
 
 | Dashboard | What to check next |
 | --- | --- |
@@ -227,13 +230,14 @@ Start with the last hour. Under **Runs in range**, select a run ID to pin it ins
 | Shift Comparison | Compare the final shift slice with the same elapsed offsets yesterday. Check planned time, recipe mix and releases. |
 | Edge Operations | Match the equipment tag, alias and protocol. Compare SQL age with source health and both MQTT proxies. |
 
-Check all six Analytics workspaces: `line1-oee`, `downtime-events`, `energy`, `condition-health`, `predictive` and `air-cascade`. After a stop and recovery, compare the dashboard with a finished UTC interval in one run. Set `FROM_UTC` and `TO_UTC` to ISO instants ending in `Z`.
+Check all six Analytics workspaces: `line1-oee`, `downtime-events`, `energy`, `condition-health`, `predictive` and `air-cascade`. For this SQL comparison, pin `RUN_UUID`. Choose a finished interval wholly inside that run and one civil shift. Set identical absolute bounds in Grafana and `FROM_UTC` and `TO_UTC` (UTC ISO instants ending in `Z`). Reset **Detroit shift** to **All**, **Equipment** to **All equipment** and **Exact serial** to empty. For other filters or ranges crossing shifts, use the panel's Query Inspector SQL. Stops split across shifts and incident drills can include related stations.
 
 ```bash
 docker compose exec -T postgresql psql -X -v ON_ERROR_STOP=1 -U acme_reader -d acme \
   -v run="$RUN_UUID" -v lo="$FROM_UTC" -v hi="$TO_UTC" <<'SQL'
-BEGIN READ ONLY;
+BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
 SET LOCAL TIME ZONE 'UTC';
+SELECT * FROM ops_shifts(:'run', :'lo', :'hi', 'All');
 SELECT * FROM ops_period(:'run', :'lo', :'hi', 'All');
 SELECT * FROM ops_routes(:'run', :'lo', :'hi', 'All');
 SELECT * FROM ops_downtime(:'run', :'lo', :'hi') ORDER BY started_at DESC LIMIT 20;
@@ -243,23 +247,28 @@ COMMIT;
 SQL
 ```
 
-The `acme.detroit.events.downtime` and `acme.detroit.events.correlation` routes append raw transitions. [Operations](./postgresql/operations.sql) groups stream, site, event ID and start time. A close wins over a delayed open. A new start is a separate occurrence. Status reflects the selected end. A later valid close can establish clipped stop duration without showing the future closure. Conflicting closes, interrupted runs and unobserved recovery leave uncertainty.
+Require one shift window with the requested bounds. Compare period totals and routes directly. The last queries sample event details and raw observations, not bucket averages. Late deliveries can change subsequent results.
+
+The `acme.detroit.events.downtime` and `acme.detroit.events.correlation` routes append raw transitions. [Operations](./postgresql/operations.sql) groups stream, site, event ID and start time. A close wins over a delayed open. A new start is a separate occurrence. Status reflects the selected end. A later valid close can establish clipped stop duration without showing the future closure. Incident evidence only uses closures before the cutoff. Conflicting roots or closes, interrupted observations or open events at a run boundary can leave status unknown. Never extend a stop across a restart.
 
 ### Read the clocks and calculations
 
-All reporting uses UTC `[start, end)`: include the start, exclude the end. `ops_runs` assigns Edge events by source start between successive runs' first request times, even when stock is unavailable. Tied anchors are ambiguous. Pre-order events have no inferred run. Receipts use journal recording time. Never subtract counters across restarts.
+All reporting uses UTC `[start, end)`: include the start, exclude the end. `ops_runs` and service proposals infer run membership from event start between successive first requests (`planned_at`), even without stock. Events before the earliest anchor have no inferred run. Tied anchors are ambiguous. Receipts carry a run ID and journal recording time.
 
-The physical calendar starts Monday at 06:00, fixed UTC−04:00. Breaks last 15 minutes starting four hours into each eight-hour shift. SQL anchors them to the run, not the host clock. The **Day**, **Afternoon** and **Night** filters start at 06:00, 14:00 and 22:00 in civil `America/Detroit`. Daylight-saving changes can move these boundaries relative to the simulation. Check `ops_shifts` for the clipped windows.
+The anchor marks the first flow step, not process launch. The journal advances a new anchor past prior records even if the host clock moves back. Edge clocks are independent. During a restart gap or on older runs with delayed requests, startup events can fall in the previous run. Exclude disputed intervals from attribution and break-based comparisons. Never subtract counters across restarts.
+
+The physical calendar starts Monday at 06:00, fixed UTC−04:00. Breaks last 15 minutes starting four hours into each eight-hour shift. SQL approximates those breaks from elapsed wall time since the first request at 1×. It cannot reconstruct pauses, clock skew or speed changes. The **Day**, **Afternoon** and **Night** filters start at 06:00, 14:00 and 22:00 in civil `America/Detroit`. Daylight-saving changes can move these boundaries relative to the simulation. Check `ops_shifts` for the clipped windows.
 
 [Period metrics](./postgresql/metrics.sql) use accepted orders, verified receipts and physical stops within that selection:
 
 - **Released quantity** sums whole orders accepted in the window. First receipts, good packs and scrap count when recorded. Work can cross both boundaries.
+- **Receipt coverage** uses `business_cursor.receipts_through`, the database poll time recorded after business drains the journal without a shortage. If absent or more than 15 seconds behind the last selected slice end, period starts, good, scrap and OEE are unknown. This checks replay progress, not station motion.
 - **Planned seconds** exclude physical breaks. Subtract the union of confirmed unplanned line stops during planned time to get run seconds. Never add station-reason bars to calculate line loss.
-- **Availability** = run / planned seconds. **Performance** = 45 ideal seconds × (good + scrap) / run seconds. **Quality** = good / (good + scrap). **OEE** = availability × performance × quality. SQL returns ratios, Grafana shows percentages. Missing coverage, invalid denominators, uncertain stops or rates above ideal can suppress the score.
-- **Edge rolling OEE** uses station counter changes at a common cutoff, with packing output and station scrap. It starts after at least 60 seconds and builds toward an hour. Bucket means may include earlier production. Do not average them to reconstruct period OEE.
-- **Estimated lost opportunity** uses the last shift slice. Multiply unioned unplanned seconds by mean healthy good packs per planned second. Require two or more healthy slices from the same run in the prior seven days, matching Detroit hours, elapsed and planned time, recipe, revision and material. Mixed or insufficient order, receipt or stop evidence leaves the estimate blank. Low and high use observed rates, not confidence bounds. This is neither actual scrap nor loss attributable to a specific incident.
+- **Availability** = run / planned seconds. **Performance** = 45 ideal seconds × (good + scrap) / run seconds. **Quality** = good / (good + scrap). **Overall equipment effectiveness (OEE)** = availability × performance × quality. SQL returns ratios, Grafana shows percentages. Missing coverage, invalid denominators, uncertain stops or rates above ideal can suppress the score.
+- **Edge rolling OEE** uses station counter changes at a common cutoff, with packing output and station scrap. It starts after at least 60 seconds and builds toward an hour. A reset or gap can restart the window. Ambiguous poll transitions can suppress rolling factors. Period availability checks rolling loss against possible stop spans, allowing for poll timing. Bucket means may include earlier production. Do not average them to reconstruct period OEE.
+- **Estimated lost opportunity** uses the last shift slice. Multiply unioned unplanned seconds by mean healthy good packs per planned second. Require two or more healthy slices from the same run in the prior seven days, matching Detroit hours, elapsed and planned time, recipe, revision and material. Each slice needs accepted order coverage throughout planned time, observed activity and unambiguous stops closed by its end. Every planned second outside confirmed unplanned stops must fall within 45 seconds of a verified receipt in the slice. Healthy comparisons need starts, good output, no downtime and full rolling availability. Missing evidence or mixed recipes leave the estimate blank. Low and high use observed rates, not confidence bounds. This is neither actual scrap nor loss attributable to a specific incident.
 - **Peak kW** is the highest valid reported subtotal. Edge integrates successive kW readings by the trapezoid rule. Compressor and conveyor demand use √3 × 400 V × current in A × 0.86 / 1,000. A missing drive makes coverage partial. Do not infer unreported loads.
-- **Period kWh** sums nonnegative changes in the same-run energy counter. Exclude resets, coverage changes and gaps of 45 seconds or more. Complete coverage permits cost at an assumed USD 0.12/kWh. Divide kWh or estimated USD by positive good packs for per-part figures.
+- **Period kWh** sums nonnegative changes in the same-run energy counter. Do not bridge a missing or changed `meter_epoch_ms`, counter decrease, drive coverage change, invalid frame or gap of 45 seconds or more. A new meter can start above the old reading. Older rows without a meter ID can still show kW, not a verified delta. Complete coverage permits cost at an assumed USD 0.12/kWh. Divide kWh or estimated USD by positive good packs for per-part figures.
 
 ### Diagnose missing or delayed data
 
@@ -275,7 +284,7 @@ In the [catalog](./scripts/catalog.ts), only pump `elapsed_s` promises a one-sec
 
 Run disruptive drills only in an authorized disposable simulation. Otherwise compare recordings. Start outside a break with steady air, changing samples on all four protocols and advancing packs. Record a baseline, trigger and recovery separately.
 
-**Loss of air.** Inject `valve_leak` on simulated `compressor-001` in Miravo. Compare pressure with both robots and the press. [Air correlation](./scripts/analytics-events.ts) needs pressure below 6 bar and a fresh transition to an unplanned stop. A measured decline can allow the first low poll to trail a stop by up to one second. Pressure alone cannot identify a leak. Closure needs at least 0.5 seconds at or above 6.5 bar and fresh running observations from every affected station. Verify resumed packs and a single proposal. If interrupted, clear only your own injected fault.
+**Loss of air.** Inject `valve_leak` on simulated `compressor-001` in Miravo. Compare pressure with both robots and the press. [Air correlation](./scripts/analytics-events.ts) needs pressure below 6 bar and a fresh transition to an unplanned stop. A measured decline can allow the first low poll to trail a stop by up to one second. Pressure alone cannot identify a leak. Closure needs at least 0.5 seconds at or above 6.5 bar and fresh running observations from every affected station. A gap can leave recovery timing unknown even after operation resumes. Verify resumed packs and one proposal for the occurrence. If interrupted, clear only your own injected fault.
 
 **Loss of telemetry.** Stop only this project's broker. Restore it even if a check fails:
 
@@ -291,7 +300,7 @@ Check for new values after reconnect. Retained messages alone do not establish r
 ## Recover or retire a project
 
 - **Business unhealthy:** inspect `docker compose logs --tail=80 business postgresql miravo`. Check journal isolation, stock, logins and release permissions. Business polls about once a second, retries errors after three seconds and needs a heartbeat younger than 15 seconds. It resumes from committed cursors. For missing sequences restore matching evidence, never advance the cursor by hand.
-- **Bundled Grafana waits:** check `le-setup`, license, Stats, Analytics and database health. Repeating launch checks matching receipts and resources. Never delete a receipt or lock. A changed template or uncertain import requires reconciliation.
+- **Grafana unavailable:** check PostgreSQL health and Grafana logs. If the UI opens but bundled setup fails, inspect `le-setup`, license, Stats, Analytics and fresh SQL history. A shortage can fail `--wait` even with working dashboards. Repeating launch checks matching receipts and resources. Never delete a receipt or lock. A changed template or uncertain import requires reconciliation.
 - **Empty panels:** check the pinned run, UTC range, filters, active processors, twin values and 16 connector destinations. Verify fresh rows and reader grants. A successful query with no rows proves only access.
 - **Wrong S7 values:** match the checkout, export and register allocation. Press `state` uses DB2 byte 4040. S7 reserves 256 bytes for `last_serial_history` but exposes no tag. Use the journal for genealogy.
 - **Journal failure:** Miravo pauses and requests shutdown (exit 4). It does not restart automatically. Check permissions, free space and the last sequence. The journal limit is 1,048,576 pages (4 GiB at 4 KiB per page), without automatic rotation.
@@ -299,14 +308,16 @@ Check for new values after reconnect. Retained messages alone do not establish r
 
 `docker compose down` preserves named volumes. Restore the same project, mode, passwords and complete volume set before repeating the launch. Do not reimport the appliance. Miravo retains the plant identity but starts a new run without prior work in progress. Verify routes, balances and interrupted orders again. A business-only restart should not duplicate receipts or proposals.
 
-Before retiring an appliance project, preview and remove only its authorized test resources through the assigned profile. Verify unrelated inventory and access. Compose cannot undo an external import. Only after saving evidence and confirming the disposable project name, use `docker compose down -v` to destroy its volumes.
+Before retiring an appliance project, preview and remove only its authorized test resources through the assigned profile. Verify unrelated inventory and access. Compose cannot undo an external import. Preserve historical volumes and matching project settings.
 
 ### Upgrade an owned database
 
-For a previous Detroit events database, stop dependent writers and back up the matching database, journal and volume set first. Restore the original project, mode and credentials. Set `DETROIT_BUSINESS_PASSWORD` before recreating the database container. For an appliance, run the host preflight before publishing ports. Do not use `--wait` until the schema is installed.
+For a previous Detroit events database, stop dependent writers and back up the matching database, journal and volume set first. Restore the original project, mode and credentials. Set `DETROIT_BUSINESS_PASSWORD` before recreating the database container. Verify `docker compose config --services` matches your original mode. For bundled mode, unset `COMPOSE_FILE`. For the appliance overlay, export `COMPOSE_FILE=docker-compose.yml:compose-appliance.yml` and restore `DETROIT_HOST` and the original ports. Do not use `--wait` until the schema is installed.
 
 ```bash
-./preflight.sh && docker compose up -d --no-deps --force-recreate postgresql
+./preflight.sh &&
+  { [[ ${COMPOSE_FILE:-} == '' ]] || bun scripts/appliance-template.ts --preflight; } &&
+  docker compose up -d --no-deps --force-recreate postgresql
 docker compose exec -T postgresql pg_isready -U detroit_owner -d acme
 ```
 
@@ -317,7 +328,16 @@ docker compose exec -T postgresql sh /detroit/upgrade.sh
 docker compose exec -T postgresql sh /detroit/health.sh
 ```
 
-[Upgrade](./postgresql/upgrade.sql) installs missing history, then reapplies business, operations and metrics. It preserves old event rows without inventing orders. A failed ownership or credential check requires the original settings. Changing environment variables does not rotate existing roles. Verify the current Analytics and all 16 connectors separately. Database upgrade does not update Edge or authorize replaying an old import. Use a fresh project if the bundled receipt no longer matches.
+Fresh volumes run `init.sql`, `history.sql`, `business.sql`, `operations.sql` and `metrics.sql` in order. [Upgrade](./postgresql/upgrade.sql) installs or extends history, then reapplies business, operations and metrics. It adds the receipt watermark and preserves old events without inventing orders or meter IDs. Pre-order journal history does not establish shipments. Restore original settings if ownership or login checks fail. Changing environment variables does not rotate existing roles.
+
+#### Reconcile Edge before resuming writers
+
+SQL upgrade does not update Edge. On an older assigned appliance, verify `$EDGE_PROFILE` and inventory first. Compare the current masked preview with owned resources. Preview and approve changes through the toolkit, not a second full import:
+
+1. Keep both event routes. If only direct Edge history existed, add all 14 native [history mappings](./le-setup/history.ts). Otherwise update OEE `window_min` and energy `meter_epoch_ms`. Avoid duplicate writers.
+2. Match the [current export](./le-setup/le-template.json). Older deployments with seven variables need six more persistent read/write `STRING` variables initialized to `{}`: `anomaly_chiller_001`, `anomaly_cnc_op10`, `anomaly_cnc_op20`, `anomaly_compressor_001`, `anomaly_press_op40` and `anomaly_pump_coolant`. Preserve existing state. Match all 13 JavaScript processor scripts across the six workspaces and the OEE `has-kpi` switch (`timestamp` is not null).
+3. Recheck ownership, wiring and destinations. If a change is unsupported or a bundled import receipt differs, preserve the installation and reconcile with the owner. Use a separate fresh project for a new bundled installation.
+4. Repeat the matching launch preflights and start services without reimporting the appliance. Verify new rows on all 14 streams, both event paths, a new run anchor, acceptance and receipts. Compare only covered periods after migration.
 
 ## Reproduce an offline run
 
@@ -346,14 +366,39 @@ done
 
 ### Export read-only evidence
 
-Use an approved connection to this project's PostgreSQL reader. Set `PGHOST`, `PGPORT` (default 5432) and `PGPASSWORD` for `acme_reader`. The bundled database is internal. Do not publish a new port for this command. Select a completed interval of at most 15 minutes within one run. Use a new private directory as `runs`.
+Use the example directory and dependencies from [startup](#start-a-fresh-project). Choose a completed UTC interval of at most 15 minutes inside one unambiguous `RUN_UUID`. Set `FROM_UTC` and `TO_UTC` as above, with at most millisecond precision.
+
+The [exporter](./scripts/evidence-bundle.ts) uses a fixed subset independent of dashboard filters. Both files include nine sensor series from OP10, the compressor and the chiller, plus station receipts, quality audits and power readings. Signals outside that subset, such as press oil temperature, are omitted by design. Their absence does not indicate a delivery failure.
+
+Choose **one** block. Both use `acme_reader` and one read-only, repeatable-read snapshot for the pair.
+
+**Bundled:** on the local Docker host, bundle dependencies including `zod`. Check the standalone entry point prints usage. Run it on this project's operations network without publishing PostgreSQL or mounting the checkout:
 
 ```bash
-bun scripts/evidence-bundle.ts "$RUN_UUID" "$FROM_UTC" "$TO_UTC" > "$runs/observations.json"
-bun scripts/evidence-bundle.ts "$RUN_UUID" "$FROM_UTC" "$TO_UTC" --edge > "$runs/comparison.json"
+umask 077
+evidence=$(mktemp -d) &&
+  bun build --target=bun scripts/evidence-bundle.ts --outfile "$evidence/export.js" &&
+  bun "$evidence/export.js" --help | grep -F -- '--pair DIR' &&
+  PGPASSWORD="${POSTGRES_READER_PASSWORD:?Set the reader password}" docker run --rm \
+    --network "${COMPOSE_PROJECT_NAME:?Set the original project}_operations" \
+    --user "$(id -u):$(id -g)" --mount "type=bind,src=$evidence,dst=/out" \
+    -e PGHOST=postgresql -e PGPORT=5432 -e PGPASSWORD \
+    --entrypoint bun oven/bun:1.4.3-alpine /out/export.js \
+    "$RUN_UUID" "$FROM_UTC" "$TO_UTC" --pair /out &&
+  rm "$evidence/export.js"
 ```
 
-Investigate the first file before reading the second, which adds rolling OEE and closed correlations. Check gap and truncation indicators. Lists retain the earliest 2,000 rows each. Narrow the window if needed. Keep revision, run, UTC bounds, units and digests with the evidence. Do not share credentials, raw journals, scenario labels or simulator truth.
+**Assigned appliance:** from the Compose host use its existing lab binding, not the Edge address:
+
+```bash
+umask 077
+evidence=$(mktemp -d) &&
+  PGHOST="${DETROIT_HOST:?Set the lab interface}" PGPORT="${DETROIT_POSTGRES_PORT:-15432}" \
+  PGPASSWORD="${POSTGRES_READER_PASSWORD:?Set the reader password}" \
+  bun scripts/evidence-bundle.ts "$RUN_UUID" "$FROM_UTC" "$TO_UTC" --pair "$evidence"
+```
+
+Require success and both files. Give the investigator only `$evidence/observations.json` first. Seal initial findings before revealing `$evidence/comparison.json`. It adds rolling OEE and qualified compressor pressure correlations that start and close within the window, not a proven cause. Check gap and truncation indicators. Lists retain the earliest 2,000 rows each. Narrow the window if needed. Keep revision, run, UTC bounds, units and digests with the evidence. Do not share credentials, raw journals, scenario labels or simulator truth.
 
 ### Check held-out wear histories
 
@@ -374,6 +419,6 @@ bash scripts/benchmark.sh --smoke > "$runs/smoke.jsonl"
 bash scripts/benchmark.sh > "$runs/benchmark.jsonl"
 ```
 
-Smoke uses one synthetic hour and one warm pass. The full test loads 30 synthetic days and queries both the full range and last hour. Compare cold loads after a PostgreSQL restart with the 95th percentile of 20 warm passes per dashboard. The test retains the OS page cache. Timings sum sequential SQL client calls including transfer, excluding restart and browser rendering. Synthetic history cannot certify live latency or retention.
+Smoke uses one synthetic hour and one warm pass. The full test loads 30 synthetic days and queries both the full range and last hour. Compare cold loads after a PostgreSQL restart with the 95th percentile of 20 warm passes per dashboard. The test retains the OS page cache. Timings sum sequential SQL client calls including transfer, excluding restart and browser rendering. Some dashboards exceeded the proposed two-second warm p95 target in dense 30-day replay. Use the last hour for the normal demo. Synthetic history cannot certify live latency or retention.
 
 For a separate optional test, follow [Redpanda downtime delivery and replay](./stream/README.md). Stop and resume the consumer, verify its committed offset and compare a fresh replay with SQL. A provider listing alone cannot establish compatibility. Keep the overlay and producer off for normal operation.
