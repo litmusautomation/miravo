@@ -37,6 +37,7 @@ function persistQueryCache(client: QueryClient): void {
       shouldDehydrateQuery: (query) =>
         query.state.status === "success" &&
         query.queryKey[0] !== BOOTSTRAP_QUERY_KEY &&
+        query.queryKey[0] !== queryKeys.floor.detroitPresenter()[0] &&
         !(
           query.queryKey[0] === TARGETS_KEY_PREFIX[0] && query.queryKey[1] === TARGETS_KEY_PREFIX[1]
         ),

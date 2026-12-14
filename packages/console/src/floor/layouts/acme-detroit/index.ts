@@ -4,6 +4,7 @@ import { defineFloor } from "../layout";
 import { type DetroitIds, detroitThings, resolveDetroit } from "./assets";
 import { composeDetroit } from "./composition";
 import { DetroitScene } from "./detroit-scene";
+import { DetroitPresenter } from "./presenter";
 import { height, kit, pipes, width } from "./scene";
 import { detroitKpis } from "./status";
 
@@ -26,4 +27,5 @@ export const detroitFloor = defineFloor<DetroitIds>({
     "Load the AcmePrecision Detroit example with its six stations in flow order and five utility assets.",
   Overview: (props) => createElement(AreasPanel, { ...props, summarize: detroitKpis }),
   tab: "Plant",
+  Presenter: DetroitPresenter,
 });
