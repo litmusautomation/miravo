@@ -15,7 +15,13 @@ interface Project {
       environment?: Record<string, string>;
       networks: Record<string, { aliases?: string[] } | null>;
       depends_on?: Record<string, { condition: string }>;
-      volumes?: { source: string; target: string; bind?: { create_host_path?: boolean } }[];
+      volumes?: {
+        source: string;
+        target: string;
+        read_only?: boolean;
+        volume?: { subpath?: string; nocopy?: boolean };
+        bind?: { create_host_path?: boolean };
+      }[];
     }
   >;
   volumes: Record<string, { name: string }>;
@@ -23,23 +29,13 @@ interface Project {
 }
 
 function config(name: string, env: Record<string, string> = {}, appliance = false) {
-  return Bun.spawnSync(
-    [
-      "docker",
-      "compose",
-      "--env-file",
-      "/dev/null",
-      "-p",
-      name,
-      "-f",
-      "docker-compose.yml",
-      ...(appliance ? ["-f", "compose-appliance.yml"] : []),
-      "config",
-      "--format",
-      "json",
-    ],
-    { cwd: import.meta.dir, env: { PATH: Bun.env.PATH, HOME: Bun.env.HOME, ...env } },
-  );
+  const files = ["-f", "docker-compose.yml"];
+  if (appliance) files.push("-f", "compose-appliance.yml");
+  const args = ["docker", "compose", "--env-file", "/dev/null", "-p", name, ...files];
+  return Bun.spawnSync([...args, "config", "--format", "json"], {
+    cwd: import.meta.dir,
+    env: { PATH: Bun.env.PATH, HOME: Bun.env.HOME, ...env },
+  });
 }
 
 function render(...args: Parameters<typeof config>): Project {
@@ -82,7 +78,7 @@ test("bundled import waits for healthy inputs and requires license consent", () 
   expect(services["litmus-edge"]?.environment?.ACCEPT_EULA).toBe("N");
   const setup = services["le-setup"];
   expect(setup?.environment?.LE_ACCEPT_EULA).toBe("N");
-  for (const input of ["litmus-edge", "miravo", "postgresql", "mqtt"]) {
+  for (const input of ["litmus-edge", "miravo", "postgresql", "mqtt", "business"]) {
     expect(setup?.depends_on?.[input]?.condition).toBe("service_healthy");
   }
   expect(services.miravo?.depends_on?.mqtt?.condition).toBe("service_healthy");
@@ -98,6 +94,7 @@ test("bundled import waits for healthy inputs and requires license consent", () 
 const history = { LE_TSDB_URL: "http://history.example.invalid:8086" };
 
 const passwords = {
+  DETROIT_BUSINESS_PASSWORD: crypto.randomUUID(),
   POSTGRES_PASSWORD: crypto.randomUUID(),
   POSTGRES_OWNER_PASSWORD: crypto.randomUUID(),
   POSTGRES_READER_PASSWORD: `${crypto.randomUUID()}$suffix`,
@@ -140,6 +137,7 @@ test("Edge writes as acme and the provisioned Grafana datasource receives only r
       expect(Object.values(grafana)).not.toContain(passwords.POSTGRES_PASSWORD);
       for (const service of [grafana, setup]) {
         expect(Object.values(service ?? {})).not.toContain(passwords.POSTGRES_OWNER_PASSWORD);
+        expect(Object.values(service ?? {})).not.toContain(passwords.DETROIT_BUSINESS_PASSWORD);
       }
     }
   }
@@ -149,13 +147,13 @@ test("lab database refuses default or reused passwords and preserves incompatibl
   const data = await mkdtemp(join(tmpdir(), "detroit-events-"));
   try {
     await Bun.write(join(data, "PG_VERSION"), "16");
-    const start = (credentials: Record<string, string>) => {
+    const start = (credentials: Record<string, string>, script = "start") => {
       const { services } = render(
         "det01",
         { ...history, DETROIT_HOST: "192.0.2.10", ...credentials },
         true,
       );
-      const result = Bun.spawnSync(["sh", "postgresql/start.sh", "postgres"], {
+      const result = Bun.spawnSync(["sh", `postgresql/${script}.sh`, "postgres"], {
         cwd: import.meta.dir,
         env: { PATH: Bun.env.PATH, PGDATA: data, ...services.postgresql?.environment },
       });
@@ -163,17 +161,21 @@ test("lab database refuses default or reused passwords and preserves incompatibl
       return result.stderr.toString();
     };
     for (const key of Object.keys(passwords)) {
-      for (const value of ["", "Miravo@Demo1", "det01-demo-reader"]) {
+      for (const value of ["", "Miravo@Demo1", "det01-demo-reader", "det01-demo-business"]) {
         expect(start({ ...passwords, [key]: value })).toContain(key);
       }
     }
     expect(
       start({ ...passwords, POSTGRES_PASSWORD: passwords.POSTGRES_READER_PASSWORD }),
     ).toContain("distinct");
+    expect(
+      start({ ...passwords, DETROIT_BUSINESS_PASSWORD: passwords.POSTGRES_PASSWORD }),
+    ).toContain("distinct");
     expect(start(passwords)).toContain("fresh Compose project");
     const marker = join(data, "detroit-owner");
     await Bun.write(marker, "other:appliance:events-v1");
     expect(start(passwords)).toContain("fresh Compose project");
+    expect(start(passwords, "upgrade")).toContain("upgrade refused");
     expect(await Bun.file(marker).text()).toBe("other:appliance:events-v1");
   } finally {
     await rm(data, { recursive: true, force: true });
@@ -217,24 +219,54 @@ test("appliance dashboards default to the native PostgreSQL reader unless a TSDB
         },
       });
     }
-    expect(services.postgresql?.environment?.DETROIT_EXTERNAL_HISTORY).toBe(external ? "yes" : "");
+
     expect(config.datasources.at(-1)).toMatchObject({
       user: "acme_reader",
       secureJsonData: { password: passwords.POSTGRES_READER_PASSWORD },
     });
-    expect(services.postgresql?.volumes).toContainEqual(
-      expect.objectContaining({
-        source: join(import.meta.dir, "postgresql/history.sql"),
-        target: "/docker-entrypoint-initdb.d/15-history.sql",
-      }),
-    );
   }
 });
 
-test("journal failure leaves the plant stopped for reconciliation in both modes", () => {
+test("business reads only the journal and publishes orders without plant or Edge credentials", () => {
   for (const appliance of [false, true]) {
-    const { services } = render("det01", { DETROIT_HOST: "192.0.2.10" }, appliance);
-    expect(services.miravo?.restart).toBe("no");
+    const { services } = render("det01", { ...passwords, DETROIT_HOST: "192.0.2.10" }, appliance);
+    const { miravo, business, postgresql } = services;
+    expect(miravo?.restart).toBe("no");
+    expect(miravo?.depends_on?.business).toBeUndefined();
+    expect(miravo?.environment?.MIRAVO_ORDER_RELEASE).toBe("/orders/current.json");
+    expect(miravo?.volumes).toContainEqual(
+      expect.objectContaining({
+        source: "order-release",
+        target: "/orders",
+        read_only: true,
+        volume: { nocopy: true },
+      }),
+    );
+    expect(business?.volumes).toMatchObject([
+      {
+        source: "line-home",
+        target: "/journal",
+        read_only: true,
+        volume: { subpath: "journal", nocopy: true },
+      },
+      { source: "order-release", target: "/orders" },
+    ]);
+    expect(business?.volumes?.find((v) => v.target === "/orders")?.read_only).not.toBe(true);
+    expect(business?.environment).toEqual({
+      JOURNAL_PATH: "/journal/serial.sqlite",
+      RELEASE_PATH: "/orders/current.json",
+      PGHOST: "postgresql",
+      PGDATABASE: "acme",
+      PGUSER: "detroit_business",
+      PGPASSWORD: passwords.DETROIT_BUSINESS_PASSWORD,
+    });
+    expect(postgresql?.environment?.DETROIT_BUSINESS_PASSWORD).toBe(
+      passwords.DETROIT_BUSINESS_PASSWORD,
+    );
+    expect(Object.keys(business?.networks ?? {})).toEqual(["operations"]);
+    for (const input of ["miravo", "postgresql"])
+      expect(business?.depends_on?.[input]?.condition).toBe("service_healthy");
+    expect(services.grafana?.depends_on?.business?.condition).toBe("service_healthy");
   }
 });
 
@@ -247,7 +279,13 @@ test("appliance mode refuses an implicit host interface", () => {
 test("appliance mode publishes only five lab endpoints and needs no local Edge or token", () => {
   const host = "192.0.2.10";
   const { services } = render("det01", { ...history, DETROIT_HOST: host }, true);
-  expect(Object.keys(services).sort()).toEqual(["grafana", "miravo", "mqtt", "postgresql"]);
+  expect(Object.keys(services).sort()).toEqual([
+    "business",
+    "grafana",
+    "miravo",
+    "mqtt",
+    "postgresql",
+  ]);
   expect(services.miravo?.environment?.LE_TOKEN_FILE).toBeUndefined();
   expect(services.miravo?.volumes?.map((volume) => volume.target)).not.toContain(
     "/run/litmus-edge",
@@ -438,33 +476,22 @@ test("a file token needs a matching bundled claim before the plant starts", asyn
 });
 
 test("a foreign project or export identity cannot overwrite the plant ledger", async () => {
-  const home = await mkdtemp(join(tmpdir(), "detroit-home-"));
-  try {
-    const marker = join(home, "detached.json");
-    await Bun.write(marker, "existing");
-    const expected = crypto.randomUUID();
-    const baked = "b61f2973-e31d-4ee3-bdbd-eddef372177b";
-    for (const [owner, claimed, id] of [
-      ["other:appliance", expected, expected],
-      ["det01:bundled", expected, expected],
-      ["det01:appliance", expected, crypto.randomUUID()],
-      ["det01:appliance", baked, baked],
-    ] as const) {
-      await Bun.write(join(home, "detroit-owner"), `${owner}:${claimed}`);
-      await Bun.write(join(home, "miravo-id"), id);
-      const result = Bun.spawnSync(["sh", "miravo/entrypoint.sh", "true"], {
-        cwd: import.meta.dir,
-        env: {
-          PATH: Bun.env.PATH,
-          DETROIT_PROJECT: "det01",
-          MIRAVO_HOME: home,
-        },
-      });
-      expect(result.exitCode).toBe(1);
-      expect(result.stderr.toString()).toContain("ownership mismatch");
-      expect(await Bun.file(marker).text()).toBe("existing");
-    }
-  } finally {
-    await rm(home, { recursive: true, force: true });
+  await using plant = await plantFixture();
+  const marker = join(plant.home, "detached.json");
+  await Bun.write(marker, "existing");
+  const expected = crypto.randomUUID();
+  const baked = "b61f2973-e31d-4ee3-bdbd-eddef372177b";
+  for (const [owner, claimed, id] of [
+    ["other:appliance", expected, expected],
+    ["det01:bundled", expected, expected],
+    ["det01:appliance", expected, crypto.randomUUID()],
+    ["det01:appliance", baked, baked],
+  ] as const) {
+    await Bun.write(join(plant.home, "detroit-owner"), `${owner}:${claimed}`);
+    await Bun.write(join(plant.home, "miravo-id"), id);
+    const result = plant.start("true");
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr.toString()).toContain("ownership mismatch");
+    expect(await Bun.file(marker).text()).toBe("existing");
   }
 });

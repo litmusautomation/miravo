@@ -18,6 +18,13 @@ WITH required(relation, kind, columns) AS (
       'root_value double precision', 'affected_assets text', 'summary text',
       'started_at timestamp with time zone', 'ended_at timestamp with time zone',
       'duration_s double precision', 'lost_parts integer'])
+), business(name, access) AS (
+  VALUES ('business_cursor', 'update'), ('business_stock', 'read'),
+         ('business_requests', 'append'), ('business_orders', 'append'),
+         ('business_acceptances', 'append'), ('business_receipts', 'append'),
+         ('business_proposals', 'append'), ('correlation_events', 'read'),
+         ('ops_inventory', 'shared'), ('ops_orders', 'reader'), ('ops_parts', 'reader'),
+         ('ops_service', 'reader'), ('ops_business_audit', 'reader'), ('ops_runs', 'reader')
 )
 SELECT pg_get_userbyid(datdba) = 'detroit_owner'
   AND (SELECT bool_and(c.relkind::text = r.kind AND r.columns <@ ARRAY(
@@ -25,12 +32,34 @@ SELECT pg_get_userbyid(datdba) = 'detroit_owner'
          FROM pg_attribute a
          WHERE a.attrelid = r.relation AND a.attnum > 0 AND NOT a.attisdropped
        )) FROM required r JOIN pg_class c ON c.oid = r.relation)
-  AND (SELECT count(*) = 2 FROM pg_roles
-       WHERE rolname IN ('acme', 'acme_reader') AND rolcanlogin
+  AND (SELECT count(*) = 3 FROM pg_roles
+       WHERE rolname IN ('acme', 'acme_reader', 'detroit_business') AND rolcanlogin
          AND NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls)
          AND NOT has_database_privilege(rolname, current_database(), 'CREATE,TEMP')
          AND has_schema_privilege(rolname, 'public', 'USAGE')
          AND NOT has_schema_privilege(rolname, 'public', 'CREATE'))
+  AND (SELECT bool_and(
+         c.oid IS NOT NULL AND c.relowner = datdba
+         AND CASE WHEN b.access IN ('reader', 'shared') THEN
+           c.relkind = 'v' AND has_table_privilege('acme_reader', c.oid, 'SELECT')
+         ELSE c.relkind = 'r' AND NOT has_any_column_privilege('acme_reader', c.oid, 'SELECT') END
+         AND NOT has_any_column_privilege('acme_reader', c.oid, 'INSERT,UPDATE,REFERENCES')
+         AND NOT has_table_privilege('acme_reader', c.oid, 'DELETE,TRUNCATE,TRIGGER')
+         AND (b.name = 'correlation_events' OR (
+           NOT has_any_column_privilege('acme', c.oid, 'SELECT,INSERT,UPDATE,REFERENCES')
+           AND NOT has_table_privilege('acme', c.oid, 'DELETE,TRUNCATE,TRIGGER')))
+         AND (b.access = 'reader' OR has_table_privilege('detroit_business', c.oid, 'SELECT'))
+         AND (b.access <> 'append' OR has_table_privilege('detroit_business', c.oid, 'INSERT'))
+         AND (b.access <> 'update' OR has_table_privilege('detroit_business', c.oid, 'UPDATE')))
+       FROM business b LEFT JOIN pg_class c ON c.oid = to_regclass('public.' || b.name))
+  AND NOT EXISTS (
+       SELECT FROM pg_class c LEFT JOIN business b ON c.relname = b.name
+       WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r','v','p') AND (
+         has_table_privilege('detroit_business', c.oid, 'DELETE,TRUNCATE,TRIGGER')
+         OR has_any_column_privilege('detroit_business', c.oid, 'REFERENCES')
+         OR (coalesce(b.access,'reader') = 'reader' AND has_any_column_privilege('detroit_business', c.oid, 'SELECT'))
+         OR (b.access IS DISTINCT FROM 'append' AND has_any_column_privilege('detroit_business', c.oid, 'INSERT'))
+         OR (b.access IS DISTINCT FROM 'update' AND has_any_column_privilege('detroit_business', c.oid, 'UPDATE'))))
   AND (SELECT bool_and(
          has_table_privilege('acme', tbl, 'SELECT')
          AND has_table_privilege('acme', tbl, 'INSERT')

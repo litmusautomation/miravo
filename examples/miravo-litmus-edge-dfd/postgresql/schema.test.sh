@@ -31,7 +31,16 @@ reject grants 'GRANT UPDATE (summary) ON correlation_events TO acme'
 reject grants 'GRANT SELECT (station) ON downtime TO acme'
 reject grants 'GRANT UPDATE (summary) ON correlations TO acme_reader'
 
-if [ -n "${DETROIT_HOST:-}" ] && [ -z "${DETROIT_EXTERNAL_HISTORY:-}" ]; then
+reject grants 'GRANT UPDATE ON business_orders TO detroit_business'
+reject grants 'GRANT SELECT ON business_receipts TO acme_reader'
+reject grants 'GRANT INSERT ON business_requests TO acme'
+reject grants 'REVOKE SELECT ON ops_orders FROM acme_reader'
+reject grants 'REVOKE UPDATE ON business_cursor FROM detroit_business'
+reject grants 'GRANT INSERT (summary) ON correlation_events TO detroit_business'
+reject grants 'GRANT SELECT ON history_energy TO detroit_business'
+reject grants 'GRANT CREATE ON SCHEMA public TO detroit_business'
+
+history_checks() {
   reject history-grants 'REVOKE EXECUTE ON FUNCTION history_number(text) FROM acme_reader'
   reject history-grants 'DROP TABLE history_energy CASCADE'
   reject history-grants 'DROP VIEW sensor_history'
@@ -48,5 +57,6 @@ if [ -n "${DETROIT_HOST:-}" ] && [ -z "${DETROIT_EXTERNAL_HISTORY:-}" ]; then
   reject history-grants 'REVOKE INSERT ON history_predictive FROM acme'
   reject history-grants 'REVOKE SELECT ON kpi_anomaly FROM acme_reader'
   reject history-grants 'GRANT INSERT ON history_vibration_x TO acme_reader'
-fi
+}
+history_checks
 sh /detroit/health.sh

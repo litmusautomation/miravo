@@ -44,6 +44,7 @@ services:
       DETROIT_PROJECT: ${COMPOSE_PROJECT_NAME}
       MIRAVO_HOME: /data/miravo
       MIRAVO_SERIAL_JOURNAL: /data/miravo/journal/serial.sqlite
+      MIRAVO_ORDER_RELEASE: /orders/current.json
       MIRAVO_NAME: acme
       MIRAVO_ADMIN_PASSWORD: ${MIRAVO_ADMIN_PASSWORD:-Miravo@Demo1}
       MIRAVO_OPCUA_HOST: "0.0.0.0"
@@ -59,12 +60,17 @@ services:
       - ./miravo/acme-detroit:/data/miravo/templates/acme-detroit:ro
       - ./miravo/entrypoint.sh:/entrypoint.sh:ro
       - type: volume
+        source: order-release
+        target: /orders
+        read_only: true
+        volume: { nocopy: true }
+      - type: volume
         source: edge-bootstrap
         target: /run/litmus-edge
         read_only: true
         volume: { nocopy: true }
     healthcheck:
-      test: ["CMD", "wget", "-O", "/dev/null", "http://127.0.0.1:8080/api/readyz"]
+      test: ["CMD-SHELL", "test -s \"$$MIRAVO_SERIAL_JOURNAL\" && wget -O /dev/null http://127.0.0.1:8080/api/readyz"]
       interval: 5s
       timeout: 5s
       retries: 12
@@ -206,6 +212,8 @@ services:
       PLANT_EVENTS_PASSWORD: ${POSTGRES_PASSWORD:-Miravo@Demo1}
       LITMUS_EDGE_LICENSE_KEY: ${LITMUS_EDGE_LICENSE_KEY:-}
     depends_on:
+      business:
+        condition: service_healthy
       litmus-edge:
         condition: service_healthy
       miravo:
@@ -229,6 +237,7 @@ services:
       POSTGRES_USER: detroit_owner
       POSTGRES_PASSWORD: ${POSTGRES_OWNER_PASSWORD:-}
       POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+      DETROIT_BUSINESS_PASSWORD: ${DETROIT_BUSINESS_PASSWORD:-${COMPOSE_PROJECT_NAME}-demo-business}
       PLANT_EVENTS_PASSWORD: ${POSTGRES_PASSWORD:-Miravo@Demo1}
       POSTGRES_READER_PASSWORD: ${POSTGRES_READER_PASSWORD:-${COMPOSE_PROJECT_NAME}-demo-reader}
     volumes:
@@ -245,6 +254,39 @@ services:
     networks:
       operations:
         aliases: [det01-events]
+
+  business:
+    <<: *service
+    build: ./business
+    pull_policy: build
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      JOURNAL_PATH: /journal/serial.sqlite
+      RELEASE_PATH: /orders/current.json
+      PGHOST: postgresql
+      PGDATABASE: acme
+      PGUSER: detroit_business
+      PGPASSWORD: ${DETROIT_BUSINESS_PASSWORD:-${COMPOSE_PROJECT_NAME}-demo-business}
+    volumes:
+      # Skip copy-up at container creation. The plant creates journal before this mount starts.
+      - type: volume
+        source: line-home
+        target: /journal
+        read_only: true
+        volume: { subpath: journal, nocopy: true }
+      - order-release:/orders
+    depends_on:
+      miravo:
+        condition: service_healthy
+      postgresql:
+        condition: service_healthy
+    networks:
+      operations:
+        aliases: [det01-business]
 
   grafana:
     <<: *service
@@ -271,6 +313,8 @@ services:
     depends_on:
       postgresql:
         condition: service_healthy
+      business:
+        condition: service_healthy
       le-setup:
         condition: service_completed_successfully
     networks:
@@ -285,4 +329,5 @@ volumes:
   edge-data:
   edge-bootstrap:
   events-data:
+  order-release:
   line-home:
