@@ -53,38 +53,46 @@ const loadTones = [
   "#d5d9df",
 ];
 
+const energySummary = period(`p.kwh AS "Measured energy", p.peak_kw AS "Peak",
+       CASE WHEN p.energy_coverage = 'complete' AND p.usd_per_good IS NOT NULL THEN p.kwh / nullif(p.good, 0) END AS "Usage",
+       p.usd_per_good AS "Est. cost", p.energy_coverage AS "Coverage"`);
+
 export const energy = dashboard(
   "energy",
   "Find the loads behind the measured peak. Cost uses an assumed 0.12 USD/kWh; the site subtotal can be partial.",
   [
     panel("stat", {
-      width: 24,
+      width: 13,
       height: 4,
       readout: true,
       title: "Period energy and cost",
-      statFields: "/.*/",
-      nullText: "Unknown",
-      sql: period(`p.kwh AS "Measured energy", p.peak_kw AS "Observed peak",
-       CASE WHEN p.energy_coverage = 'complete' AND p.usd_per_good IS NOT NULL THEN p.kwh / nullif(p.good, 0) END AS "Energy / good pack",
-       p.usd_per_good AS "Estimated cost / good pack", p.energy_coverage AS "Coverage"`),
+      statFields: "/^(Measured energy|Energy|Peak|Coverage)$/",
+      nullText: "N/A",
+      sql: energySummary,
       description:
-        "Line totals include all equipment. Peak is the highest reported subtotal. Meter changes exclude resets and gaps. Energy and estimated cost per good pack require complete coverage and eligible output. Assumed tariff: USD 0.12/kWh.",
+        "Totals ignore the equipment filter. Partial coverage can exclude the drive or missing intervals. Peak is the highest reported subtotal. Meter changes exclude resets and gaps.",
       fields: [
         field("Measured energy", { displayName: "Energy", unit: units.kwh, decimals: 2 }),
-        field("Observed peak", { unit: units.kw, decimals: 1 }),
-        field("Energy / good pack", {
-          displayName: "Per good pack",
-          unit: units.energyPerGood,
-          decimals: 3,
-        }),
-        field("Estimated cost / good pack", {
-          displayName: "Est. cost / pack",
-          unit: units.usdPerGood,
-          decimals: 3,
-        }),
+        field("Peak", { unit: units.kw, decimals: 1 }),
         status("Coverage"),
       ],
-      links: ["executive", "routes"],
+      links: ["routes"],
+    }),
+    panel("stat", {
+      width: 11,
+      height: 4,
+      readout: true,
+      title: "Per good pack",
+      statFields: "/^(Usage|Est\\. cost)$/",
+      nullText: "N/A",
+      sql: energySummary,
+      description:
+        "Line energy and estimated cost divided by good packs. Both require complete coverage and eligible output. Assumed tariff: USD 0.12/kWh.",
+      fields: [
+        field("Usage", { unit: units.energyPerGood, decimals: 3 }),
+        field("Est. cost", { unit: units.usdPerGood, decimals: 3 }),
+      ],
+      links: ["executive"],
     }),
     panel("timeseries", {
       width: 24,
