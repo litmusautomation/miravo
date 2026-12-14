@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { recordingSchema } from "./evidence.ts";
 import { trials } from "./trials.ts";
-import type { Case, Run } from "./trials-run.ts";
+import { check } from "./trials-checks.ts";
+import { type Case, MissingMeasurement, type Run } from "./trials-run.ts";
 
 test("an offline MQTT gap hides both devices without stopping production or exposing the answer", async () => {
   const dir = await mkdtemp(join(tmpdir(), "detroit-trial-"));
@@ -87,7 +88,8 @@ async function rehearse(id: Case, seed: string) {
   try {
     const out = join(dir, "run");
     const verified = await trials(["--out", out, "--seed", seed, "--case", id]);
-    const { subject }: { subject: Run } = await Bun.file(join(out, "private", `${id}.json`)).json();
+    const { subject, baseline, stagger }: { subject: Run; baseline: Run; stagger?: Run } =
+      await Bun.file(join(out, "private", `${id}.json`)).json();
     const {
       results: [entry],
     } = await Bun.file(join(out, "private", "manifest.json")).json();
@@ -95,8 +97,10 @@ async function rehearse(id: Case, seed: string) {
     return {
       verified,
       subject,
+      baseline,
+      stagger,
       checks: entry.checks,
-      observations: recordingSchema.parse(recording).observations,
+      recording: recordingSchema.parse(recording),
     };
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -123,7 +127,7 @@ test("air loss can stop the robots without a press trip; recovery waits for both
 }, 15000);
 
 test("a bearing sensor gap keeps the measured comparison but cannot certify recovery", async () => {
-  const { verified, subject, checks } = await rehearse("03", "20261008");
+  const { verified, subject, baseline, checks, recording } = await rehearse("03", "20261008");
   expect(verified).toBe(false);
   expect(checks.verified).toBe(false);
   expect(checks.warningAt).toBeNull();
@@ -133,10 +137,55 @@ test("a bearing sensor gap keeps the measured comparison but cannot certify reco
   }
   expect(checks.after.n).toBe(218);
   expect(checks.after.temperature).toBeCloseTo(69.605459, 5);
+  expect(checks.initial.status).toBe("inconclusive");
+  expect(checks.initial.wearIn).toEqual(["bearing"]);
+  expect(checks.unavailable).toContain("control: bad temperature at second 1675");
+  expect(checks.recheck.from).toBeGreaterThan(2200);
+  expect(checks.recheck.through - checks.recheck.from).toBe(599);
+  expect(checks.recheck.through).toBeLessThanOrEqual(3400);
+  expect(checks.recheck.gaps).toBe(0);
+  expect(
+    baseline.events.some(
+      (event) =>
+        event.fault === "bearing_wear" &&
+        event.type === "fault:triggered" &&
+        event.second >= checks.recheck.from &&
+        event.second <= checks.recheck.through,
+    ),
+  ).toBe(true);
+  expect(checks.recheck.wearIn).toEqual(["control"]);
+  expect(checks.recheck.status).toBe("inconclusive");
+  expect(checks.unavailable).toContain("bearing: bad temperature at second 2234");
+  for (const [run, summary] of [
+    [subject, checks.recheck.after],
+    [baseline, checks.recheck.healthy],
+  ] as const) {
+    const rows = run.samples.slice(checks.recheck.from - 1, checks.recheck.through);
+    expect(rows).toHaveLength(600);
+    expect(
+      rows.every(({ readings: x }) => [x.load, x.vibration, x.temperature].every(Number.isFinite)),
+    ).toBe(true);
+    const eligible = rows.filter(({ readings: x }) => Number(x.load) >= 60 && Number(x.load) < 70);
+    expect(summary.n).toBe(eligible.length);
+    expect(summary.temperature).toBeCloseTo(
+      eligible.reduce((sum, s) => sum + Number(s.readings.temperature), 0) / eligible.length,
+      8,
+    );
+  }
+  baseline.samples.length = checks.recheck.through - 1;
+  expect(check("03", subject, baseline, recording)).toMatchObject({
+    verified: false,
+    recheck: { status: "inconclusive", through: 3400, continuous: 0 },
+  });
 }, 15000);
 
 test("missing discharge leaves the comparison unverified and preserves both recordings", async () => {
-  const { verified, subject, checks, observations } = await rehearse("08", "20261010");
+  const {
+    verified,
+    subject,
+    checks,
+    recording: { observations },
+  } = await rehearse("08", "20261010");
   expect(verified).toBe(false);
   expect(checks.verified).toBe(false);
   expect(checks.unavailable).toContain("peak: bad airFlow at second 296");
@@ -146,40 +195,46 @@ test("missing discharge leaves the comparison unverified and preserves both reco
   );
 }, 15000);
 
-test("staggering shifts both ends of recharge and accounts for delayed demand", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "detroit-demand-"));
-  try {
-    const out = join(dir, "run");
-    await trials(["--out", out, "--seed", "20261008", "--case", "08"]);
-    const { subject, baseline, stagger } = await Bun.file(join(out, "private", "08.json")).json();
-    const recharge = (r: Run) =>
-      r.steps.filter((s) => s.action.includes("load_pressure")).map((s) => s.second);
-    expect(recharge(subject)).toEqual([265, 287]);
-    expect(recharge(stagger)).toEqual([280, 302]);
-    expect(stagger.seed).toBe(subject.seed);
-    expect(baseline.seed).toBe(subject.seed);
-    const {
-      results: [{ checks }],
-    } = await Bun.file(join(out, "private", "manifest.json")).json();
-    const delayed: Run = stagger;
-    const samples = delayed.samples.slice(265, checks.endSecond);
-    expect(checks.endSecond).toBeGreaterThan(302);
-    expect(checks.delayed.kwh).toBeCloseTo(
-      samples.reduce((sum, s) => sum + Number(s.readings.grid), 0) / 3600,
-      9,
+test("stagger the same coolant boost beyond recharge and meter through unload, not just the commands", async () => {
+  const { subject, baseline, stagger, checks, recording } = await rehearse("08", "20261008");
+  if (!stagger) throw new Error("Missing staggered run");
+  expect(baseline.steps).toEqual([]);
+  expect(stagger.seed).toBe(subject.seed);
+  expect(baseline.seed).toBe(subject.seed);
+  for (const r of [subject, stagger]) {
+    const recharge = r.steps.filter((s) => s.action.includes("load_pressure"));
+    expect(recharge.map((s) => s.second)).toEqual([265, 287]);
+    const pulse = r.samples.filter((s) => s.readings.frequency === 55);
+    expect(pulse).toHaveLength(22);
+    expect(pulse.filter((s) => Number(s.readings.airFlow) > 0)).toHaveLength(
+      r === subject ? 22 : 0,
     );
-    expect(checks.delayed.peakKw).toBe(Math.max(...samples.map((s) => Number(s.readings.grid))));
-    expect(checks.delayed.rechargeFt3).toBeGreaterThan(0);
-    expect(checks.endSecond).toBeGreaterThanOrEqual(
-      Math.max(checks.peak.unloaded, checks.delayed.unloaded),
-    );
-    expect(checks.peak.packed).toBe(checks.delayed.packed);
-    expect(checks.delayed.peakKw).toBeLessThan(checks.peak.peakKw);
-    expect(checks.delayed.deliveredFt3).toBeLessThan(0.99 * checks.peak.deliveredFt3);
-    expect(checks.delayed.finalBar).toBeLessThan(checks.peak.finalBar - 0.05);
-    expect(checks.workMatched).toBe(false);
-    expect(checks.verified).toBe(false);
-  } finally {
-    await rm(dir, { recursive: true, force: true });
+    if (r === stagger) expect(pulse[0]?.second).toBeGreaterThan(checks.delayed.unloaded);
   }
+  const samples = stagger.samples.slice(265, checks.endSecond);
+  expect(samples.length).toBeGreaterThanOrEqual(135);
+  for (const r of [subject, baseline, stagger]) {
+    expect(
+      r.samples.slice(checks.endSecond - 2, checks.endSecond).map((s) => s.readings.airFlow),
+    ).toEqual([0, 0]);
+  }
+  expect(checks.delayed.kwh).toBeCloseTo(
+    samples.reduce((sum, s) => sum + Number(s.readings.grid), 0) / 3600,
+    9,
+  );
+  expect(checks.delayed.peakKw).toBe(Math.max(...samples.map((s) => Number(s.readings.grid))));
+  expect(checks.delayed.rechargeFt3).toBeGreaterThan(0);
+  expect(checks.peak.packed).toBe(checks.delayed.packed);
+  expect(checks.delayed.deliveredFt3).toBeGreaterThanOrEqual(0.99 * checks.peak.deliveredFt3);
+  expect(checks.delayed.finalBar).toBeGreaterThanOrEqual(checks.peak.finalBar - 0.05);
+  expect(checks.delayed.coolantM3).toBeGreaterThanOrEqual(0.99 * checks.peak.coolantM3);
+  expect(checks.workMatched).toBe(true);
+  expect(checks.peak.rechargeAmps).toBeGreaterThan(checks.base.rechargeAmps);
+  expect(checks.peak.rechargeDriveKw).toBeGreaterThan(checks.base.rechargeDriveKw);
+  expect(checks.simultaneous).toBe(true);
+  expect(checks.boostGridDeltaKw).toBeGreaterThan(10);
+  expect(checks.peak.peakKw - checks.base.peakKw).toBeLessThan(10);
+  expect(checks.verified).toBe(false);
+  stagger.samples.length = checks.endSecond - 1;
+  expect(() => check("08", subject, baseline, recording, stagger)).toThrow(MissingMeasurement);
 }, 15000);

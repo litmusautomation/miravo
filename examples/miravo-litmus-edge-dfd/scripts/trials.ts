@@ -5,14 +5,24 @@ import { loadTemplate } from "../../../packages/core/src/config-loader.ts";
 import { start } from "./campaign-trace.ts";
 import { buildCatalog } from "./catalog.ts";
 import { type Recording, recordingSchema } from "./evidence.ts";
-import { check, demandEnd, MissingMeasurement } from "./trials-checks.ts";
-import { type Case, cases, channels, keys, modes, type Run, run } from "./trials-run.ts";
+import { bearingEnd, check } from "./trials-checks.ts";
+import { demandEnd } from "./trials-demand.ts";
+import {
+  type Case,
+  cases,
+  channels,
+  keys,
+  MissingMeasurement,
+  modes,
+  type Run,
+  run,
+} from "./trials-run.ts";
 
 const usage =
   "Use bun scripts/trials.ts --out NEW_DIR --seed UINT32 [--case 01..10|normal|ambiguous] [--shuffle].";
 const iso = (t: number) => new Date(Date.parse(start) + t * 1000).toISOString();
 const hash = (text: string) => new Bun.CryptoHasher("sha256").update(text).digest("hex");
-function window(id: Case, r: Run) {
+function window(id: Case, r: Run, baseline: Run, stagger?: Run) {
   switch (id) {
     case "04":
     case "06":
@@ -25,7 +35,8 @@ function window(id: Case, r: Run) {
       return [1, r.seconds + 1] as const;
     }
     case "08":
-      return [230, demandEnd + 1] as const;
+      if (!stagger) throw new Error("Run the staggered comparison.");
+      return [230, demandEnd(r, baseline, stagger) + 1] as const;
     case "05":
       return [180, 1151] as const;
     case "10":
@@ -36,9 +47,8 @@ function window(id: Case, r: Run) {
       return [180, 381] as const;
   }
 }
-function bundle(id: Case, r: Run, source: unknown) {
+function bundle(id: Case, r: Run, source: unknown, [from, to]: readonly [number, number]) {
   const catalog = buildCatalog(source, { runId: r.runId, startedAt: start, clock: "accelerated" });
-  const [from, to] = window(id, r);
   const recording: Recording = { catalog, observations: [], transitions: [] };
   const entries = keys
     .filter((k) => id !== "ambiguous" || k === "pressure")
@@ -145,13 +155,19 @@ export async function trials(args: string[]) {
   for (const id of order) {
     const mode = modes[id];
     const seconds =
-      mode === "scheduled" ? 24000 : ["bearing", "cooling", "repair"].includes(mode) ? 2200 : 720;
+      mode === "scheduled"
+        ? 24000
+        : mode === "bearing"
+          ? bearingEnd
+          : ["cooling", "repair"].includes(mode)
+            ? 2200
+            : 720;
     const caseSeed = (seed + cases.indexOf(id)) >>> 0;
     const baseline = await run(caseSeed, mode === "scheduled" ? "early" : "control", seconds);
     const subject = await run(caseSeed, mode, seconds);
     const stagger = id === "08" ? await run(caseSeed, "stagger", seconds) : undefined;
     const file = `${crypto.randomUUID()}.json`;
-    const evidence = bundle(id, subject, source);
+    const evidence = bundle(id, subject, source, window(id, subject, baseline, stagger));
     const sha256 = await save(join(operator, file), evidence);
     const physical = await save(join(priv, `${id}.json`), {
       version: 1,
@@ -167,7 +183,8 @@ export async function trials(args: string[]) {
       if (!(error instanceof MissingMeasurement)) throw error;
       checks = { verified: false, unavailable: [error.message] };
     }
-    for (const reason of checks.unavailable ?? []) console.error(`${id}: ${reason}`);
+    if ("unavailable" in checks)
+      for (const reason of checks.unavailable ?? []) console.error(`${id}: ${reason}`);
     results.push({
       id,
       caseSeed,
