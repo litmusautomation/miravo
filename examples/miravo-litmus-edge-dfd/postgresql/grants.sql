@@ -1,5 +1,9 @@
 WITH required(relation, kind, columns) AS (
   VALUES
+    ('public.ops_quality_audits'::regclass, 'v', ARRAY[
+      'run_id text', 'order_id text', 'serial_id text', 'audit_id text', 'measured_mm numeric',
+      'lower_mm numeric', 'upper_mm numeric', 'inspected_at timestamp with time zone',
+      'measured_at timestamp with time zone', 'recorded_at timestamp with time zone', 'escaped boolean']),
     ('public.downtime_events'::regclass, 'r', ARRAY[
       'id bigint', 'inserted_at timestamp with time zone', 'event_id text', 'status text',
       'site text', 'area text', 'line text', 'station text', 'category text', 'reason text',
@@ -22,11 +26,14 @@ WITH required(relation, kind, columns) AS (
   VALUES ('business_cursor', 'update'), ('business_stock', 'read'),
          ('business_requests', 'append'), ('business_orders', 'append'),
          ('business_acceptances', 'append'), ('business_receipts', 'append'),
+         ('business_quality_audits', 'append'), ('ops_quality_audits', 'reader'), ('ops_containment', 'reader'),
          ('business_proposals', 'append'), ('correlation_events', 'read'),
          ('ops_inventory', 'shared'), ('ops_orders', 'reader'), ('ops_parts', 'reader'),
          ('ops_service', 'reader'), ('ops_business_audit', 'reader'), ('ops_runs', 'reader')
 )
 SELECT pg_get_userbyid(datdba) = 'detroit_owner'
+  AND EXISTS (SELECT FROM pg_trigger WHERE tgrelid = 'public.business_quality_audits'::regclass
+              AND tgfoid = 'public.verify_quality_audit()'::regprocedure AND tgenabled IN ('O','A'))
   AND (SELECT bool_and(
          (has_function_privilege('acme_reader', routine, 'EXECUTE') = readable) IS TRUE
          AND NOT has_function_privilege('acme', routine, 'EXECUTE')

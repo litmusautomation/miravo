@@ -69,7 +69,9 @@ db.transaction(()=>{
  db.run(`UPDATE order_requests SET orderId=?, acceptedAt='2025-01-01T00:00:01.000Z'`,[orderId]);
  const history=[];
  for(const station of ['acme-detroit-cnc-op10','acme-detroit-cnc-op20','acme-detroit-robot-transfer','acme-detroit-press-op40','acme-detroit-conveyor-inspect','acme-detroit-robot-pack']){
-  history.push({station,disposition:'good'});
+  const inspection=station.endsWith('conveyor-inspect') ? {unit:'mm',lower:39.98,upper:40.02,readings:[
+    {attempt:1,time:58,measured:40.019,decision:'recheck'}, {attempt:2,time:60,measured:40.01,decision:'accept'}]} : undefined;
+  history.push({station,disposition:'good',inspection});
   db.run(`INSERT INTO completions VALUES(NULL,1,'detroit',?,1,'DET-A',?,1,?,'good','2025-01-01T00:01:00.000Z',?)`,[runId,runId+':1',station,JSON.stringify(history)]);
  }
  db.run(`INSERT INTO completions VALUES(NULL,1,'detroit',?,1,'DET-A',?,2,'cnc-op10','scrap','2025-01-01T00:01:00.000Z',?)`,[runId,runId+':2',JSON.stringify([{station:'cnc-op10',disposition:'scrap'}])]);
@@ -85,6 +87,11 @@ balanced() {
   [ "$(psql -c "SET ROLE acme_reader; SELECT ops_orders.status,ops_orders.consumed,ops_orders.shipped,ops_orders.scrapped,(SELECT count(*) FROM ops_service),(SELECT count(*) FROM ops_parts),ops_inventory.available,ops_inventory.reserved,ops_inventory.on_hand FROM ops_orders JOIN ops_inventory USING(material)")" = 'complete|2|1|1|1|7|99998|0|99998' ]
 }
 wait_for balanced
+run=f32ba6d2-d60c-457e-b1e3-b52093e50591
+audit() { docker exec "$worker" bun audit.ts "$@"; }
+audit "$run" "$run:1" gauge-1 40.020 2025-01-01T00:01:01.000Z
+[ "$(psql -c "SET ROLE acme_reader; SELECT escaped,lower_mm,upper_mm,inspected_at<measured_at,measured_at<recorded_at FROM ops_quality_audits")" = 'f|39.98|40.02|t|t' ]
+[ "$(psql -c 'SELECT count(*) FROM ops_containment')" = 0 ]
 [ "$(psql -c "SET ROLE acme_reader; SELECT string_agg(step->>'station', ',' ORDER BY n) FROM ops_parts CROSS JOIN LATERAL jsonb_array_elements(history) WITH ORDINALITY AS steps(step,n) WHERE station='robot-pack'")" = 'cnc-op10,cnc-op20,robot-transfer,press-op40,conveyor-inspect,robot-pack' ]
 docker stop -t 1 "$worker" >/dev/null
 psql -c 'UPDATE business_cursor SET completion_seq=0'
@@ -228,4 +235,52 @@ wait_for processed_close
 attributed
 [ "$(psql -c "SELECT count(*) FROM ops_orders WHERE run_id='f03e8015-f127-40ce-8846-3bd41541edc2'")" = 0 ]
 [ "$(psql -c "SELECT available,reserved,consumed FROM ops_inventory WHERE material='4140'")" = '2|99996|5' ]
-echo 'Business restart, replay, stock, gaps, service and permissions passed.'
+reject_audit() {
+  if audit "$@"; then echo "Accepted invalid audit $*" >&2; exit 1; fi
+}
+at=2025-01-01T00:02:00.000Z
+reject_audit "$run" "$run:1" gauge-2 40.021 2025-01-01T00:01:00.000Z
+reject_audit "$run" "$run:1" gauge-2 40.021 2999-01-01T00:02:00.000Z
+reject_audit "$run" "$run:1" gauge-2 40.021mm "$at"
+reject_audit "$run" "$run:2" gauge-2 40.021 "$at"
+reject_audit "$run" "$run:1" gauge-1 40.021 "$at"
+audit "$run" "$run:1" gauge-2 40.021 "$at"
+audit "$run" "$run:1" gauge-2 40.021 "$at" | grep -q '"replay":true'
+reject_audit "$run" "$run:1" gauge-3 40.021 "$at"
+[ "$(psql -c 'SELECT count(*),count(*) FILTER (WHERE escaped) FROM ops_quality_audits')" = '2|1' ]
+[ "$(psql -c "SET ROLE acme_reader; SELECT string_agg(scope,',' ORDER BY serial_id) FROM ops_containment WHERE status='proposed'")" = 'trace-back,scrapped' ]
+[ "$(psql -c "SELECT count(*) FROM ops_business_audit WHERE cause='audit:gauge-2' AND state='proposed'")" = 1 ]
+[ "$(psql -c "SELECT shipped,scrapped,history #>> '{-1,inspection,readings,-1,measured}' FROM ops_orders JOIN ops_parts USING(run_id,order_id) WHERE serial_id='$run:1' AND station='conveyor-inspect'")" = '1|1|40.01' ]
+[ "$(psql -c "SELECT available,reserved,consumed FROM ops_inventory WHERE material='4140'")" = '2|99996|5' ]
+other=58a62d88-c41a-43a0-82c5-8e46ebdc1938
+reject_audit "$other" "$run:1" wrong-run 40.021 "$at"
+psql <<'SQL'
+INSERT INTO business_receipts
+SELECT 100+n,o.order_id,o.run_id||':'||n,'conveyor-inspect','good','2025-01-06 00:02+00',
+  CASE n WHEN 3 THEN jsonb_set(r.history,'{-1,inspection,unit}','"inch"')
+         WHEN 4 THEN jsonb_set(r.history,'{-1,inspection,lower}','39.95')
+         WHEN 5 THEN jsonb_set(r.history,'{-1,inspection,readings,-1,measured}','"40.01"')
+         WHEN 6 THEN jsonb_set(r.history,'{-1,inspection,readings,-1,decision}','"reject"')
+         WHEN 7 THEN jsonb_set(r.history,'{-1,inspection,readings}',
+           '[{"attempt":1,"time":60,"measured":40.019,"decision":"accept"}]')
+         WHEN 8 THEN jsonb_set(r.history,'{-1,inspection,readings,0,measured}','50')
+         WHEN 9 THEN jsonb_set(r.history,'{-1,inspection,readings}',
+           '[{"attempt":1,"time":60,"measured":40.017,"decision":"accept"}]')
+         WHEN 10 THEN jsonb_set(r.history,'{-1,inspection,readings}',
+           '[{"attempt":1,"time":60,"measured":39.983,"decision":"accept"}]')
+         WHEN 11 THEN jsonb_set(r.history,'{-1,inspection,readings,0,measured}','40.022')
+         WHEN 12 THEN jsonb_set(r.history,'{-1,inspection,readings,0,measured}','40.023')
+         ELSE r.history END, 'press-op40'
+FROM business_orders o CROSS JOIN business_receipts r CROSS JOIN generate_series(2,12) n
+WHERE o.request_seq=7 AND r.station='conveyor-inspect' AND r.serial_id='f32ba6d2-d60c-457e-b1e3-b52093e50591:1';
+SQL
+for n in 3 4 5 6 7 8 12; do
+  reject_audit "$other" "$other:$n" "invalid-$n" 39.97 2025-01-06T00:03:00.000Z
+done
+for n in 9 10 11; do
+  audit "$other" "$other:$n" "boundary-$n" 40.01 2025-01-06T00:03:00.000Z
+done
+audit "$other" "$other:2" gauge-3 39.97 2025-01-06T00:03:00.000Z
+[ "$(psql -c "SELECT count(*) FROM ops_containment WHERE audit_id='gauge-3' AND scope='unsent-candidate' AND serial_id<>escaped_serial_id")" = 10 ]
+[ "$(psql -c "SELECT has_table_privilege('detroit_business','business_quality_audits','UPDATE,DELETE') OR has_table_privilege('acme_reader','business_quality_audits','SELECT') OR has_table_privilege('acme','business_quality_audits','INSERT')")" = f ]
+echo 'Business restart, replay, stock, gaps, service, audits, containment and permissions passed.'
