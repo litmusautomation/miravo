@@ -52,7 +52,7 @@ export function observationQuality(
   }
   if (probe && probe.observedMs >= latest) {
     if (!probe.good) return "stale";
-    latest = probe.observedMs;
+    if (heartbeatMs === null) latest = probe.observedMs;
   }
   if (!interval) return latest === nowMs ? "good" : "unknown";
   return nowMs - latest >= interval * 3 ? "stale" : "good";

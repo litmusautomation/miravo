@@ -43,6 +43,13 @@ test("a pump heartbeat cannot refresh a failed conveyor subscription", async () 
   expect(
     observationQuality({ ...check, subscription: { ...probe, route: pump.route } }, 9000),
   ).toBe("unknown");
+  const subscribedPump = {
+    ...check,
+    ...pump,
+    subscription: { ...probe, route: pump.route, observedMs: 11999 },
+  };
+  expect(observationQuality(subscribedPump, 11999)).toBe("good");
+  expect(observationQuality(subscribedPump, 12000)).toBe("stale");
   const monitored = { ...check, subscription: probe };
   expect(observationQuality(monitored, 13999)).toBe("good");
   expect(observationQuality(monitored, 14000)).toBe("stale");
