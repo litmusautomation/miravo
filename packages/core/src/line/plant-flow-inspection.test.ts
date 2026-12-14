@@ -1,5 +1,9 @@
 import { expect, test } from "bun:test";
+import { AssetModelSchema, MiravoTemplateSchema, PersistedAssetSchema } from "@miravo/shared";
+import { createEngine } from "../engine.ts";
 import type { MiravoEvents } from "../event-bus.ts";
+import { TemplateRegistry } from "../template-registry.ts";
+import { validateTemplateModels } from "../template-validation.ts";
 import { batchStage, flow, flowRig, sourceStage } from "./plant-flow-fixture.ts";
 
 const machining = {
@@ -17,6 +21,160 @@ const gauge = batchStage("qa", ["qa"], ["src"], { take: 1, emit: 1, cycle_s: 1, 
 const pack = batchStage("pack", ["pack"], ["qa"], { take: 1, emit: 1, cycle_s: 1 });
 const serials = { pieces_per_lot: 2 };
 
+function plant(wear: Record<string, unknown>, member = "permit", tickIntervalMs = 1000) {
+  const model = AssetModelSchema.parse({
+    schema_version: "2",
+    model: { name: "machine" },
+    members: {
+      load: { kind: "variable", data_type: "Double", access: "read", default: 1 },
+      wear: { kind: "variable", data_type: "Double", access: "read", ...wear },
+      permit: { kind: "variable", data_type: "Boolean", access: "read", default: true },
+      label: { kind: "variable", data_type: "String", access: "read", default: "ok" },
+    },
+  });
+  const ids = ["src1", "qa", "grid"];
+  const template = MiravoTemplateSchema.parse({
+    kind: "MiravoTemplate",
+    version: "1",
+    name: "test",
+    areas: [
+      {
+        name: "area",
+        lines: [{ name: "line", assets: ids.map((id) => ({ id, model: "machine" })) }],
+      },
+    ],
+    flows: [
+      flow([{ ...cut, cycle_s: 0.45 }, gauge], {
+        serials,
+        power_available: { asset: "grid", member },
+      }),
+    ],
+    shifts: {
+      start: "mon 06:00",
+      pattern: [{ days: ["mon"], start: "06:00", end: "07:00", breaks: [] }],
+      changeovers: wear["generator"]
+        ? [{ station: "src1", every_parts: 3, minutes: 0.001, resets: ["wear"] }]
+        : [],
+    },
+  });
+  const engine = createEngine({
+    factoryName: "test",
+    tickIntervalMs,
+    persistence: { enabled: false },
+  });
+  engine.runtime.registerModel(model);
+  return { engine, template, model, ids };
+}
+
+for (const [wear, member, reason] of [
+  [{ default: 0 }, "missing", /feeder/],
+  [{ default: 0 }, "label", /feeder/],
+  [{}, "permit", /wear/],
+  [{ default: "$param.missing" }, "permit", /wear/],
+  [{ default: false }, "permit", /wear/],
+  [{ access: "write", default: 0 }, "permit", /wear/],
+] as const)
+  test(`template and startup reject unreadable ${member} or ${JSON.stringify(wear)}`, () => {
+    const { engine, template, model } = plant(wear, member);
+    const issues = validateTemplateModels(template, new Map([["machine", model]]), "plant.yaml");
+    expect(issues).toHaveLength(1);
+    expect(issues[0]?.message).toMatch(reason);
+    expect(() => engine.runtime.lines.configure(template)).toThrow(reason);
+  });
+
+function runningPlant(wear: Record<string, unknown>, tickIntervalMs = 1000) {
+  const { engine, template, ids } = plant(wear, "permit", tickIntervalMs);
+  engine.runtime.lines.configure(template);
+  for (const assetName of ids) engine.runtime.spawn("machine", 1, { assetName });
+  const cuts: MiravoEvents["flow:serial"][] = [];
+  engine.bus.on("flow:serial", (e) => {
+    if (e.station === "src1") cuts.push(e);
+  });
+  return { engine, cuts };
+}
+
+test("a utility feeder cannot be removed until its dependent flow is unloaded", async () => {
+  const { engine } = runningPlant({ default: 0 });
+  const remove = () => engine.execute({ type: "removeAsset", assetId: "grid" });
+  expect(await remove()).toMatchObject({
+    success: false,
+    message: expect.stringContaining("plant"),
+  });
+  expect(engine.runtime.hasAsset("grid")).toBe(true);
+  engine.runtime.lines.remove("src1");
+  expect((await remove()).success).toBe(true);
+});
+
+test("runtime protects an active feeder but restore and reset can replace and clear it", async () => {
+  const { engine } = runningPlant({ default: 0 });
+  const { runtime, scheduler, bus } = engine;
+  expect(() => runtime.remove("grid")).toThrow(/feeder.*plant/);
+  expect(runtime.hasAsset("grid")).toBe(true);
+  const registry = new TemplateRegistry(runtime, scheduler, bus);
+  registry.restoreOver(
+    PersistedAssetSchema.parse({
+      id: "grid",
+      model: "machine",
+      browsePath: ["replacement"],
+      parameters: {},
+      lifecycleStage: "new",
+      operatingHours: 0,
+      activeFaults: [],
+    }),
+  );
+  expect(runtime.getAsset("grid")?.browsePath).toEqual(["replacement"]);
+  scheduler.tick();
+  expect(runtime.getAsset("src1")?.members.get("good_count")?.value).toBe(2);
+  expect((await engine.execute({ type: "resetFactory" })).success).toBe(true);
+  expect(runtime.getAssetCount()).toBe(0);
+});
+
+const tool = {
+  type: "integrator",
+  initial_value: 2,
+  gain: 0,
+  bias_rate: 60,
+  min: 0,
+  max: 62,
+  wrap: false,
+  input: { member: "load" },
+};
+
+for (const [limit, expected] of [
+  [100, 62],
+  [50, 50],
+] as const)
+  test(`same-step and next-tick wear respect generator bounds and the ${limit}% instrument limit`, () => {
+    const { engine, cuts } = runningPlant({
+      eu_range: [0, limit],
+      generator: { ...tool, initial_value: 120 },
+    });
+    engine.scheduler.tick();
+    engine.scheduler.tick();
+    expect(cuts[3]?.history[0]?.machining?.wearPct).toBe(expected);
+    const cutter = engine.runtime.getAsset("src1");
+    expect(cutter?.members.get("wear")?.value).toBe(expected);
+    expect(cutter?.previousProcessValues.get("wear")).toBe(62);
+    engine.scheduler.tick();
+    expect(cuts[4]?.history[0]?.machining?.wearPct).toBe(expected);
+  });
+
+for (const ms of [1000, 500])
+  test(`tool change resets generated wear before the next cut at ${ms} ms`, () => {
+    const { engine, cuts } = runningPlant({ generator: tool }, ms);
+    let resetTime: number | undefined;
+    engine.bus.on("tick:complete", ({ delta }) => {
+      for (const sample of delta.memberChanged)
+        if (sample.assetId === "src1" && sample.memberName === "wear" && sample.value === 2)
+          resetTime = sample.timestamp;
+    });
+    for (let t = 0; t < 2000; t += ms) engine.scheduler.tick();
+    expect(cuts[2]?.history[0]?.machining?.wearPct).toBe(62);
+    expect(cuts[3]?.history[0]?.machining?.wearPct).toBe(2);
+    expect(engine.runtime.getAsset("src1")?.members.get("wear")?.value).toBe(2);
+    expect(resetTime).toBeCloseTo(1.35, 8);
+  });
+
 function production(sigma = 0) {
   const stages = [cut, { ...gauge, inspection: { ...inspection, gauge_sigma_mm: sigma } }, pack];
   const schedule = [
@@ -32,6 +190,27 @@ function production(sigma = 0) {
     wear: (pct: number) => rig.engine.runtime.setMemberValue("src1", "wear", pct),
   };
 }
+
+test("missing wear stops only the cutter and resumes the same piece when readings return", () => {
+  const rig = production();
+  const node = rig.engine.runtime.getAsset("src1");
+  let ticks = 0;
+  rig.engine.bus.on("tick:complete", () => ticks++);
+  rig.ticks(1);
+  node?.members.delete("wear");
+  rig.ticks(2);
+  expect(ticks).toBe(3);
+  expect(rig.value("src1", "stop_reason")).toBe("wear_unavailable");
+  expect(rig.value("pack", "last_serial_seq")).toBe(1);
+  expect(rig.events.filter((e) => e.station === "src1")).toHaveLength(1);
+  rig.wear(21);
+  rig.ticks(1);
+  expect(rig.events.at(-1)).toMatchObject({
+    station: "src1",
+    serialSeq: 2,
+    history: [{ machining: { wearPct: 21 } }],
+  });
+});
 
 test("wear at cutting follows the piece past tool replacement; only accepted pieces pack", () => {
   const rig = production();

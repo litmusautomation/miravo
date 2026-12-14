@@ -230,8 +230,8 @@ export interface Stage {
 
 export interface FlowEnv {
   completed(event: SerialCompletion): void;
-  readNumber(id: string, member: string): number;
-  resetMembers(id: string, names: readonly string[]): void;
+  readNumber(id: string, member: string): number | undefined;
+  resetMembers(id: string, names: readonly string[], time: number): void;
   effectsOf(stationId: string, baseScrap: number): Effects;
   manualStop(stationId: string): boolean;
   hasAsset(stationId: string): boolean;

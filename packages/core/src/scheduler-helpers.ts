@@ -61,7 +61,7 @@ export interface SchedulerRuntime {
     assetId: string,
     options: { readonly reason: "scheduled"; readonly clearFaults?: boolean },
   ): boolean;
-  resetMembers(assetId: string, memberNames: readonly string[]): void;
+  resetMembers(assetId: string, memberNames: readonly string[], time?: number): void;
 }
 
 /** Contract for lifecycle operations needed by the scheduler. */

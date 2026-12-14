@@ -229,12 +229,13 @@ test("changeover resets restart the listed members from their initial value", ()
     pattern: [{ days: ["mon"], start: "06:00", end: "07:00", breaks: [] }],
     changeovers: [{ station: "a", every_parts: 3, minutes: 1, resets }],
   });
-  const e = fixture(1, false, shifts(["wear"]));
+  const e = fixture(1, false, shifts(["wear"]), 0, [10.1, 10, 10]);
   let before = 0;
   while (value(e, "a", "stop_reason") !== "changeover") {
     before = Number(value(e, "a", "wear"));
     ticks(e, 1);
   }
+  expect(e.runtime.getAsset("a")?.members.get("wear")?.timestamp).toBeCloseTo(30.3, 8);
   ticks(e, 2);
   expect(before).toBeGreaterThan(25);
   expect(value(e, "a", "wear")).toBe(0);

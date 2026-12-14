@@ -159,7 +159,12 @@ export async function executeCommand(
         );
         return fail(error.message, error.fix);
       }
-      runtime.remove(command.assetId);
+      try {
+        runtime.remove(command.assetId);
+      } catch (error) {
+        if (error instanceof MiravoError) return fail(error.message, error.fix);
+        throw error;
+      }
       scheduler.removeAsset(command.assetId);
       return ok(`Removed asset "${command.assetId}".`);
     }

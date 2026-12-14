@@ -50,7 +50,7 @@ export function completeSerial(
     if (rule.station !== s.id || (s.good + s.scrap) % rule.every_parts !== 0) continue;
     if (isSource(s.stage) && !s.openLot && !s.cleaned) startClean(s, peekScheduled(flow), time);
     s.cleanUntil = Math.max(s.cleanUntil, time + rule.minutes * 60);
-    if (rule.resets) flow.env.resetMembers(s.id, rule.resets);
+    if (rule.resets) flow.env.resetMembers(s.id, rule.resets, time);
   }
   flow.env.completed(completion);
 }
