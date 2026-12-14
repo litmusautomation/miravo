@@ -179,10 +179,15 @@ LANGUAGE sql STABLE STRICT SECURITY DEFINER SET search_path = pg_catalog AS $$
     ), line_status AS (
         SELECT max(last_at) AS seen, bool_and(complete) AS covered
         FROM windows w CROSS JOIN LATERAL (
-            WITH samples AS (
-                SELECT t, count(val) > 0 AS present,
-                       count(val) = count(*) AND min(val) = max(val) AND count(width) = count(*)
-                       AND min(width) = max(width) AND bool_and(consistent) AS valid
+            WITH frames AS (
+                SELECT t, val, width, low_s, high_s,
+                       CASE WHEN NOT isempty(max_loss) AND max_loss <@ tstzmultirange(inner_span)
+                            THEN max_loss END AS enclosed,
+                       fraction BETWEEN 0 AND 1 AND (fraction = 0 OR (NOT isempty(max_loss) AND
+                           (SELECT sum(extract(epoch FROM upper(x)-lower(x))) FROM unnest(max_loss) x) >= low_s))
+                       AND (isempty(min_loss) OR
+                           (SELECT sum(extract(epoch FROM upper(x)-lower(x))) FROM unnest(min_loss) x) <= high_s)
+                       AS consistent
                 FROM rolling r CROSS JOIN LATERAL (
                     SELECT time AS t, public.history_number(line_availability) AS val,
                            CASE WHEN window_min IS NULL THEN 0
@@ -204,16 +209,26 @@ LANGUAGE sql STABLE STRICT SECURITY DEFINER SET search_path = pg_catalog AS $$
                     SELECT CASE val WHEN 1.000001 THEN 0 WHEN 0.000001 THEN 1 ELSE 1 - val::numeric END AS fraction,
                            tstzmultirange(tstzrange(least(lower(inner_span), upper(max_loss)), upper(inner_span))) AS required
                 ) bounds CROSS JOIN LATERAL (
-                    SELECT fraction BETWEEN 0 AND 1
-                      AND (fraction = 0 OR (NOT isempty(max_loss) AND
-                           (SELECT sum(extract(epoch FROM upper(x)-lower(x))) FROM unnest(max_loss) x)
-                            >= (fraction - 0.00005) * coalesce((SELECT sum(extract(epoch FROM upper(x)-lower(x)))
-                                  FROM unnest(r.planned_time * required) x), 0)))
-                      AND (isempty(min_loss) OR
-                           (SELECT sum(extract(epoch FROM upper(x)-lower(x))) FROM unnest(min_loss) x)
-                            <= (fraction + 0.00005) * (SELECT sum(extract(epoch FROM upper(x)-lower(x)))
-                                  FROM unnest(r.planned_time * tstzmultirange(outer_span)) x)) AS consistent
-                ) evidence WHERE r.starts_at >= w.a AND r.ends_at <= w.b GROUP BY t
+                    SELECT CASE WHEN NOT isempty(max_loss) THEN (fraction - 0.00005) * coalesce((
+                               SELECT sum(extract(epoch FROM upper(x)-lower(x))) FROM unnest(r.planned_time * required) x
+                           ), 0) END AS low_s,
+                           CASE WHEN NOT isempty(max_loss) THEN (fraction + 0.00005) * (
+                               SELECT sum(extract(epoch FROM upper(x)-lower(x)))
+                               FROM unnest(r.planned_time * tstzmultirange(outer_span)) x
+                           ) END AS high_s
+                    OFFSET 0
+                ) evidence WHERE r.starts_at >= w.a AND r.ends_at <= w.b
+            ), reconciled AS (
+                -- Fully enclosed stops have one duration. All frames containing the
+                -- same union must admit a common loss despite rounding and poll skew.
+                SELECT t, val, width, consistent AND (enclosed IS NULL OR
+                       max(low_s) OVER (PARTITION BY enclosed) <= high_s) AS compatible
+                FROM frames
+            ), samples AS (
+                SELECT t, count(val) > 0 AS present,
+                       count(val) = count(*) AND min(val) = max(val) AND count(width) = count(*)
+                       AND min(width) = max(width) AND bool_and(compatible) AS valid
+                FROM reconciled GROUP BY t
             ), readiness AS (
                 SELECT t, valid, min(t) FILTER (WHERE present) OVER () AS first_value_at,
                        lag(t) OVER (ORDER BY t) AS prev FROM samples

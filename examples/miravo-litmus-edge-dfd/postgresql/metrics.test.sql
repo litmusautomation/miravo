@@ -180,12 +180,11 @@ BEGIN
 END $$;
 RESET ROLE;
 SAVEPOINT evidence;
-INSERT INTO downtime_events (site, area, line, station, category, reason, event_id, status, started_ms, ended_ms)
-SELECT 'Detroit','Production','Line-1','press-op40','down_unplanned','air','prior','closed',ms,ms+1000
-FROM (SELECT 1000 * extract(epoch FROM '2024-03-09 12:50Z'::timestamptz) AS ms) prior;
 DO $$
-DECLARE t timestamptz := '2024-03-09 13:00Z';
+DECLARE t timestamptz := '2024-03-09 13:00Z'; ms bigint := 1000 * extract(epoch FROM t - interval '10 min'); f record;
 BEGIN
+    INSERT INTO downtime_events (site, area, line, station, category, reason, event_id, status, started_ms, ended_ms)
+    VALUES ('Detroit','Production','Line-1','press-op40','down_unplanned','air','prior','closed',ms,ms+1000);
     INSERT INTO history_line1_oee (observed_ms, line_availability, window_min)
     SELECT 1000 * extract(epoch FROM t) + s * 1000, '0.9997', '60.000001' FROM generate_series(0,45,15) s;
     IF NOT EXISTS (SELECT FROM ops_period('first',t,t+interval '1 minute','Day') WHERE availability=1 AND downtime_s=0)
@@ -193,11 +192,14 @@ BEGIN
     UPDATE history_line1_oee SET window_min='1.000001' WHERE time=t;
     IF EXISTS (SELECT FROM ops_period('first',t,t+interval '1 minute','Day') WHERE availability IS NOT NULL)
     THEN RAISE EXCEPTION 'Minute-wide frame used a stop ten minutes earlier'; END IF;
-    UPDATE history_line1_oee SET window_min='60', line_availability = CASE WHEN time=t THEN '0.99' ELSE '0.50' END
-    WHERE time >= t AND time < t+interval '1 minute';
-    IF NOT EXISTS (SELECT FROM ops_period('first',t,t+interval '1 minute','Day')
-                   WHERE state='unknown' AND availability IS NULL AND downtime_s IS NULL AND performance IS NULL)
-    THEN RAISE EXCEPTION 'Prior second of downtime excused a missing later transition'; END IF;
+    FOR f IN SELECT * FROM (VALUES ('0.9997','0.9990',ARRAY['59.2','59.4','59.7','59.9']),
+                                  ('0.99','0.50',ARRAY['60','60','60','60'])) cases(initial,later,widths) LOOP
+        UPDATE history_line1_oee SET window_min=width, line_availability=CASE WHEN time=t THEN f.initial ELSE f.later END
+        FROM unnest(f.widths) WITH ORDINALITY frames(width,n) WHERE time=t+(n-1)*interval '15 seconds';
+        IF NOT EXISTS (SELECT FROM ops_period('first',t,t+interval '1 minute','Day')
+                       WHERE state='unknown' AND availability IS NULL AND downtime_s IS NULL AND performance IS NULL)
+        THEN RAISE EXCEPTION 'Prior second of downtime excused a decline from % to %', f.initial, f.later; END IF;
+    END LOOP;
 END $$;
 ROLLBACK TO evidence;
 UPDATE business_cursor SET receipts_through = '2024-03-09 19:00Z';
@@ -217,13 +219,11 @@ BEGIN
 END $$;
 ROLLBACK TO evidence;
 DELETE FROM downtime_events WHERE event_id IN ('a','b');
-DO $$
-BEGIN
+DO $$ BEGIN
     IF NOT EXISTS (SELECT FROM ops_period('first', '2024-03-09 11:00Z', '2024-03-09 11:02Z', 'Day')
                    WHERE state = 'unknown' AND downtime_s IS NULL AND availability IS NULL
-                     AND performance IS NULL AND oee IS NULL AND good = 1) THEN
-        RAISE EXCEPTION 'Fresh degraded Edge frames with missing stop transitions reported healthy';
-    END IF;
+                     AND performance IS NULL AND oee IS NULL AND good = 1)
+    THEN RAISE EXCEPTION 'Fresh degraded Edge frames with missing stop transitions reported healthy'; END IF;
 END $$;
 ROLLBACK TO evidence;
 DO $$
