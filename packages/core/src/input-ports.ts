@@ -17,7 +17,7 @@ export function resolveInputPorts(
     let sum: number | undefined;
     for (const binding of node.inputBindings?.[name] ?? []) {
       const source = nodes.get(binding.asset);
-      if (!source) continue;
+      if (!source || source.quarantine) continue;
       let value = source.previousProcessValues.get(binding.member);
       if (value === undefined) {
         const sample = source.members.get(binding.member);
