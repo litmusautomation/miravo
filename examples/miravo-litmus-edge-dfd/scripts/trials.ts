@@ -5,7 +5,7 @@ import { loadTemplate } from "../../../packages/core/src/config-loader.ts";
 import { start } from "./campaign-trace.ts";
 import { buildCatalog } from "./catalog.ts";
 import { type Recording, recordingSchema } from "./evidence.ts";
-import { check, demandEnd } from "./trials-checks.ts";
+import { check, demandEnd, MissingMeasurement } from "./trials-checks.ts";
 import { type Case, cases, channels, keys, modes, type Run, run } from "./trials-run.ts";
 
 const usage =
@@ -160,7 +160,14 @@ export async function trials(args: string[]) {
       subject,
       stagger,
     });
-    const checks = check(id, subject, baseline, evidence.recording, stagger);
+    let checks: ReturnType<typeof check> | { verified: false; unavailable: string[] };
+    try {
+      checks = check(id, subject, baseline, evidence.recording, stagger);
+    } catch (error) {
+      if (!(error instanceof MissingMeasurement)) throw error;
+      checks = { verified: false, unavailable: [error.message] };
+    }
+    for (const reason of checks.unavailable ?? []) console.error(`${id}: ${reason}`);
     results.push({
       id,
       caseSeed,

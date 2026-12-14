@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { recordingSchema } from "./evidence.ts";
 import { trials } from "./trials.ts";
-import type { Run } from "./trials-run.ts";
+import type { Case, Run } from "./trials-run.ts";
 
 test("an offline MQTT gap hides both devices without stopping production or exposing the answer", async () => {
   const dir = await mkdtemp(join(tmpdir(), "detroit-trial-"));
@@ -80,6 +80,70 @@ test("pressure alone does not reveal downstream loss, cause or future recovery",
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+}, 15000);
+
+async function rehearse(id: Case, seed: string) {
+  const dir = await mkdtemp(join(tmpdir(), "detroit-rehearsal-"));
+  try {
+    const out = join(dir, "run");
+    const verified = await trials(["--out", out, "--seed", seed, "--case", id]);
+    const { subject }: { subject: Run } = await Bun.file(join(out, "private", `${id}.json`)).json();
+    const {
+      results: [entry],
+    } = await Bun.file(join(out, "private", "manifest.json")).json();
+    const { recording } = await Bun.file(join(out, "operator", entry.file)).json();
+    return {
+      verified,
+      subject,
+      checks: entry.checks,
+      observations: recordingSchema.parse(recording).observations,
+    };
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+test("air loss can stop the robots without a press trip; recovery waits for both and a new pack", async () => {
+  const { verified, subject, checks } = await rehearse("01", "20261008");
+  expect(verified).toBe(true);
+  expect(subject.samples.some((s) => s.pressFault)).toBe(false);
+  const grips = subject.events.filter((e) => e.fault === "gripper_misgrip");
+  expect(new Set(grips.map((e) => e.assetId))).toEqual(new Set(["robot-transfer", "robot-pack"]));
+  expect(checks.stoppedAt).toBeGreaterThan(checks.lowAt);
+  expect(checks.stoppedAt).toBe(grips[0]?.second);
+  expect(checks.clearedAt).toBe(grips.at(-1)?.second);
+  const pack = subject.completions.find(
+    (e) => e.station === "robot-pack" && e.serialSeq === checks.recoveredSerial,
+  );
+  expect(pack?.disposition).toBe("good");
+  expect(pack?.history.find((s) => s.station === "robot-transfer")?.handedOff).toBeGreaterThan(
+    Math.max(checks.clearedAt, checks.restoredAt),
+  );
+  expect(checks.resumedAt).toBe(pack?.history.at(-1)?.handedOff);
+}, 15000);
+
+test("a bearing sensor gap keeps the measured comparison but cannot certify recovery", async () => {
+  const { verified, subject, checks } = await rehearse("03", "20261008");
+  expect(verified).toBe(false);
+  expect(checks.verified).toBe(false);
+  expect(checks.warningAt).toBeNull();
+  for (const second of [2081, 2082, 2083]) {
+    expect(subject.samples[second - 1]?.readings.temperature).toBeNull();
+    expect(checks.unavailable).toContain(`bearing: bad temperature at second ${second}`);
+  }
+  expect(checks.after.n).toBe(218);
+  expect(checks.after.temperature).toBeCloseTo(69.605459, 5);
+}, 15000);
+
+test("missing discharge leaves the comparison unverified and preserves both recordings", async () => {
+  const { verified, subject, checks, observations } = await rehearse("08", "20261010");
+  expect(verified).toBe(false);
+  expect(checks.verified).toBe(false);
+  expect(checks.unavailable).toContain("peak: bad airFlow at second 296");
+  expect(subject.samples[295]?.readings.airFlow).toBeNull();
+  expect(observations).toContainEqual(
+    expect.objectContaining({ signal: "discharge_flow", quality: "bad", value: null }),
+  );
 }, 15000);
 
 test("staggering shifts both ends of recharge and accounts for delayed demand", async () => {
