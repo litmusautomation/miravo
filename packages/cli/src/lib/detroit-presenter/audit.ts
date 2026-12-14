@@ -5,6 +5,7 @@ import type { PresenterCommand, PresenterSession } from "./index.ts";
 
 export class PresenterAudit {
   private readonly db: Database;
+  private readonly pending = new Map<number | bigint, string>();
   constructor(path: string) {
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     this.db = new Database(path, { create: true, strict: true });
@@ -19,6 +20,7 @@ export class PresenterAudit {
           operator TEXT NOT NULL, session_id TEXT, event TEXT NOT NULL,
           request_id TEXT COLLATE NOCASE UNIQUE, command TEXT, snapshot TEXT
         );
+        UPDATE presenter_audit SET event='unknown' WHERE event='pending';
         COMMIT;
       `);
     } catch (error) {
@@ -26,13 +28,23 @@ export class PresenterAudit {
       throw error;
     }
   }
-  latest(): PresenterSession | null {
+  latest(at: number): PresenterSession | null {
     const row = this.db
-      .query<{ snapshot: string }, []>(
-        "SELECT snapshot FROM presenter_audit WHERE snapshot IS NOT NULL ORDER BY sequence DESC LIMIT 1",
+      .query<{ snapshot: string; event: string }, []>(
+        "SELECT snapshot,event FROM presenter_audit WHERE snapshot IS NOT NULL AND event!='failed' ORDER BY sequence DESC LIMIT 1",
       )
       .get();
-    return row ? JSON.parse(row.snapshot) : null;
+    if (!row) return null;
+    const session: PresenterSession = JSON.parse(row.snapshot);
+    if (row.event === "unknown") {
+      session.phase = "interrupted";
+      session.restoredAt = null;
+      if (session.service) session.service = "cancelled";
+      session.reason =
+        "Action outcome unknown after restart. Inspect the simulator; do not replay the command.";
+      this.record(at, session);
+    }
+    return session;
   }
   request(at: number, operator: string, command: PresenterCommand) {
     const result = this.db
@@ -64,21 +76,46 @@ export class PresenterAudit {
         JSON.stringify(command),
       );
   }
-  record(at: number, session: PresenterSession) {
-    this.db
+  effect(at: number, session: PresenterSession, apply: () => void) {
+    const id = this.record(at, session, "pending");
+    try {
+      apply();
+    } catch (error) {
+      this.pending.set(id, "failed");
+      this.flush();
+      throw error;
+    }
+    this.pending.set(id, session.phase);
+    this.flush();
+  }
+  get settled() {
+    return this.pending.size === 0;
+  }
+  flush() {
+    for (const [id, event] of this.pending) {
+      try {
+        const result = this.db
+          .query("UPDATE presenter_audit SET event=? WHERE sequence=? AND event='pending'")
+          .run(event, id);
+        if (!result.changes) return;
+        this.pending.delete(id);
+      } catch {
+        return;
+      }
+    }
+  }
+  record(at: number, session: PresenterSession, event: string = session.phase) {
+    const result = this.db
       .query(
         `INSERT INTO presenter_audit(at_ms,run_id,operator,session_id,event,snapshot) VALUES(?,?,?,?,?,?)`,
       )
-      .run(
-        at,
-        session.runId,
-        session.operator,
-        session.sessionId,
-        session.phase,
-        JSON.stringify(session),
-      );
+      .run(at, session.runId, session.operator, session.sessionId, event, JSON.stringify(session));
+    if (!result.changes)
+      throw new Error("Audit snapshot was not written. Check the presenter database.");
+    return result.lastInsertRowid;
   }
   close() {
+    this.flush();
     this.db.close();
   }
 }

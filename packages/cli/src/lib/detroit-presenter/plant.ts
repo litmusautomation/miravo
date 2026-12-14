@@ -67,12 +67,14 @@ export class DetroitPlant {
   private read(asset: string, name: string) {
     const node = this.engine.graph.getNode(this.id(asset));
     const member = node?.members.get(name);
+    const age = this.now() - this.lastTick;
     if (
       !member ||
       node?.quarantine ||
       member.quality !== "good" ||
       this.engine.scheduler.isPaused() ||
-      this.now() - this.lastTick >= 3000
+      age < 0 ||
+      age >= 3000
     )
       return null;
     return typeof member.value === "number" && Number.isFinite(member.value) ? member.value : null;
@@ -126,8 +128,22 @@ export class DetroitPlant {
     if (drill === "mqtt") throw new Error("Enable scoped MQTT publication control.");
     const { fault } = faults[drill];
     const asset = this.id(faults[drill].asset);
-    const node = this.engine.runtime.getAsset(asset);
+    const { runtime } = this.engine;
+    const node = runtime.getAsset(asset);
+    // Engine snapshots restore timers by fault name without ownership. Filter only the live lease.
+    const serialize = runtime.serializeFaultStates;
+    const original = Object.getOwnPropertyDescriptor(runtime, "serializeFaultStates");
+    const snapshot = (id: string) => {
+      const states = serialize.call(runtime, id);
+      if (id === asset && runtime.getAsset(id) === node) delete states[fault];
+      return states;
+    };
+    runtime.serializeFaultStates = snapshot;
     const detach = () => {
+      if (runtime.serializeFaultStates === snapshot) {
+        if (original) Object.defineProperty(runtime, "serializeFaultStates", original);
+        else Reflect.deleteProperty(runtime, "serializeFaultStates");
+      }
       this.engine.bus.off("fault:cleared", cleared);
       this.engine.bus.off("asset:removed", removed);
       this.release = null;

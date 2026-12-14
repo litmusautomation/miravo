@@ -43,6 +43,7 @@ interface Options {
   runId: string;
   path: string;
   now?: () => number;
+  monotonic?: () => number;
   /** Pause only this run's MQTT publication. Return a scoped, idempotent release. */
   mqtt?: () => () => void;
 }
@@ -60,15 +61,27 @@ export class DetroitPresenter {
   private closed = false;
   private busy = false;
   private disrupted = false;
+  private rollback = false;
   constructor(private readonly options: Options) {
     z.uuid().parse(options.runId);
     if (owners.has(options.engine))
       throw new Error("Close the current presenter before opening another for this engine.");
-    this.now = options.now ?? Date.now;
+    const wall = options.now ?? Date.now;
+    const monotonic = options.monotonic ?? (() => performance.now());
+    let previous = wall();
+    let origin = previous - monotonic();
+    this.now = () => {
+      const current = wall();
+      const elapsed = monotonic();
+      if (current < previous) this.rollback = true;
+      previous = current;
+      origin = Math.max(origin, current - elapsed);
+      return Math.floor(origin + elapsed);
+    };
     this.audit = new PresenterAudit(options.path);
     this.plant = new DetroitPlant(options.engine, options.runId, this.now, options.mqtt);
     try {
-      const prior = this.audit.latest();
+      const prior = this.audit.latest(this.now());
       if (prior && open(prior))
         this.end(
           prior,
@@ -86,24 +99,39 @@ export class DetroitPresenter {
     s.reason = reason;
     this.audit.record(this.now(), s);
   }
-  private end(s: PresenterSession, phase: "cancelled" | "expired" | "interrupted", reason: string) {
-    if (this.plant.owned()) {
-      this.plant.restore();
-      s.restoredAt = this.now();
-    }
-    if (s.service === "proposed" || s.service === "acknowledged") s.service = "cancelled";
-    s.phase = phase;
-    this.save(s, reason);
+  private effect(s: PresenterSession, next: PresenterSession, apply: () => void) {
+    this.audit.effect(this.now(), next, apply);
+    Object.assign(s, next);
+  }
+  private end(
+    s: PresenterSession,
+    phase: "cancelled" | "expired" | "interrupted",
+    reason: string,
+    commanded = false,
+  ) {
+    const next: PresenterSession = { ...s, phase, reason };
+    if (next.service === "proposed" || next.service === "acknowledged") next.service = "cancelled";
+    if (this.plant.owned()) next.restoredAt = this.now();
+    if (commanded) return this.effect(s, next, () => this.plant.restore());
+    this.plant.restore();
+    Object.assign(s, next);
+    this.audit.record(this.now(), s);
   }
   private trigger(s: PresenterSession) {
     if (s.phase !== "normal")
       throw new Error("Start a new session before triggering another drill.");
+    this.effect(
+      s,
+      {
+        ...s,
+        phase: "active",
+        triggeredAt: this.now(),
+        baselineBar: this.plant.pressure(),
+        reason: "Drill active. Compare simulator readings with independent Edge observations.",
+      },
+      () => this.plant.trigger(s.drill),
+    );
     this.disrupted = false;
-    this.plant.trigger(s.drill);
-    s.phase = "active";
-    s.triggeredAt = this.now();
-    s.baselineBar = this.plant.pressure();
-    this.save(s, "Drill active. Compare simulator readings with independent Edge observations.");
   }
   private restore(s: PresenterSession, approved = false) {
     if (s.phase !== "active" || !this.plant.owned())
@@ -113,27 +141,25 @@ export class DetroitPresenter {
         s,
         "interrupted",
         "Drill removed before any utility loss was observed. Recovery cannot be verified.",
+        true,
       );
-    this.plant.restore();
-    s.restoredAt = this.now();
-    if (s.service === "proposed") s.service = approved ? "acknowledged" : "cancelled";
-    if (s.drill === "mqtt") {
-      s.phase = "complete";
-      this.save(
-        s,
-        "Publication hold released. Check fresh MQTT deliveries separately; recovery is unverified.",
-      );
-    } else {
-      s.phase = "recovering";
-      this.save(
-        s,
-        approved
+    const next: PresenterSession = {
+      ...s,
+      restoredAt: this.now(),
+      phase: s.drill === "mqtt" ? "complete" : "recovering",
+    };
+    if (next.service === "proposed") next.service = approved ? "acknowledged" : "cancelled";
+    next.reason =
+      s.drill === "mqtt"
+        ? "Publication hold released. Check fresh MQTT deliveries separately; recovery is unverified."
+        : approved
           ? "Approved simulated leak repair applied. Waiting for pressure and good output."
-          : "Drill removed. Waiting for healthy utility readings and good output.",
-      );
-    }
+          : "Drill removed. Waiting for healthy utility readings and good output.";
+    this.effect(s, next, () => this.plant.restore());
   }
   private apply(operator: string, c: PresenterCommand) {
+    if (this.rollback)
+      throw new Error("Clock moved backwards. Check the system time and reopen the presenter.");
     if (c.runId !== this.options.runId || !this.plant.current())
       throw new Error("Refresh the Detroit run and check simulation speed is 1×.");
     const s = this.session;
@@ -172,6 +198,7 @@ export class DetroitPresenter {
           s,
           "cancelled",
           "Session cancelled. Check utility and output recovery independently.",
+          true,
         );
         break;
       case "trigger":
@@ -188,7 +215,8 @@ export class DetroitPresenter {
           s.proposalId !== c.proposalId ||
           s.approvalExpiresAt === null ||
           this.now() >= s.approvalExpiresAt ||
-          (this.plant.pressure() ?? Infinity) >= 6
+          (this.plant.pressure() ?? Infinity) >= 6 ||
+          this.rollback
         )
           throw new Error("Approve only a current low-pressure proposal with fresh evidence.");
         this.restore(s, true);
@@ -204,11 +232,13 @@ export class DetroitPresenter {
       .parse(operator);
     const c = schema.parse(input);
     this.tick();
+    if (!this.audit.settled && c.action !== "cancel")
+      throw new Error("Audit update pending. Check storage before sending another action.");
     this.busy = true;
     try {
       this.audit.request(this.now(), operator, c);
       try {
-        return { ...this.apply(operator, c) };
+        return this.view(this.apply(operator, c));
       } catch (error) {
         this.audit.rejected(this.now(), operator, c);
         throw error;
@@ -217,15 +247,21 @@ export class DetroitPresenter {
       this.busy = false;
     }
   }
+  private view(s: PresenterSession) {
+    return this.audit.settled
+      ? { ...s }
+      : { ...s, reason: `${s.reason} Audit update pending; check storage.` };
+  }
   status() {
     this.tick();
-    return this.session ? { ...this.session } : null;
+    return this.session ? this.view(this.session) : null;
   }
   tick() {
     if (this.closed || this.busy)
       throw new Error("Wait for an available presenter before retrying.");
     this.busy = true;
     try {
+      this.audit.flush();
       this.advance();
     } finally {
       this.busy = false;
@@ -235,6 +271,14 @@ export class DetroitPresenter {
     const s = this.session;
     if (!s || !open(s)) return;
     const now = this.now();
+    if (this.rollback) {
+      s.pressureBar = null;
+      return this.end(
+        s,
+        "interrupted",
+        "Clock moved backwards. Check the system time and reopen the presenter.",
+      );
+    }
     if (!this.plant.current() || now < s.startedAt)
       return this.end(s, "interrupted", "Run, clock or template changed. Reopen the presenter.");
     s.pressureBar = this.plant.pressure();
