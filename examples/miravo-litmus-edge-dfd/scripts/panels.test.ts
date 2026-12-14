@@ -22,10 +22,10 @@ interface Check {
 interface Dashboard {
   uid: string;
   tags: string[];
-  links: { type: string; tags: string[]; includeVars: boolean; keepTime: boolean }[];
+  links: { type: string; url: string; includeVars: boolean; keepTime: boolean }[];
   panels: {
     title?: string;
-    options?: { reduceOptions?: { fields: string } };
+    options?: { content?: string; reduceOptions?: { fields: string } };
     links?: { url: string }[];
     targets?: { datasource: { uid: string }; rawSql: string }[];
     transformations?: { id: string; options: Record<string, unknown> }[];
@@ -103,14 +103,20 @@ test("the eight views share one datasource and preserve filter context in naviga
     expect(Bun.SHA256.hash(await provisioned.text(), "hex")).toBe(artifact.sha256);
     const dashboard: Dashboard = await provisioned.json();
     expect(dashboard.uid).toBe(artifact.uid);
-    expect(dashboard.links).toContainEqual(
-      expect.objectContaining({
-        type: "dashboards",
-        tags: ["detroit-simulation"],
-        includeVars: true,
-        keepTime: true,
-      }),
-    );
+    expect(dashboard.panels[0]?.options?.content).toContain(`\${resolved_run:text}`);
+    const menu = new Set<string>();
+    for (const item of dashboard.links) {
+      expect(item).toMatchObject({ type: "link", includeVars: false, keepTime: false });
+      const url = new URL(item.url, "https://grafana.example.invalid");
+      menu.add(url.pathname.split("/")[2] ?? "");
+      expect(url.searchParams.getAll("var-run")).toEqual([`\${resolved_run:percentencode}`]);
+      expect(url.searchParams.get("from")).toBe(`\${__from}`);
+      expect(url.searchParams.get("to")).toBe(`\${__to}`);
+      for (const key of ["shift", "asset", "serial"]) {
+        expect(url.searchParams.get(`var-${key}`)).toBe(`\${${key}:percentencode}`);
+      }
+    }
+    expect(menu).toEqual(new Set([...uids].filter((uid) => uid !== dashboard.uid)));
     expect(dashboard.tags).toContain("detroit-simulation");
     expect(dashboard.panels.filter(({ targets }) => targets?.length).length).toBeGreaterThan(0);
     for (const panel of dashboard.panels) {
@@ -127,6 +133,7 @@ test("the eight views share one datasource and preserve filter context in naviga
           const value = link.searchParams.get(`var-${key}`);
           expect(value).toMatch(/^(\*|[a-z0-9-]+|\$\{[^}]+:percentencode\})$/);
           if (value === `\${__value.raw:percentencode}`) drills.add(key);
+          else if (key === "run") expect(value).toBe(`\${resolved_run:percentencode}`);
         }
       }
     }
@@ -184,6 +191,40 @@ test("check exposes executable Grafana requests for both resolved and latest-run
   );
 });
 
+test("queries keep the linked snapshot during a restart or selection change until the new run resolves", () => {
+  const check = result(runCheckedIn("--check", "--resolved-run", "A"));
+  using db = new Database(":memory:");
+  db.exec(`ATTACH ':memory:' AS public;
+    CREATE TABLE public.ops_runs(run_id,started_at,ended_at);
+    INSERT INTO public.ops_runs VALUES ('A',1,3),('B',3,NULL);`);
+  function selection(uid: string, title: string) {
+    const sql = panelSql(check, uid, title);
+    const context = sql.slice(sql.indexOf("FROM input i JOIN public.ops_runs")).split("\n),")[0];
+    return db.query(`WITH input(pick,resolved,from_at,to_at) AS (VALUES (?1,?3,?2,4))
+      SELECT r.run_id ${context}`);
+  }
+  const pick = selection("acme-overview", "Runs in range");
+  expect(pick.values("@latest", 1, "A")).toEqual([["A"]]);
+  expect(pick.values("B", 1, "A")).toEqual([["A"]]);
+  for (const run of ["A", "B"]) {
+    const resolve = result(runCheckedIn("--check", "--run", run)).variables.resolvedRun.rawSql;
+    const snapshot = db
+      .query(
+        resolve
+          .replace("$__timeTo()::timestamptz", "4")
+          .replace("now()", "5")
+          .replace("least(", "min("),
+      )
+      .values()[0]?.[0];
+    expect(snapshot).toBe(run);
+    expect(pick.values(run, 1, String(snapshot))).toEqual([[run]]);
+  }
+  expect(pick.values("A", 3, "A")).toEqual([]);
+  for (const title of ["Later audits / original gauge", "Proposed containment / lot review"]) {
+    expect(selection("acme-quality", title).values("A", 3, "A")).toEqual([["A"]]);
+  }
+});
+
 test("floor and incident drill-downs recognize affected IDs with or without Edge descriptions", () => {
   const check = result(runCheckedIn("--check"));
   const cases = [
@@ -232,7 +273,7 @@ test("floor stations have distinct short codes and keep their asset-specific rou
     value: [
       expect.objectContaining({
         url: expect.stringContaining(
-          `/d/acme-edge/edge-operations?from=\${__from}&to=\${__to}&var-run=\${run:percentencode}&var-shift=\${shift:percentencode}&var-asset=\${__data.fields["Asset ID"]:percentencode}`,
+          `/d/acme-edge/edge-operations?from=\${__from}&to=\${__to}&var-run=\${resolved_run:percentencode}&var-shift=\${shift:percentencode}&var-asset=\${__data.fields["Asset ID"]:percentencode}`,
         ),
       }),
     ],
@@ -275,7 +316,7 @@ test("the floor incident table links real sources and never assigns a source to 
     value: [
       expect.objectContaining({
         url: expect.stringContaining(
-          `/d/acme-incidents/incident-evidence?from=\${__from}&to=\${__to}&var-run=\${run:percentencode}&var-shift=\${shift:percentencode}&var-asset=\${__value.raw:percentencode}`,
+          `/d/acme-incidents/incident-evidence?from=\${__from}&to=\${__to}&var-run=\${resolved_run:percentencode}&var-shift=\${shift:percentencode}&var-asset=\${__value.raw:percentencode}`,
         ),
       }),
     ],
@@ -345,14 +386,17 @@ test("audit recording reveals an escape without backdating sibling shipments or 
   function replay(title: string) {
     const sql = panelSql(check, "acme-quality", title);
     return db.query(`WITH selected(run_id,asset,serial) AS (VALUES ('run','robot-pack',?2)),
-      windows(starts_at,ends_at) AS (VALUES (3,?1))
+      windows(starts_at,ends_at) AS (SELECT 1,3 WHERE false),
+      audit_windows(starts_at,ends_at) AS (VALUES (?3,?1))
       ${sql.slice(sql.indexOf(", audits AS")).replaceAll("-> -1", "-> '$[#-1]'")}`);
   }
   const audits = replay("Later audits / original gauge");
   const lot = replay("Proposed containment / lot review");
-  expect(audits.all(4, "A")).toEqual([]);
-  expect(lot.all(4, "A")).toEqual([]);
-  expect(audits.all(6, "A")).toEqual([
+  expect(audits.all(4, "A", 3)).toEqual([]);
+  expect(lot.all(4, "A", 3)).toEqual([]);
+  expect(audits.all(6, "A", 5)).toEqual([]);
+  expect(lot.all(6, "A", 5)).toEqual([]);
+  expect(audits.all(6, "A", 4)).toEqual([
     expect.objectContaining({ Audit: "Escape", Serial: "A", Lot: 7, "Original gauge": "accept" }),
   ]);
   const siblings = [
@@ -360,11 +404,11 @@ test("audit recording reveals an escape without backdating sibling shipments or 
     ["Unsent candidate", "B", 7, 2, "order"],
     ["Unresolved", "C", 7, 3, "order"],
   ];
-  expect(lot.values(6, "A")).toEqual(siblings);
-  expect(lot.values(7, "A")[1]).toEqual(["Trace-back", "B", 7, 6, "order"]);
-  expect(audits.all(6, "B")).toEqual([]);
-  expect(lot.values(6, "B")).toEqual(siblings);
-  for (const serial of ["D", "E", "F"]) expect(lot.all(6, serial)).toEqual([]);
+  expect(lot.values(6, "A", 3)).toEqual(siblings);
+  expect(lot.values(7, "A", 3)[1]).toEqual(["Trace-back", "B", 7, 6, "order"]);
+  expect(audits.all(6, "B", 3)).toEqual([]);
+  expect(lot.values(6, "B", 3)).toEqual(siblings);
+  for (const serial of ["D", "E", "F"]) expect(lot.all(6, serial, 3)).toEqual([]);
 });
 
 test("MQTT coverage uses the individual health observations even when conveyor power is absent", () => {

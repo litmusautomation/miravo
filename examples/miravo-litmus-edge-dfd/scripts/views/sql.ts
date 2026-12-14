@@ -1,20 +1,21 @@
-import { bind, defaults, equipment, resolvedRunVariable, resolveRun, sqlString } from "./model.ts";
+import { bind, equipment, resolvedRunVariable, sqlString } from "./model.ts";
 
 const equipmentRows = equipment
   .map((row, index) => `(${row.map(sqlString).join(", ")}, ${index + 1})`)
   .join(",\n  ");
 
-const context = `WITH input AS (
-  SELECT ${bind("run")} AS pick, ${bind(resolvedRunVariable)} AS resolved,
+export const runContext = `WITH input AS (
+  SELECT ${bind(resolvedRunVariable)} AS resolved,
          ${bind("shift")} AS shift, ${bind("asset")} AS asset, ${bind("serial")} AS serial,
          $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at
 ), selected AS MATERIALIZED (
   SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,
          greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi
   FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved
-  WHERE (i.pick = ${sqlString(defaults.run)} AND i.resolved = ${resolveRun("i.pick", "i.to_at")}
-      OR i.pick = i.resolved)
-    AND greatest(i.from_at, r.started_at) < least(i.to_at, r.ended_at)
+  WHERE r.started_at < i.to_at AND i.from_at < i.to_at`;
+
+const context = `${runContext}
+    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)
 ), equipment(asset, tag, name, position) AS (VALUES
   ${equipmentRows}
 ), windows AS MATERIALIZED (
@@ -36,28 +37,49 @@ export const routes = `, routes AS MATERIALIZED (
   WHERE s.asset = '*' OR r.asset = s.asset
 )`;
 
-export const stops = `, stops AS MATERIALIZED (
-  SELECT d.*, e.tag, e.name, greatest(d.clipped_start, w.starts_at) AS span_start,
-         CASE WHEN d.clipped_end IS NOT NULL THEN least(d.clipped_end, w.ends_at) END AS span_end,
-         w.ends_at AS window_end
-  FROM selected s CROSS JOIN LATERAL public.ops_downtime(s.run_id, s.lo, s.hi) d
+function stationWindows(related = "") {
+  return `, stops AS MATERIALIZED (
+  SELECT d.*, e.tag, e.name, d.clipped_start AS span_start,
+         CASE WHEN d.clipped_end IS NOT NULL THEN least(d.clipped_end, w.ends_at) END AS span_end
+  FROM selected s CROSS JOIN windows w
+  CROSS JOIN LATERAL public.ops_downtime(s.run_id, w.starts_at, s.to_at) d
   LEFT JOIN equipment e ON e.asset = d.station
-  JOIN windows w ON d.clipped_start < w.ends_at AND (d.clipped_end IS NULL OR d.clipped_end > w.starts_at)
-  WHERE (s.asset = '*' OR d.station = s.asset)
+  WHERE d.clipped_start < w.ends_at AND (s.asset = '*' OR d.station = s.asset${related})
 )`;
+}
 
-export const incidentWindow = `, incident_window AS (
-  SELECT i.*, ARRAY(
+export const stops = stationWindows();
+
+const incidentSlices = `, incident_slices AS MATERIALIZED (
+  SELECT i.*, w.starts_at AS window_start, ARRAY(
     SELECT DISTINCT captures[1]
     FROM regexp_matches(i.affected_assets, '(?:^|[,;])\\s*([a-z0-9-]+)\\s*(?:\\([^)]*\\)\\s*)?(?=[,;]|$)', 'g') AS matches(captures)
   ) AS affected_ids
-  FROM selected s CROSS JOIN LATERAL public.ops_incidents(s.run_id, s.lo, s.hi) i
-  WHERE EXISTS (SELECT FROM windows w WHERE i.started_at < w.ends_at
-                AND (i.started_at >= w.starts_at OR coalesce(i.ended_at, s.hi) > w.starts_at))
-), incidents AS (
-  SELECT i.* FROM incident_window i CROSS JOIN selected s
-  WHERE s.asset IN ('*', i.root_asset) OR s.asset = ANY(i.affected_ids)
+  FROM selected s CROSS JOIN windows w
+  CROSS JOIN LATERAL public.ops_incidents(s.run_id, w.starts_at, s.to_at) i
+  WHERE i.started_at < w.ends_at
 )`;
+
+export const incidentWindow = `${incidentSlices}, incidents AS (
+  SELECT DISTINCT ON (i.site, i.event_id, i.started_at) i.* FROM incident_slices i CROSS JOIN selected s
+  WHERE s.asset IN ('*', i.root_asset) OR s.asset = ANY(i.affected_ids)
+  ORDER BY i.site, i.event_id, i.started_at, i.window_start
+)`;
+
+export const symptoms =
+  incidentSlices +
+  stationWindows(` OR EXISTS (
+    SELECT 1 FROM incident_slices i
+    WHERE i.window_start = w.starts_at AND i.root_asset = s.asset AND d.station = ANY(i.affected_ids)
+      AND CASE WHEN i.ended_at IS NOT NULL THEN i.ended_at > d.clipped_start
+               WHEN i.status = 'open' OR i.started_at >= d.clipped_start THEN true
+               ELSE EXISTS (SELECT 1 FROM public.ops_incidents(s.run_id, d.clipped_start, s.to_at) x
+                            WHERE x.event_id = i.event_id AND x.started_at = i.started_at) END
+      AND CASE WHEN d.ended_at IS NOT NULL THEN d.ended_at > i.started_at
+               WHEN d.status = 'open' OR d.started_at >= i.started_at THEN true
+               ELSE EXISTS (SELECT 1 FROM public.ops_downtime(s.run_id, i.started_at, s.to_at) x
+                            WHERE x.event_id = d.event_id AND x.started_at = d.started_at) END
+  )`);
 
 export const runRegister = scoped(`SELECT r.started_at AS "Run started",
        CASE WHEN r.ended_at < i.to_at THEN r.ended_at END AS "Run ended",

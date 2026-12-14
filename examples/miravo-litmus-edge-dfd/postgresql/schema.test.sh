@@ -34,7 +34,12 @@ reject grants 'GRANT UPDATE (summary) ON correlations TO acme_reader'
 reject grants 'GRANT UPDATE ON business_orders TO detroit_business'
 reject grants 'GRANT SELECT ON business_receipts TO acme_reader'
 reject grants 'GRANT INSERT ON business_requests TO acme'
-for view in ops_orders ops_business_audit ops_quality_audits ops_containment; do
+reject grants 'GRANT SELECT (order_id) ON business_requests TO acme_reader'
+reject grants 'GRANT UPDATE (quantity) ON ops_requests TO acme_reader'
+reject grants 'ALTER VIEW ops_requests RENAME COLUMN planned_at TO old_clock'
+reject grants 'CREATE OR REPLACE VIEW ops_requests AS SELECT run_id, order_id, product, quantity, planned_at, request_seq FROM business_requests'
+reject grants 'DROP VIEW ops_requests'
+for view in ops_requests ops_orders ops_business_audit ops_quality_audits ops_containment; do
   reject grants "REVOKE SELECT ON $view FROM acme_reader"
 done
 reject grants 'GRANT SELECT ON ops_occurrences TO acme_reader'

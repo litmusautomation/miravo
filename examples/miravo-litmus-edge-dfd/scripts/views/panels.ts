@@ -193,19 +193,16 @@ export function dashboard(page: Page, lead: string, panels: ReturnType<typeof pa
       time: { from: "now-1h", to: "now" },
       timepicker: { refresh_intervals: ["30s", "1m", "5m", "15m"] },
       templating: { list: variables() },
-      links: [
-        {
-          title: "Detroit views",
-          type: "dashboards",
-          tags: ["detroit-simulation"],
-          asDropdown: true,
-          includeVars: true,
-          keepTime: true,
+      links: (Object.keys(pages) as Page[])
+        .filter((target) => target !== page)
+        .map((target) => ({
+          ...viewLink(target),
+          type: "link",
+          includeVars: false,
+          keepTime: false,
           targetBlank: false,
           icon: "dashboard",
-          url: "",
-        },
-      ],
+        })),
       panels: [
         {
           id: 1,
@@ -214,7 +211,7 @@ export function dashboard(page: Page, lead: string, panels: ReturnType<typeof pa
           gridPos: { x: 0, y: 0, w: 24, h: headerHeight },
           options: {
             mode: "markdown",
-            content: `#### AcmePrecision Detroit / ${section}\n\n**Simulation · Line 01** · UTC timestamps · Detroit shifts`,
+            content: `#### AcmePrecision Detroit / ${section}\n\n**Simulation · Line 01** · UTC timestamps · Detroit shifts · Run \${resolved_run:text}`,
           },
         },
         ...positioned,
