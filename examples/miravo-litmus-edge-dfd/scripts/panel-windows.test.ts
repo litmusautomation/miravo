@@ -248,13 +248,17 @@ test("Edge headline distinguishes conflicting closure from open and closed repor
     CREATE TABLE equipment(asset); INSERT INTO equipment VALUES ('robot');
     CREATE TABLE incidents(status,affected_ids); INSERT INTO incidents VALUES ('unknown','robot');`);
   const summary = db.query(projection);
-  const conflict = summary.get();
-  db.run("UPDATE incidents SET status='closed'");
-  expect(summary.get()).not.toEqual(conflict);
-  expect(conflict).toEqual({
+  expect(summary.get()).toEqual({
     Recorded: 1,
     "Confirmed open": 0,
     "Unknown status": 1,
+    "Affected assets": 1,
+  });
+  db.run("UPDATE incidents SET status='closed'");
+  expect(summary.get()).toEqual({
+    Recorded: 1,
+    "Confirmed open": 0,
+    "Unknown status": 0,
     "Affected assets": 1,
   });
   db.run("INSERT INTO incidents VALUES ('open','robot'), ('unknown','robot')");

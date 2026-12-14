@@ -64,7 +64,7 @@ export const energy = dashboard(
     panel("stat", {
       width: 13,
       height: 4,
-      readout: true,
+      readout: "standard",
       title: "Meter totals · selected period",
       statFields: "/^(Measured energy|Energy|Peak|Coverage)$/",
       nullText: "N/A",
@@ -86,7 +86,7 @@ export const energy = dashboard(
     panel("stat", {
       width: 11,
       height: 4,
-      readout: true,
+      readout: "standard",
       title: "Per good pack",
       statFields: "/^(Usage|Est\\. cost)$/",
       nullText: "N/A",
@@ -130,7 +130,7 @@ export const energy = dashboard(
       fields: [
         field("Equipment", { "custom.width": 145 }),
         field("Demand", { ...meter(color.measure, 260), unit: units.kw, decimals: 2 }),
-        field("Observed", { unit: "time:YYYY-MM-DD HH:mm:ss", "custom.width": 175 }),
+        field("Observed", { unit: units.timestamp, "custom.width": 175 }),
         status("Basis", 200),
       ],
     }),

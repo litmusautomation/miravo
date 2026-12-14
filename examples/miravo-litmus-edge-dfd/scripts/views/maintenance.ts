@@ -1,4 +1,4 @@
-import { color, units, viewLink } from "./model.ts";
+import { assetCell, color, units, viewLink } from "./model.ts";
 import { dashboard, field, panel, status, tone } from "./panels.ts";
 import { scoped, sensors, trend } from "./sql.ts";
 
@@ -151,7 +151,6 @@ export const maintenance = dashboard(
       description:
         "Means of DeviceHub bearing temperature observations. Check whether heat follows vibration and compare at similar load. A lack of readings does not imply cooling.",
     }),
-
     panel("timeseries", {
       width: 12,
       height: 7,
@@ -178,11 +177,11 @@ export const maintenance = dashboard(
       description:
         "Latest 150 requests from Edge observations. A proposal does not confirm service. Select equipment for incident evidence. Inspect data for request IDs.",
       fields: [
-        field("Recorded", { unit: "time:YYYY-MM-DD HH:mm:ss", "custom.width": 175 }),
+        field("Recorded", { unit: units.timestamp, "custom.width": 175 }),
         status("Request status", 145),
         field("Equipment", {
           "custom.width": 145,
-          links: [viewLink("incidents", { asset: `\${__data.fields["Asset ID"]:percentencode}` })],
+          links: [viewLink("incidents", { asset: assetCell })],
         }),
         field("Measured trigger", { "custom.wrapText": true }),
         field("Asset ID", { "custom.hidden": true }),

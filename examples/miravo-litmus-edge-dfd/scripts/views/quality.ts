@@ -1,4 +1,4 @@
-import { cellValue, color, units, viewLink } from "./model.ts";
+import { assetCell, cellValue, color, units, viewLink } from "./model.ts";
 import { dashboard, field, meter, panel, status, tone } from "./panels.ts";
 import { runContext, scoped } from "./sql.ts";
 
@@ -113,7 +113,7 @@ const serialLink = field("Serial", {
 const recorded = (name: string) =>
   field(name, {
     displayName: "Recorded",
-    unit: "time:YYYY-MM-DD HH:mm:ss",
+    unit: units.timestamp,
     "custom.width": 175,
   });
 const exactMm = (name: string) => field(name, { unit: units.mm, decimals: 4, "custom.width": 115 });
@@ -208,7 +208,7 @@ export const quality = dashboard(
         field("Review scope", { "custom.width": 165 }),
         serialLink,
         lot,
-        field("Last receipt", { unit: "time:YYYY-MM-DD HH:mm:ss", "custom.width": 175 }),
+        field("Last receipt", { unit: units.timestamp, "custom.width": 175 }),
         field("Order ID", { "custom.wrapText": true }),
       ],
     }),
@@ -226,7 +226,7 @@ export const quality = dashboard(
         status("Recorded result", 150),
         field("Rev", { "custom.width": 70 }),
         field("Station", {
-          links: [viewLink("routes", { asset: `\${__data.fields["Asset ID"]:percentencode}` })],
+          links: [viewLink("routes", { asset: assetCell })],
         }),
         ...detail("Order ID", "Asset ID"),
       ],

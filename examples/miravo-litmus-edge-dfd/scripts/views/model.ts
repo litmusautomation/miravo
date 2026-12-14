@@ -70,6 +70,7 @@ export function viewLink(page: Page, select: Partial<Bindings> = {}) {
 }
 
 export const cellValue = `\${__value.raw:percentencode}`;
+export const assetCell = `\${__data.fields["Asset ID"]:percentencode}`;
 
 export const color = {
   good: "#57E6BB",
@@ -87,6 +88,7 @@ export const units = {
   percent: "percentunit",
   seconds: "dtdurations",
   instant: "dateTimeAsIso",
+  timestamp: "time:YYYY-MM-DD HH:mm:ss",
   kw: "kwatt",
   kwh: "kwatth",
   energyPerGood: "suffix: kWh/pc",

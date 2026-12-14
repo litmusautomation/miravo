@@ -11,6 +11,8 @@ interface Field {
   readonly properties: readonly Option[];
 }
 
+const readoutSizes = { station: 16, compact: 18, standard: 26, large: 36 };
+
 interface PanelSpec {
   readonly id?: number;
   readonly width: number;
@@ -27,7 +29,7 @@ interface PanelSpec {
   readonly labels?: Record<string, { text: string; color: string; index: number }>;
   readonly legendStats?: string[];
   readonly statFields?: string;
-  readonly readout?: true | "large" | "compact" | "station";
+  readonly readout?: keyof typeof readoutSizes;
   readonly transformations?: readonly { id: string; options: Record<string, unknown> }[];
 }
 
@@ -119,18 +121,7 @@ export function panel(type: PanelType, spec: PanelSpec) {
           justifyMode: "center",
           wideLayout: false,
           ...(spec.readout
-            ? {
-                text: {
-                  titleSize: 14,
-                  valueSize: station
-                    ? 16
-                    : spec.readout === "compact"
-                      ? 18
-                      : spec.readout === "large"
-                        ? 36
-                        : 26,
-                },
-              }
+            ? { text: { titleSize: 14, valueSize: readoutSizes[spec.readout] } }
             : {}),
         };
       case "table":

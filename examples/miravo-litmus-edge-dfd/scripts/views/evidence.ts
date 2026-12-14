@@ -1,4 +1,4 @@
-import { cellValue, color, units, viewLink } from "./model.ts";
+import { assetCell, cellValue, color, units, viewLink } from "./model.ts";
 import { dashboard, field, panel, status, tone } from "./panels.ts";
 import { stationTimeline } from "./production.ts";
 import { incidentWindow, routes, scoped, sensors, symptoms, trend } from "./sql.ts";
@@ -75,7 +75,6 @@ const rootLink = field("Asset ID", {
   "custom.width": 165,
   links: [viewLink("routes", { asset: cellValue })],
 });
-const assetCell = `\${__data.fields["Asset ID"]:percentencode}`;
 
 export const incidents = dashboard(
   "incidents",
@@ -85,7 +84,7 @@ export const incidents = dashboard(
       width: 24,
       height: 4,
       title: "Edge reports · check gaps",
-      readout: true,
+      readout: "standard",
       decimals: 0,
       sql: incidentSummary,
       fields: [
@@ -210,7 +209,7 @@ export const edge = dashboard(
       width: 24,
       height: 4,
       title: "Device delivery · shift end",
-      readout: true,
+      readout: "standard",
       decimals: 0,
       nullText: "Unknown",
       sql: routeSummary,

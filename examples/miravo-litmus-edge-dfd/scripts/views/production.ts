@@ -1,4 +1,13 @@
-import { cellValue, color, equipment, sqlString, states, units, viewLink } from "./model.ts";
+import {
+  assetCell,
+  cellValue,
+  color,
+  equipment,
+  sqlString,
+  states,
+  units,
+  viewLink,
+} from "./model.ts";
 import { dashboard, field, panel, status, tone } from "./panels.ts";
 import { incidentWindow, period, routes, runRegister, scoped, stops, trend } from "./sql.ts";
 
@@ -258,11 +267,10 @@ export const floor = dashboard(
       fields: [
         field("Station", {
           "custom.width": 70,
-          links: [viewLink("routes", { asset: `\${__data.fields["Asset ID"]:percentencode}` })],
+          links: [viewLink("routes", { asset: assetCell })],
         }),
         status("State", 140),
         status("Delivery", 100),
-
         field("Age (s)", { decimals: 1, "custom.width": 88 }),
         field("Last receipt", { unit: units.instant, "custom.width": 177 }),
         field("Asset ID", { "custom.hidden": true }),
@@ -322,7 +330,7 @@ export const production = dashboard(
       width: 12,
       height: 6,
       title: "Period score and time",
-      readout: true,
+      readout: "standard",
       sql: period(
         `p.oee AS "OEE", p.planned_s / 60 AS "Planned", p.downtime_s / 60 AS "Unplanned"`,
       ),
@@ -387,7 +395,7 @@ export const production = dashboard(
     panel("stat", {
       width: 10,
       title: "Recorded material and dispositions",
-      readout: true,
+      readout: "standard",
       unit: units.parts,
       decimals: 0,
       sql: period(`p.started AS "First receipts", p.good AS "Good packs", p.scrap AS "Scrap"`),

@@ -60,7 +60,7 @@ export const executive = dashboard(
     panel("stat", {
       width: 13,
       title: "Selected shifts · production",
-      readout: true,
+      readout: "standard",
       decimals: 0,
       nullText: "N/A",
       sql: period(`p.good AS "Good packs", p.scrap AS "Scrap", p.target_parts AS "Released"`),
@@ -76,7 +76,7 @@ export const executive = dashboard(
     panel("stat", {
       width: 11,
       title: "Selected shifts · effectiveness",
-      readout: true,
+      readout: "standard",
       nullText: "N/A",
       statFields: "/.*/",
       sql: period(`p.oee AS "OEE", p.state AS "Evidence"`),
