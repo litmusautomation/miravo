@@ -22,9 +22,23 @@ WITH required(relation, kind, columns) AS (
       'root_value double precision', 'affected_assets text', 'summary text',
       'started_at timestamp with time zone', 'ended_at timestamp with time zone',
       'duration_s double precision', 'lost_parts integer'])
+), functions(signature, readable) AS (
+  VALUES ('ops_downtime(text,timestamptz,timestamptz)', true),
+         ('ops_incidents(text,timestamptz,timestamptz)', true),
+         ('ops_line_loss(text,timestamptz,timestamptz)', true),
+         ('ops_shifts(text,timestamptz,timestamptz,text)', true),
+         ('ops_routes(text,timestamptz,timestamptz,text)', true),
+         ('ops_period(text,timestamptz,timestamptz,text)', true),
+         ('ops_loss_estimate(text,timestamptz,timestamptz,text)', true),
+         ('history_number(text)', true),
+         ('ops_event_window(text,timestamptz,timestamptz)', false),
+         ('ops_windows(text,timestamptz,timestamptz,text)', false),
+         ('verify_quality_audit()', false),
+         ('expire_history()', false)
 ), business(name, access) AS (
   VALUES ('business_cursor', 'update'), ('business_stock', 'read'),
          ('business_requests', 'append'), ('business_orders', 'append'),
+         ('business_releases', 'private'), ('ops_occurrences', 'private'),
          ('business_acceptances', 'append'), ('business_receipts', 'append'),
          ('business_quality_audits', 'append'), ('ops_quality_audits', 'reader'), ('ops_containment', 'reader'),
          ('business_proposals', 'append'), ('correlation_events', 'read'),
@@ -35,12 +49,11 @@ SELECT pg_get_userbyid(datdba) = 'detroit_owner'
   AND EXISTS (SELECT FROM pg_trigger WHERE tgrelid = 'public.business_quality_audits'::regclass
               AND tgfoid = 'public.verify_quality_audit()'::regprocedure AND tgenabled IN ('O','A'))
   AND (SELECT bool_and(
-         (has_function_privilege('acme_reader', routine, 'EXECUTE') = readable) IS TRUE
-         AND NOT has_function_privilege('acme', routine, 'EXECUTE')
-         AND NOT has_function_privilege('detroit_business', routine, 'EXECUTE'))
-       FROM (SELECT to_regprocedure('public.' || name || '(text,timestamptz,timestamptz)') AS routine,
-                    name <> 'ops_event_window' AS readable
-             FROM unnest(ARRAY['ops_downtime','ops_incidents','ops_line_loss','ops_event_window']) AS name) AS reporting)
+         p.oid IS NOT NULL AND p.proowner = datdba
+         AND has_function_privilege('acme_reader', p.oid, 'EXECUTE') = f.readable
+         AND NOT has_function_privilege('acme', p.oid, 'EXECUTE')
+         AND NOT has_function_privilege('detroit_business', p.oid, 'EXECUTE'))
+       FROM functions f LEFT JOIN pg_proc p ON p.oid = to_regprocedure('public.' || f.signature))
   AND (SELECT bool_and(c.relkind::text = r.kind AND r.columns <@ ARRAY(
          SELECT a.attname || ' ' || format_type(a.atttypid, a.atttypmod)
          FROM pg_attribute a
@@ -54,15 +67,15 @@ SELECT pg_get_userbyid(datdba) = 'detroit_owner'
          AND NOT has_schema_privilege(rolname, 'public', 'CREATE'))
   AND (SELECT bool_and(
          c.oid IS NOT NULL AND c.relowner = datdba
-         AND CASE WHEN b.access IN ('reader', 'shared') THEN
-           c.relkind = 'v' AND has_table_privilege('acme_reader', c.oid, 'SELECT')
-         ELSE c.relkind = 'r' AND NOT has_any_column_privilege('acme_reader', c.oid, 'SELECT') END
+         AND c.relkind::text = CASE WHEN b.access IN ('reader', 'shared', 'private') THEN 'v' ELSE 'r' END
+         AND CASE WHEN b.access IN ('reader', 'shared') THEN has_table_privilege('acme_reader', c.oid, 'SELECT')
+                  ELSE NOT has_any_column_privilege('acme_reader', c.oid, 'SELECT') END
          AND NOT has_any_column_privilege('acme_reader', c.oid, 'INSERT,UPDATE,REFERENCES')
          AND NOT has_table_privilege('acme_reader', c.oid, 'DELETE,TRUNCATE,TRIGGER')
          AND (b.name = 'correlation_events' OR (
            NOT has_any_column_privilege('acme', c.oid, 'SELECT,INSERT,UPDATE,REFERENCES')
            AND NOT has_table_privilege('acme', c.oid, 'DELETE,TRUNCATE,TRIGGER')))
-         AND (b.access = 'reader' OR has_table_privilege('detroit_business', c.oid, 'SELECT'))
+         AND (b.access IN ('reader', 'private') OR has_table_privilege('detroit_business', c.oid, 'SELECT'))
          AND (b.access <> 'append' OR has_table_privilege('detroit_business', c.oid, 'INSERT'))
          AND (b.access <> 'update' OR has_table_privilege('detroit_business', c.oid, 'UPDATE')))
        FROM business b LEFT JOIN pg_class c ON c.oid = to_regclass('public.' || b.name))
@@ -71,7 +84,7 @@ SELECT pg_get_userbyid(datdba) = 'detroit_owner'
        WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r','v','p') AND (
          has_table_privilege('detroit_business', c.oid, 'DELETE,TRUNCATE,TRIGGER')
          OR has_any_column_privilege('detroit_business', c.oid, 'REFERENCES')
-         OR (coalesce(b.access,'reader') = 'reader' AND has_any_column_privilege('detroit_business', c.oid, 'SELECT'))
+         OR (coalesce(b.access,'reader') IN ('reader', 'private') AND has_any_column_privilege('detroit_business', c.oid, 'SELECT'))
          OR (b.access IS DISTINCT FROM 'append' AND has_any_column_privilege('detroit_business', c.oid, 'INSERT'))
          OR (b.access IS DISTINCT FROM 'update' AND has_any_column_privilege('detroit_business', c.oid, 'UPDATE'))))
   AND (SELECT bool_and(

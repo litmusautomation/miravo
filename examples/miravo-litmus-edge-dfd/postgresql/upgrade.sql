@@ -15,6 +15,4 @@ SELECT to_regclass('public.history_line1_oee') IS NULL AS install_history \gset
 \getenv business_password DETROIT_BUSINESS_PASSWORD
 \ir business.sql
 \ir operations.sql
-\if :metrics
-  \ir metrics.sql
-\endif
+\ir metrics.sql

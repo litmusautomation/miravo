@@ -17,6 +17,4 @@ if [ "$existing" = t ] && ! PGPASSWORD="$DETROIT_BUSINESS_PASSWORD" psql -Xqw -h
   echo 'Detroit upgrade refused. Restore the original DETROIT_BUSINESS_PASSWORD.' >&2
   exit 1
 fi
-metrics=false
-if [ -f /detroit/metrics.sql ]; then metrics=true; fi
-owner -v metrics="$metrics" -f /detroit/upgrade.sql
+owner -f /detroit/upgrade.sql
