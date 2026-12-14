@@ -114,15 +114,13 @@ export function buildLeDtJsonFromSchema(
     topicExpression: `devicehub.alias.{device}.${v.name}`,
   }));
 
-  const hierarchyNodes = buildHierarchy(
-    modelId,
-    schema.members,
-    staticAttributes,
-    variables,
-  ).filter(
+  const nodes = buildHierarchy(modelId, schema.members, staticAttributes, variables).filter(
     (node) =>
       !published || node["attributeType"] !== "dynamic" || published.has(String(node["name"])),
   );
+
+  const parents = new Set(nodes.map((node) => node["parentId"]));
+  const hierarchyNodes = nodes.filter((node) => !node["isFolder"] || parents.has(node["id"]));
 
   return JSON.stringify(
     [
