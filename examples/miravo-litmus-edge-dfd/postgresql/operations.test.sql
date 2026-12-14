@@ -1,0 +1,109 @@
+-- Run with owner psql -X -f operations.test.sql on a disposable installation.
+\set ON_ERROR_STOP on
+BEGIN;
+SET LOCAL TIME ZONE 'UTC';
+SET LOCAL lock_timeout = '2s';
+TRUNCATE downtime_events, correlation_events RESTART IDENTITY;
+
+INSERT INTO downtime_events
+    (site, area, line, station, category, reason, event_id, status, started_ms, ended_ms)
+SELECT 'Detroit', 'Production', 'Line-1', 'press', 'down_unplanned', 'air', 'repeat',
+       status, 1704067200000 + start_s * 1000, 1704067200000 + end_s * 1000
+FROM (VALUES ('closed', 5, 35), ('open', 5, NULL), ('closed', 5, 35), ('open', 5, NULL),
+             ('open', 40, NULL), ('closed', 40, 50)) t(status, start_s, end_s);
+
+INSERT INTO correlation_events
+    (site, root_asset, root_signal, event_id, status, started_ms, ended_ms,
+     root_value, affected_assets, summary, lost_parts)
+VALUES ('Detroit', 'compressor', 'header_pressure', 'air', 'closed', 1704067205000,
+        1704067235000, 4.2, 'press, robot', 'recovered', 1),
+       ('Detroit', 'compressor', 'header_pressure', 'air', 'open', 1704067205000,
+        NULL, 5.9, 'press', 'suspected', NULL);
+
+SET LOCAL ROLE acme_reader;
+DO $$
+BEGIN
+    IF (SELECT array_agg(duration_s ORDER BY started_at) FROM downtime WHERE status = 'closed')
+       IS DISTINCT FROM ARRAY[30, 10]::double precision[] THEN
+        RAISE EXCEPTION 'Late opens, duplicates or recurrences changed legacy downtime';
+    END IF;
+    IF (SELECT summary FROM correlations WHERE status = 'closed') IS DISTINCT FROM 'recovered' THEN
+        RAISE EXCEPTION 'Late open resurrected a closed correlation';
+    END IF;
+END $$;
+RESET ROLE;
+
+TRUNCATE business_orders CASCADE;
+INSERT INTO business_orders
+    (request_seq, run_id, order_id, lot_seq, product, revision, material, quantity, planned_at)
+SELECT row_number() OVER (ORDER BY offset_s, run_id), run_id, run_id || '-' || n, n,
+       'DET-A', 'A1', '4140', 5, '2024-01-01'::timestamptz + offset_s * interval '1 second'
+FROM (VALUES ('one', 1, 0), ('one', 2, 20), ('two', 1, 60), ('tie-a', 1, 120),
+             ('tie-b', 1, 120)) t(run_id, n, offset_s);
+
+INSERT INTO downtime_events
+    (site, area, line, station, category, reason, event_id, status, started_ms, ended_ms)
+SELECT site, 'Production', 'Line-1', 'robot', category, 'air', event_id,
+       CASE WHEN end_s IS NULL THEN 'open' ELSE 'closed' END,
+       1704067200000 + start_s * 1000, 1704067200000 + end_s * 1000
+FROM (VALUES ('Detroit', 'down_unplanned', 'overlap', 15, 37),
+             ('Detroit', 'down_planned', 'setup', 35, 44),
+             ('Other', 'down_unplanned', 'repeat', 5, 55),
+             ('Detroit', 'down_unplanned', 'missing', 52, NULL),
+             ('Detroit', 'down_unplanned', 'restart', 54, 75),
+             ('Detroit', 'down_unplanned', 'repeat', 60, 65),
+             ('Detroit', 'down_unplanned', 'conflict', 70, 73),
+             ('Detroit', 'down_unplanned', 'conflict', 70, 77),
+             ('Detroit', 'down_unplanned', 'ambiguous', 121, 125))
+    t(site, category, event_id, start_s, end_s);
+
+SET LOCAL ROLE acme_reader;
+DO $$
+DECLARE
+    t timestamptz := '2024-01-01 00:00:00+00';
+    a timestamptz := t + interval '10 seconds';
+    b timestamptz := t + interval '35 seconds';
+    restart timestamptz := t + interval '60 seconds';
+BEGIN
+    IF (SELECT duration_s FROM ops_line_loss('one', a, b - interval '5 seconds'))
+       IS DISTINCT FROM 20 THEN
+        RAISE EXCEPTION 'Stop crossing both bounds must cover exactly 20 seconds';
+    END IF;
+    IF (SELECT duration_s FROM ops_line_loss('one', a, restart)) IS DISTINCT FROM 37 THEN
+        RAISE EXCEPTION 'Expected [10,37) union [40,50) without planned, foreign or unsupported loss';
+    END IF;
+    IF (SELECT count(*) FROM ops_downtime('one', b, t + interval '40 seconds')) <> 2 THEN
+        RAISE EXCEPTION 'Stop ending at start or starting at end leaked into range';
+    END IF;
+    IF NOT EXISTS (SELECT FROM ops_incidents('one', a, b) WHERE status = 'open'
+                   AND ended_at IS NULL AND root_value = 5.9 AND affected_assets = 'press'
+                   AND summary = 'suspected' AND estimated_lost_parts IS NULL AND duration_s = 25) THEN
+        RAISE EXCEPTION 'Close at exclusive end leaked final evidence';
+    END IF;
+    IF NOT EXISTS (SELECT FROM ops_incidents('one', t, restart) WHERE status = 'closed'
+                   AND root_value = 4.2 AND estimated_lost_parts = 1 AND duration_s = 30
+                   AND uncertainty = 'correlation only')
+       OR EXISTS (SELECT FROM ops_incidents('one', a, restart) WHERE estimated_lost_parts IS NOT NULL) THEN
+        RAISE EXCEPTION 'Whole-incident estimate missing or attributed to partial range';
+    END IF;
+    IF (SELECT count(*) FROM ops_downtime('one', t + interval '51 seconds', restart + interval '1 minute')
+        WHERE status = 'unknown' AND duration_s IS NULL AND uncertainty = 'interrupted run') <> 2
+       OR (SELECT duration_s FROM ops_line_loss('two', t, restart + interval '1 minute')) IS DISTINCT FROM 5 THEN
+        RAISE EXCEPTION 'Missing, conflicting or cross-run closure counted as a stop';
+    END IF;
+    IF EXISTS (SELECT FROM ops_line_loss('one', t + interval '51 seconds', restart))
+       OR EXISTS (SELECT FROM ops_downtime('two', t, restart))
+       OR EXISTS (SELECT FROM ops_downtime('tie-a', t, t + interval '1 hour'))
+       OR EXISTS (SELECT FROM ops_downtime('one', a, a)) THEN
+        RAISE EXCEPTION 'Unsupported or empty range returned evidence';
+    END IF;
+    IF has_table_privilege('acme_reader', 'downtime_events', 'SELECT')
+       OR has_table_privilege('acme_reader', 'correlation_events', 'SELECT')
+       OR has_table_privilege('acme_reader', 'ops_occurrences', 'SELECT')
+       OR has_table_privilege('acme_reader', 'ops_runs', 'INSERT,UPDATE,DELETE')
+       OR has_function_privilege('acme', 'ops_incidents(text,timestamptz,timestamptz)', 'EXECUTE')
+       OR has_function_privilege('detroit_business', 'ops_downtime(text,timestamptz,timestamptz)', 'EXECUTE') THEN
+        RAISE EXCEPTION 'Projection permissions exceeded';
+    END IF;
+END $$;
+ROLLBACK;
