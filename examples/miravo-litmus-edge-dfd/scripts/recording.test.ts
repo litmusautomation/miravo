@@ -23,15 +23,36 @@ test("a pump heartbeat cannot refresh a failed conveyor subscription", async () 
   );
   if (!pump || !conveyor) throw new Error("Missing Detroit MQTT routes");
   const check = {
-    ...health,
-    protocol: "mqtt" as const,
-    route: conveyor.route,
+    ...conveyor,
+    startedMs: 0,
+    read: { observedMs: 1000, good: true },
+    lastHeartbeatMs: 9000,
     heartbeatRoute: pump.route,
   };
-  expect(observationQuality(check, 9000)).toBe("stale");
-  expect(observationQuality({ ...check, heartbeatRoute: null }, 9000)).toBe("stale");
-  expect(observationQuality({ ...check, heartbeatRoute: conveyor.route }, 9000)).toBe("good");
-  expect(conveyor.heartbeatMs).toBeNull();
+  expect(check.heartbeatMs).toBeNull();
+  expect(observationQuality(check, 9000)).toBe("unknown");
+  expect(observationQuality({ ...check, lastHeartbeatMs: null }, 9000)).toBe("unknown");
+  expect(observationQuality({ ...check, read: null }, 9000)).toBe("unknown");
+  expect(observationQuality({ ...check, ...pump }, 9000)).toBe("good");
+  const subscription = { route: conveyor.route, observedMs: 8000, good: false, intervalMs: null };
+  expect(observationQuality({ ...check, subscription }, 9000)).toBe("stale");
+  const recovered = { ...check, subscription, read: { observedMs: 9000, good: true } };
+  expect(observationQuality(recovered, 9000)).toBe("good");
+  expect(observationQuality(recovered, 9001)).toBe("unknown");
+  const probe = { ...subscription, good: true, intervalMs: 2000 };
+  expect(
+    observationQuality({ ...check, subscription: { ...probe, route: pump.route } }, 9000),
+  ).toBe("unknown");
+  const monitored = { ...check, subscription: probe };
+  expect(observationQuality(monitored, 13999)).toBe("good");
+  expect(observationQuality(monitored, 14000)).toBe("stale");
+  expect(observationQuality({ ...monitored, read: null }, 14000)).toBe("missing");
+  expect(() =>
+    observationQuality({ ...check, subscription: { ...probe, intervalMs: 0 } }, 9000),
+  ).toThrow(/interval/);
+  expect(() =>
+    observationQuality({ ...check, subscription: { ...probe, observedMs: 9001 } }, 9000),
+  ).toThrow(/time/);
 });
 
 test("observer startup does not refresh a cached reading", () => {

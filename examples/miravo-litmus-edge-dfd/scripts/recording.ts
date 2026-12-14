@@ -1,44 +1,61 @@
 import { z } from "zod";
 import { type Observation, type Recording, recordingSchema, type Signal } from "./evidence.ts";
 
-interface Health {
-  startedMs: number;
-  heartbeatMs: number;
-  lastHeartbeatMs: number | null;
-  read: { observedMs: number; good: boolean } | null;
+interface Check {
+  observedMs: number;
+  good: boolean;
 }
 
-type Observer = Health &
-  (
-    | { protocol: "mqtt"; route: string; heartbeatRoute: string | null }
-    | { protocol?: Exclude<Signal["protocol"], "mqtt"> }
-  );
+interface Observer {
+  startedMs: number;
+  protocol?: Signal["protocol"];
+  route?: string;
+  heartbeatMs: Signal["heartbeatMs"];
+  lastHeartbeatMs: number | null;
+  heartbeatRoute?: string | null;
+  read: Check | null;
+  subscription?: Check & { route: string; intervalMs: number | null };
+}
 
-/** Use one observer clock. For MQTT, supply the subscribed route and the topic of the health evidence. */
-export function observationQuality(health: Observer, nowMs: number): Observation["quality"] {
-  const { startedMs, heartbeatMs, lastHeartbeatMs, read } = health;
+/** Use one observer clock. A subscription check needs its own actual schedule, not the value cadence.
+ * Unknown means no current liveness proof; it is not a sample to write to a v1 recording. */
+export function observationQuality(
+  health: Observer,
+  nowMs: number,
+): Observation["quality"] | "unknown" {
+  const { startedMs, heartbeatMs, lastHeartbeatMs, read, subscription, route } = health;
   const times = [startedMs, nowMs];
   if (read) times.push(read.observedMs);
+  if (subscription) times.push(subscription.observedMs);
   if (lastHeartbeatMs !== null) times.push(lastHeartbeatMs);
+  const intervals = [heartbeatMs, subscription?.intervalMs ?? null];
   if (
-    !Number.isSafeInteger(heartbeatMs) ||
-    heartbeatMs <= 0 ||
+    intervals.some((ms) => ms !== null && (!Number.isSafeInteger(ms) || ms <= 0)) ||
     times.some((time) => !Number.isFinite(time) || time > nowMs)
   ) {
     throw new Error(
-      "Use a positive heartbeat interval and observation times through the current instant.",
+      "Use positive intervals or null and observation times through the current instant.",
     );
   }
-  const timeout = heartbeatMs * 3;
-  if (!read) return nowMs - startedMs >= timeout ? "missing" : "warming";
+  const mqtt = health.protocol === "mqtt";
+  const probe = mqtt && route && subscription?.route === route ? subscription : undefined;
+  const interval = heartbeatMs ?? probe?.intervalMs;
+  if (!read) {
+    if (probe && !probe.good) return "missing";
+    if (!interval) return "unknown";
+    return nowMs - startedMs >= interval * 3 ? "missing" : "warming";
+  }
   if (!read.good) return "bad";
-  const sameSubscription =
-    health.protocol !== "mqtt" || (health.route && health.route === health.heartbeatRoute);
-  const latest =
-    lastHeartbeatMs !== null && sameSubscription
-      ? Math.max(read.observedMs, lastHeartbeatMs)
-      : read.observedMs;
-  return nowMs - latest >= timeout ? "stale" : "good";
+  let latest = read.observedMs;
+  if (lastHeartbeatMs !== null && (!mqtt || (route && route === health.heartbeatRoute))) {
+    latest = Math.max(latest, lastHeartbeatMs);
+  }
+  if (probe && probe.observedMs >= latest) {
+    if (!probe.good) return "stale";
+    latest = probe.observedMs;
+  }
+  if (!interval) return latest === nowMs ? "good" : "unknown";
+  return nowMs - latest >= interval * 3 ? "stale" : "good";
 }
 
 function compare(a: string, b: string) {
