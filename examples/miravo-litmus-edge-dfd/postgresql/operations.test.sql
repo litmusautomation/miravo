@@ -211,4 +211,25 @@ BEGIN
         RAISE EXCEPTION 'Incident at an unfunded request boundary must belong only to its run';
     END IF;
 END $$;
+RESET ROLE;
+INSERT INTO downtime_events
+    (site, area, line, station, category, reason, event_id, status, started_ms, ended_ms)
+VALUES ('Detroit', 'Production', 'Line-1', 'press', 'down_unplanned', 'air', 'blind',
+        'open', 1704067280000, NULL),
+       ('Detroit', 'Production', 'Line-1', 'press', 'down_unplanned', 'unobserved:air', 'blind',
+        'closed', 1704067280000, 1704067290000);
+SET LOCAL ROLE acme_reader;
+DO $$
+DECLARE
+    a timestamptz := '2024-01-01 00:01:20+00';
+    b timestamptz := '2024-01-01 00:01:31+00';
+BEGIN
+    IF NOT EXISTS (SELECT FROM downtime WHERE event_id = 'blind' AND duration_s IS NULL
+                   AND ended_at = b - interval '1 second')
+       OR NOT EXISTS (SELECT FROM ops_downtime('two', a, b) WHERE event_id = 'blind'
+                      AND status = 'unknown' AND duration_s IS NULL AND clipped_end IS NULL)
+       OR EXISTS (SELECT FROM ops_line_loss('two', a, b)) THEN
+        RAISE EXCEPTION 'Elapsed time across an observation gap is not confirmed downtime';
+    END IF;
+END $$;
 ROLLBACK;
