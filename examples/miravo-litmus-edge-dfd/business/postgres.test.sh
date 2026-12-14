@@ -1,0 +1,109 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+project="detroit-business-test-$(openssl rand -hex 6)"
+pg="$project-pg"
+worker="$project-worker"
+cleanup() {
+  docker rm -fv "$worker" "$pg" >/dev/null 2>&1 || :
+  docker volume rm "$project-journal" "$project-out" >/dev/null 2>&1 || :
+  docker network rm "$project" >/dev/null 2>&1 || :
+  docker image rm "$project" >/dev/null 2>&1 || :
+}
+trap cleanup EXIT
+trap 'exit 1' INT TERM
+POSTGRES_PASSWORD=$(openssl rand -hex 18)
+PLANT_EVENTS_PASSWORD=$(openssl rand -hex 18)
+POSTGRES_READER_PASSWORD=$(openssl rand -hex 18)
+PGPASSWORD=$(openssl rand -hex 18)
+export POSTGRES_PASSWORD PLANT_EVENTS_PASSWORD POSTGRES_READER_PASSWORD PGPASSWORD
+docker build -qt "$project" .
+docker network create --internal "$project" >/dev/null
+docker run -d --network "$project" --name "$pg" -e POSTGRES_USER=detroit_owner -e POSTGRES_DB=acme \
+  -e POSTGRES_PASSWORD -e PLANT_EVENTS_PASSWORD -e POSTGRES_READER_PASSWORD -e PGPASSWORD postgres:16-alpine >/dev/null
+psql() { docker exec -i "$pg" psql -XqAt -v ON_ERROR_STOP=1 -U detroit_owner -d acme "$@"; }
+wait_for() {
+  for _ in $(seq 1 40); do
+    if "$@"; then return; fi
+    sleep 1
+  done
+  docker logs "$worker" >&2 || :
+  echo "Timed out waiting for $*" >&2
+  exit 1
+}
+wait_for docker exec "$pg" pg_isready -h localhost -U detroit_owner -d acme
+psql < ../postgresql/init.sql
+for _ in 1 2; do
+  { printf '\\getenv business_password PGPASSWORD\n'; cat ../postgresql/business.sql; } | psql
+done
+fixture() {
+  docker run -i --rm --network none -v "$project-journal:/journal" -v "$project-out:/out" "$project" bun -
+}
+fixture <<'JS'
+import {Database} from 'bun:sqlite';
+const db=new Database('/journal/plant.sqlite');
+db.exec(`CREATE TABLE order_requests(sequence INTEGER PRIMARY KEY,runId,flow,lotSeq,productCode,quantity,requestedAt,orderId,acceptedAt);
+INSERT INTO order_requests VALUES(1,'f32ba6d2-d60c-457e-b1e3-b52093e50591','detroit',1,'DET-A',2,'2025-01-01T00:00:00.000Z',NULL,NULL);
+CREATE TABLE completions(sequence INTEGER PRIMARY KEY,version,flow,runId,lotSeq,productCode,serialId,serialSeq,station,disposition,recordedAt,history);
+INSERT INTO completions VALUES(1,1,'detroit','legacy',1,'DET-A','legacy:1',1,'cnc-op10','scrap','2024-12-01T00:00:00.000Z','[]');`);
+JS
+docker run -d --network "$project" --name "$worker" -e PGHOST="$pg" -e PGDATABASE=acme -e PGUSER=detroit_business -e PGPASSWORD \
+  -e JOURNAL_PATH=/journal/plant.sqlite -e RELEASE_PATH=/out/order.json -v "$project-journal:/journal:ro" -v "$project-out:/out" "$project" >/dev/null
+released() { docker exec "$worker" test -s /out/order.json; }
+wait_for released
+docker stop -t 1 "$worker" >/dev/null
+fixture <<'JS'
+import {unlinkSync} from 'node:fs';
+unlinkSync('/out/order.json');
+JS
+docker start "$worker" >/dev/null
+wait_for released
+fixture <<'JS'
+import {Database} from 'bun:sqlite';
+const db=new Database('/journal/plant.sqlite');
+const {runId,orderId,material,revision}=await Bun.file('/out/order.json').json();
+if(material!=='4140'||revision!=='A1'||orderId!==`DET-${runId}-1`) throw Error('Wrong release');
+db.transaction(()=>{
+ db.run(`UPDATE order_requests SET orderId=?, acceptedAt='2025-01-01T00:00:01.000Z'`,[orderId]);
+ const history=[];
+ for(const station of ['cnc-op10','cnc-op20','robot-transfer','press-op40','conveyor-inspect','robot-pack']){
+  history.push({station,disposition:'good'});
+  db.run(`INSERT INTO completions VALUES(NULL,1,'detroit',?,1,'DET-A',?,1,?,'good','2025-01-01T00:01:00.000Z',?)`,[runId,runId+':1',station,JSON.stringify(history)]);
+ }
+ db.run(`INSERT INTO completions VALUES(NULL,1,'detroit',?,1,'DET-A',?,2,'cnc-op10','scrap','2025-01-01T00:01:00.000Z',?)`,[runId,runId+':2',JSON.stringify([{station:'cnc-op10',disposition:'scrap'}])]);
+})();
+JS
+psql <<'SQL'
+SET ROLE acme;
+INSERT INTO correlation_events(event_id,status,site,root_asset,root_signal,root_value,affected_assets,summary,started_ms)
+SELECT 'case-1',s,'Detroit','compressor-001','pressure',5,'press-op40','Low pressure',1735689601000
+FROM unnest(ARRAY['closed','open','open']) s;
+SQL
+balanced() {
+  [ "$(psql -c "SET ROLE acme_reader; SELECT status,consumed,shipped,scrapped,(SELECT count(*) FROM ops_service),(SELECT count(*) FROM ops_parts),available,reserved,on_hand FROM ops_orders JOIN ops_inventory USING(material)")" = 'complete|2|1|1|1|7|99998|0|99998' ]
+}
+wait_for balanced
+docker stop -t 1 "$worker" >/dev/null
+psql -c 'UPDATE business_cursor SET completion_seq=0'
+docker start "$worker" >/dev/null
+replayed() { [ "$(psql -c 'SELECT completion_seq FROM business_cursor')" = 8 ]; }
+wait_for replayed
+balanced
+docker exec "$worker" bun main.ts --health
+[ "$(psql -c "SELECT has_table_privilege('acme_reader','business_receipts','SELECT') OR has_table_privilege('acme','business_orders','INSERT') OR has_table_privilege('detroit_business','correlation_events','INSERT') OR has_schema_privilege('detroit_business','public','CREATE')")" = f ]
+fixture <<'JS'
+import {Database} from 'bun:sqlite';
+const db=new Database('/journal/plant.sqlite');
+db.transaction(()=>{
+ const {runId}=db.query('SELECT runId FROM order_requests').get();
+ db.run(`INSERT INTO order_requests VALUES(2,?,'detroit',2,'DET-B',2,'2025-01-02T00:00:00.000Z',?,'2025-01-02T00:00:01.000Z')`,[runId,`DET-${runId}-2`]);
+ db.run(`INSERT INTO completions VALUES(NULL,1,'detroit',?,2,'DET-B',?,3,'robot-pack','good','2025-01-02T00:01:00.000Z',?)`,[runId,runId+':3',JSON.stringify([{station:'robot-pack',disposition:'good'}])]);
+ db.exec(`INSERT INTO order_requests VALUES(3,'ffa77748-7df7-4414-b99e-361af585ed95','detroit',1,'DET-A',2,'2025-01-03T00:00:00.000Z',NULL,NULL),
+ (4,'24c369bb-93f5-4515-b329-ca1261a76bea','detroit',1,'DET-A',2,'2025-01-04T00:00:00.000Z',NULL,NULL)`);
+})();
+JS
+unresolved() {
+  [ "$(psql -c "SELECT string_agg(status || ':' || shipped, ',' ORDER BY planned_at) FROM ops_orders")" = 'complete:1,gap:0,interrupted:0,reserved:0' ]
+}
+wait_for unresolved
+echo 'Business restart, replay, stock, gaps, service and permissions passed.'
