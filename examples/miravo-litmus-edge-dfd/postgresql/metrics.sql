@@ -37,7 +37,15 @@ LANGUAGE sql STABLE STRICT SECURITY DEFINER SET search_path = pg_catalog AS $$
 $$;
 
 -- Parsing depends only on the input and statement settings. VOLATILE forces a sort of the entire KPI view before LIMIT.
-ALTER FUNCTION public.history_number(text) STABLE;
+-- Leave non-STRICT for inlining. Only bounded unsigned decimals can skip input validation.
+CREATE OR REPLACE FUNCTION public.history_number(raw text) RETURNS double precision
+LANGUAGE sql STABLE PARALLEL SAFE AS $$
+    SELECT CASE WHEN octet_length(raw) BETWEEN 1 AND 32 AND ascii(raw) BETWEEN 48 AND 57
+                     AND translate(raw, '0123456789', '') COLLATE "C" IN ('', '.')
+                THEN raw::double precision
+                WHEN raw ~ '^[+-]?[0-9]' AND pg_input_is_valid(raw, 'double precision')
+                THEN raw::double precision END
+$$;
 
 CREATE OR REPLACE FUNCTION public.ops_routes(p_run text, p_from timestamptz, p_to timestamptz, p_shift text)
 RETURNS TABLE (asset text, display_tag text, protocol text, route text, quality text, driver_status text,
@@ -103,16 +111,6 @@ $$;
 
 CREATE INDEX IF NOT EXISTS business_receipts_time ON public.business_receipts(occurred_at);
 
--- Inline bounded unsigned decimals without the general parser's regex and second conversion.
--- Signs, exponents, placeholders and values that could overflow still use the view's parser.
-CREATE OR REPLACE FUNCTION public.ops_number(raw text) RETURNS double precision
-LANGUAGE sql STABLE PARALLEL SAFE AS $$
-    SELECT CASE WHEN octet_length(raw) BETWEEN 1 AND 32 AND ascii(raw) BETWEEN 48 AND 57
-                     AND translate(raw, '0123456789', '') COLLATE "C" IN ('', '.')
-                THEN raw::double precision ELSE public.history_number(raw) END
-$$;
-REVOKE ALL ON FUNCTION public.ops_number(text) FROM PUBLIC, acme, acme_reader, detroit_business;
-
 CREATE OR REPLACE FUNCTION public.ops_period(p_run text, p_from timestamptz, p_to timestamptz, p_shift text)
 RETURNS TABLE (planned_s numeric, target_parts numeric, started numeric, good numeric, scrap numeric,
                downtime_s numeric, availability numeric, performance numeric, quality numeric, oee numeric,
@@ -164,7 +162,7 @@ LANGUAGE sql STABLE STRICT SECURITY DEFINER SET search_path = pg_catalog AS $$
                 SELECT t, count(val) > 0 AS present,
                        count(val) = count(*) AND min(val) BETWEEN 0 AND 1.000001 AND min(val) = max(val) AS valid
                 FROM (
-                    SELECT time AS t, public.ops_number(line_availability) AS val
+                    SELECT time AS t, public.history_number(line_availability) AS val
                     FROM public.history_line1_oee WHERE time >= w.a AND time < w.b
                     OFFSET 0
                 ) parsed GROUP BY t
@@ -194,12 +192,12 @@ LANGUAGE sql STABLE STRICT SECURITY DEFINER SET search_path = pg_catalog AS $$
             -- prevents the planner from copying the conversions into each aggregate.
             WITH readings AS (
                 SELECT time AS t, ARRAY[
-                    public.ops_number(kwh_plant), public.ops_number(kw_plant),
-                    public.ops_number(kw_cnc_op10), public.ops_number(kw_cnc_op20),
-                    public.ops_number(kw_robot_transfer), public.ops_number(kw_press_op40),
-                    public.ops_number(kw_conveyor_inspect), public.ops_number(kw_robot_pack),
-                    public.ops_number(kw_compressor_001), public.ops_number(kw_chiller_001),
-                    public.ops_number(kw_vfd_001)
+                    public.history_number(kwh_plant), public.history_number(kw_plant),
+                    public.history_number(kw_cnc_op10), public.history_number(kw_cnc_op20),
+                    public.history_number(kw_robot_transfer), public.history_number(kw_press_op40),
+                    public.history_number(kw_conveyor_inspect), public.history_number(kw_robot_pack),
+                    public.history_number(kw_compressor_001), public.history_number(kw_chiller_001),
+                    public.history_number(kw_vfd_001)
                 ] AS frame_values
                 FROM public.history_energy WHERE time >= w.a AND time < w.b
                 OFFSET 0

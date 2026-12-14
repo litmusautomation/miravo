@@ -70,6 +70,18 @@ DECLARE
     edge timestamptz := '2024-11-03 11:00Z';
     m record;
 BEGIN
+    SELECT raw, expected, public.history_number(raw) AS actual INTO m
+    FROM (VALUES (NULL, NULL::double precision), ('', NULL), ('{{value}}', NULL),
+                 ('0', 0), ('0012.50', 12.5), ('2.', 2), ('+3', 3), ('-0.25', -0.25),
+                 ('1e3', 1000), ('-2E-1', -0.2), ('.5', NULL), ('-.5', NULL),
+                 ('NaN', NULL), ('Infinity', NULL), ('-Infinity', NULL),
+                 ('1e309', NULL), (repeat('9', 309), NULL), (repeat('0', 32) || '7', 7),
+                 ('1.2.3', NULL), ('1e+', NULL), ('1x', NULL), (' 1', NULL)) samples(raw, expected)
+    WHERE public.history_number(raw) IS DISTINCT FROM expected LIMIT 1;
+    IF FOUND THEN
+        RAISE EXCEPTION 'History number differs from original parsing rules: %', m;
+    END IF;
+
     IF (SELECT planned_s FROM ops_shifts('first', '2024-03-10 03:00Z', '2024-03-10 10:00Z', 'Night'))
         IS DISTINCT FROM 24300 OR
        (SELECT planned_s FROM ops_shifts('first', '2024-11-03 02:00Z', edge + interval '1 day', 'Night'))
