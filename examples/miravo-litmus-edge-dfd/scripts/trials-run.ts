@@ -107,9 +107,16 @@ export async function run(seed: number, mode: Mode, seconds: number) {
   bus.on("flow:serial", (e) => {
     completions.push(e);
     if (e.station === "robot-pack" && e.disposition === "good") {
+      const transfer = e.history.find((h) => h.station === "robot-transfer")?.handedOff;
       const press = e.history.find((h) => h.station === "press-op40")?.handedOff;
       const packed = e.history.at(-1)?.handedOff;
-      if (press && packed) recovery.shipped(e.serialSeq, press, packed);
+      if (
+        transfer &&
+        transfer > Math.max(recovery.clearedAt ?? Infinity, recovery.restoredAt ?? Infinity) &&
+        press &&
+        packed
+      )
+        recovery.shipped(e.serialSeq, press, packed);
     }
   });
   function fault(id: string, name: string) {
@@ -206,8 +213,11 @@ export async function run(seed: number, mode: Mode, seconds: number) {
       readings[key] = m?.quality === "good" ? m.value : null;
     }
     const pressFault = graph.getNode("press-op40")?.activeFaults.has("air_pressure_loss") ?? false;
+    const misgrip =
+      graph.getNode("robot-transfer")?.activeFaults.has("gripper_misgrip") ||
+      graph.getNode("robot-pack")?.activeFaults.has("gripper_misgrip");
     if (typeof readings.pressure === "number")
-      recovery.sample(pressFault, second, readings.pressure);
+      recovery.sample(pressFault || Boolean(misgrip), second, readings.pressure);
     samples.push({
       second,
       readings,

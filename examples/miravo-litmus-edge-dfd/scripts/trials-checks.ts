@@ -1,9 +1,15 @@
 import type { Recording } from "./evidence.ts";
 import type { Case, Channel, Run } from "./trials-run.ts";
 
+export class MissingMeasurement extends Error {}
+
+function gap(r: Run, t: number, key: Channel) {
+  const quality = r.samples[t - 1]?.bad.includes(key) ? "bad" : "missing";
+  return `${r.mode}: ${quality} ${key} at second ${t}`;
+}
 function value(r: Run, t: number, key: Channel) {
   const n = r.samples[t - 1]?.readings[key];
-  if (typeof n !== "number") throw new Error(`Restore numeric ${key} at second ${t}.`);
+  if (typeof n !== "number" || !Number.isFinite(n)) throw new MissingMeasurement(gap(r, t, key));
   return n;
 }
 function first(r: Run, after: number, match: (s: Run["samples"][number]) => boolean) {
@@ -16,10 +22,22 @@ function resumed(r: Run, t: number) {
   return first(r, t, (s) => Number(s.readings.packed) > packed(r, t));
 }
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
-function cutting(r: Run, a: number, b: number) {
-  const rows = r.samples
-    .slice(a, b)
-    .filter(({ readings: s }) => Number(s.load) >= 60 && Number(s.load) < 70);
+function cutting(r: Run, a: number, b: number, unavailable: string[]) {
+  const rows: Run["samples"] = [];
+  const start = unavailable.length;
+  for (const sample of r.samples.slice(a, b)) {
+    const { load } = sample.readings;
+    if (typeof load === "number" && (load < 60 || load >= 70)) continue;
+    const missing = (["load", "vibration", "temperature"] as const).filter(
+      (key) => !Number.isFinite(sample.readings[key]),
+    );
+    for (const key of missing) unavailable.push(gap(r, sample.second, key));
+    if (!missing.length) rows.push(sample);
+  }
+  if (!rows.length)
+    throw new MissingMeasurement(
+      unavailable[start] ?? `${r.mode}: no 60–70% load samples at seconds ${a + 1}–${b}`,
+    );
   function avg(key: Channel) {
     return mean(rows.map((s) => value(r, s.second, key)));
   }
@@ -65,7 +83,7 @@ function quality(r: Run, a: number, b: number) {
     const gauge = e.history.at(-1)?.inspection;
     const measured = gauge?.readings.at(-1)?.measured;
     if (!gauge || measured === undefined)
-      throw new Error(`Restore gauge readings for ${e.serialId}.`);
+      throw new MissingMeasurement(`${r.mode}: missing gauge readings for ${e.serialId}`);
     return measured - (gauge.upper + gauge.lower) / 2;
   });
   return {
@@ -89,8 +107,10 @@ function audit(r: Run) {
     .filter((e) => {
       const gauge = e.history.find((h) => h.inspection)?.inspection;
       const actual = dimensions.get(e.serialId);
-      if (!gauge || actual === undefined || gauge.readings.at(-1)?.decision !== "accept")
-        throw new Error(`Restore trace for ${e.serialId}.`);
+      const decision = gauge?.readings.at(-1)?.decision;
+      if (!gauge || actual === undefined || !decision)
+        throw new MissingMeasurement(`${r.mode}: missing inspection trace for ${e.serialId}`);
+      if (decision !== "accept") throw new Error(`Reconcile packed rejection ${e.serialId}.`);
       return actual < gauge.lower || actual > gauge.upper;
     })
     .map((e) => e.serialId);
@@ -168,6 +188,7 @@ export function check(id: Case, r: Run, c: Run, recording: Recording, stagger?: 
         lowAt > 250 &&
         stoppedAt &&
         stoppedAt > lowAt &&
+        value(r, stoppedAt, "pressure") < 6.5 &&
         restoredAt &&
         restoredAt > stoppedAt &&
         clearedAt &&
@@ -184,7 +205,7 @@ export function check(id: Case, r: Run, c: Run, recording: Recording, stagger?: 
         limit:
           id === "ambiguous"
             ? "Pressure only: cause, downstream state and impact unknown."
-            : "No Edge incident or service request.",
+            : "Stop criterion: press air loss or robot misgrip under low pressure. No Edge incident or service request.",
       };
     }
     case "02": {
@@ -206,12 +227,13 @@ export function check(id: Case, r: Run, c: Run, recording: Recording, stagger?: 
       };
     }
     case "03": {
-      const peak = cutting(r, 290, 325),
-        base = cutting(c, 290, 325),
-        late = cutting(r, 340, 380),
-        reference = cutting(c, 340, 380),
-        after = cutting(r, 1600, 2200),
-        healthy = cutting(c, 1600, 2200);
+      const unavailable: string[] = [];
+      const peak = cutting(r, 290, 325, unavailable),
+        base = cutting(c, 290, 325, unavailable),
+        late = cutting(r, 340, 380, unavailable),
+        reference = cutting(c, 340, 380, unavailable),
+        after = cutting(r, 1600, 2200, unavailable),
+        healthy = cutting(c, 1600, 2200, unavailable);
       const warningAt = first(
         r,
         250,
@@ -222,7 +244,8 @@ export function check(id: Case, r: Run, c: Run, recording: Recording, stagger?: 
       );
       return {
         verified: Boolean(
-          warningAt &&
+          !unavailable.length &&
+            warningAt &&
             warningAt < 380 &&
             peak.vibration > 2 * base.vibration &&
             late.temperature - reference.temperature > peak.temperature - base.temperature &&
@@ -231,6 +254,7 @@ export function check(id: Case, r: Run, c: Run, recording: Recording, stagger?: 
             Math.abs(after.vibration - healthy.vibration) < 2 &&
             Math.abs(after.load - healthy.load) < 2,
         ),
+        unavailable,
         warningAt,
         peak,
         base,
@@ -238,7 +262,8 @@ export function check(id: Case, r: Run, c: Run, recording: Recording, stagger?: 
         reference,
         after,
         healthy,
-        limit: "Local 9 mm/s threshold. Timed fault expiry, not approved service.",
+        limit:
+          "Local 9 mm/s threshold. Complete rows only; gaps block verification. Timed fault expiry, not approved service.",
       };
     }
     case "04": {
