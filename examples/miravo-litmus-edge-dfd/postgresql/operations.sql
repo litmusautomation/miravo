@@ -10,7 +10,8 @@ WITH transitions AS (
            duration_s IS NULL AND reason LIKE 'unobserved:%' AS unobserved
     FROM public.downtime_events
     UNION ALL
-    SELECT 'incident', id, site, event_id, status, started_ms, ended_ms, false
+    SELECT 'incident', id, site, event_id, status, started_ms, ended_ms,
+           duration_s IS NULL AND summary LIKE 'unobserved:%'
     FROM public.correlation_events
 ), occurrences AS (
     SELECT stream, site, event_id, started_ms,
@@ -21,15 +22,16 @@ WITH transitions AS (
            max(ended_ms) FILTER (WHERE status = 'closed'
                AND ended_ms BETWEEN started_ms AND 253402300799999) AS latest_end_ms,
            count(DISTINCT ended_ms) FILTER (WHERE status = 'closed') > 1
-             OR bool_or(status = 'closed' AND (unobserved OR ended_ms IS NULL OR ended_ms < started_ms
-                                              OR ended_ms > 253402300799999)) AS invalid_close
+             OR bool_or(status = 'closed' AND (ended_ms IS NULL OR ended_ms < started_ms
+                                              OR ended_ms > 253402300799999)) AS invalid_end,
+           bool_or(status = 'closed' AND unobserved) AS interrupted
     FROM transitions
     WHERE started_ms BETWEEN 0 AND 253402300799999
     GROUP BY stream, site, event_id, started_ms
 )
-SELECT stream, site, event_id, open_id, close_id, invalid_close,
+SELECT stream, site, event_id, open_id, close_id, invalid_end OR interrupted AS invalid_close,
        to_timestamp(started_ms / 1000.0) AS started_at,
-       CASE WHEN NOT invalid_close THEN to_timestamp(latest_end_ms / 1000.0) END AS ended_at,
+       CASE WHEN NOT invalid_end THEN to_timestamp(latest_end_ms / 1000.0) END AS ended_at,
        to_timestamp(latest_end_ms / 1000.0) AS overlap_end,
        to_timestamp(first_end_ms / 1000.0) AS first_close_at
 FROM occurrences;
@@ -37,7 +39,7 @@ FROM occurrences;
 CREATE OR REPLACE VIEW public.downtime AS
 SELECT d.event_id, d.status, d.site, d.area, d.line, d.station, d.category, d.reason,
        e.started_at, e.overlap_end AS ended_at,
-       extract(epoch FROM e.ended_at - e.started_at)::double precision AS duration_s
+       CASE WHEN NOT e.invalid_close THEN extract(epoch FROM e.ended_at - e.started_at)::double precision END AS duration_s
 FROM public.ops_occurrences e
 JOIN public.downtime_events d ON d.id = coalesce(e.close_id, e.open_id)
 WHERE e.stream = 'stop' AND (NOT e.invalid_close OR e.overlap_end IS NOT NULL);
@@ -45,8 +47,8 @@ WHERE e.stream = 'stop' AND (NOT e.invalid_close OR e.overlap_end IS NOT NULL);
 CREATE OR REPLACE VIEW public.correlations AS
 SELECT c.event_id, c.status, c.site, c.root_asset, c.root_signal, c.root_value,
        c.affected_assets, c.summary, e.started_at, e.overlap_end AS ended_at,
-       extract(epoch FROM e.ended_at - e.started_at)::double precision AS duration_s,
-       CASE WHEN e.ended_at IS NOT NULL THEN c.lost_parts END AS lost_parts
+       CASE WHEN NOT e.invalid_close THEN extract(epoch FROM e.ended_at - e.started_at)::double precision END AS duration_s,
+       CASE WHEN NOT e.invalid_close AND e.ended_at IS NOT NULL THEN c.lost_parts END AS lost_parts
 FROM public.ops_occurrences e
 JOIN public.correlation_events c ON c.id = coalesce(e.close_id, e.open_id)
 WHERE e.stream = 'incident' AND (NOT e.invalid_close OR e.overlap_end IS NOT NULL);
@@ -75,22 +77,27 @@ RETURNS TABLE (
     WITH scoped AS (
         SELECT e.*, greatest(p_from, e.started_at) AS lo, least(p_to, r.ended_at) AS hi,
                r.ended_at AS run_end,
+               e.ended_at < least(p_to, r.ended_at) AS recovered,
+               -- Stop spans intersect shift boundaries; incident evidence is as of the cutoff.
                NOT e.invalid_close AND e.ended_at IS NOT NULL
+                 AND (e.stream = 'stop' OR e.ended_at < p_to)
                  AND (r.ended_at IS NULL OR e.ended_at < r.ended_at) AS confirmed
         FROM public.ops_runs r JOIN public.ops_occurrences e
           ON e.started_at >= r.started_at AND (r.ended_at IS NULL OR e.started_at < r.ended_at)
         WHERE r.run_id = p_run AND e.started_at < p_to AND e.site = 'Detroit'
     )
     SELECT s.stream, s.site, s.event_id, s.open_id,
-           CASE WHEN confirmed AND (s.ended_at < hi OR (s.stream = 'stop' AND s.open_id IS NULL))
+           CASE WHEN recovered OR (confirmed AND s.stream = 'stop' AND s.open_id IS NULL)
                 THEN s.close_id END,
-           CASE WHEN confirmed AND s.ended_at < hi THEN 'closed'
-                WHEN s.open_id IS NULL OR run_end < p_to THEN 'unknown'
+           CASE WHEN recovered AND confirmed THEN 'closed'
+                WHEN s.open_id IS NULL OR run_end <= p_to THEN 'unknown'
                 WHEN s.close_id IS NULL OR s.first_close_at >= hi THEN 'open'
                 ELSE 'unknown' END,
-           s.started_at, CASE WHEN confirmed AND s.ended_at < hi THEN s.ended_at END,
+           s.started_at, CASE WHEN recovered THEN s.ended_at END,
            lo, CASE WHEN confirmed THEN least(s.ended_at, hi) END,
-           CASE WHEN s.invalid_close THEN 'invalid or conflicting close'
+           CASE WHEN recovered AND s.invalid_close THEN 'interrupted observation'
+                WHEN s.invalid_close AND (s.first_close_at IS NULL OR s.first_close_at < hi)
+                  THEN 'invalid or conflicting close'
                 WHEN NOT confirmed AND run_end <= p_to THEN 'interrupted run'
                 WHEN NOT confirmed THEN 'unconfirmed duration'
                 WHEN s.open_id IS NULL THEN 'missing open' END

@@ -84,10 +84,13 @@ BEGIN
     IF (SELECT count(*) FROM ops_downtime('one', b, t + interval '40 seconds')) <> 2 THEN
         RAISE EXCEPTION 'Stop ending at start or starting at end leaked into range';
     END IF;
-    IF NOT EXISTS (SELECT FROM ops_incidents('one', a, b) WHERE status = 'open'
-                   AND ended_at IS NULL AND root_value = 5.9 AND affected_assets = 'press'
-                   AND summary = 'suspected' AND estimated_lost_parts IS NULL AND duration_s = 25) THEN
-        RAISE EXCEPTION 'Close at exclusive end leaked final evidence';
+    IF (SELECT count(*) FROM (VALUES (b), (b - interval '1 second')) cutoff(at_time)
+        CROSS JOIN LATERAL ops_incidents('one', a, cutoff.at_time) i
+        WHERE i.status = 'open' AND i.ended_at IS NULL AND i.root_value = 5.9
+          AND i.affected_assets = 'press' AND i.summary = 'suspected'
+          AND i.estimated_lost_parts IS NULL AND i.duration_s IS NULL
+          AND i.uncertainty = 'correlation only; unconfirmed duration') <> 2 THEN
+        RAISE EXCEPTION 'Close at or beyond the exclusive end leaked final evidence or duration';
     END IF;
     IF NOT EXISTS (SELECT FROM ops_incidents('one', t, restart) WHERE status = 'closed'
                    AND root_value = 4.2 AND estimated_lost_parts = 1 AND duration_s = 30
@@ -186,6 +189,29 @@ BEGIN
 END $$;
 RESET ROLE;
 
+INSERT INTO correlation_events
+    (site, root_asset, root_signal, event_id, status, started_ms, root_value, affected_assets, summary)
+SELECT site, 'compressor', 'header_pressure', event_id, 'open', started_ms, 4.1, station, 'suspected'
+FROM downtime_events WHERE event_id IN ('missing', 'at-anchor', 'restart');
+SET LOCAL ROLE acme_reader;
+DO $$
+DECLARE
+    a timestamptz := '2024-01-01 00:00:51+00';
+    restart timestamptz := '2024-01-01 00:01:00+00';
+    cutoff timestamptz;
+BEGIN
+    FOREACH cutoff IN ARRAY ARRAY[restart, restart + interval '1 second'] LOOP
+        IF (SELECT count(*) FROM ops_incidents('one', a, cutoff)
+            WHERE status = 'unknown' AND ended_at IS NULL AND duration_s IS NULL
+              AND summary = 'suspected' AND uncertainty = 'correlation only; interrupted run') <> 3
+           OR NOT EXISTS (SELECT FROM ops_downtime('one', a, cutoff) WHERE event_id = 'missing'
+                          AND status = 'unknown' AND uncertainty = 'interrupted run') THEN
+            RAISE EXCEPTION 'Missing, boundary or cross-run close left an open event at %', cutoff;
+        END IF;
+    END LOOP;
+END $$;
+RESET ROLE;
+
 INSERT INTO business_requests (request_seq, run_id, order_id, product, quantity, planned_at)
 VALUES (1, 'one', 'one-1', 'DET-A', 5, '2024-01-01 00:00:00+00'),
        (4, 'unfunded', 'unfunded-1', 'DET-A', 5, '2024-01-01 00:01:40+00');
@@ -218,6 +244,13 @@ VALUES ('Detroit', 'Production', 'Line-1', 'press', 'down_unplanned', 'air', 'bl
         'open', 1704067280000, NULL),
        ('Detroit', 'Production', 'Line-1', 'press', 'down_unplanned', 'unobserved:air', 'blind',
         'closed', 1704067280000, 1704067290000);
+INSERT INTO correlation_events
+    (site, root_asset, root_signal, event_id, status, started_ms, ended_ms,
+     root_value, affected_assets, summary, lost_parts)
+VALUES ('Detroit', 'compressor', 'header_pressure', 'blind', 'open', 1704067280000,
+        NULL, 4.1, 'press', 'suspected', NULL),
+       ('Detroit', 'compressor', 'header_pressure', 'blind', 'closed', 1704067280000,
+        1704067290000, 6.2, 'press', 'unobserved:recovered', 3);
 SET LOCAL ROLE acme_reader;
 DO $$
 DECLARE
@@ -230,6 +263,18 @@ BEGIN
                       AND status = 'unknown' AND duration_s IS NULL AND clipped_end IS NULL)
        OR EXISTS (SELECT FROM ops_line_loss('two', a, b)) THEN
         RAISE EXCEPTION 'Elapsed time across an observation gap is not confirmed downtime';
+    END IF;
+    IF NOT EXISTS (SELECT FROM correlations WHERE event_id = 'blind' AND duration_s IS NULL
+                   AND ended_at = b - interval '1 second' AND lost_parts IS NULL)
+       OR NOT EXISTS (SELECT FROM ops_incidents('two', a, b) WHERE event_id = 'blind'
+                      AND status = 'unknown' AND ended_at = b - interval '1 second'
+                      AND summary = 'unobserved:recovered' AND duration_s IS NULL
+                      AND estimated_lost_parts IS NULL)
+       OR NOT EXISTS (SELECT FROM ops_incidents('two', a, b - interval '1 second')
+                      WHERE event_id = 'blind' AND status = 'open' AND ended_at IS NULL
+                      AND summary = 'suspected' AND duration_s IS NULL
+                      AND uncertainty = 'correlation only; unconfirmed duration') THEN
+        RAISE EXCEPTION 'Interrupted incident must retain observed recovery but not infer loss';
     END IF;
 END $$;
 ROLLBACK;
