@@ -1,0 +1,111 @@
+import { expect, test } from "bun:test";
+import { SQL } from "bun";
+import { exportBundle } from "./evidence-bundle";
+
+const run = "43ebfa50-24c0-4200-a948-90085482dfca";
+const start = "2026-01-01T00:00:00.000Z";
+const end = "2026-01-01T00:00:10.000Z";
+const middle = "2026-01-01T00:00:05.000Z";
+
+async function fixture() {
+  const db = new SQL("sqlite://:memory:");
+  await db`CREATE TABLE ops_runs(run_id text, started_at text, ended_at text)`;
+  await db`INSERT INTO ops_runs VALUES (${run}, ${start}, ${end})`;
+  await db`CREATE TABLE sensor_history(time text, asset text, tag text, value real)`;
+  await db`CREATE TABLE ops_orders(run_id text, order_id text, product text, revision text, accepted_at text, status text)`;
+  await db`CREATE TABLE ops_parts(run_id text, order_id text, serial_id text, station text, disposition text, occurred_at text, history text)`;
+  await db`CREATE TABLE ops_quality_audits(run_id text, serial_id text, measured_at text, recorded_at text, measured_mm real, lower_mm real, upper_mm real)`;
+  await db`CREATE TABLE kpi_energy(time text, kw_plant real, kw_production real, kw_utilities real, kw_vfd_001 real)`;
+  return db;
+}
+
+test("exports only known observations and gauge facts, with missing drive coverage and no later audit", async () => {
+  await using db = await fixture();
+  await db`INSERT INTO sensor_history VALUES
+    (${end}, 'compressor-001', 'header_pressure', 7), (${start}, 'compressor-001', 'fault', 5),
+    (${middle}, 'compressor-001', 'header_pressure', NULL), (${start}, 'compressor-001', 'header_pressure', 0)`;
+  const serial = `${run}:1`;
+  const order = `DET-${run}-1`;
+  await db`INSERT INTO ops_orders VALUES (${run}, ${order}, 'DET-A', 'A1', ${start}, 'private')`;
+  const history = JSON.stringify([
+    {
+      inspection: {
+        unit: "mm",
+        lower: 39.98,
+        upper: 40.02,
+        readings: [{ measured: 40.001, time: 250, note: "private" }],
+        hidden: "private",
+      },
+    },
+  ]);
+  await db`INSERT INTO ops_parts VALUES
+    (${run}, ${order}, ${serial}, 'conveyor-inspect', 'good', ${start}, ${history}),
+    ('other', ${order}, ${serial}, 'robot-pack', 'good', ${middle}, '[]'),
+    (${run}, ${order}, ${serial}, 'robot-pack', 'good', ${end}, '[]')`;
+  await db`INSERT INTO ops_quality_audits VALUES
+    (${run}, ${serial}, ${start}, ${middle}, 40.01, 39.98, 40.02),
+    (${run}, ${serial}, ${middle}, ${end}, 41, 39.98, 40.02)`;
+  await db`INSERT INTO kpi_energy VALUES (${start}, 42, 30, 12, NULL)`;
+  const bundle = await exportBundle(db, [run, start, end]);
+  const { sensor_history, ops_parts, ops_quality_audits } = bundle.observations;
+  expect(sensor_history.find((s) => s.tag === "header_pressure")).toMatchObject({
+    unit: "bar",
+    rows: [
+      { time: start, value: 0 },
+      { time: middle, value: null },
+    ],
+    gaps: [
+      { after: start, before: middle },
+      { after: middle, before: end },
+    ],
+  });
+  expect(ops_parts.rows).toHaveLength(1);
+  expect(ops_parts.rows[0]).toMatchObject({ product: "DET-A", revision: "A1" });
+  expect(ops_parts.rows[0]?.inspection?.readings).toEqual([{ measured: 40.001 }]);
+  expect(ops_quality_audits.rows.map((r) => r.measured_mm)).toEqual([40.01]);
+  expect(bundle.power.rows[0]).toMatchObject({ kw_plant: 42, coverage: "partial" });
+  expect(bundle).not.toHaveProperty("edge");
+  expect(JSON.stringify(bundle)).not.toContain("private");
+});
+
+test("Edge adds only in-window rolling results and confirmed Detroit correlations", async () => {
+  await using db = await fixture();
+  await db`CREATE TABLE kpi_line1_oee(time text, line_oee real, line_availability real, line_performance real, line_quality real)`;
+  await db`INSERT INTO kpi_line1_oee VALUES (${start}, .72, .9, .8, 1), (${end}, 1, 1, 1, 1)`;
+  await db`CREATE TABLE correlations(site text, started_at text, ended_at text, status text, root_asset text, root_signal text, root_value real, summary text, duration_s real DEFAULT 5)`;
+  await db`INSERT INTO correlations(site, started_at, ended_at, status, root_asset, root_signal, root_value, summary) VALUES
+    ('Detroit', ${start}, ${middle}, 'closed', 'compressor-001', 'header_pressure', 5.8, 'private'),
+    ('Detroit', ${start}, ${end}, 'closed', 'compressor-001', 'header_pressure', 5.2, 'private'),
+    ('Detroit', ${start}, ${middle}, 'closed', 'compressor-001', 'private', 4, 'private'),
+    ('other', ${start}, ${middle}, 'closed', 'compressor-001', 'header_pressure', 4, 'private')`;
+  const result = await exportBundle(db, [run, start, end, "--edge"]);
+  expect(result.edge?.kpi_line1_oee.rows.map((r) => r.line_oee)).toEqual([0.72]);
+  expect(result.edge?.correlations.rows.map((r) => r.root_value)).toEqual([5.8]);
+  expect(JSON.stringify(result)).not.toContain("private");
+});
+
+test("caps individual channels deterministically without reporting truncation as an outage", async () => {
+  await using db = await fixture();
+  await db`WITH RECURSIVE n(i) AS (SELECT 2001 UNION ALL SELECT i-1 FROM n WHERE i > 1)
+    INSERT INTO sensor_history SELECT ${start}, 'chiller-001', 'supply_temp', i FROM n`;
+  const result = await exportBundle(db, [run, start, end]);
+  const temps = result.observations.sensor_history.find((s) => s.tag === "supply_temp");
+  expect(temps?.truncated).toBe(true);
+  expect(temps?.rows.at(-1)?.value).toBe(2000);
+  expect(temps?.gaps).toEqual([]);
+  expect(result.power.gaps).toEqual([{ after: start, before: end }]);
+});
+
+test("refuses ambiguous, out-of-run and unbounded windows", async () => {
+  await using db = new SQL("sqlite://:memory:");
+  await db`CREATE TABLE ops_runs(run_id text, started_at text, ended_at text)`;
+  await db`INSERT INTO ops_runs VALUES (${run}, ${start}, ${end}), (NULL, ${end}, NULL)`;
+  for (const [from, to] of [
+    [start, start],
+    [start, "2026-01-01T01:00:00Z"],
+    ["2026-01-01", end],
+  ] as const) {
+    await expect(exportBundle(db, [run, from, to])).rejects.toThrow("window");
+  }
+  await expect(exportBundle(db, [run, start, "2026-01-01T00:00:10.001Z"])).rejects.toThrow("run");
+});
