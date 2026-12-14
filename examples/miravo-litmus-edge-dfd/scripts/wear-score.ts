@@ -3,6 +3,8 @@ import { scripts } from "./analytics";
 import { start } from "./campaign-trace";
 
 export const asset = "cnc-op20";
+const inputs = ["cnc-op10", asset] as const;
+export type Frame = Record<(typeof inputs)[number], Reading>;
 export const onset = 1801;
 export const service = onset + 480;
 export const end = service + 600;
@@ -31,8 +33,12 @@ export async function loadForecast() {
   const { analytics2 } = await file.json();
   const processors = analytics2.Processors.filter((p: { Name: string }) => p.Name === "forecast");
   const source = processors[0]?.Config.settings.script;
+  const twins = processors[0]?.InputEvents.map(
+    (id: string) => analytics2.Processors.find((p: { ID: string }) => p.ID === id)?.Name,
+  );
   if (
     processors.length !== 1 ||
+    twins.join() !== "op10-twin,op20-twin" ||
     !source ||
     source !== scripts.get("forecast") ||
     processors[0].State.script !== source
@@ -49,15 +55,30 @@ export function replay(script: Script) {
   let now = epoch;
   const context = createContext({
     Date: { now: () => now },
-    inputProcessors: () => [asset],
+    inputProcessors: () => inputs,
     variableGet: (k: string) => variables.get(k),
     variableSet: (k: string, v: string) => variables.set(k, v),
   });
-  return (second: number, measurements: Reading): Output => {
+  return (second: number, frame: Frame): Output => {
+    if (frame["cnc-op10"].run_id !== frame[asset].run_id)
+      throw new Error("Replay CNC observations from the same run.");
     now = epoch + second * 1000;
-    context.values = { [asset]: { timestamp: now, metadata: { asset }, measurements } };
+    context.values = Object.fromEntries(
+      inputs.map((id) => [
+        id,
+        { timestamp: now, metadata: { asset: id }, measurements: frame[id] },
+      ]),
+    );
     context.result = {};
     script.runInContext(context);
+    if (
+      Object.keys(context.result).some((key) =>
+        /_(bearing_hours_to_limit|tool_hours_to_change)$/.test(key),
+      )
+    )
+      throw new Error(
+        "Remove uncalibrated lifetime outputs before qualifying the trend processor.",
+      );
     return context.result;
   };
 }
@@ -100,7 +121,7 @@ class Phase {
     this.vibration += rms;
     this.temperature += temp;
     if (rms >= 2.8) this.thresholdAt ??= second;
-    if (out.timestamp !== epoch + second * 1000) return;
+    if (out.timestamp !== epoch + second * 1000 || out.cnc_op20_history_min === undefined) return;
     this.publications++;
     this.firstHistoryMinutes ??= out.cnc_op20_history_min ?? null;
     const slope = out.cnc_op20_vibration_trend_per_h;

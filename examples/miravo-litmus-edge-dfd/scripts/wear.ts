@@ -6,6 +6,7 @@ import { start } from "./campaign-trace";
 import {
   asset,
   end,
+  type Frame,
   History,
   loadForecast,
   onset,
@@ -17,8 +18,8 @@ import {
 const seeds = [821937, 403217, 690481];
 const fault = "bearing_wear";
 
-export function observe(engine: Engine, second: number): Reading {
-  const members = engine.graph.getNode(asset)?.members;
+function readCnc(engine: Engine, second: number, id: keyof Frame): Reading {
+  const members = engine.graph.getNode(id)?.members;
   function current(key: string, changeOnly = false) {
     const sample = members?.get(key);
     if (
@@ -35,7 +36,7 @@ export function observe(engine: Engine, second: number): Reading {
   }
   const run = current("run_id", true);
   if (typeof run !== "string" || !run)
-    throw new Error(`Restore ${asset}.run_id before collecting evidence.`);
+    throw new Error(`Restore ${id}.run_id before collecting evidence.`);
   const state = current("state_label", true);
   return {
     run_id: run,
@@ -47,6 +48,13 @@ export function observe(engine: Engine, second: number): Reading {
     vibration_z: numeric("vibration_z"),
     bearing_temp: numeric("bearing_temp"),
     tool_wear_pct: numeric("tool_wear_pct"),
+  };
+}
+
+export function observe(engine: Engine, second: number): Frame {
+  return {
+    "cnc-op10": readCnc(engine, second, "cnc-op10"),
+    [asset]: readCnc(engine, second, asset),
   };
 }
 
@@ -84,17 +92,19 @@ async function run(
       const active = engine.graph.getNode(asset)?.activeFaults.has(fault);
       if (active !== (wear && second >= onset && second < service))
         throw new Error(`Inspect ${name} at second ${second}: unexpected bearing fault state.`);
-      const reading = observe(engine, second);
-      const { run_id, ...signals } = reading;
-      runId ||= run_id;
-      if (runId !== run_id) throw new Error(`Discard mixed runs in ${name}.`);
-      if (second < onset) baseline.update(JSON.stringify(signals));
-      const line = `${JSON.stringify({ second, ...reading })}\n`;
+      const frame = observe(engine, second);
+      runId ||= frame[asset].run_id;
+      if (runId !== frame[asset].run_id) throw new Error(`Discard mixed runs in ${name}.`);
+      if (second < onset)
+        baseline.update(
+          JSON.stringify(frame, (key, value) => (key === "run_id" ? undefined : value)),
+        );
+      const line = `${JSON.stringify({ second, ...frame })}\n`;
       observations.update(line);
       raw.write(line);
-      const out = predict(second, reading);
+      const out = predict(second, frame);
       if (out.timestamp) predictions.write(`${JSON.stringify({ second, ...out })}\n`);
-      history.observe(second, reading, out);
+      history.observe(second, frame[asset], out);
     }
   } finally {
     engine.scheduler.stop();
@@ -142,7 +152,7 @@ async function qualify(dir: string) {
     };
   }
   const report = {
-    version: 1,
+    version: 2,
     site: "acme-detroit",
     asset,
     commit,
@@ -156,7 +166,7 @@ async function qualify(dir: string) {
     endExclusive: end,
     assumptions: [
       "Offline simulation only. Six fresh Detroit engines, three held-out seeds, default schedule and OP20 age. No live Edge, transport delays or model fitting.",
-      "Each second is a UTC offset from start. Synchronous graph poll: run/state/product change only; other inputs expire at 3 s. Null means missing, bad or stale. Observation key: run_id + second.",
+      "Each second is a UTC offset from start. Synchronous graph poll: run/state/product change only; other inputs expire at 3 s. Null means missing, bad or stale. Observation key: run_id + CNC + second. One simultaneous frame per second in export order OP10 then OP20, sharing the 30 s publication timer. Only OP20 is scored.",
       "Only wear runs inject bearing_wear before onset tick and maintain OP20 before service tick. Synthetic 50 s vibration and 120 s temperature ramps, not natural failure histories. Service clears the fault, not tool wear; no repair duration modeled.",
       "Score one alert per [onset,service) window on running DET-A at 10–28% spindle load with complete measurements. Before/after are diagnostics. No matches means unscored. Controls measure false alerts; absent warnings including insufficient history count as misses on eligible wear runs.",
       "Forecast proxy: first positive exported vibration slope (mm/s per hour) published at matched load. Processor sees all OP20 ticks; its running history mixes loads. Compare first independent 1 Hz sqrt(mean(x²,y²,z²)) >= 2.8 mm/s. Different publication rates.",
