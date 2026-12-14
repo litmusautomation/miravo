@@ -3,7 +3,8 @@ import { dashboard, field, panel, status, tone } from "./panels.ts";
 import { incidentWindow, routes, scoped, sensors, symptoms, trend } from "./sql.ts";
 
 const incidentSummary = scoped(`${incidentWindow}
-SELECT count(*) AS "Recorded", count(*) FILTER (WHERE status = 'open') AS "Still open",
+SELECT count(*) AS "Recorded", count(*) FILTER (WHERE status = 'open') AS "Confirmed open",
+       count(*) FILTER (WHERE status IS NULL OR status NOT IN ('open', 'closed')) AS "Unknown status",
        (SELECT count(*) FROM equipment a WHERE EXISTS (
           SELECT FROM incidents i WHERE a.asset = ANY(i.affected_ids)
        )) AS "Affected assets"
@@ -87,7 +88,7 @@ export const incidents = dashboard(
       decimals: 0,
       sql: incidentSummary,
       description:
-        "Reports overlapping the selection, those still open at range end, and distinct known equipment named as affected. Check SQL delivery before interpreting an empty log.",
+        "Reports overlapping the selection and distinct equipment named as affected. At range end, unknown status means neither open nor closed is confirmed. Check SQL delivery before interpreting an empty log.",
       links: ["routes"],
     }),
     panel("timeseries", {
