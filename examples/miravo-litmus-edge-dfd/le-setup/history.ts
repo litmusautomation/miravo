@@ -107,6 +107,7 @@ const streams: Stream[] = [
     fields: [
       "line_oee",
       "line_availability",
+      "window_min",
       "line_performance",
       "line_quality",
       "good_parts",
@@ -126,6 +127,7 @@ const streams: Stream[] = [
       "kwh_production",
       "kwh_utilities",
       "kwh_per_good_part",
+      "meter_epoch_ms",
       ...[...stations, "compressor_001", "chiller_001", "vfd_001"].map((s) => `kw_${s}`),
     ],
   },

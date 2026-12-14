@@ -122,7 +122,9 @@ LANGUAGE sql STABLE STRICT SECURITY DEFINER SET search_path = pg_catalog AS $$
     ), selection AS (
         SELECT range_agg(tstzrange(starts_at, ends_at, '[)')) AS spans, range_agg(planned) AS active,
                (SELECT started_at FROM public.ops_runs WHERE run_id = p_run) AS anchor,
-               min(starts_at) AS lo, max(ends_at) AS hi
+               min(starts_at) AS lo, max(ends_at) AS hi,
+               coalesce((SELECT receipts_through FROM public.business_cursor WHERE singleton)
+                        >= max(ends_at) - interval '15 seconds', false) AS caught_up
         FROM shifts
     ), windows AS (
         SELECT lower(r) AS a, upper(r) AS b, lower(r) = anchor AS startup
@@ -150,6 +152,25 @@ LANGUAGE sql STABLE STRICT SECURITY DEFINER SET search_path = pg_catalog AS $$
         WHERE (d.category = 'down_unplanned' OR d.category IS NULL)
           AND (d.line = 'Line-1' OR d.line IS NULL) AND (d.area = 'Production' OR d.area IS NULL)
           AND s.planned && tstzrange(d.clipped_start, coalesce(d.clipped_end, s.ends_at), '[)')
+    ), history AS MATERIALIZED (
+        SELECT d.clipped_start AS a, d.clipped_end AS b
+        FROM selection s CROSS JOIN LATERAL public.ops_downtime(p_run, s.lo - interval '3604 seconds', s.hi) d
+        WHERE d.clipped_end IS NOT NULL AND d.category = 'down_unplanned'
+          AND d.line = 'Line-1' AND d.area = 'Production'
+    ), rolling AS MATERIALIZED (
+        -- A transition falls between polls (<3s). Union the earliest and latest
+        -- possible stop spans separately, excluding physical breaks from both.
+        SELECT s.starts_at, s.ends_at, planned_time,
+               planned_time * coalesce(longest, '{}') AS possible,
+               planned_time * coalesce(shortest, '{}') AS definite
+        FROM shifts s CROSS JOIN LATERAL (
+            SELECT range_agg(w.planned) AS planned_time
+            FROM public.ops_windows(p_run, s.starts_at - interval '3604 seconds', s.ends_at, 'All') w
+        ) calendar CROSS JOIN LATERAL (
+            SELECT range_agg(tstzrange(a - interval '3 seconds', b)) AS longest,
+                   range_agg(tstzrange(a, greatest(a, b - interval '3 seconds'))) AS shortest
+            FROM history WHERE b > s.starts_at - interval '3604 seconds' AND a < s.ends_at
+        ) bounds
     ), timing AS (
         SELECT (SELECT sum(extract(epoch FROM upper(r) - lower(r))) FROM unnest(active) AS u(r)) AS scheduled,
                coalesce((SELECT sum(extract(epoch FROM upper(r) - lower(r)))
@@ -158,14 +179,56 @@ LANGUAGE sql STABLE STRICT SECURITY DEFINER SET search_path = pg_catalog AS $$
     ), line_status AS (
         SELECT max(last_at) AS seen, bool_and(complete) AS covered
         FROM windows w CROSS JOIN LATERAL (
-            WITH samples AS (
-                SELECT t, count(val) > 0 AS present,
-                       count(val) = count(*) AND min(val) BETWEEN 0 AND 1.000001 AND min(val) = max(val) AS valid
-                FROM (
-                    SELECT time AS t, public.history_number(line_availability) AS val
-                    FROM public.history_line1_oee WHERE time >= w.a AND time < w.b
+            WITH frames AS (
+                SELECT t, val, width, low_s, high_s,
+                       CASE WHEN NOT isempty(max_loss) AND max_loss <@ tstzmultirange(inner_span)
+                            THEN max_loss END AS enclosed,
+                       fraction BETWEEN 0 AND 1 AND (fraction = 0 OR (NOT isempty(max_loss) AND
+                           (SELECT sum(extract(epoch FROM upper(x)-lower(x))) FROM unnest(max_loss) x) >= low_s))
+                       AND (isempty(min_loss) OR
+                           (SELECT sum(extract(epoch FROM upper(x)-lower(x))) FROM unnest(min_loss) x) <= high_s)
+                       AS consistent
+                FROM rolling r CROSS JOIN LATERAL (
+                    SELECT time AS t, public.history_number(line_availability) AS val,
+                           CASE WHEN window_min IS NULL THEN 0
+                                WHEN minutes BETWEEN 1 AND 60.000001 THEN round(minutes * 10) * 6 END AS width
+                    FROM public.history_line1_oee
+                    CROSS JOIN LATERAL (SELECT public.history_number(window_min) AS minutes) m
+                    WHERE time >= r.starts_at AND time < r.ends_at OFFSET 0
+                ) parsed CROSS JOIN LATERAL (
+                    -- Edge rounds minutes to tenths (±3s). Its common cutoff can lag
+                    -- the newest input by 4s. Legacy rows only bound the window to 1–60 min.
+                    SELECT tstzrange(t - (least(3600, nullif(width, 0) + 3) + 4) * interval '1 second', t) AS outer_span,
+                           tstzrange(t - greatest(60, width - 3) * interval '1 second', t - interval '4 seconds') AS inner_span
+                ) spans CROSS JOIN LATERAL (
+                    SELECT r.possible * tstzmultirange(outer_span) AS max_loss,
+                           r.definite * tstzmultirange(inner_span) AS min_loss OFFSET 0
+                ) losses CROSS JOIN LATERAL (
+                    -- The reported ratio is rounded to four decimals; Edge offsets
+                    -- integer results by 0.000001 to keep the payload type stable.
+                    SELECT CASE val WHEN 1.000001 THEN 0 WHEN 0.000001 THEN 1 ELSE 1 - val::numeric END AS fraction,
+                           tstzmultirange(tstzrange(least(lower(inner_span), upper(max_loss)), upper(inner_span))) AS required
+                ) bounds CROSS JOIN LATERAL (
+                    SELECT CASE WHEN NOT isempty(max_loss) THEN (fraction - 0.00005) * coalesce((
+                               SELECT sum(extract(epoch FROM upper(x)-lower(x))) FROM unnest(r.planned_time * required) x
+                           ), 0) END AS low_s,
+                           CASE WHEN NOT isempty(max_loss) THEN (fraction + 0.00005) * (
+                               SELECT sum(extract(epoch FROM upper(x)-lower(x)))
+                               FROM unnest(r.planned_time * tstzmultirange(outer_span)) x
+                           ) END AS high_s
                     OFFSET 0
-                ) parsed GROUP BY t
+                ) evidence WHERE r.starts_at >= w.a AND r.ends_at <= w.b
+            ), reconciled AS (
+                -- Fully enclosed stops have one duration. All frames containing the
+                -- same union must admit a common loss despite rounding and poll skew.
+                SELECT t, val, width, consistent AND (enclosed IS NULL OR
+                       max(low_s) OVER (PARTITION BY enclosed) <= high_s) AS compatible
+                FROM frames
+            ), samples AS (
+                SELECT t, count(val) > 0 AS present,
+                       count(val) = count(*) AND min(val) = max(val) AND count(width) = count(*)
+                       AND min(width) = max(width) AND bool_and(compatible) AS valid
+                FROM reconciled GROUP BY t
             ), readiness AS (
                 SELECT t, valid, min(t) FILTER (WHERE present) OVER () AS first_value_at,
                        lag(t) OVER (ORDER BY t) AS prev FROM samples
@@ -197,7 +260,9 @@ LANGUAGE sql STABLE STRICT SECURITY DEFINER SET search_path = pg_catalog AS $$
                     public.history_number(kw_robot_transfer), public.history_number(kw_press_op40),
                     public.history_number(kw_conveyor_inspect), public.history_number(kw_robot_pack),
                     public.history_number(kw_compressor_001), public.history_number(kw_chiller_001),
-                    public.history_number(kw_vfd_001)
+                    public.history_number(kw_vfd_001),
+                    CASE WHEN meter_epoch_ms ~ '^[1-9][0-9]{12}$' THEN
+                        CASE WHEN meter_epoch_ms::bigint <= observed_ms THEN meter_epoch_ms::bigint END END
                 ] AS frame_values
                 FROM public.history_energy WHERE time >= w.a AND time < w.b
                 OFFSET 0
@@ -206,11 +271,12 @@ LANGUAGE sql STABLE STRICT SECURITY DEFINER SET search_path = pg_catalog AS $$
                 FROM readings GROUP BY t
             ), frames AS (
                 SELECT t, v[1]::numeric AS meter, v[2]::numeric AS demand, v[11] IS NOT NULL AS drive,
-                       agreed AND (0 <= ALL(v[1:10])) IS TRUE AND (v[11] IS NULL OR v[11] >= 0) AS valid
+                       v[12] AS segment, agreed AND (0 <= ALL(v[1:10])) IS TRUE AND (v[11] IS NULL OR v[11] >= 0) AS valid
                 FROM grouped
             ), deltas AS (
                 SELECT *, meter - lag(meter) OVER frame AS delta, t - lag(t, 1, w.a) OVER frame AS elapsed,
-                       drive IS DISTINCT FROM lag(drive, 1, drive) OVER frame AS switched,
+                       segment IS NULL OR segment IS DISTINCT FROM lag(segment, 1, segment) OVER frame
+                           OR drive IS DISTINCT FROM lag(drive, 1, drive) OVER frame AS switched,
                        lag(valid, 1, false) OVER frame AS prev_valid
                 FROM frames WINDOW frame AS (ORDER BY t)
             )
@@ -225,19 +291,19 @@ LANGUAGE sql STABLE STRICT SECURITY DEFINER SET search_path = pg_catalog AS $$
     ), factors AS (
         SELECT CASE WHEN hi IS NOT NULL THEN coalesce(scheduled, 0) END AS seconds,
                CASE WHEN hi IS NOT NULL THEN target END AS goal,
-               CASE WHEN accepted > 0 THEN starts END AS receipts,
-               CASE WHEN accepted > 0 THEN packed END AS finished,
-               CASE WHEN accepted > 0 THEN rejected END AS rejects,
+               CASE WHEN accepted > 0 AND caught_up THEN starts END AS receipts,
+               CASE WHEN accepted > 0 AND caught_up THEN packed END AS finished,
+               CASE WHEN accepted > 0 AND caught_up THEN rejected END AS rejects,
                CASE WHEN lost > 0 OR (covered AND uncertain IS NOT TRUE) THEN lost END AS loss,
                CASE WHEN covered AND uncertain IS NOT TRUE THEN (scheduled - lost) / nullif(scheduled, 0) END AS av,
-               CASE WHEN covered AND uncertain IS NOT TRUE AND unresolved IS NOT TRUE AND accepted > 0
+               CASE WHEN covered AND uncertain IS NOT TRUE AND unresolved IS NOT TRUE AND accepted > 0 AND caught_up
                          AND 45 * (packed + rejected) <= scheduled - lost
                     THEN 45 * (packed + rejected) / nullif(scheduled - lost, 0) END AS perf,
-               CASE WHEN unresolved IS NOT TRUE THEN packed / nullif(packed + rejected, 0) END AS q,
+               CASE WHEN caught_up AND unresolved IS NOT TRUE THEN packed / nullif(packed + rejected, 0) END AS q,
                seen, CASE WHEN seen IS NULL AND lo = anchor AND hi - anchor <= interval '75 seconds' THEN 'warming up'
                           WHEN hi IS NULL OR seen IS NULL THEN 'missing'
                           WHEN hi - seen >= interval '45 seconds' THEN 'stale'
-                          WHEN NOT covered OR uncertain OR unresolved THEN 'unknown'
+                          WHEN NOT covered OR uncertain OR unresolved OR NOT caught_up THEN 'unknown'
                           WHEN accepted = 0 THEN 'awaiting order'
                           WHEN scheduled IS NULL THEN 'planned break'
                           WHEN 45 * (packed + rejected) > scheduled - lost THEN 'above ideal rate'
@@ -316,7 +382,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
           AND m.state = 'observed' AND m.planned_s > 0 AND (m.started > 0 OR m.good + m.scrap > 0)
           AND (s.n = 0 OR (m.downtime_s = 0 AND m.good > 0 AND m.started > 0 AND NOT EXISTS (
               SELECT FROM public.kpi_line1_oee k WHERE k.time >= s.a AND k.time < s.b
-                AND k.line_availability IS DISTINCT FROM 1)))
+                AND (k.line_availability IS NULL OR k.line_availability NOT IN (1, 1.000001)))))
     ), opportunities AS (
         SELECT f.downtime_s * c.good / c.planned_s AS parts
         FROM comparable f JOIN comparable c USING (recipe, planned_s) WHERE f.n = 0 AND c.n > 0

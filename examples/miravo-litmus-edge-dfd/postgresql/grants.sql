@@ -1,5 +1,6 @@
 WITH required(relation, kind, columns) AS (
   VALUES
+    ('public.business_cursor'::regclass, 'r', ARRAY['receipts_through timestamp with time zone']),
     ('public.ops_quality_audits'::regclass, 'v', ARRAY[
       'run_id text', 'order_id text', 'serial_id text', 'audit_id text', 'measured_mm numeric',
       'lower_mm numeric', 'upper_mm numeric', 'inspected_at timestamp with time zone',

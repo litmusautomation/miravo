@@ -8,6 +8,7 @@ TRUNCATE business_requests, business_orders, downtime_events, correlation_events
 ALTER TABLE history_energy DISABLE TRIGGER expire;
 ALTER TABLE history_line1_oee DISABLE TRIGGER expire;
 ALTER TABLE history_asset_health DISABLE TRIGGER expire;
+UPDATE business_cursor SET receipts_through = '2025-01-07 11:05Z';
 
 INSERT INTO business_orders
     (request_seq, run_id, order_id, lot_seq, product, revision, material, quantity, planned_at)
@@ -38,9 +39,9 @@ SELECT 'Detroit', 'Production', 'Line-1', 'press-op40', 'down_unplanned', 'unobs
        'gap', 'closed', 1000 * extract(epoch FROM ts), 1000 * extract(epoch FROM ts + interval '10 minutes')
 FROM (SELECT '2024-03-09 20:00Z'::timestamptz AS ts) gap;
 
-INSERT INTO history_line1_oee (observed_ms, line_availability, good_parts, scrap_parts)
+INSERT INTO history_line1_oee (observed_ms, line_availability, good_parts, scrap_parts, window_min)
 SELECT 1000 * extract(epoch FROM '2024-03-09 11:00Z'::timestamptz) + s * 1000,
-       CASE WHEN s >= 65 THEN '0.85' END, '200', '80'
+       CASE WHEN s >= 65 THEN round(1 - 30.0/s, 4)::text END, '200', '80', round(s/60.0,1)::text
 FROM unnest(ARRAY[15, 30, 65, 90, 105, 180, 210]) s;
 INSERT INTO history_line1_oee (observed_ms, line_availability)
 SELECT 1000 * extract(epoch FROM ts) + s * 1000, '1'
@@ -53,9 +54,11 @@ INSERT INTO history_asset_health (observed_ms, health_pump_coolant, worst_asset)
 VALUES (1000 * extract(epoch FROM '2024-03-09 11:01:20Z'::timestamptz), '86', 'pump-coolant');
 INSERT INTO history_energy (observed_ms, kwh_plant, kw_plant, kw_vfd_001, kw_press_op40,
                             kw_cnc_op10, kw_cnc_op20, kw_robot_transfer, kw_robot_pack,
-                            kw_conveyor_inspect, kw_compressor_001, kw_chiller_001)
+                            kw_conveyor_inspect, kw_compressor_001, kw_chiller_001, meter_epoch_ms)
 SELECT 1000 * extract(epoch FROM '2024-03-09 11:00Z'::timestamptz) + s * 1000,
-       meter, demand, drive, press, '5', '4', '1', '1', '1', '5', '2'
+       meter, demand, drive, press, '5', '4', '1', '1', '1', '5', '2',
+       (1000 * extract(epoch FROM '2024-03-09 11:00Z'::timestamptz)::bigint +
+        CASE WHEN s >= 225 THEN 225000 WHEN s >= 120 THEN 120000 ELSE 0 END)::text
 FROM (VALUES (-5,'0','999','2','1'), (0,'10','22','2','1'), (30,'10.2','24','2','3'),
              (60,'10.4','26','2','5'), (60,'10.4','26','2','5'), (90,'10.6','22','2','1'),
              (105,'10.7','22','2','1'), (120,'0','22','2','1'), (150,'0.1','22','2','1'),
@@ -104,6 +107,10 @@ BEGIN
     IF (m.kwh, m.peak_kw, m.energy_cost_usd, m.usd_per_good, m.energy_coverage)
         IS DISTINCT FROM (0.7, 26::numeric, 0.084, 0.084, 'complete'::text) THEN
         RAISE EXCEPTION 'Duplicates, adjacent run or exclusive end changed energy: %', m;
+    END IF;
+    SELECT * INTO STRICT m FROM ops_period('first', t + interval '60 seconds', finish, 'Day');
+    IF m.downtime_s IS DISTINCT FROM 0 OR m.availability IS DISTINCT FROM 1 THEN
+        RAISE EXCEPTION 'Prior stop in the Edge lookback charged to a later selection: %', m;
     END IF;
     SELECT * INTO STRICT m FROM ops_period('first', t + interval '15 seconds', t + interval '23 seconds', 'Day');
     IF m.downtime_s IS DISTINCT FROM 8 THEN
@@ -172,6 +179,106 @@ BEGIN
     END IF;
 END $$;
 RESET ROLE;
+SAVEPOINT evidence;
+DO $$
+DECLARE t timestamptz := '2024-03-09 13:00Z'; ms bigint := 1000 * extract(epoch FROM t - interval '10 min'); f record;
+BEGIN
+    INSERT INTO downtime_events (site, area, line, station, category, reason, event_id, status, started_ms, ended_ms)
+    VALUES ('Detroit','Production','Line-1','press-op40','down_unplanned','air','prior','closed',ms,ms+1000);
+    INSERT INTO history_line1_oee (observed_ms, line_availability, window_min)
+    SELECT 1000 * extract(epoch FROM t) + s * 1000, '0.9997', '60.000001' FROM generate_series(0,45,15) s;
+    IF NOT EXISTS (SELECT FROM ops_period('first',t,t+interval '1 minute','Day') WHERE availability=1 AND downtime_s=0)
+    THEN RAISE EXCEPTION 'Rounded one-second prior loss contaminated a healthy minute'; END IF;
+    UPDATE history_line1_oee SET window_min='1.000001' WHERE time=t;
+    IF EXISTS (SELECT FROM ops_period('first',t,t+interval '1 minute','Day') WHERE availability IS NOT NULL)
+    THEN RAISE EXCEPTION 'Minute-wide frame used a stop ten minutes earlier'; END IF;
+    FOR f IN SELECT * FROM (VALUES ('0.9997','0.9990',ARRAY['59.2','59.4','59.7','59.9']),
+                                  ('0.99','0.50',ARRAY['60','60','60','60'])) cases(initial,later,widths) LOOP
+        UPDATE history_line1_oee SET window_min=width, line_availability=CASE WHEN time=t THEN f.initial ELSE f.later END
+        FROM unnest(f.widths) WITH ORDINALITY frames(width,n) WHERE time=t+(n-1)*interval '15 seconds';
+        IF NOT EXISTS (SELECT FROM ops_period('first',t,t+interval '1 minute','Day')
+                       WHERE state='unknown' AND availability IS NULL AND downtime_s IS NULL AND performance IS NULL)
+        THEN RAISE EXCEPTION 'Prior second of downtime excused a decline from % to %', f.initial, f.later; END IF;
+    END LOOP;
+END $$;
+ROLLBACK TO evidence;
+UPDATE business_cursor SET receipts_through = '2024-03-09 19:00Z';
+INSERT INTO history_line1_oee (observed_ms, line_availability, window_min)
+SELECT 1000 * extract(epoch FROM '2024-03-09 15:01Z'::timestamptz) + s * 1000, round(1-10.0/(3540-s),4)::text,'60'
+FROM generate_series(0, 45, 15) s;
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT FROM ops_period('first', '2024-03-09 15:01Z', '2024-03-09 15:02Z', 'Day')
+                   WHERE state = 'planned break' AND planned_s = 0 AND downtime_s = 0 AND availability IS NULL) THEN
+        RAISE EXCEPTION 'Rolling loss before a natural break counted against unplanned time';
+    END IF;
+    IF NOT EXISTS (SELECT FROM ops_period('first', '2024-03-09 18:59Z', '2024-03-09 21:00Z', 'Day')
+                   WHERE state = 'observed' AND good = 0 AND performance = 0) THEN
+        RAISE EXCEPTION 'Receipt freshness ignored the selected shift cutoff';
+    END IF;
+END $$;
+ROLLBACK TO evidence;
+DELETE FROM downtime_events WHERE event_id IN ('a','b');
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT FROM ops_period('first', '2024-03-09 11:00Z', '2024-03-09 11:02Z', 'Day')
+                   WHERE state = 'unknown' AND downtime_s IS NULL AND availability IS NULL
+                     AND performance IS NULL AND oee IS NULL AND good = 1)
+    THEN RAISE EXCEPTION 'Fresh degraded Edge frames with missing stop transitions reported healthy'; END IF;
+END $$;
+ROLLBACK TO evidence;
+DO $$
+DECLARE
+    t timestamptz := '2024-03-09 11:00Z';
+    cutoff timestamptz := t + interval '120 seconds';
+    watermark timestamptz;
+BEGIN
+    UPDATE business_cursor SET receipts_through = cutoff - interval '15 seconds';
+    IF NOT EXISTS (SELECT FROM ops_period('first', t, cutoff, 'Day')
+                   WHERE state = 'observed' AND good = 1 AND usd_per_good = 0.084) THEN
+        RAISE EXCEPTION 'Receipt grace period rejected';
+    END IF;
+    FOREACH watermark IN ARRAY ARRAY[cutoff - interval '15.001 seconds', NULL] LOOP
+        UPDATE business_cursor SET receipts_through = watermark;
+        IF NOT EXISTS (SELECT FROM ops_period('first', t, cutoff, 'Day')
+                       WHERE state = 'unknown' AND started IS NULL AND good IS NULL AND scrap IS NULL
+                         AND performance IS NULL AND quality IS NULL AND oee IS NULL AND usd_per_good IS NULL
+                         AND availability = 0.75 AND energy_cost_usd = 0.084 AND target_parts = 10) THEN
+            RAISE EXCEPTION 'Edge cadence concealed incomplete receipt coverage at %', watermark;
+        END IF;
+    END LOOP;
+END $$;
+ROLLBACK TO evidence;
+UPDATE business_receipts SET occurred_at = '2024-03-09 11:01:55Z' WHERE serial_id = 'C';
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT FROM ops_period('first', '2024-03-09 11:00Z', '2024-03-09 11:02Z', 'Day')
+                   WHERE good = 1 AND quality IS NULL AND energy_cost_usd = 0.084 AND usd_per_good IS NULL) THEN
+        RAISE EXCEPTION 'Priced incomplete pack denominator or discarded confirmed receipts';
+    END IF;
+END $$;
+ROLLBACK TO evidence;
+UPDATE history_energy SET kwh_plant = '10.2', meter_epoch_ms = observed_ms::text
+WHERE time = '2024-03-09 11:01Z';
+UPDATE history_energy SET meter_epoch_ms = (SELECT min(meter_epoch_ms) FROM history_energy WHERE time = '2024-03-09 11:01Z')
+WHERE time > '2024-03-09 11:01Z' AND time < '2024-03-09 11:02Z';
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT FROM ops_period('first', '2024-03-09 11:00Z', '2024-03-09 11:02Z', 'Day')
+                   WHERE kwh = 0.7 AND energy_coverage = 'partial' AND energy_cost_usd IS NULL) THEN
+        RAISE EXCEPTION 'Equal readings across an integration restart counted as continuous';
+    END IF;
+    UPDATE history_energy SET kwh_plant = '10.4' WHERE time = '2024-03-09 11:01Z';
+    IF NOT EXISTS (SELECT FROM ops_period('first', '2024-03-09 11:00Z', '2024-03-09 11:02Z', 'Day')
+                   WHERE kwh = 0.5 AND energy_coverage = 'partial' AND energy_cost_usd IS NULL) THEN
+        RAISE EXCEPTION 'Positive delta crossed a meter reset';
+    END IF;
+    UPDATE history_energy SET meter_epoch_ms = NULL WHERE time <= '2024-03-09 11:00:30Z';
+    IF NOT EXISTS (SELECT FROM ops_period('first', '2024-03-09 11:00Z', '2024-03-09 11:02Z', 'Day')
+                   WHERE kwh = 0.3 AND peak_kw = 26 AND energy_coverage = 'partial' AND energy_cost_usd IS NULL) THEN
+        RAISE EXCEPTION 'Legacy history inferred continuity or erased post-upgrade evidence';
+    END IF;
+END $$;
+ROLLBACK TO evidence;
 INSERT INTO history_line1_oee (observed_ms, line_availability, cnc_op10_availability)
 SELECT 1000 * extract(epoch FROM '2024-11-03 11:00Z'::timestamptz) + s * 1000,
        CASE WHEN s = 151 THEN '1' END, CASE WHEN s > 1 THEN '1' END
@@ -217,10 +324,10 @@ ROLLBACK TO staggered;
 DELETE FROM history_line1_oee WHERE time = '2024-11-03 11:00:31Z';
 INSERT INTO history_energy (observed_ms, kwh_plant, kw_plant, kw_vfd_001, kw_press_op40,
                             kw_cnc_op10, kw_cnc_op20, kw_robot_transfer, kw_robot_pack,
-                            kw_conveyor_inspect, kw_compressor_001, kw_chiller_001)
+                            kw_conveyor_inspect, kw_compressor_001, kw_chiller_001, meter_epoch_ms)
 SELECT observed_ms, kwh_plant, kw_plant, kw_vfd_001, kw_press_op40,
        kw_cnc_op20, kw_cnc_op10, kw_robot_transfer, kw_robot_pack,
-       kw_conveyor_inspect, kw_compressor_001, kw_chiller_001
+       kw_conveyor_inspect, kw_compressor_001, kw_chiller_001, meter_epoch_ms
 FROM history_energy WHERE time = '2024-03-09 11:01:45Z';
 INSERT INTO history_line1_oee (observed_ms, line_availability)
 VALUES (1000 * extract(epoch FROM '2024-03-09 11:01:15Z'::timestamptz), NULL);
@@ -300,7 +407,9 @@ FROM business_orders CROSS JOIN LATERAL generate_series(1, CASE lot_seq WHEN 1 T
 CROSS JOIN (VALUES (0,'cnc-op10','reserved'),(1,'robot-pack','conveyor-inspect')) stations(step,station,prior)
 WHERE run_id = 'loss';
 INSERT INTO history_line1_oee (observed_ms, line_availability)
-SELECT 1000 * extract(epoch FROM planned_at) + s * 1000, '1'
+SELECT 1000 * extract(epoch FROM planned_at) + s * 1000,
+       CASE WHEN lot_seq = 5 AND s > 190 THEN (1 - (least(s,280) - 190)::numeric/s)::text
+            WHEN lot_seq = 1 THEN '1.000001' ELSE '1' END
 FROM business_orders CROSS JOIN generate_series(0, 285, 15) frames(s)
 WHERE run_id = 'loss' AND (lot_seq <> 4 OR s <= 255);
 INSERT INTO downtime_events (site, area, line, station, category, reason, event_id, status, started_ms, ended_ms)
