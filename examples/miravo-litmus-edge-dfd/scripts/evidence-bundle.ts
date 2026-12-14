@@ -53,6 +53,12 @@ function selection(args: string[]) {
 type Window = ReturnType<typeof selection>;
 const timestamp = z.coerce.date().transform((date) => date.toISOString());
 const value = z.number().nullable();
+const edgeQuantity = value.transform((n) => {
+  if (n === null) return null;
+  const integer = Math.round(n);
+  return n === integer + 1e-6 ? integer : n;
+});
+const count = z.coerce.number().int().positive().nullable();
 
 function page<T>(rows: T[]) {
   return { truncated: rows.length > limit, rows: rows.slice(0, limit) };
@@ -79,15 +85,14 @@ async function readings(sql: SQL, window: Window) {
     const rows = await sql`SELECT time, value FROM sensor_history
       WHERE asset = ${asset} AND tag = ${tag} AND time >= ${window.start} AND time < ${window.end}
       ORDER BY time, value NULLS LAST LIMIT ${limit + 1}`;
+    const samples = z.array(z.object({ time: timestamp, value })).parse(rows);
     result.push({
       asset,
       tag,
       unit,
-      ...series(
-        z.array(z.object({ time: timestamp, value })).parse(rows),
-        window,
-        asset === "cnc-op10" ? 5000 : 1000,
-      ),
+      ...(asset === "cnc-op10"
+        ? { update: "on-change", expectedMs: null, gaps: [], ...page(samples) }
+        : { update: "periodic", ...series(samples, window, 1000) }),
     });
   }
   return result;
@@ -110,9 +115,10 @@ async function production(sql: SQL, { run, start, end }: Window) {
     .startsWith(`${run}:`);
   const parts =
     await sql`SELECT occurred_at, serial_id, p.order_id, station, disposition, product, revision,
+    lot_seq, material, quantity, planned_at, accepted_at,
     CASE WHEN station = 'conveyor-inspect' THEN history -> -1 ->> 'inspection' END AS inspection
     FROM ops_parts p LEFT JOIN ops_orders o ON o.order_id = p.order_id AND o.run_id = p.run_id
-      AND o.accepted_at <= p.occurred_at
+      AND o.planned_at <= o.accepted_at AND o.accepted_at <= p.occurred_at
     WHERE p.run_id = ${run} AND occurred_at >= ${start} AND occurred_at < ${end}
     ORDER BY occurred_at, serial_id, station LIMIT ${limit + 1}`;
   const audits =
@@ -131,6 +137,11 @@ async function production(sql: SQL, { run, start, end }: Window) {
               .string()
               .regex(/^DET-[a-f0-9-]{36}-[1-9]\d{0,15}$/)
               .startsWith(`DET-${run}-`),
+            lot_seq: count,
+            quantity: count,
+            material: z.enum(["4140", "4340"]).nullable(),
+            planned_at: timestamp.nullable(),
+            accepted_at: timestamp.nullable(),
             product: z.enum(["DET-A", "DET-B"]).nullable(),
             revision: z.enum(["A1", "B1"]).nullable(),
             station: z.enum([
@@ -176,10 +187,10 @@ async function power(sql: SQL, window: Window) {
     .array(
       z.object({
         time: timestamp,
-        kw_plant: value,
-        kw_production: value,
-        kw_utilities: value,
-        kw_vfd_001: value,
+        kw_plant: edgeQuantity,
+        kw_production: edgeQuantity,
+        kw_utilities: edgeQuantity,
+        kw_vfd_001: edgeQuantity,
       }),
     )
     .parse(rows)
@@ -211,6 +222,7 @@ async function conclusions(sql: SQL, window: Window) {
     AND started_at >= ${start} AND ended_at >= started_at AND ended_at < ${end}
     ORDER BY started_at, ended_at, root_value LIMIT ${limit + 1}`;
   return {
+    forecast: { status: "suppressed", reason: "No validated forecast available." },
     kpi_line1_oee: {
       basis:
         "Rolling Edge ratios at emission, not period totals. Lookback up to one hour may precede selection; exact start unavailable.",
@@ -219,10 +231,10 @@ async function conclusions(sql: SQL, window: Window) {
           .array(
             z.object({
               time: timestamp,
-              line_oee: value,
-              line_availability: value,
-              line_performance: value,
-              line_quality: value,
+              line_oee: edgeQuantity,
+              line_availability: edgeQuantity,
+              line_performance: edgeQuantity,
+              line_quality: edgeQuantity,
             }),
           )
           .parse(kpis),
@@ -268,9 +280,9 @@ export async function exportBundle(sql: SQL, args: string[]) {
       assignment:
         "Edge observations by ops_runs interval; receipts and audits by run ID. Ingestion time unavailable except audit recording time.",
       production:
-        "Station receipts in occurrence order with accepted recipe from ops_orders. Gauge attempts in order at inspection. Not proof of shipment or complete genealogy.",
+        "Station receipts in occurrence order with accepted order context from ops_orders. Quantity is ordered pieces, not output. Gauge attempts in order at inspection. Not proof of shipment or complete genealogy.",
       sampling:
-        "Earliest rows per series or event list. Gaps indicate three missed nominal intervals or an empty series. Null means unknown, not zero. Missing data does not prove a stop.",
+        "Earliest rows per series or event list. Periodic gaps mark three missed nominal intervals or an empty series. On-change history records no keepalives; silence means no recorded change, not known health or loss. Null means unknown, not zero. Missing data does not prove a stop.",
       limit,
     },
     observations: {

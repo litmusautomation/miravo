@@ -12,7 +12,7 @@ async function fixture() {
   await db`CREATE TABLE ops_runs(run_id text, started_at text, ended_at text)`;
   await db`INSERT INTO ops_runs VALUES (${run}, ${start}, ${end})`;
   await db`CREATE TABLE sensor_history(time text, asset text, tag text, value real)`;
-  await db`CREATE TABLE ops_orders(run_id text, order_id text, product text, revision text, accepted_at text, status text)`;
+  await db`CREATE TABLE ops_orders(run_id text, order_id text, product text, revision text, accepted_at text, status text, planned_at text, lot_seq integer, material text, quantity integer)`;
   await db`CREATE TABLE ops_parts(run_id text, order_id text, serial_id text, station text, disposition text, occurred_at text, history text)`;
   await db`CREATE TABLE ops_quality_audits(run_id text, serial_id text, measured_at text, recorded_at text, measured_mm real, lower_mm real, upper_mm real)`;
   await db`CREATE TABLE kpi_energy(time text, kw_plant real, kw_production real, kw_utilities real, kw_vfd_001 real)`;
@@ -26,7 +26,7 @@ test("exports only known observations and gauge facts, with missing drive covera
     (${middle}, 'compressor-001', 'header_pressure', NULL), (${start}, 'compressor-001', 'header_pressure', 0)`;
   const serial = `${run}:1`;
   const order = `DET-${run}-1`;
-  await db`INSERT INTO ops_orders VALUES (${run}, ${order}, 'DET-A', 'A1', ${start}, 'private')`;
+  await db`INSERT INTO ops_orders VALUES (${run}, ${order}, 'DET-A', 'A1', ${start}, 'private', ${start}, 1, '4140', 400)`;
   const history = JSON.stringify([
     {
       inspection: {
@@ -45,7 +45,7 @@ test("exports only known observations and gauge facts, with missing drive covera
   await db`INSERT INTO ops_quality_audits VALUES
     (${run}, ${serial}, ${start}, ${middle}, 40.01, 39.98, 40.02),
     (${run}, ${serial}, ${middle}, ${end}, 41, 39.98, 40.02)`;
-  await db`INSERT INTO kpi_energy VALUES (${start}, 42, 30, 12, NULL)`;
+  await db`INSERT INTO kpi_energy VALUES (${start}, 42.000001, 30.75, 11.25, NULL)`;
   const bundle = await exportBundle(db, [run, start, end]);
   const { sensor_history, ops_parts, ops_quality_audits } = bundle.observations;
   expect(sensor_history.find((s) => s.tag === "header_pressure")).toMatchObject({
@@ -60,18 +60,45 @@ test("exports only known observations and gauge facts, with missing drive covera
     ],
   });
   expect(ops_parts.rows).toHaveLength(1);
-  expect(ops_parts.rows[0]).toMatchObject({ product: "DET-A", revision: "A1" });
+  expect(ops_parts.rows[0]).toMatchObject({
+    product: "DET-A",
+    revision: "A1",
+    lot_seq: 1,
+    material: "4140",
+    quantity: 400,
+    planned_at: start,
+    accepted_at: start,
+  });
   expect(ops_parts.rows[0]?.inspection?.readings).toEqual([{ measured: 40.001 }]);
   expect(ops_quality_audits.rows.map((r) => r.measured_mm)).toEqual([40.01]);
-  expect(bundle.power.rows[0]).toMatchObject({ kw_plant: 42, coverage: "partial" });
+  expect(bundle.power.rows[0]).toMatchObject({
+    kw_plant: 42,
+    kw_production: 30.75,
+    kw_vfd_001: null,
+    coverage: "partial",
+  });
   expect(bundle).not.toHaveProperty("edge");
   expect(JSON.stringify(bundle)).not.toContain("private");
+});
+
+test("unchanged OPC UA tags have no implied delivery schedule or outage", async () => {
+  await using db = await fixture();
+  const until = "2026-01-01T00:00:45.000Z";
+  await db`UPDATE ops_runs SET ended_at = ${until}`;
+  await db`INSERT INTO sensor_history VALUES (${start}, 'cnc-op10', 'vibration_x', 1.000001),
+    ('2026-01-01T00:00:20.000Z', 'cnc-op10', 'vibration_x', 1.2)`;
+  const { observations } = await exportBundle(db, [run, start, until]);
+  const op10 = observations.sensor_history.filter((s) => s.asset === "cnc-op10");
+  expect(op10).toHaveLength(4);
+  for (const tag of op10)
+    expect(tag).toMatchObject({ update: "on-change", expectedMs: null, gaps: [] });
+  expect(op10.find((s) => s.tag === "vibration_x")?.rows[0]?.value).toBe(1.000001);
 });
 
 test("Edge adds only in-window rolling results and confirmed Detroit correlations", async () => {
   await using db = await fixture();
   await db`CREATE TABLE kpi_line1_oee(time text, line_oee real, line_availability real, line_performance real, line_quality real)`;
-  await db`INSERT INTO kpi_line1_oee VALUES (${start}, .72, .9, .8, 1), (${end}, 1, 1, 1, 1)`;
+  await db`INSERT INTO kpi_line1_oee VALUES (${start}, .72, .9, .8, 1.000001), (${middle}, .000001, 1.000001, NULL, .999999), (${end}, 1, 1, 1, 1)`;
   await db`CREATE TABLE correlations(site text, started_at text, ended_at text, status text, root_asset text, root_signal text, root_value real, summary text, duration_s real DEFAULT 5)`;
   await db`INSERT INTO correlations(site, started_at, ended_at, status, root_asset, root_signal, root_value, summary) VALUES
     ('Detroit', ${start}, ${middle}, 'closed', 'compressor-001', 'header_pressure', 5.8, 'private'),
@@ -79,7 +106,20 @@ test("Edge adds only in-window rolling results and confirmed Detroit correlation
     ('Detroit', ${start}, ${middle}, 'closed', 'compressor-001', 'private', 4, 'private'),
     ('other', ${start}, ${middle}, 'closed', 'compressor-001', 'header_pressure', 4, 'private')`;
   const result = await exportBundle(db, [run, start, end, "--edge"]);
-  expect(result.edge?.kpi_line1_oee.rows.map((r) => r.line_oee)).toEqual([0.72]);
+  expect(result.edge?.kpi_line1_oee.rows).toEqual([
+    { time: start, line_oee: 0.72, line_availability: 0.9, line_performance: 0.8, line_quality: 1 },
+    {
+      time: middle,
+      line_oee: 0,
+      line_availability: 1,
+      line_performance: null,
+      line_quality: 0.999999,
+    },
+  ]);
+  expect(result.edge?.forecast).toEqual({
+    status: "suppressed",
+    reason: "No validated forecast available.",
+  });
   expect(result.edge?.correlations.rows.map((r) => r.root_value)).toEqual([5.8]);
   expect(JSON.stringify(result)).not.toContain("private");
 });
