@@ -49,6 +49,19 @@ jobs:
       - name: Test
         run: bun run test
 
+      - name: Detroit demo tests
+        run: |
+          bun test ./examples/miravo-litmus-edge-dfd
+          docker run --rm --network none --user 10001:10001 --read-only \
+            --tmpfs /data/miravo:uid=10001,gid=10001 \
+            -e DETROIT_PROJECT=ci -e MIRAVO_HOME=/data/miravo \
+            -v "$PWD/examples/miravo-litmus-edge-dfd/miravo/entrypoint.sh:/entrypoint.sh:ro" \
+            busybox:1.37-musl sh -ec '
+              mkdir -p /data/miravo/templates/acme-detroit /data/miravo/integrations /data/miravo/state
+              sh /entrypoint.sh sh -ec "test -s /data/miravo/miravo-id && ! flock -n 8" 8</data/miravo
+              sh /entrypoint.sh true
+            '
+
       - name: Lint
         run: bun run lint:ci
 

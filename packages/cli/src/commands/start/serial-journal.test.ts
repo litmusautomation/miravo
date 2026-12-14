@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { ContentCatalog, createEngine, createEventBus, type MiravoEvents } from "@miravo/core";
@@ -14,6 +14,15 @@ beforeEach(async () => {
   path = join(home, "journal", "serial.sqlite");
 });
 afterEach(async () => rm(home, { recursive: true, force: true }));
+
+test("new journal files are private even in an existing directory", async () => {
+  const file = join(home, "serial.sqlite");
+  const close = openSerialJournal(file, createEventBus(), (error) => {
+    throw error;
+  });
+  close();
+  expect((await stat(file)).mode & 0o777).toBe(0o600);
+});
 
 test("accelerated Detroit replays every station outcome in emission order without physical truth", async () => {
   const catalog = new ContentCatalog({ cwd: import.meta.dir, miravoHome: home });

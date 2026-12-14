@@ -1,4 +1,12 @@
-import { closeSync, existsSync, fsyncSync, openSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  closeSync,
+  existsSync,
+  fsyncSync,
+  openSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 
 const exportId = "b61f2973-e31d-4ee3-bdbd-eddef372177b";
 const site = "acme-detroit";
@@ -135,6 +143,8 @@ export async function loadPlantIdentity(project: string, home = "/plant", bootst
     }
   }
   if (readFileSync(saved, "utf8").trim() !== owner) throw mismatch();
+  // Miravo reads the validated volume identity as UID 10001, not the setup UID.
+  chmodSync(saved, 0o644);
   return id;
 }
 
