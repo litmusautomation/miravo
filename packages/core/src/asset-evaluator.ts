@@ -22,6 +22,15 @@ function invalidateSample(node: AssetNode, name: string, options: AssetEvaluatio
   }
 }
 
+function previousProcessValues(node: AssetNode): ReadonlyMap<string, MemberScalar> {
+  if (node.previousProcessValues.size > 0) return node.previousProcessValues;
+  const initial = new Map<string, MemberScalar>();
+  for (const [name, sample] of node.members) {
+    if (sample.quality === "good") initial.set(name, sample.value);
+  }
+  return initial;
+}
+
 export function evaluateAsset(
   assetId: string,
   node: AssetNode,
@@ -105,10 +114,7 @@ export function evaluateAsset(
     }
 
     const observationChains = runtime.getObservationChains(assetId);
-    const previousProcessValuesForTick =
-      node.previousProcessValues.size > 0
-        ? node.previousProcessValues
-        : new Map(Array.from(node.members, ([name, value]) => [name, value.value] as const));
+    const previousProcessValuesForTick = previousProcessValues(node);
 
     const quality: MemberValue["quality"] = "good";
     for (const member of model.members) {
@@ -303,7 +309,7 @@ export function evaluateAsset(
       for (const [name, member] of node.members) {
         if (!model.membersByName.has(name)) {
           inTickObservedValues.set(name, member.value);
-          inTickMemberValues.set(name, member.value);
+          if (member.quality === "good") inTickMemberValues.set(name, member.value);
         }
       }
       node.previousMembers.clear();
@@ -318,6 +324,7 @@ export function evaluateAsset(
 
     return memberErrored ? "errored" : "ok";
   } catch (err) {
+    if (options.persistPreviousValues) node.previousProcessValues.clear();
     for (const name of node.members.keys()) invalidateSample(node, name, options);
     bus.emit("engine:error", {
       error: err instanceof Error ? err : new Error(String(err)),

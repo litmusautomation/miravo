@@ -1,18 +1,25 @@
 import { expect, test } from "bun:test";
 import { createBareSchedulerStack, createPumpModel } from "./test-fixtures.ts";
 
-function feeder(gap = false) {
-  const { runtime, scheduler } = createBareSchedulerStack();
+function feeder(gap = false, permit = 1) {
+  const { runtime, scheduler, bus } = createBareSchedulerStack();
   runtime.registerModel(
     createPumpModel({
       members: {
-        permit: { kind: "variable", data_type: "Double", access: "readwrite", default: 1 },
+        permit: { kind: "variable", data_type: "Double", access: "readwrite", default: permit },
         power: {
           kind: "variable",
           data_type: "Double",
           access: "read",
+          default: 0,
           generator: { type: "expression", expression: "1 / permit", min: null, max: null },
           observation_effects: gap ? [{ type: "gap", probability: 1, duration: 2 }] : [],
+        },
+        prior_power: {
+          kind: "variable",
+          data_type: "Double",
+          access: "read",
+          generator: { type: "expression", expression: "$prev.power", min: null, max: null },
         },
         powered: {
           kind: "variable",
@@ -30,8 +37,76 @@ function feeder(gap = false) {
     return asset.members.get("power");
   };
   const powered = () => asset.members.get("powered");
-  return { runtime, scheduler, asset, sample, powered };
+  return { runtime, scheduler, asset, sample, powered, bus };
 }
+
+test("a failed startup reading is unavailable to $prev until a good tick completes", () => {
+  const { runtime, asset, sample } = feeder(false, 0);
+  expect(asset.members.get("power")?.quality).toBe("bad");
+  runtime.setMemberValue(asset.id, "permit", 2);
+  expect(sample()).toMatchObject({ value: 0.5, quality: "good" });
+  expect(asset.members.get("prior_power")?.quality).toBe("bad");
+  sample();
+  expect(asset.members.get("prior_power")).toMatchObject({ value: 0.5, quality: "good" });
+});
+
+test("an asset failure invalidates process history until each source recovers", () => {
+  const { asset, sample, bus } = feeder();
+  asset.members.set("line_speed", { value: 12, timestamp: 0, quality: "good" });
+  sample();
+  expect(asset.previousProcessValues.get("line_speed")).toBe(12);
+  expect(asset.previousProcessValues.get("power")).toBe(1);
+
+  bus.on("lifecycle:changed", () => {
+    throw new Error("Lifecycle listener failed");
+  });
+  asset.operatingHours = 201;
+  expect(sample()?.quality).toBe("bad");
+  expect(asset.previousProcessValues.size).toBe(0);
+
+  expect(sample()?.quality).toBe("good");
+  expect(asset.members.get("prior_power")?.quality).toBe("bad");
+  expect(asset.previousProcessValues.has("line_speed")).toBe(false);
+});
+
+test("resets without a usable initial value discard only the affected process readings", () => {
+  const { runtime, scheduler } = createBareSchedulerStack();
+  const reading = { kind: "variable", data_type: "Double", access: "read" } as const;
+  runtime.registerModel(
+    createPumpModel({
+      members: {
+        target: { ...reading, default: 1 },
+        speed: {
+          ...reading,
+          generator: { type: "expression", expression: "target", min: null, max: null },
+        },
+        pressure: {
+          ...reading,
+          generator: {
+            type: "first-order-lag",
+            input: { member: "target" },
+            initial_value: "1500 / $param.rated_rpm",
+            tau: 10,
+            gain: 1,
+            bias: 0,
+            min: null,
+            max: null,
+          },
+        },
+      },
+    }),
+  );
+  const [asset] = runtime.spawn("pump", 1);
+  if (!asset) throw new Error("Spawn the pump.");
+  scheduler.tick();
+  expect(asset.previousProcessValues.get("speed")).toBe(1);
+  expect(asset.previousProcessValues.get("pressure")).toBe(1);
+  expect(runtime.setParameter(asset.id, "rated_rpm", 0).success).toBe(true);
+  runtime.resetMembers(asset.id, ["speed", "pressure"]);
+  expect(asset.members.get("speed")?.quality).toBe("uncertain");
+  expect(asset.members.get("pressure")?.quality).toBe("bad");
+  expect([...asset.previousProcessValues]).toEqual([["target", 1]]);
+});
 
 test("a threshold follows current process values during an observation gap", () => {
   const { runtime, asset, sample, powered } = feeder(true);
@@ -40,6 +115,8 @@ test("a threshold follows current process values during an observation gap", () 
   runtime.setMemberValue(asset.id, "permit", 4);
   expect(sample()).toMatchObject({ value: 1, quality: "bad" });
   expect(powered()).toMatchObject({ value: false, quality: "good" });
+  sample();
+  expect(asset.members.get("prior_power")).toMatchObject({ value: 0.25, quality: "good" });
 });
 
 test("failed feeder readings stay unavailable through quarantine until a successful sample", () => {

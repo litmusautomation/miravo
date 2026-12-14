@@ -772,7 +772,10 @@ class AssetRuntime {
       const writable = sample && this.getMemberOverride(assetId, name) === undefined;
       if (!("initial_value" in config) || config.initial_value === undefined) {
         generators.set(name, createGenerator(config, model.name, name));
-        if (writable) asset.members.set(name, { ...sample, timestamp, quality: "uncertain" });
+        if (writable) {
+          asset.members.set(name, { ...sample, timestamp, quality: "uncertain" });
+          asset.previousProcessValues.delete(name);
+        }
         continue;
       }
       try {
@@ -813,7 +816,10 @@ class AssetRuntime {
         asset.previousProcessValues.set(name, process);
       } catch (error) {
         generators.set(name, createGenerator(config, model.name, name));
-        if (writable) asset.members.set(name, { ...sample, timestamp, quality: "bad" });
+        if (writable) {
+          asset.members.set(name, { ...sample, timestamp, quality: "bad" });
+          asset.previousProcessValues.delete(name);
+        }
         this.bus.emit("engine:error", {
           error: error instanceof Error ? error : new Error(String(error)),
           context: `Resetting ${assetId}.${name}`,
