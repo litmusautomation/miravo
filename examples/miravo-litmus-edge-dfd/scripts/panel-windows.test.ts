@@ -80,12 +80,36 @@ test("each shift asks for possible event overlap from its own start but observes
   }
 });
 
-test("complete meters still require eligible pack counts for intensity", () => {
-  const sql = query(energy, "Period energy and cost");
-  using db = new Database(":memory:");
-  const periods = db.query(`WITH p(kwh,peak_kw,good,usd_per_good,energy_coverage) AS
+function energyPeriods(db: Database, title: string) {
+  const sql = query(energy, title);
+  return db.query(`WITH p(kwh,peak_kw,good,usd_per_good,energy_coverage) AS
     (VALUES (2.0,3,1,NULL,'complete'),(2.0,3,4,0.06,'complete'),(2.0,3,0,NULL,'complete'))
     ${sql.slice(sql.indexOf("SELECT p.kwh"), sql.lastIndexOf("FROM selected"))} FROM p`);
+}
+
+test("narrow screens keep energy and coverage together and per-pack readings separate", () => {
+  using db = new Database(":memory:");
+  const groups = energy.model.panels.flatMap((panel) => {
+    if (panel.type !== "stat" || !("targets" in panel)) return [];
+    const pattern = panel.options.reduceOptions?.fields.match(/^\/(.*)\/$/)?.[1];
+    if (!pattern) throw new Error(`Missing field selector for ${panel.title}.`);
+    const selector = new RegExp(pattern);
+    const names = energyPeriods(db, panel.title).columnNames.map((name) => {
+      const override = panel.fieldConfig.overrides.find(({ matcher }) => matcher.options === name);
+      const label = override?.properties.find(({ id }) => id === "displayName")?.value;
+      return typeof label === "string" ? label : name;
+    });
+    return [names.filter((name) => selector.test(name))];
+  });
+  expect(groups).toEqual([
+    ["Energy", "Peak", "Coverage"],
+    ["Usage", "Est. cost"],
+  ]);
+});
+
+test("complete meters still require eligible pack counts for intensity", () => {
+  using db = new Database(":memory:");
+  const periods = energyPeriods(db, "Per good pack");
   expect(periods.values().map((row) => row[2])).toEqual([null, 0.5, null]);
 });
 
