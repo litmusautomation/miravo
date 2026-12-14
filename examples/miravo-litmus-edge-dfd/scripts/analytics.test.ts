@@ -259,6 +259,46 @@ function sampleLine(send: ReturnType<typeof processor>, t: number, overrides: Fi
   return output;
 }
 
+test.each([0, 1])(
+  "staggered polls keep %i early completions and defer changes beyond the common cutoff",
+  (early) => {
+    const send = processor("oee-calc");
+    const observe = (asset: string, ms: number, scheduled: number) => {
+      const n = (scheduled >= 0.5 ? early : 0) + Number(scheduled >= 60);
+      return send(ms, asset, {
+        ...(asset === press && scheduled >= 58 && scheduled < 60 ? down : running),
+        scheduled_time_s: scheduled,
+        time_running_s: scheduled / 2,
+        good_count: asset === "robot-pack" ? n : 0,
+        scrap_count: asset === press ? n : 0,
+        ideal_cycle_time: 45,
+      });
+    };
+    const conveyor = "conveyor-inspect";
+    const fast = stations.filter((s) => s !== conveyor);
+    const outputs: Fields[] = [];
+    for (let t = 0; t <= 105; t++) {
+      for (const [i, name] of fast.entries()) observe(name, t * 1000 + i * 70, t);
+      if (t === 0) {
+        observe(press, 520, 0.5);
+        observe("robot-pack", 600, 0.5);
+      }
+      const row = observe(conveyor, t * 1000 + 800, Math.max(0, t - 1));
+      if (row.timestamp) outputs.push(row);
+    }
+    expect(outputs.map((row) => row.timestamp)).toEqual(
+      [60, 75, 90, 105].map((t) => start + t * 1000 + 800),
+    );
+    expect(outputs[0]).toMatchObject({ good_parts: early, scrap_parts: early });
+    expect(outputs[0]?.line_availability).toBeCloseTo(58 / 59, 4);
+    if (early) expect(outputs[0]?.line_oee).toBeCloseTo(45 / 59, 4);
+    else expect(outputs[0]?.line_oee).toBeUndefined();
+    expect(outputs[1]).toMatchObject({ good_parts: early + 1, scrap_parts: early + 1 });
+    expect(outputs[1]?.line_availability).toBeCloseTo(72 / 74, 4);
+    expect(outputs[1]?.line_oee).toBeCloseTo((45 * (early + 1)) / 74, 4);
+  },
+);
+
 test("OEE retains sub-frame stops and unions their overlap in scheduled seconds", () => {
   const send = processor("oee-calc");
   const observe = (asset: string, t: number, stopped = false) =>
