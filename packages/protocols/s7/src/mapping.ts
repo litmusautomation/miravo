@@ -3,7 +3,7 @@ import { closeSync, fsyncSync, mkdirSync, openSync } from "node:fs";
 import { dirname } from "node:path";
 import type { AssetGraphSnapshot, MemberAccess, MemberDataType } from "@miravo/shared";
 import { byteLength } from "./encoding.ts";
-import { compareS7Ids, formatS7Address, isSerialHistory, nextS7Offset } from "./layout.ts";
+import { compareS7Ids, formatS7Address, nextS7Offset } from "./layout.ts";
 
 export interface S7Member {
   readonly memberName: string;
@@ -159,7 +159,7 @@ export class S7MappingStore {
               throw new Error(
                 "S7 persisted mapping has incompatible scalar lengths. Restore its original version or choose a new mappingId.",
               );
-            if (isSerialHistory(memberName, def)) {
+            if (def.unboundedString) {
               reserved = allocation;
               continue;
             }

@@ -191,19 +191,6 @@ for (const definition of desired.models) {
   const [plan] = definition.leDtJson as [Model];
   const model = models.find((m) => m.name === definition.name);
   if (!model) throw new Error(`Export twin model ${definition.name} first.`);
-  const devices = desired.devices.filter((d) => d.modelName.toUpperCase() === definition.name);
-  if (!devices.length) throw new Error(`Check Detroit device assignments for ${definition.name}.`);
-  // Shared model attributes must resolve on every instance, including register-only drivers.
-  const published = new Set(
-    plan.dynamicAttributes
-      .filter((a) => devices.every((d) => d.tags.some((tag) => tag.tagName === a.name)))
-      .map((a) => a.name),
-  );
-  plan.dynamicAttributes = plan.dynamicAttributes.filter((a) => published.has(a.name));
-  plan.transformationBackup = plan.transformationBackup.filter((t) => published.has(t.Name));
-  plan.hierarchyNodes = plan.hierarchyNodes.filter(
-    (node) => node.attributeType !== "dynamic" || published.has(node.name),
-  );
   refreshBindings(model, plan);
   refreshHierarchy(model, plan);
   for (const asset of desired.assets.filter((a) => a.dtModelName === model.name)) {

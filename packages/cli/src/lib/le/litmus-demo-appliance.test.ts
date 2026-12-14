@@ -36,7 +36,13 @@ interface Template {
   };
   devicehub: {
     Devs: {
-      Registers: { id: string; deviceId: string; tag_name: string; meta: string | object }[];
+      Registers: {
+        id: string;
+        deviceId: string;
+        tag_name: string;
+        settings?: Record<string, string>;
+        meta: string | object;
+      }[];
       Dev: {
         id: string;
         name: string;
@@ -115,6 +121,7 @@ test("external TSDB upload binds owners, encodes twin units and fills the two ev
       ["invalid", password],
       [id, ""],
       [id, "***"],
+      [id, " Miravo@Demo1 "],
     ] as const) {
       const result = await render(runtime, secret);
       expect(result.exitCode).not.toBe(0);
@@ -258,6 +265,22 @@ function mixEncodings(template: Template) {
   return template;
 }
 
+test("appliance routes discard masked OPC UA session material in either settings encoding", () => {
+  const template: Template = JSON.parse(source);
+  const device = template.devicehub.Devs.find((d) => d.Dev.name === "acme_detroit_cnc_op10")?.Dev;
+  if (!device) throw new Error("Missing Detroit OP10");
+  const settings = {
+    ...(typeof device.settings === "string" ? JSON.parse(device.settings) : device.settings),
+    SessionCertificate: "***",
+    SessionPrivateKey: "***",
+  };
+  for (const value of [settings, JSON.stringify(settings)]) {
+    device.settings = value;
+    const preview = renderApplianceTemplate(JSON.stringify(template), { DETROIT_HOST: host });
+    expect(preview).not.toMatch(/Session(Certificate|PrivateKey)/);
+  }
+});
+
 test("published ports override every route without changing mixed Edge encodings or bindings", () => {
   const rendered = renderApplianceTemplate(JSON.stringify(mixEncodings(JSON.parse(source))), {
     DETROIT_HOST: host,
@@ -270,6 +293,37 @@ test("published ports override every route without changing mixed Edge encodings
     POSTGRES_PASSWORD: "not-for-export",
   });
   expect(JSON.parse(rendered)).toEqual(mixEncodings(expected([24840, 2502, 2102, 21883, 25432])));
+});
+
+test("preflight refuses wildcard or unassigned bindings and conflicting ports before Compose", async () => {
+  for (const [address, port, key] of [
+    ["0.0.0.0", "15432", "DETROIT_HOST"],
+    [host, "15432", "assigned"],
+    [host, "1502", "DETROIT_POSTGRES_PORT"],
+  ] as const) {
+    const result = await Bun.$`bun ${script} --preflight`
+      .env({ PATH: Bun.env["PATH"], DETROIT_HOST: address, DETROIT_POSTGRES_PORT: port })
+      .quiet()
+      .nothrow();
+    expect(result.exitCode).not.toBe(0);
+    expect(result.stderr.toString()).toContain(key);
+  }
+});
+
+test.each([
+  ["compressor_001", "header_pressure", "address", "14"],
+  ["press_op40", "state", "address", "1928"],
+  ["press_op40", "oil_temperature", "DB", "1"],
+] as const)("rejects stale %s.%s %s before import", (device, tag, key, value) => {
+  const template: Template = JSON.parse(source);
+  const register = template.devicehub.Devs.find(
+    (d) => d.Dev.name === `acme_detroit_${device}`,
+  )?.Registers.find((r) => r.tag_name === tag);
+  if (!register?.settings) throw new Error(`Missing ${tag}`);
+  register.settings[key] = value;
+  expect(() => renderApplianceTemplate(JSON.stringify(template), { DETROIT_HOST: host })).toThrow(
+    /register plan/,
+  );
 });
 
 test("rejects missing or unsuitable Compose bindings and malformed or conflicting ports", () => {

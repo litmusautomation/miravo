@@ -136,6 +136,9 @@ export async function buildDesiredStateFromTemplate(
   const modelsByName = await loadReferencedModels(template, input.templatePath, input.catalog);
 
   const plannedAssets: PlannedAsset[] = [];
+  const siblings: PlannedAsset[] = [];
+  const selectedIds = new Set<string>();
+  const selectedNames = new Set<string>();
   const modbusAssets: RegisterAsset[] = [];
   const s7Assets: S7LayoutAsset[] = [];
   const skippedProtocolAssets: SkippedProtocolAsset[] = [];
@@ -180,25 +183,25 @@ export async function buildDesiredStateFromTemplate(
             modbusAssets.push({ assetId, members });
           if (scope === undefined || scope.includes("s7")) s7Assets.push({ assetId, members });
 
-          if (protocol === undefined) {
-            skippedProtocolAssets.push({
-              assetId: assetId,
-              modelName: assignment.model,
-              protocols: protocolResolution.skippedProtocols ?? [],
-              areaName: area.name,
-              lineName: line.name,
-            });
-            continue;
-          }
-
-          plannedAssets.push({
-            assetId: assetId,
+          const asset = {
+            assetId,
             modelName: assignment.model,
-            protocol,
-            browsePath,
             areaName: area.name,
             lineName: line.name,
-          });
+          };
+          if (protocol === undefined) {
+            const protocols = protocolResolution.skippedProtocols ?? [];
+            skippedProtocolAssets.push({ ...asset, protocols });
+            for (const other of protocols) {
+              if (other !== "sparkplug") siblings.push({ ...asset, browsePath, protocol: other });
+            }
+          } else {
+            plannedAssets.push({ ...asset, browsePath, protocol });
+            if (matchesFilters(asset, input.filters)) {
+              selectedIds.add(assetId);
+              selectedNames.add(asset.modelName);
+            }
+          }
         }
       }
     }
@@ -222,12 +225,14 @@ export async function buildDesiredStateFromTemplate(
   );
   const devices: DesiredDevice[] = [];
   const assets: DesiredAsset[] = [];
-  const selectedModels = new Set<string>();
+  const commonTags = new Map<string, Set<string>>();
   const protocolPortConfig = buildProtocolPortConfig(template);
   const portDecisionByProtocol = new Map<ProtocolName, ProtocolPortDecision>();
 
-  for (const asset of plannedAssets) {
-    if (!matchesFilters(asset, input.filters)) continue;
+  for (const asset of [...plannedAssets, ...siblings]) {
+    if (!selectedNames.has(asset.modelName)) continue;
+    const include = selectedIds.has(asset.assetId);
+    if (!include && asset.protocol === "sparkplug") continue;
 
     const model = modelsByName.get(asset.modelName);
     if (!model) continue;
@@ -237,9 +242,21 @@ export async function buildDesiredStateFromTemplate(
         "Sparkplug B is not supported by Litmus Edge export.",
         "Select opcua, modbus, mqtt or s7.",
       );
-    selectedModels.add(asset.modelName);
-    const liveAsset = resolveLiveAssetTags(input.liveManifest, asset);
+    const liveAsset = resolveLiveAssetTags(input.liveManifest, asset, include);
     const browsePath = liveAsset?.browsePath ?? asset.browsePath;
+    const tags = buildTagsForAsset({
+      asset: { ...asset, browsePath },
+      model: assetModel(template, model, asset.assetId),
+      modbusAddressByMember,
+      s7LayoutByMember,
+      liveTagsByMember: liveAsset?.tagsByMember,
+    });
+    const published = new Set(tags.map((tag) => tag.tagName));
+    const shared = commonTags.get(asset.modelName);
+    if (shared) {
+      for (const name of shared) if (!published.has(name)) shared.delete(name);
+    } else commonTags.set(asset.modelName, published);
+    if (!include) continue;
 
     const resolved = resolveProtocolPort(asset.protocol, {
       template: protocolPortConfig,
@@ -266,13 +283,7 @@ export async function buildDesiredStateFromTemplate(
       browsePath,
       endpoint: { host, port: endpointPort },
       properties: buildLeDeviceHubDeviceProperties(asset.protocol, host, endpointPort),
-      tags: buildTagsForAsset({
-        asset: { ...asset, browsePath },
-        model: assetModel(template, model, asset.assetId),
-        modbusAddressByMember,
-        s7LayoutByMember,
-        liveTagsByMember: liveAsset?.tagsByMember,
-      }),
+      tags,
     });
 
     assets.push({
@@ -287,20 +298,14 @@ export async function buildDesiredStateFromTemplate(
     });
   }
 
-  const s7DeviceIds = new Set(devices.filter((d) => d.protocol === "s7").map((d) => d.assetId));
   const models: DesiredModel[] = [];
-  for (const modelName of selectedModels) {
+  for (const [modelName, published] of commonTags) {
     const model = modelsByName.get(modelName);
     if (!model) continue;
-
+    const schema = toModelSchema(twinModel(template, model, modelName, published));
     models.push({
       name: modelName.toUpperCase(),
-      leDtJson: JSON.parse(
-        buildLeDtJsonFromSchema(
-          toModelSchema(twinModel(template, model, modelName, s7DeviceIds)),
-          template,
-        ),
-      ) as unknown,
+      leDtJson: JSON.parse(buildLeDtJsonFromSchema(schema, template, published)) as unknown,
     });
   }
 
@@ -457,6 +462,7 @@ function memberEuRange(
 function resolveLiveAssetTags(
   manifest: Manifest | undefined,
   asset: PlannedAsset,
+  required: boolean,
 ): LiveAssetTags | undefined {
   if (!manifest) return undefined;
 
@@ -467,6 +473,7 @@ function resolveLiveAssetTags(
 
   const modelTags = assetTags.filter((tag) => tag.model === asset.modelName);
   if (modelTags.length === 0) {
+    if (!required) return undefined;
     const actualModels = [...new Set(assetTags.map((tag) => tag.model))].join(", ");
     throw new MiravoError(
       `Running asset "${asset.assetId}" uses model "${actualModels}", not "${asset.modelName}".`,
@@ -476,6 +483,7 @@ function resolveLiveAssetTags(
 
   const protocolTags = modelTags.filter((tag) => tag.protocols[asset.protocol] !== undefined);
   if (protocolTags.length === 0) {
+    if (!required) return undefined;
     const exposedProtocols = [
       ...new Set(modelTags.flatMap((tag) => Object.keys(tag.protocols))),
     ].sort();

@@ -31,7 +31,7 @@ function tagProperty(
 
 /** Offline export must address every plant-flow station exactly where the running server serves it. */
 describe("LE static plan of a plant-flow template", () => {
-  test("only tracked stations export serial tags, and their shared twin includes every serial binding", async () => {
+  test("only tracked stations export serial tags and a shared twin binds only common device tags", async () => {
     const templatePath = join(root, "trace.miravo.yaml");
     await Bun.write(
       join(root, "machine.asset.yaml"),
@@ -89,6 +89,30 @@ flows:
       }
       expect(tags("trace-spare")?.some((tag) => tag.tagName.includes("serial"))).toBe(false);
       expect(desired.models[0]?.leDtJson).toMatchObject([
+        { dynamicAttributes: [expect.objectContaining({ name: "speed" })] },
+      ]);
+      const subset = await buildDesiredStateFromTemplate({
+        templatePath,
+        catalog: new ContentCatalog({ cwd: root, miravoHome: join(root, "home") }),
+        sourceHostname: "localhost",
+        protocol: "opcua",
+        filters: { assetIds: new Set(["trace-mark", "trace-pack"]) },
+      });
+      expect(subset.desired.models[0]?.leDtJson).toMatchObject([
+        { dynamicAttributes: [expect.objectContaining({ name: "speed" })] },
+      ]);
+      const stationsOnly = (await Bun.file(templatePath).text()).replace(
+        "          - { model: machine, id: spare }\n",
+        "",
+      );
+      await Bun.write(templatePath, stationsOnly);
+      const tracked = await buildDesiredStateFromTemplate({
+        templatePath,
+        catalog: new ContentCatalog({ cwd: root, miravoHome: join(root, "home") }),
+        sourceHostname: "localhost",
+        protocol: "opcua",
+      });
+      expect(tracked.desired.models[0]?.leDtJson).toMatchObject([
         {
           dynamicAttributes: expect.arrayContaining(
             serials.map(([name]) =>
@@ -100,6 +124,29 @@ flows:
           ),
         },
       ]);
+      const mixed = (await Bun.file(templatePath).text())
+        .replace("id: mark }", "id: mark, protocol_scope: [opcua] }")
+        .replace("id: pack }", "id: pack, protocol_scope: [s7] }");
+      await Bun.write(templatePath, mixed);
+      for (const ids of [["trace-mark", "trace-pack"], ["trace-pack"]]) {
+        const { desired: plan } = await buildDesiredStateFromTemplate({
+          templatePath,
+          catalog: new ContentCatalog({ cwd: root, miravoHome: join(root, "home") }),
+          sourceHostname: "localhost",
+          filters: { assetIds: new Set(ids) },
+        });
+        expect(plan.devices.map((d) => d.protocol)).toEqual(
+          ids.length === 2 ? ["opcua", "s7"] : ["s7"],
+        );
+        expect(JSON.stringify(plan.models[0]?.leDtJson)).not.toContain("last_serial_history");
+        expect(plan.models[0]?.leDtJson).toMatchObject([
+          {
+            dynamicAttributes: expect.arrayContaining([
+              expect.objectContaining({ name: "last_serial_id" }),
+            ]),
+          },
+        ]);
+      }
     } finally {
       await engine.stop();
     }

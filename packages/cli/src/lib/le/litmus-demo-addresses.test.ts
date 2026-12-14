@@ -237,6 +237,24 @@ describe("Litmus demo le-template.json addresses", () => {
     },
   );
 
+  test("fresh projects migrate press state from DB2 byte 1928 to 4040 without replacing its register", async () => {
+    const template = (await Bun.file(LE_TEMPLATE_PATH).json()) as {
+      devicehub: { Devs: CommittedDevice[] };
+    };
+    const legacy = structuredClone(template);
+    const press = legacy.devicehub.Devs.find(
+      (d) => markerOf(d).assetId === "acme-detroit-press-op40",
+    );
+    const state = press?.Registers.find((r) => r.tag_name === "state");
+    if (!state) throw new Error("Missing press state");
+    expect(asObject(state.settings)).toMatchObject({ DB: "2", address: "4040" });
+    const file = join(scratchRoot, "legacy.json");
+    Object.assign(state, { settings: { ...asObject(state.settings), address: "1928" } });
+    await Bun.write(file, JSON.stringify(legacy));
+    await Bun.$`bun ${join(DEMO_DIR, "scripts/refresh-registers.ts")} ${file}`.quiet();
+    expect(await Bun.file(file).json()).toEqual(template);
+  });
+
   test("twin folders, transformations and instance bindings follow the plant plan", async () => {
     const desired = await planSite(TEMPLATE_ID, "localhost");
     const { dtwin } = (await Bun.file(LE_TEMPLATE_PATH).json()) as {
@@ -247,16 +265,14 @@ describe("Litmus demo le-template.json addresses", () => {
     for (const plan of desired.models) {
       const [planned] = plan.leDtJson as [TwinModel];
       const assets = desired.assets.filter((a) => a.dtModelName === plan.name);
-      const sources = assets.map((asset) => {
-        const device = desired.devices.find((d) => d.assetId === asset.assetId);
-        if (!device) throw new Error(`Missing planned device ${asset.assetId}`);
-        return new Set(device.tags.map((tag) => tag.tagName));
-      });
-      const published = (name: string) => sources.every((tags) => tags.has(name));
-      planned.dynamicAttributes = planned.dynamicAttributes.filter((a) => published(a.name));
-      planned.hierarchyNodes = planned.hierarchyNodes.filter(
-        (node) => node.attributeType !== "dynamic" || published(node.name),
-      );
+      const names = planned.dynamicAttributes.map((a) => a.name).sort();
+      expect(planned.transformationBackup.map((t) => t.Name).sort()).toEqual(names);
+      expect(
+        planned.hierarchyNodes
+          .filter((n) => n.attributeType === "dynamic")
+          .map((n) => n.name)
+          .sort(),
+      ).toEqual(names);
       const model = dtwin.models.find((m) => m.name === plan.name);
       if (!model) throw new Error(`Missing twin model ${plan.name}`);
       checkBindings(model, planned);

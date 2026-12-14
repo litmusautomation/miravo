@@ -1,11 +1,13 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { cp, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { buildManifest, ContentCatalog, createEngine } from "@miravo/core";
 import { planS7Layout } from "@miravo/s7";
+import { S7Adapter } from "../../../../protocols/s7/src/adapter.ts";
 import { encode } from "../../../../protocols/s7/src/encoding.ts";
 import { type S7DataBlock, S7MappingStore } from "../../../../protocols/s7/src/mapping.ts";
+import { NativeS7Server } from "../../../../protocols/s7/src/native.ts";
 import {
   buildRuntimeTemplateBundleMap,
   createRuntimeTemplateLoader,
@@ -41,6 +43,22 @@ test("Detroit keeps full genealogy through packing without publishing it as an S
     const blocks = store.allocate(snapshot);
     const block = blocks.find((b) => b.assetId === press);
     if (!block) throw new Error("Missing Detroit S7 press");
+    const server = spyOn(NativeS7Server.prototype, "start").mockImplementation(() => {});
+    const adapter = new S7Adapter(engine.bus, engine, { stateDirectory: root });
+    try {
+      await adapter.start({ name: "s7", enabled: true, port: 0, mappingId: "range" });
+      const io = server.mock.calls[0]?.[1];
+      if (!io || !block.reserved) throw new Error("Missing reserved S7 span");
+      const { offset, length } = block.reserved;
+      const bytes = io.read(block.dbNumber, offset - 2, length + 4);
+      expect(bytes?.length).toBe(length + 4);
+      expect(bytes?.slice(2, -2)).toEqual(Buffer.alloc(length));
+      expect(io.write(block.dbNumber, offset, Buffer.alloc(length))).toBe(false);
+      expect(io.write(block.dbNumber, offset - 2, Buffer.alloc(length + 4))).toBe(false);
+    } finally {
+      server.mockRestore();
+      await adapter.stop();
+    }
     const read = (asset: string, name: string) =>
       engine.graph.getNode(asset)?.members.get(name)?.value;
     const packed = () => read(`${site}-robot-pack`, "good_count");
@@ -83,6 +101,9 @@ test("Detroit keeps full genealogy through packing without publishing it as an S
     });
     const node = snapshot.assets.get(press);
     if (!node) throw new Error("Missing press graph node");
+    const cloned = structuredClone(node.memberDefs);
+    const layout = planS7Layout([{ assetId: press, members: cloned }]);
+    expect(layout.map((m) => m.memberName)).toEqual(block.members.map((m) => m.memberName));
     const text = {
       kind: "variable",
       dataType: "String",

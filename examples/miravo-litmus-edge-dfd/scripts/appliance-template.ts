@@ -1,7 +1,11 @@
 import { writeFile } from "node:fs/promises";
 import { isIPv4 } from "node:net";
+import { networkInterfaces } from "node:os";
 import { join } from "node:path";
+import { buildLeDeviceHubDeviceProperties } from "../../../packages/cli/src/lib/le/le-devicehub-properties.ts";
 import { LE_DRIVER_IDS } from "../../../packages/cli/src/lib/le/le-drivers.ts";
+import { buildDesiredStateFromTemplate } from "../../../packages/cli/src/lib/le/le-static-planner.ts";
+import { ContentCatalog } from "../../../packages/core/src/index.ts";
 import { bindDetroitIdentity, validateRuntimeId } from "../le-setup/identity.ts";
 import { historyConnectors } from "./history.ts";
 
@@ -18,6 +22,9 @@ interface Register {
   id: string;
   deviceId: string;
   tag_name: string;
+  name: string;
+  value_type: string;
+  settings?: Fields | string;
   meta: Fields | string;
 }
 interface Twin {
@@ -45,19 +52,17 @@ interface Template {
   cc: { instances: { providerId: string; config: Fields | string }[] };
 }
 
-const controllers = new Map<string, "opcua" | "s7" | "modbus" | "mqtt">([
-  ["cnc-op10", "opcua"],
-  ["cnc-op20", "opcua"],
-  ["robot-transfer", "opcua"],
-  ["robot-pack", "opcua"],
-  ["chiller-001", "s7"],
-  ["press-op40", "s7"],
-  ["compressor-001", "modbus"],
-  ["genset-001", "modbus"],
-  ["vfd-001", "modbus"],
-  ["conveyor-inspect", "mqtt"],
-  ["pump-coolant", "mqtt"],
-]);
+const root = join(import.meta.dir, "..");
+const site = "acme-detroit";
+export const exportPath = join(root, "le-setup/le-template.json");
+export const templatePath = join(root, `miravo/${site}/${site}.miravo.yaml`);
+const { desired } = await buildDesiredStateFromTemplate({
+  templatePath,
+  templateId: site,
+  catalog: new ContentCatalog({ cwd: root, miravoHome: root }),
+  sourceHostname: "{asset}.det.acme.internal",
+});
+const controllers = new Map(desired.devices.map((d) => [d.assetId.slice(site.length + 1), d]));
 
 function routes(env: Readonly<Record<string, string | undefined>>) {
   const host = env["DETROIT_HOST"] ?? "";
@@ -98,6 +103,7 @@ function parse(text: string): unknown {
     return JSON.parse(text, (key, value: unknown) => {
       if (/(password|private[_-]?key|sessioncertificate|secret|token)$/i.test(key))
         requireSource(value === "***");
+      if (key === "SessionCertificate" || key === "SessionPrivateKey") return undefined;
       return value;
     });
   } catch {
@@ -119,13 +125,30 @@ function replaceRoute(raw: Fields | string, original: Fields, replacement: Field
 }
 
 function checkRegisters(registers: Register[], owner: string, asset: string, ids: Set<string>) {
-  requireSource(Array.isArray(registers) && registers.length > 0);
+  const device = controllers.get(asset);
+  requireSource(device && Array.isArray(registers) && registers.length === device.tags.length);
+  const planned = new Map(device.tags.map((tag) => [tag.tagName, tag]));
   const tags = new Set<string>();
   for (const register of registers) {
-    requireSource(register?.deviceId === owner && fields(register.meta)["asset"] === asset);
+    requireSource(register?.deviceId === owner);
+    const meta = fields(register.meta);
+    requireSource(meta["asset"] === asset);
     const { id, tag_name: tag } = register;
     requireSource(typeof id === "string" && id.trim() && !ids.has(id));
     requireSource(typeof tag === "string" && tag.trim() && !tags.has(tag));
+    const expected = planned.get(tag);
+    const settings = fields(register.settings ?? {});
+    if (
+      !expected ||
+      register.name !== expected.name ||
+      register.value_type !== expected.valueType ||
+      meta["uns_path"] !== expected.unsPath ||
+      meta["unit"] !== expected.unit ||
+      expected.properties.some(({ Key, Value }) => settings[Key] !== Value)
+    )
+      throw new Error(
+        `Detroit register plan mismatch for ${asset}.${tag}. Restore the sanitized export or refresh its registers.`,
+      );
     ids.add(id);
     tags.add(tag);
   }
@@ -134,9 +157,7 @@ function checkRegisters(registers: Register[], owner: string, asset: string, ids
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
-function routeTemplate(source: string, env: Environment): Template {
-  const target = routes(env);
-  const { host } = target;
+function checkedExport(source: string, target?: ReturnType<typeof routes>): Template {
   const template = parse(source) as Template;
   requireSource(
     template?.version === "2.0.0" &&
@@ -157,7 +178,6 @@ function routeTemplate(source: string, env: Environment): Template {
   const remaining = new Map(controllers);
   const devices = new Map<string, string>();
   const registerIds = new Set<string>();
-  const published = new Set<string>();
   const twins = new Map(template.dtwin.instances.map((twin) => [twin.name, twin]));
   requireSource(twins.size === template.dtwin.instances.length);
   for (const { Dev, Registers } of template.devicehub.Devs) {
@@ -169,14 +189,22 @@ function routeTemplate(source: string, env: Environment): Template {
     const marker = fields(Dev.meta_tags)["miravo"];
     requireSource(typeof marker === "string");
     const asset = /^[^:]+:acme-detroit:acme-detroit-([^:]+)$/.exec(marker)?.[1] ?? "";
-    const protocol = remaining.get(asset);
+    const device = remaining.get(asset);
+    requireSource(device && Dev.name === device.deviceName);
+    const protocol = device.protocol;
+    const settings = fields(Dev.settings);
     requireSource(
-      protocol &&
+      protocol !== "sparkplug" &&
+        device.properties.every(({ Key, Value }) => settings[Key] === Value) &&
         typeof Dev.driverId === "string" &&
         Dev.driverId.toUpperCase() === LE_DRIVER_IDS[protocol],
     );
+    if (target) {
+      const properties = buildLeDeviceHubDeviceProperties(protocol, target.host, target[protocol]);
+      for (const { Key, Value } of properties) settings[Key] = Value;
+      Dev.settings = typeof Dev.settings === "string" ? JSON.stringify(settings) : settings;
+    }
     const tags = checkRegisters(Registers, Dev.id, asset, registerIds);
-    for (const tag of tags) published.add(`devicehub.alias.${Dev.name}.${tag}`);
     const twin = twins.get(Dev.name);
     requireSource(
       twin &&
@@ -199,45 +227,30 @@ function routeTemplate(source: string, env: Environment): Template {
     requireSource(bindings.size === 0);
     twins.delete(Dev.name);
     remaining.delete(asset);
-    const alias = `${asset}.det.acme.internal`;
-    const port = String(target[protocol]);
-    switch (protocol) {
-      case "opcua":
-        Dev.settings = replaceRoute(
-          Dev.settings,
-          { ServerURL: `opc.tcp://${alias}:4840` },
-          { ServerURL: `opc.tcp://${host}:${port}` },
-        );
-        break;
-      case "mqtt":
-        Dev.settings = replaceRoute(
-          Dev.settings,
-          {
-            Address: "mqtt.det.acme.internal",
-            BrokerAddress: "mqtt.det.acme.internal",
-            Port: "1883",
-          },
-          { Address: host, BrokerAddress: host, Port: port },
-        );
-        break;
-      case "modbus":
-      case "s7":
-        Dev.settings = replaceRoute(
-          Dev.settings,
-          { networkAddress: alias, networkPort: protocol === "s7" ? "102" : "502" },
-          { networkAddress: host, networkPort: port },
-        );
-        break;
-      default: {
-        const unsupported: never = protocol;
-        throw new Error(`Update the appliance mapping for ${unsupported}.`);
-      }
-    }
   }
   for (const entry of template.stats.devices) {
     requireSource(entry && devices.get(entry.id) === entry.name && devices.delete(entry.id));
   }
-  requireSource(devices.size === 0 && twins.size === 0);
+  requireSource(remaining.size === 0 && devices.size === 0 && twins.size === 0);
+  return template;
+}
+
+export function commissioningExport(source: string) {
+  const template = checkedExport(source);
+  for (const { Dev, Registers } of template.devicehub.Devs) {
+    Dev.settings = fields(Dev.settings);
+    for (const register of Registers) {
+      register.meta = fields(register.meta);
+      if (register.settings) register.settings = fields(register.settings);
+    }
+  }
+  return template;
+}
+
+function routeTemplate(source: string, env: Environment): Template {
+  const target = routes(env);
+  const { host } = target;
+  const template = checkedExport(source, target);
   const tables = new Set(["downtime_events", "correlation_events"]);
   for (const connector of template.cc.instances) {
     requireSource(connector?.providerId === "postgresql");
@@ -249,8 +262,12 @@ function routeTemplate(source: string, env: Environment): Template {
       { hostname: host, port: target.postgres },
     );
   }
-  requireSource(remaining.size === 0 && tables.size === 0);
+  requireSource(tables.size === 0);
   if (!env["LE_TSDB_URL"]) {
+    const published = new Set<string>();
+    for (const { Dev, Registers } of template.devicehub.Devs)
+      for (const register of Registers)
+        published.add(`devicehub.alias.${Dev.name}.${register.tag_name}`);
     const base = template.cc.instances[0];
     requireSource(base && Array.isArray(template.analytics2.Processors));
     for (const processor of template.analytics2.Processors) {
@@ -280,7 +297,7 @@ function renderUpload(source: string, env: Environment): string {
   const id = env["DETROIT_MIRAVO_ID"];
   if (!id) throw new Error("Set DETROIT_MIRAVO_ID from the active plant's /data/miravo/miravo-id.");
   const password = env["POSTGRES_PASSWORD"];
-  if (!password?.trim() || password.trim() === "***")
+  if (!password?.trim() || ["***", "Miravo@Demo1"].includes(password.trim()))
     throw new Error("Set POSTGRES_PASSWORD to the active Detroit project's database password.");
   const { devicehub, dtwin, analytics2, stats, cc } = bindDetroitIdentity(
     routeTemplate(source, env),
@@ -294,12 +311,25 @@ function renderUpload(source: string, env: Environment): string {
 
 if (import.meta.path === Bun.main) {
   const [flag, output] = Bun.argv.slice(2);
+  if (flag === "--preflight" && Bun.argv.length === 3) {
+    const { host } = routes(Bun.env);
+    if (
+      !Object.values(networkInterfaces())
+        .flat()
+        .some((a) => a && !a.internal && a.address === host)
+    )
+      throw new Error(
+        "Set DETROIT_HOST to an assigned non-loopback IPv4 address on this Compose host.",
+      );
+    routeTemplate(await Bun.file(exportPath).text(), Bun.env);
+    process.exit(0);
+  }
   if ((flag !== "--output" && flag !== "--upload-output") || !output || Bun.argv.length !== 4) {
     throw new Error(
       "Set DETROIT_HOST and run bun scripts/appliance-template.ts --output <masked-preview> or --upload-output <private-temporary-file> (plaintext password; delete after import).",
     );
   }
-  const source = await Bun.file(join(import.meta.dir, "../le-setup/le-template.json")).text();
+  const source = await Bun.file(exportPath).text();
   const render = flag === "--upload-output" ? renderUpload : renderApplianceTemplate;
   await writeFile(output, render(source, Bun.env), { flag: "wx", mode: 0o600 });
 }

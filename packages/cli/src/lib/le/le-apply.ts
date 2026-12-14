@@ -174,6 +174,34 @@ function normalizeImportDataType(dataType: unknown): unknown {
   return LE_IMPORT_DATA_TYPE.get(dataType.trim().toLowerCase()) ?? dataType;
 }
 
+const BINDINGS_KEY = "miravo_bindings_v1";
+
+function bindingSignature(modelJson: unknown): string | undefined {
+  const model = Array.isArray(modelJson) ? modelJson[0] : undefined;
+  if (!isRecord(model) || !Array.isArray(model["dynamicAttributes"])) return undefined;
+  const attrs = model["staticAttributes"];
+  if (
+    Array.isArray(attrs) &&
+    attrs.some((attr) => isRecord(attr) && attr["key"] === BINDINGS_KEY)
+  ) {
+    throw new MiravoError(
+      `Reserved twin key "${BINDINGS_KEY}".`,
+      "Rename the property before applying.",
+    );
+  }
+  const bindings = model["dynamicAttributes"].map((attr) => {
+    if (!isRecord(attr)) throw new Error("Invalid twin attribute. Regenerate the LE plan.");
+    return JSON.stringify([
+      attr["name"],
+      attr["topicExpression"],
+      attr["unit"],
+      attr["dataType"],
+      attr["skipParentKey"],
+    ]);
+  });
+  return new Bun.CryptoHasher("sha256").update(JSON.stringify(bindings.sort())).digest("hex");
+}
+
 function resolveModelMarkersInImport(modelJson: unknown, owner: MarkerOwner): unknown {
   if (!Array.isArray(modelJson)) return modelJson;
 
@@ -198,10 +226,16 @@ function resolveModelMarkersInImport(modelJson: unknown, owner: MarkerOwner): un
     }
 
     if (Array.isArray(staticAttributes)) {
-      nextEntry["staticAttributes"] = staticAttributes.map((attr) => {
+      const resolved = staticAttributes.map((attr) => {
         if (!isRecord(attr) || attr["key"] !== MIRAVO_MARKER_KEY) return attr;
         return { ...attr, value: encodeMarkerOwner(owner) };
       });
+      const marker = resolved.find((attr) => isRecord(attr) && attr["key"] === MIRAVO_MARKER_KEY);
+      const signature = bindingSignature(modelJson);
+      if (marker && signature) {
+        resolved.push({ ...marker, id: crypto.randomUUID(), key: BINDINGS_KEY, value: signature });
+      }
+      nextEntry["staticAttributes"] = resolved;
     }
 
     return nextEntry;
@@ -554,6 +588,20 @@ export async function buildApplyPlan(
     for (const model of desired.models) {
       const dtName = model.name;
       const existing = modelsByName.get(dtName) ?? [];
+      const signature = bindingSignature(model.leDtJson);
+      if (existing.length === 1 && existing[0] && signature) {
+        const attrs = await dt.listStaticAttributes({ modelId: existing[0].ID }, operationOptions);
+        const stamps = attrs.filter((attr) => attr.Key === BINDINGS_KEY);
+        if (stamps.length !== 1 || stamps[0]?.Value !== signature) {
+          entries.push({
+            action: "blocked",
+            resourceType: "model",
+            name: dtName,
+            blockReason: `DT model "${dtName}" has different or unverifiable bindings. Review dependent instances, clean up the shared model and re-apply the full template.`,
+          });
+          continue;
+        }
+      }
       if (existing.length > 1) {
         const ids = existing.map((m) => m.ID).join(", ");
         entries.push({
@@ -739,6 +787,12 @@ export async function executePlan(
   opts: ApplyOptions,
   snapshot: LESnapshot,
 ): Promise<ApplyResult> {
+  const blocked = plan.entries.find((entry) => entry.action === "blocked");
+  if (blocked)
+    throw new MiravoError(
+      blocked.blockReason ?? `Apply blocked for ${blocked.name}.`,
+      "Resolve the blocker and plan the apply again.",
+    );
   const log = opts.onProgress ?? (() => {});
   const onResource = opts.onResourceComplete;
   const operationOptions = opts.signal ? { signal: opts.signal } : undefined;
@@ -748,7 +802,6 @@ export async function executePlan(
   const phaseTotals = new Map<string, number>();
   const phaseCounters = new Map<string, number>();
   for (const entry of plan.entries) {
-    if (entry.action === "blocked") continue;
     phaseTotals.set(entry.resourceType, (phaseTotals.get(entry.resourceType) ?? 0) + 1);
   }
 
@@ -907,7 +960,6 @@ export async function executePlan(
   type PhaseKey = (typeof PHASE_ORDER)[number];
   const groups = new Map<PhaseKey, PlanEntry[]>();
   for (const entry of plan.entries) {
-    if (entry.action === "blocked") continue;
     const list = groups.get(entry.resourceType) ?? [];
     list.push(entry);
     groups.set(entry.resourceType, list);

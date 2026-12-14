@@ -28,7 +28,7 @@ export const SERIAL_MEMBERS: ReadonlyMap<string, MemberDefinition> = new Map([
   ["last_serial_lot_seq", definition("UInt32")],
   ["last_serial_product_code", definition("String")],
   ["last_serial_product_id", definition("UInt16")],
-  ["last_serial_history", definition("String")],
+  ["last_serial_history", { ...definition("String"), unboundedString: true }],
 ]);
 
 /** Extra members of a hold stage's room (curing room, fermentation room, proofer). */
