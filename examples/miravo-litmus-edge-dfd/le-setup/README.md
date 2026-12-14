@@ -7,6 +7,8 @@ flowchart LR
   Edge --> Setup[le-setup]
   Plant --> Setup
   Setup -->|exit 0| Grafana
+  Edge -->|16 native connectors| SQL[(PostgreSQL)] --> Grafana
+  Business -->|orders and receipts| SQL
   Setup -->|private token volume| Plant
 ```
 
@@ -19,9 +21,9 @@ For an [assigned development appliance](../README.md#connect-an-assigned-develop
 1. The [plant entrypoint](../miravo/entrypoint.sh) locks the plant home and records the project, mode and plant UUID. `edge-bind` checks the bootstrap volume and binds the empty Edge data volume to the plant before Edge boots. Start with new volumes for every service.
 2. `le-setup` takes a separate exclusive lock on the bootstrap directory. The operating system releases the lock on exit. The ownership records persist. Both the first-boot client and Edge require authorization to accept the terms (`LE_ACCEPT_EULA=Y`).
 3. Setup waits for Edge, establishes the admin account and saves the API key privately. Optional activation can fail with a warning. Verify the license in Edge. Setup waits for Analytics and Stats, then checks changing Miravo readings and independent samples on all four protocols.
-4. Setup binds a private copy of the [export](./le-template.json) to the plant and fills in the PostgreSQL writer password. It imports stopped devices, twins, six Analytics workspaces and two event connectors. It records upload acknowledgement and individual workspace checkouts. It checks ownership before releasing import locks.
+4. Setup binds a private copy of the [export](./le-template.json) to the plant and fills in the PostgreSQL writer password. It imports stopped devices, twins, six Analytics workspaces, two event connectors and 14 [history connectors](./history.ts). All 16 connectors write to PostgreSQL. It records upload acknowledgement and individual workspace checkouts. It checks ownership before releasing import locks.
 5. Setup verifies the device inventory and register mappings before activation. It starts stopped devices. A running OPC UA device qualifies for a targeted restart only after repeated failures across three distinct registers and a final check. Missing or unknown samples do not establish failure.
-6. Setup configures Grafana's `tsdata` reader and checks fresh, changing samples in Edge history on each protocol. It writes the token to `/data/.env` in the private bootstrap volume. Miravo reads it to save the **Litmus Edge Demo** target. Grafana waits for exit 0. These samples do not verify every twin, dashboard or event route. [Check delivery separately](../README.md#verify-the-live-plant).
+6. Setup configures the `tsdata` reader for optional exploration and checks fresh, changing samples in Edge history on each protocol. It writes the token to `/data/.env` in the private bootstrap volume. Miravo reads it to save the **Litmus Edge Demo** target. Grafana waits for exit 0 and healthy PostgreSQL and business services. All eight dashboards read PostgreSQL. These samples do not verify every twin, dashboard or event route. [Check delivery separately](../README.md#verify-the-live-plant).
 
 ## If setup stops
 
