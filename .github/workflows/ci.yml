@@ -49,6 +49,42 @@ jobs:
       - name: Test
         run: bun run test
 
+      - name: Detroit demo tests
+        run: |
+          bun test ./examples/miravo-litmus-edge-dfd
+          docker run --rm --network none --user 10001:10001 --read-only \
+            --tmpfs /data/miravo:uid=10001,gid=10001 \
+            -e DETROIT_PROJECT=ci -e MIRAVO_HOME=/data/miravo \
+            -v "$PWD/examples/miravo-litmus-edge-dfd/miravo/entrypoint.sh:/entrypoint.sh:ro" \
+            busybox:1.37-musl sh -ec '
+              mkdir -p /data/miravo/templates/acme-detroit /data/miravo/integrations /data/miravo/state
+              sh /entrypoint.sh sh -ec "test -s /data/miravo/miravo-id && ! flock -n 8" 8</data/miravo
+              sh /entrypoint.sh true
+            '
+
+      - name: Detroit PostgreSQL schema and grants
+        working-directory: examples/miravo-litmus-edge-dfd
+        env:
+          DETROIT_HOST: 127.0.0.1
+          LE_TSDB_URL: ""
+        run: |
+          POSTGRES_OWNER_PASSWORD=$(openssl rand -hex 20)
+          POSTGRES_PASSWORD=$(openssl rand -hex 20)
+          POSTGRES_READER_PASSWORD=$(openssl rand -hex 20)
+          export POSTGRES_OWNER_PASSWORD POSTGRES_PASSWORD POSTGRES_READER_PASSWORD
+          compose() {
+            docker compose -p "detroit-ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
+              -f docker-compose.yml -f compose-appliance.yml -f - "$@" <<< '
+          services:
+            postgresql:
+              ports: !reset []
+          networks:
+            operations: { internal: true }'
+          }
+          trap 'compose down -v' EXIT
+          compose up -d --no-deps --wait --wait-timeout 90 postgresql
+          compose exec -T postgresql sh /detroit/schema.test.sh
+
       - name: Lint
         run: bun run lint:ci
 

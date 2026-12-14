@@ -4,14 +4,18 @@ set -eu
 mode=bundled
 if [ -n "$DETROIT_HOST" ]; then
   mode=appliance
-  if [ -z "$POSTGRES_PASSWORD" ] || [ "$PLANT_EVENTS_PASSWORD" = 'Miravo@Demo1' ] ||
-    [ "$POSTGRES_READER_PASSWORD" = "$DETROIT_PROJECT-demo-reader" ]; then
-    echo 'Set POSTGRES_OWNER_PASSWORD, POSTGRES_PASSWORD and POSTGRES_READER_PASSWORD explicitly for the lab.' >&2
-    exit 1
-  fi
+  for password in "${POSTGRES_PASSWORD:-}" "${PLANT_EVENTS_PASSWORD:-}" "${POSTGRES_READER_PASSWORD:-}"; do
+    case "$password" in
+      ''|'Miravo@Demo1'|"$DETROIT_PROJECT-demo-reader")
+        echo 'Set non-default POSTGRES_OWNER_PASSWORD, POSTGRES_PASSWORD and POSTGRES_READER_PASSWORD explicitly for the lab.' >&2
+        exit 1
+        ;;
+    esac
+  done
 fi
 if [ -z "$POSTGRES_PASSWORD" ]; then
-  export POSTGRES_PASSWORD="$(cat /proc/sys/kernel/random/uuid)"
+  POSTGRES_PASSWORD=$(cat /proc/sys/kernel/random/uuid)
+  export POSTGRES_PASSWORD
 fi
 if [ "$POSTGRES_PASSWORD" = "$PLANT_EVENTS_PASSWORD" ] ||
   [ "$POSTGRES_PASSWORD" = "$POSTGRES_READER_PASSWORD" ] ||

@@ -13,7 +13,7 @@ datasources:
       httpMode: GET
       timeInterval: 10s
     secureJsonData:
-      password: ${LE_TSDB_PASSWORD}
+      password: $LE_TSDB_PASSWORD
     isDefault: true
     editable: false
 

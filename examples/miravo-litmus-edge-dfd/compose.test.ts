@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { bindDetroitIdentity, loadPlantIdentity } from "./le-setup/identity.ts";
+import { bindDetroitIdentity, bundledToken, loadPlantIdentity } from "./le-setup/identity.ts";
 import source from "./le-setup/le-template.json";
 
 interface Project {
@@ -10,11 +10,12 @@ interface Project {
     string,
     {
       container_name?: string;
+      restart?: string;
       ports?: { host_ip: string; published: string; target: number }[];
       environment?: Record<string, string>;
       networks: Record<string, { aliases?: string[] } | null>;
       depends_on?: Record<string, { condition: string }>;
-      volumes?: { source: string; target: string }[];
+      volumes?: { source: string; target: string; bind?: { create_host_path?: boolean } }[];
     }
   >;
   volumes: Record<string, { name: string }>;
@@ -44,7 +45,12 @@ function config(name: string, env: Record<string, string> = {}, appliance = fals
 function render(...args: Parameters<typeof config>): Project {
   const result = config(...args);
   if (result.exitCode !== 0) throw new Error(result.stderr.toString());
-  return JSON.parse(result.stdout.toString());
+  // Compose escapes dollars for re-interpolation when rendering config.
+  return JSON.parse(result.stdout.toString(), (key, value) =>
+    key.endsWith("PASSWORD") && typeof value === "string"
+      ? value.replaceAll("$$", () => "$")
+      : value,
+  );
 }
 
 test("bundled projects can coexist without sharing state, DNS or listeners", () => {
@@ -71,7 +77,8 @@ test("bundled projects can coexist without sharing state, DNS or listeners", () 
 });
 
 test("bundled import waits for healthy inputs and requires license consent", () => {
-  const { services } = render("det01");
+  const { services } = render("det01", { DETROIT_HOST: "192.0.2.10" });
+  expect(services.postgresql?.environment?.DETROIT_HOST).toBeFalsy();
   expect(services["litmus-edge"]?.environment?.ACCEPT_EULA).toBe("N");
   const setup = services["le-setup"];
   expect(setup?.environment?.LE_ACCEPT_EULA).toBe("N");
@@ -93,8 +100,13 @@ const history = { LE_TSDB_URL: "http://history.example.invalid:8086" };
 const passwords = {
   POSTGRES_PASSWORD: crypto.randomUUID(),
   POSTGRES_OWNER_PASSWORD: crypto.randomUUID(),
-  POSTGRES_READER_PASSWORD: crypto.randomUUID(),
+  POSTGRES_READER_PASSWORD: `${crypto.randomUUID()}$suffix`,
 };
+
+function provision(template: string, env: Record<string, string>) {
+  const lookup = (_: string, key: string) => env[key] ?? "";
+  return Bun.YAML.parse(template.replace(/\$\{(\w+)\}/g, lookup).replace(/\$(\w+)/g, lookup));
+}
 
 test("Edge writes as acme and the provisioned Grafana datasource receives only reader credentials", async () => {
   const file = join(import.meta.dir, "grafana/provisioning/datasources/datasources.yaml");
@@ -104,9 +116,7 @@ test("Edge writes as acme and the provisioned Grafana datasource receives only r
     const db = services.postgresql?.environment;
     const setup = services["le-setup"]?.environment;
     const grafana = services.grafana?.environment ?? {};
-    const provisioned = Bun.YAML.parse(
-      template.replace(/\$\{?(\w+)\}?/g, (_, key) => grafana[key] ?? ""),
-    ) as {
+    const provisioned = provision(template, grafana) as {
       datasources: {
         uid: string;
         user: string;
@@ -153,7 +163,9 @@ test("lab database refuses default or reused passwords and preserves incompatibl
       return result.stderr.toString();
     };
     for (const key of Object.keys(passwords)) {
-      expect(start({ ...passwords, [key]: "" })).toContain(key);
+      for (const value of ["", "Miravo@Demo1", "det01-demo-reader"]) {
+        expect(start({ ...passwords, [key]: value })).toContain(key);
+      }
     }
     expect(
       start({ ...passwords, POSTGRES_PASSWORD: passwords.POSTGRES_READER_PASSWORD }),
@@ -169,7 +181,7 @@ test("lab database refuses default or reused passwords and preserves incompatibl
 });
 
 test("appliance dashboards default to the native PostgreSQL reader unless a TSDB is supplied", async () => {
-  const custom = { LE_TSDB_USER: "historian", LE_TSDB_PASSWORD: crypto.randomUUID() };
+  const custom = { LE_TSDB_USER: "historian", LE_TSDB_PASSWORD: `${crypto.randomUUID()}$suffix` };
   for (const settings of [{}, history, { ...history, ...custom }]) {
     const external = "LE_TSDB_URL" in settings;
     const { services } = render(
@@ -177,6 +189,10 @@ test("appliance dashboards default to the native PostgreSQL reader unless a TSDB
       { ...passwords, DETROIT_HOST: "192.0.2.10", ...settings },
       true,
     );
+    const dashboards = services.grafana?.volumes?.find(
+      (v) => v.target === "/var/lib/grafana/dashboards",
+    );
+    expect(dashboards?.bind?.create_host_path).not.toBe(true);
     const mounts = new Map(
       services.grafana?.volumes?.map(({ source, target }) => [target, source]),
     );
@@ -186,7 +202,7 @@ test("appliance dashboards default to the native PostgreSQL reader unless a TSDB
     if (!datasources) throw new Error("Missing datasource mount");
     const env = services.grafana?.environment ?? {};
     const yaml = await Bun.file(join(datasources, "datasources.yaml")).text();
-    const config = Bun.YAML.parse(yaml.replace(/\$\{?(\w+)\}?/g, (_, key) => env[key] ?? "")) as {
+    const config = provision(yaml, env) as {
       datasources: { uid: string }[];
     };
     expect(config.datasources.map((ds) => ds.uid)).toEqual(
@@ -212,6 +228,13 @@ test("appliance dashboards default to the native PostgreSQL reader unless a TSDB
         target: "/docker-entrypoint-initdb.d/15-history.sql",
       }),
     );
+  }
+});
+
+test("journal failure leaves the plant stopped for reconciliation in both modes", () => {
+  for (const appliance of [false, true]) {
+    const { services } = render("det01", { DETROIT_HOST: "192.0.2.10" }, appliance);
+    expect(services.miravo?.restart).toBe("no");
   }
 });
 
@@ -315,20 +338,121 @@ test("mixed, missing and wrongly assigned export markers fail before import", ()
   }
 });
 
+async function plantFixture() {
+  const root = await mkdtemp(join(tmpdir(), "detroit-plant-"));
+  const home = join(root, "home");
+  const bootstrap = join(root, "bootstrap");
+  const options = {
+    cwd: import.meta.dir,
+    env: { PATH: Bun.env.PATH, DETROIT_PROJECT: "det01", MIRAVO_HOME: home },
+  };
+  const command = ["sh", "miravo/entrypoint.sh"];
+  return {
+    home,
+    bootstrap,
+    options,
+    command,
+    start: (...args: string[]) => Bun.spawnSync([...command, ...args], options),
+    [Symbol.asyncDispose]: () => rm(root, { recursive: true, force: true }),
+  };
+}
+
+test("the runtime image layout commissions and shares only the validated claim across UIDs", async () => {
+  await using plant = await plantFixture();
+  for (const dir of ["templates/acme-detroit", "integrations", "state"]) {
+    await mkdir(join(plant.home, dir), { recursive: true });
+  }
+  await mkdir(plant.bootstrap);
+  const result = Bun.spawnSync([...plant.command, "true"], {
+    ...plant.options,
+    env: { ...plant.options.env, LE_TOKEN_FILE: join(plant.bootstrap, ".env") },
+    stdout: "ignore",
+    stderr: "ignore",
+  });
+  expect(result.exitCode).toBe(0);
+  const id = await loadPlantIdentity("det01", plant.home, plant.bootstrap);
+  const owner = join(plant.bootstrap, "detroit-owner");
+  expect((await stat(owner)).mode & 0o777).toBe(0o644);
+  await Bun.write(join(plant.bootstrap, ".detroit-owner"), `det01:bundled:${id}`);
+  await bundledToken("det01", id, async () => "fixture", plant.bootstrap, plant.bootstrap);
+  expect((await stat(join(plant.bootstrap, "detroit-key"))).mode & 0o777).toBe(0o600);
+});
+
+test("an interrupted first claim finishes with the same identity", async () => {
+  await using plant = await plantFixture();
+  const id = crypto.randomUUID();
+  await Bun.write(join(plant.home, "detroit-owner"), `det01:appliance:${id}\n`);
+  expect(plant.start("true").exitCode).toBe(0);
+  expect((await Bun.file(join(plant.home, "miravo-id")).text()).trim()).toBe(id);
+});
+
+test("commissioning requires a command and refuses unowned data", async () => {
+  await using plant = await plantFixture();
+  expect(plant.start().exitCode).toBe(1);
+  for (const path of ["journal/serial.sqlite", "targets.json", "detached.json", "state/old"]) {
+    await using dirty = await plantFixture();
+    await Bun.write(join(dirty.home, path), "existing");
+    expect(dirty.start("true").exitCode).toBe(1);
+    expect(await Bun.file(join(dirty.home, path)).text()).toBe("existing");
+    expect(await Bun.file(join(dirty.home, "detroit-owner")).exists()).toBe(false);
+  }
+});
+
+test("a second plant cannot erase the live pointer; exit releases ownership", async () => {
+  await using plant = await plantFixture();
+  const pointer = join(plant.home, "detached.json");
+  const process = Bun.spawn(
+    [...plant.command, "sh", "-c", 'echo live > "$MIRAVO_HOME/detached.json"; exec sleep 10'],
+    plant.options,
+  );
+  try {
+    for (let i = 0; i < 100 && !(await Bun.file(pointer).exists()); i++) await Bun.sleep(10);
+    expect(plant.start("true").exitCode).toBe(1);
+    expect(await Bun.file(pointer).text()).toBe("live\n");
+  } finally {
+    process.kill();
+    await process.exited;
+  }
+  expect(plant.start("true").exitCode).toBe(0);
+  expect(await Bun.file(pointer).text()).toBe("live\n");
+});
+
+test("a file token needs a matching bundled claim before the plant starts", async () => {
+  await using plant = await plantFixture();
+  const token = join(plant.bootstrap, ".env");
+  const id = crypto.randomUUID();
+  const owner = `det01:bundled:${id}`;
+  await Bun.write(join(plant.home, "detroit-owner"), owner);
+  await Bun.write(join(plant.home, "miravo-id"), id);
+  await Bun.write(token, "EDGE_API_TOKEN=fixture\n");
+  for (const saved of [null, `other:bundled:${crypto.randomUUID()}`]) {
+    if (saved) await Bun.write(join(plant.bootstrap, "detroit-owner"), saved);
+    const result = Bun.spawnSync([...plant.command, "true"], {
+      ...plant.options,
+      env: { ...plant.options.env, LE_TOKEN_FILE: token },
+      stdout: "ignore",
+      stderr: "ignore",
+    });
+    expect(result.exitCode).toBe(1);
+  }
+});
+
 test("a foreign project or export identity cannot overwrite the plant ledger", async () => {
   const home = await mkdtemp(join(tmpdir(), "detroit-home-"));
   try {
     const marker = join(home, "detached.json");
     await Bun.write(marker, "existing");
     const expected = crypto.randomUUID();
-    for (const [owner, id] of [
-      ["other:appliance", expected],
-      ["det01:bundled", expected],
-      ["det01:appliance", crypto.randomUUID()],
+    const baked = "b61f2973-e31d-4ee3-bdbd-eddef372177b";
+    for (const [owner, claimed, id] of [
+      ["other:appliance", expected, expected],
+      ["det01:bundled", expected, expected],
+      ["det01:appliance", expected, crypto.randomUUID()],
+      ["det01:appliance", baked, baked],
     ] as const) {
-      await Bun.write(join(home, "detroit-owner"), `${owner}:${expected}`);
+      await Bun.write(join(home, "detroit-owner"), `${owner}:${claimed}`);
       await Bun.write(join(home, "miravo-id"), id);
-      const result = Bun.spawnSync(["sh", "miravo/entrypoint.sh"], {
+      const result = Bun.spawnSync(["sh", "miravo/entrypoint.sh", "true"], {
         cwd: import.meta.dir,
         env: {
           PATH: Bun.env.PATH,

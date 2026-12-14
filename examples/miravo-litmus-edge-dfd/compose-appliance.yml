@@ -26,6 +26,7 @@ services:
 
   postgresql:
     environment:
+      DETROIT_HOST: ${DETROIT_HOST:?Set DETROIT_HOST to the lab interface IP}
       DETROIT_EXTERNAL_HISTORY: "${LE_TSDB_URL:+yes}"
     volumes:
       - ./postgresql/history.sql:/docker-entrypoint-initdb.d/15-history.sql:ro
@@ -41,5 +42,9 @@ services:
       LE_TSDB_USER: ${LE_TSDB_USER:-grafana}
       LE_TSDB_PASSWORD: ${LE_TSDB_URL:+${LE_TSDB_PASSWORD:-Miravo@Demo1}}
     volumes:
-      - ./grafana/appliance/${LE_TSDB_URL:+../}dashboards:/var/lib/grafana/dashboards:ro
+      - type: bind
+        source: ./grafana/appliance/${LE_TSDB_URL:+../}dashboards
+        target: /var/lib/grafana/dashboards
+        read_only: true
+        bind: { create_host_path: false }
       - ./grafana/appliance/${LE_TSDB_URL:+../}provisioning/datasources:/etc/grafana/provisioning/datasources:ro

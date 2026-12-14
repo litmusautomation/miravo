@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { mkdirSync } from "node:fs";
+import { closeSync, mkdirSync, openSync } from "node:fs";
 import { dirname, isAbsolute } from "node:path";
 import type { EventBus, MiravoEvents } from "@miravo/core";
 
@@ -22,7 +22,8 @@ export function openSerialJournal(
   let database: Database | undefined;
   try {
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-    const db = new Database(path, { create: true, strict: true });
+    closeSync(openSync(path, "a", 0o600));
+    const db = new Database(path, { readwrite: true, strict: true });
     database = db;
     db.exec(`
       PRAGMA busy_timeout = 2000;
