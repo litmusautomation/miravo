@@ -1,43 +1,18 @@
 import type { Engine } from "@miravo/core";
+import {
+  type DetroitPresenterCommand,
+  DetroitPresenterCommandSchema,
+  type DetroitPresenterState,
+} from "@miravo/shared";
 import { z } from "zod";
 import { PresenterAudit } from "./audit.ts";
+import { PresenterConflict } from "./conflict.ts";
 import { DetroitPlant } from "./plant.ts";
 
-const identity = { runId: z.uuid(), requestId: z.uuid() };
-const bound = { ...identity, sessionId: z.uuid() };
-const modes = z.enum(["guided", "free", "unattended"]);
-const drills = z.enum(["air", "mqtt", "cooling"]);
-const schema = z.discriminatedUnion("action", [
-  z.strictObject({ ...identity, action: z.literal("start"), mode: modes, drill: drills }),
-  z.strictObject({ ...bound, action: z.enum(["trigger", "cancel", "restore"]) }),
-  z.strictObject({
-    ...bound,
-    action: z.literal("approve"),
-    proposalId: z.uuid(),
-    asset: z.literal("compressor-001"),
-  }),
-]);
-export type PresenterCommand = z.infer<typeof schema>;
-export type Drill = z.infer<typeof drills>;
-export type Mode = z.infer<typeof modes>;
-export interface PresenterSession {
-  runId: string;
-  sessionId: string;
-  operator: string;
-  mode: Mode;
-  drill: Drill;
-  phase: "normal" | "active" | "recovering" | "complete" | "cancelled" | "expired" | "interrupted";
-  startedAt: number;
-  expiresAt: number;
-  triggeredAt: number | null;
-  restoredAt: number | null;
-  proposalId: string | null;
-  approvalExpiresAt: number | null;
-  service: "proposed" | "acknowledged" | "verified" | "cancelled" | null;
-  pressureBar: number | null;
-  baselineBar: number | null;
-  reason: string;
-}
+export type PresenterCommand = DetroitPresenterCommand;
+export type PresenterSession = NonNullable<DetroitPresenterState["session"]>;
+export type Drill = PresenterSession["drill"];
+
 interface Options {
   engine: Engine;
   runId: string;
@@ -46,6 +21,7 @@ interface Options {
   monotonic?: () => number;
   /** Pause only this run's MQTT publication. Return a scoped, idempotent release. */
   mqtt?: () => () => void;
+  mqttAvailable?: () => boolean;
 }
 function open(s: PresenterSession) {
   return s.phase === "normal" || s.phase === "active" || s.phase === "recovering";
@@ -119,7 +95,7 @@ export class DetroitPresenter {
   }
   private trigger(s: PresenterSession) {
     if (s.phase !== "normal")
-      throw new Error("Start a new session before triggering another drill.");
+      throw new PresenterConflict("Start a new session before triggering another drill.");
     this.effect(
       s,
       {
@@ -135,7 +111,7 @@ export class DetroitPresenter {
   }
   private restore(s: PresenterSession, approved = false) {
     if (s.phase !== "active" || !this.plant.owned())
-      throw new Error("Only an active presenter-owned drill can be restored.");
+      throw new PresenterConflict("Only an active presenter-owned drill can be restored.");
     if (s.drill !== "mqtt" && !this.disrupted)
       return this.end(
         s,
@@ -159,13 +135,21 @@ export class DetroitPresenter {
   }
   private apply(operator: string, c: PresenterCommand) {
     if (this.rollback)
-      throw new Error("Clock moved backwards. Check the system time and reopen the presenter.");
+      throw new PresenterConflict(
+        "Clock moved backwards. Check the system time and reopen the presenter.",
+      );
     if (c.runId !== this.options.runId || !this.plant.current())
-      throw new Error("Refresh the Detroit run and check simulation speed is 1×.");
+      throw new PresenterConflict("Refresh the Detroit run and check simulation speed is 1×.");
     const s = this.session;
     if (c.action === "start") {
       if (s && open(s))
-        throw new Error("Finish or cancel the current session before starting another.");
+        throw new PresenterConflict(
+          "Finish or cancel the current session before starting another.",
+        );
+      if (c.drill === "mqtt" && this.options.mqttAvailable?.() === false)
+        throw new PresenterConflict(
+          "Wait for the Detroit MQTT adapter to connect before starting a drill.",
+        );
       this.plant.ready(c.drill);
       const startedAt = this.now();
       const next: PresenterSession = {
@@ -191,7 +175,7 @@ export class DetroitPresenter {
       return next;
     }
     if (!s || !open(s) || s.sessionId !== c.sessionId || s.operator !== operator)
-      throw new Error("Use the current session and its original operator.");
+      throw new PresenterConflict("Use the current session and its original operator.");
     switch (c.action) {
       case "cancel":
         this.end(
@@ -218,7 +202,9 @@ export class DetroitPresenter {
           (this.plant.pressure() ?? Infinity) >= 6 ||
           this.rollback
         )
-          throw new Error("Approve only a current low-pressure proposal with fresh evidence.");
+          throw new PresenterConflict(
+            "Approve only a current low-pressure proposal with fresh evidence.",
+          );
         this.restore(s, true);
         break;
     }
@@ -230,10 +216,12 @@ export class DetroitPresenter {
       .max(128)
       .regex(/^\S(?:.*\S)?$/)
       .parse(operator);
-    const c = schema.parse(input);
+    const c = DetroitPresenterCommandSchema.parse(input);
     this.tick();
     if (!this.audit.settled && c.action !== "cancel")
-      throw new Error("Audit update pending. Check storage before sending another action.");
+      throw new PresenterConflict(
+        "Audit update pending. Check storage before sending another action.",
+      );
     this.busy = true;
     try {
       this.audit.request(this.now(), operator, c);
@@ -296,6 +284,12 @@ export class DetroitPresenter {
       }
     }
     if (s.phase === "active") {
+      if (s.drill === "mqtt" && this.options.mqttAvailable?.() === false)
+        return this.end(
+          s,
+          "interrupted",
+          "MQTT adapter changed or disconnected. Check fresh delivery before retrying.",
+        );
       if (!this.plant.owned())
         return this.end(
           s,

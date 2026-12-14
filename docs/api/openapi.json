@@ -2524,6 +2524,266 @@
           }
         ]
       },
+      "DetroitPresenterCommand": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "runId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "requestId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "action": {
+                "type": "string",
+                "enum": [
+                  "start"
+                ]
+              },
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "guided",
+                  "free",
+                  "unattended"
+                ]
+              },
+              "drill": {
+                "type": "string",
+                "enum": [
+                  "air",
+                  "mqtt",
+                  "cooling"
+                ]
+              }
+            },
+            "required": [
+              "runId",
+              "requestId",
+              "action",
+              "mode",
+              "drill"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "runId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "requestId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "sessionId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "action": {
+                "type": "string",
+                "enum": [
+                  "trigger",
+                  "cancel",
+                  "restore"
+                ]
+              }
+            },
+            "required": [
+              "runId",
+              "requestId",
+              "sessionId",
+              "action"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "runId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "requestId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "sessionId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "action": {
+                "type": "string",
+                "enum": [
+                  "approve"
+                ]
+              },
+              "proposalId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "asset": {
+                "type": "string",
+                "enum": [
+                  "compressor-001"
+                ]
+              }
+            },
+            "required": [
+              "runId",
+              "requestId",
+              "sessionId",
+              "action",
+              "proposalId",
+              "asset"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "DetroitPresenterState": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "runId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "session": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "runId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "sessionId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "operator": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "guided",
+                  "free",
+                  "unattended"
+                ]
+              },
+              "drill": {
+                "type": "string",
+                "enum": [
+                  "air",
+                  "mqtt",
+                  "cooling"
+                ]
+              },
+              "phase": {
+                "type": "string",
+                "enum": [
+                  "normal",
+                  "active",
+                  "recovering",
+                  "complete",
+                  "cancelled",
+                  "expired",
+                  "interrupted"
+                ]
+              },
+              "startedAt": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "expiresAt": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "triggeredAt": {
+                "type": "integer",
+                "nullable": true,
+                "minimum": 0
+              },
+              "restoredAt": {
+                "type": "integer",
+                "nullable": true,
+                "minimum": 0
+              },
+              "proposalId": {
+                "type": "string",
+                "nullable": true,
+                "format": "uuid"
+              },
+              "approvalExpiresAt": {
+                "type": "integer",
+                "nullable": true,
+                "minimum": 0
+              },
+              "service": {
+                "type": "string",
+                "nullable": true,
+                "enum": [
+                  "proposed",
+                  "acknowledged",
+                  "verified",
+                  "cancelled",
+                  null
+                ]
+              },
+              "pressureBar": {
+                "type": "number",
+                "nullable": true
+              },
+              "baselineBar": {
+                "type": "number",
+                "nullable": true
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "runId",
+              "sessionId",
+              "operator",
+              "mode",
+              "drill",
+              "phase",
+              "startedAt",
+              "expiresAt",
+              "triggeredAt",
+              "restoredAt",
+              "proposalId",
+              "approvalExpiresAt",
+              "service",
+              "pressureBar",
+              "baselineBar",
+              "reason"
+            ],
+            "additionalProperties": false
+          },
+          "mqtt": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled",
+          "runId",
+          "session",
+          "mqtt"
+        ],
+        "additionalProperties": false
+      },
       "EngineCommand": {
         "oneOf": [
           {
@@ -13302,6 +13562,206 @@
                     "command",
                     "message"
                   ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "UNAUTHORIZED",
+                        "NOT_FOUND",
+                        "INVALID_REQUEST",
+                        "INTERNAL_ERROR",
+                        "VIEW_TOKEN_MISSING",
+                        "VIEW_TOKEN_INVALID",
+                        "VIEW_PEER_DENIED",
+                        "VIEW_LOCAL_ONLY"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "hint": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "UNAUTHORIZED",
+                        "NOT_FOUND",
+                        "INVALID_REQUEST",
+                        "INTERNAL_ERROR",
+                        "VIEW_TOKEN_MISSING",
+                        "VIEW_TOKEN_INVALID",
+                        "VIEW_PEER_DENIED",
+                        "VIEW_LOCAL_ONLY"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "hint": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/detroit/presenter": {
+      "get": {
+        "operationId": "detroitPresenter",
+        "description": "Read the current Detroit simulation drill. Disabled outside an opted-in authenticated Detroit run.",
+        "security": [
+          {
+            "AdminSessionCookie": []
+          },
+          {
+            "AdminBasicAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read the current Detroit simulation drill. Disabled outside an opted-in authenticated Detroit run.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetroitPresenterState"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "UNAUTHORIZED",
+                        "NOT_FOUND",
+                        "INVALID_REQUEST",
+                        "INTERNAL_ERROR",
+                        "VIEW_TOKEN_MISSING",
+                        "VIEW_TOKEN_INVALID",
+                        "VIEW_PEER_DENIED",
+                        "VIEW_LOCAL_ONLY"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "hint": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "UNAUTHORIZED",
+                        "NOT_FOUND",
+                        "INVALID_REQUEST",
+                        "INTERNAL_ERROR",
+                        "VIEW_TOKEN_MISSING",
+                        "VIEW_TOKEN_INVALID",
+                        "VIEW_PEER_DENIED",
+                        "VIEW_LOCAL_ONLY"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "hint": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "detroitPresenterCommand",
+        "description": "Submit a single-use simulated drill command for the current Detroit run and operator.",
+        "security": [
+          {
+            "AdminSessionCookie": []
+          },
+          {
+            "AdminBasicAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DetroitPresenterCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Submit a single-use simulated drill command for the current Detroit run and operator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetroitPresenterState"
                 }
               }
             }

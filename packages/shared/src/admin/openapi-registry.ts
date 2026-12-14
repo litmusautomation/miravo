@@ -73,6 +73,10 @@ import {
   CatalogTemplateSchema,
 } from "./schemas/catalog-template.ts";
 import {
+  DetroitPresenterCommandSchema,
+  DetroitPresenterStateSchema,
+} from "./schemas/detroit-presenter.ts";
+import {
   EngineRunStateSchema,
   EventLogResultSchema,
   LoggedEventSchema,
@@ -153,6 +157,8 @@ const schemaDefinitions = [
   ["ChangePasswordResponse", ChangePasswordResponseSchema],
   ["CommandResult", CommandResultSchema],
   ["ConsoleBootstrapResponse", ConsoleBootstrapResponseSchema],
+  ["DetroitPresenterCommand", DetroitPresenterCommandSchema],
+  ["DetroitPresenterState", DetroitPresenterStateSchema],
   ["EngineCommand", EngineCommandOpenApiSchema],
   ["EngineMetricsSnapshot", EngineMetricsSnapshotSchema],
   ["EngineRunState", EngineRunStateSchema],

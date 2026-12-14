@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import type { ControlPlane, Engine } from "@miravo/core";
+import type { ControlPlane, Engine, MiravoEvents } from "@miravo/core";
 import { createControlPlane, resolveMiravoHome } from "@miravo/core";
 import type { MQTTAdapter } from "@miravo/mqtt";
 import type { AssetModel, MiravoTemplate, ProtocolName } from "@miravo/shared";
@@ -18,6 +18,10 @@ import {
   removeDetachedRuntimeIfMatches,
   writeDetachedRuntime,
 } from "../../lib/detached-runtime.ts";
+import {
+  openDetroitPresenter,
+  type PresenterRuntime,
+} from "../../lib/detroit-presenter/runtime.ts";
 import { buildDesiredStateFromTemplate } from "../../lib/le/le-static-planner.ts";
 import { buildLeExport } from "../../lib/le/le-template-exporter.ts";
 import { resolveMiravoId } from "../../lib/miravo-id.ts";
@@ -776,6 +780,7 @@ async function startAction(options: StartOptions): Promise<void> {
       ...extraTemplatePaths,
     ]);
 
+    let presenter: PresenterRuntime;
     let controlPlane: ControlPlane | null = null;
     let adminServer: { endpoint: string; stop: () => Promise<void> } | null = null;
     let lastTickProgressAt = performance.now();
@@ -788,6 +793,7 @@ async function startAction(options: StartOptions): Promise<void> {
     let summaryTimer: ReturnType<typeof setInterval> | null = null;
 
     stopCliResources = async (): Promise<void> => {
+      presenter?.close();
       controlPlane?.stop();
       await adminServer?.stop();
       if (summaryTimer !== null) {
@@ -960,16 +966,24 @@ async function startAction(options: StartOptions): Promise<void> {
     const onTemplateStateDiscarded = (event: Parameters<typeof discardedNotice>[0]): void => {
       discardedTemplates.push(discardedNotice(event));
     };
+    const anonymousMode = options.auth === false || Bun.env["MIRAVO_ANONYMOUS_LOGIN"] === "true";
+    let detroitRun: string | undefined;
+    const onSerialRun = ({ flow, runId }: MiravoEvents["flow:run"]) => {
+      if (flow === "detroit") detroitRun = runId;
+    };
+    if (closeJournal && !anonymousMode && Bun.env["MIRAVO_DETROIT_PRESENTER"] === "true")
+      eng.bus.on("flow:run", onSerialRun);
     eng.bus.on("engine:restored", onRestored);
     eng.bus.on("engine:template-state-discarded", onTemplateStateDiscarded);
     try {
       await eng.start();
     } finally {
+      eng.bus.off("flow:run", onSerialRun);
       eng.bus.off("engine:restored", onRestored);
       eng.bus.off("engine:template-state-discarded", onTemplateStateDiscarded);
     }
+    if (detroitRun) presenter = openDetroitPresenter(eng, detroitRun, () => lastCreatedMqttAdapter);
     try {
-      const anonymousMode = options.auth === false || Bun.env["MIRAVO_ANONYMOUS_LOGIN"] === "true";
       const resolved = await resolveAdminPassword();
       let currentHash = resolved.passwordHash;
       let isDefault = resolved.isDefault;
@@ -998,6 +1012,7 @@ async function startAction(options: StartOptions): Promise<void> {
 
       adminServer = startAdminServer({
         engine: eng,
+        presenter,
         eventLog: eng.eventLog,
         network: {
           host: adminHost,
