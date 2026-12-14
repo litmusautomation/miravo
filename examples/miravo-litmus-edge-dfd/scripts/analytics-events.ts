@@ -48,10 +48,12 @@ function observe(name, ts, m, gap) {
     if (!(bar >= 0)) { delete st.air; return; }
     var prev = !gap && st.air;
     st.air = { bar: bar, t: ts };
-    if (bar >= 6 && bar < 6.5 && prev && prev.bar > bar) st.air.fallingFrom = prev.t;
+    if (bar >= 6 && bar < 6.5 && prev && prev.bar > bar) {
+      st.air.approach = { from: prev.t, to: ts };
+    }
     if (bar < 6) {
       st.air.low = prev && prev.low || ts;
-      if (prev && prev.fallingFrom && fresh(prev.fallingFrom)) st.air.approach = prev.t;
+      if (prev && prev.approach && fresh(prev.approach.from)) st.air.approach = prev.approach;
     }
     if (bar >= 6.5) st.air.high = prev && prev.high || ts;
     return;
@@ -84,12 +86,12 @@ function publish() {
   var air = st.air;
   if (!air || !fresh(air.t)) return;
   if (air.low) {
-    var opening = !st.open;
+    var opening = !st.open, approach = air.approach;
     for (var k in st.data) {
       var a = st.data[k];
       if (!fresh(a.t) || !a.stop || a.stop - air.t > 1500) continue;
       // The Modbus poll can trail a robot stop by one second during a measured decline.
-      if (a.stop < air.low && !(air.approach < a.stop && air.low - a.stop <= 1000)) continue;
+      if (a.stop < air.low && !(approach && fresh(approach.from) && approach.to < a.stop && air.low - a.stop <= 1000)) continue;
       if (!st.open) st.open = { start: Math.max(a.stop, air.low), min: air.bar, affected: [] };
       if (st.open.affected.indexOf(k) < 0) st.open.affected.push(k);
     }
