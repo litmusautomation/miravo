@@ -25,6 +25,13 @@ import type { LineSummary } from "./runtime.ts";
 /** Buffer levels and capacities publish as integers the state schema accepts, which stops at 2^53 - 1. */
 const wholeUnits = (units: number): number => Math.min(Math.round(units), Number.MAX_SAFE_INTEGER);
 
+function readSignal(runtime: SchedulerRuntime, id: string, member: string) {
+  const node = runtime.getAssets().get(id);
+  if (!node || node.quarantine) return undefined;
+  const sample = node.members.get(member);
+  return sample?.quality === "good" ? sample.value : undefined;
+}
+
 /** One lot's ledger per stage, with the units it still has in buffers and rooms. */
 export interface LotReport {
   readonly lot: string;
@@ -116,12 +123,8 @@ export class PlantFlowRuntime {
     return {
       completed: (event) => this.bus.emit("flow:serial", event),
       readNumber(id, member) {
-        const sample = runtime.getAssets().get(id)?.members.get(member);
-        return sample?.quality === "good" &&
-          typeof sample.value === "number" &&
-          Number.isFinite(sample.value)
-          ? sample.value
-          : undefined;
+        const value = readSignal(runtime, id, member);
+        return typeof value === "number" && Number.isFinite(value) ? value : undefined;
       },
       resetMembers: (id, names, time) => runtime.resetMembers(id, names, time),
       effectsOf(id, baseScrap) {
@@ -139,9 +142,9 @@ export class PlantFlowRuntime {
         return !!active && names.some((name) => active.has(name));
       },
       isOn(id, member) {
-        const value = runtime.getAssets().get(id)?.members.get(member)?.value;
+        const value = readSignal(runtime, id, member);
         if (typeof value === "boolean") return value;
-        return typeof value !== "number" || Number.isNaN(value) || value > 0.5;
+        return typeof value !== "number" || !Number.isFinite(value) || value > 0.5;
       },
     };
   }
@@ -188,15 +191,11 @@ export class PlantFlowRuntime {
       const stations = stationsOf(flow);
       if (stations.some((s) => !this.runtime.hasAsset(s.id))) continue;
       const feeder = flow.config.power_available;
-      const signal =
-        feeder && this.runtime.getAssets().get(feeder.asset)?.members.get(feeder.member);
+      const signal = feeder && readSignal(this.runtime, feeder.asset, feeder.member);
       const powered =
         !feeder ||
-        (signal?.quality === "good" &&
-          (signal.value === true ||
-            (typeof signal.value === "number" &&
-              Number.isFinite(signal.value) &&
-              signal.value > 0.5)));
+        signal === true ||
+        (typeof signal === "number" && Number.isFinite(signal) && signal > 0.5);
       for (const s of stations) {
         s.effects = flow.env.effectsOf(s.id, s.stage.config.scrap_rate);
         if (!powered) s.effects = { ...s.effects, stop: "power_loss" };

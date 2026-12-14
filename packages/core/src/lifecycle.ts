@@ -218,14 +218,17 @@ class LifecycleEngine {
     if (!state) return;
 
     const runningMember = model.lifecycle.running_member;
-    if (
-      countAsRunning ||
-      runningMember === undefined ||
-      (asset.previousProcessValues.get(runningMember) ??
-        asset.members.get(runningMember)?.value) === true
-    ) {
-      asset.operatingHours += elapsedHours;
+    let running = true;
+    if (!countAsRunning && runningMember !== undefined) {
+      const process = asset.previousProcessValues.get(runningMember);
+      if (process === undefined) {
+        const sample = asset.members.get(runningMember);
+        running = sample?.quality === "good" && sample.value === true;
+      } else {
+        running = process === true;
+      }
     }
+    if (running) asset.operatingHours += elapsedHours;
 
     if (state.secondsSinceTransition < LIFECYCLE_TRANSITION_RAMP_S) {
       state.secondsSinceTransition = Math.min(

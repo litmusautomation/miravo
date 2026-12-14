@@ -90,7 +90,6 @@ class Scheduler {
   #onPauseTargetReached: (() => void) | null = null;
   #timeMultiplier: number;
   readonly #assetErrors = new Map<string, number>();
-  readonly #quarantined = new Set<string>();
   #published: ReadonlyMap<string, ReadonlyMap<string, MemberValue>> | null = null;
   readonly #numericParamsCache = new WeakMap<
     Readonly<Record<string, number | string | boolean>>,
@@ -166,7 +165,9 @@ class Scheduler {
     }
     this.#paused = false;
     this.#assetErrors.clear();
-    this.#quarantined.clear();
+    for (const node of this.runtime.getAssets().values()) {
+      if (node.quarantine) node.quarantine = "recovering";
+    }
   }
 
   /**
@@ -232,7 +233,7 @@ class Scheduler {
     const ports = snapshotInputPorts(this.runtime);
     for (const [assetId, node] of assets) {
       if (!this.runtime.hasAsset(assetId)) continue;
-      if (this.#quarantined.has(assetId)) continue;
+      if (node.quarantine === "quarantined") continue;
       const opts: AssetEvaluationOptions = {
         tick: this.#tickCount,
         simulationTime: this.#simulationTime,
@@ -256,6 +257,7 @@ class Scheduler {
         this.#numericParamsCache,
       );
 
+      if (node.quarantine === "recovering" && result === "ok") node.quarantine = undefined;
       if (results) {
         if (results.get(assetId) !== "errored") results.set(assetId, result);
       } else {
@@ -484,8 +486,10 @@ class Scheduler {
     const streak = (this.#assetErrors.get(assetId) ?? 0) + 1;
     this.#assetErrors.set(assetId, streak);
     if (streak >= CIRCUIT_BREAKER_THRESHOLD) {
-      this.#quarantined.add(assetId);
       this.#assetErrors.delete(assetId);
+      const node = this.runtime.getAssets().get(assetId);
+      if (!node) return;
+      node.quarantine = "quarantined";
       this.bus.emit("engine:error", {
         error: new MiravoError(
           `Asset "${assetId}" quarantined after ${CIRCUIT_BREAKER_THRESHOLD} consecutive tick errors.`,
@@ -503,14 +507,15 @@ class Scheduler {
    * No-op if the asset is not quarantined.
    */
   unquarantineAsset(assetId: string): void {
-    const changed = this.#quarantined.delete(assetId);
     this.#assetErrors.delete(assetId);
-    if (changed) this.bus.emit("runtime:changed", { assetId });
+    const node = this.runtime.getAssets().get(assetId);
+    if (node?.quarantine !== "quarantined") return;
+    node.quarantine = "recovering";
+    this.bus.emit("runtime:changed", { assetId });
   }
 
   removeAsset(assetId: string): void {
     this.#assetErrors.delete(assetId);
-    this.#quarantined.delete(assetId);
   }
 
   /**
@@ -524,7 +529,7 @@ class Scheduler {
 
   /** Returns true if the asset is currently quarantined. */
   isQuarantined(assetId: string): boolean {
-    return this.#quarantined.has(assetId);
+    return this.runtime.getAssets().get(assetId)?.quarantine === "quarantined";
   }
 
   getTickCount(): number {

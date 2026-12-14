@@ -94,6 +94,22 @@ test("a room alarm marks the room out of control the same way a control fault do
   expect(rig.value("room1", "cure_in_control")).toBe(true);
 });
 
+for (const [member, value, quality] of [
+  ["alarm", false, "bad"],
+  ["wear", -Infinity, "good"],
+] as const) {
+  test(`an unreadable control member (${member}) suspends qualifying cure time`, () => {
+    const rig = flowRig([flow([sourceStage(10), room({ control: { member } })])]);
+    rig.runTo(20);
+    expect(rig.value("room1", "cure_in_control")).toBe(true);
+    const roomAsset = rig.engine.runtime.getAssets().get("room1");
+    roomAsset?.members.set(member, { value, quality, timestamp: 20 });
+    rig.runTo(30);
+    expect(rig.value("room1", "cure_in_control")).toBe(false);
+    expect(rig.value("room1", "cure_excursion_s")).toBe(10);
+  });
+}
+
 test("a stopped room is out of control, and a room without control never loses cure time", () => {
   const rig = curing();
   rig.runTo(1000, 10);
