@@ -182,8 +182,9 @@ function startWork(flow: Flow, s: FlowStation, time: number): Work | undefined {
     let lot = s.openLot;
     if (!lot && startClean(s, peekScheduled(flow), time)) return undefined;
     const stock = stage.stock;
+    if (stock && stock.consumed >= stock.received) return undefined;
+    if (!lot && quota && !flow.env.admit(flow, quota)) return undefined;
     if (stock) {
-      if (stock.consumed >= stock.received) return undefined;
       stock.consumed++;
       if (stock.consumed === stock.received) stock.refillAt = time + stock.transferSeconds;
     }

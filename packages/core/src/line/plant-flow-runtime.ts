@@ -6,7 +6,7 @@ import { productionEffects } from "./effects.ts";
 import { plantStationMemberDefs } from "./members.ts";
 import { buildFlow, validateFlow } from "./plant-flow-build.ts";
 import { roomRuns } from "./plant-flow-hold.ts";
-import { emptyLedger } from "./plant-flow-material.ts";
+import { emptyLedger, peekScheduled } from "./plant-flow-material.ts";
 import { stationValues } from "./plant-flow-publish.ts";
 import { advance, nextEvent, settle } from "./plant-flow-sim.ts";
 import {
@@ -120,7 +120,28 @@ export class PlantFlowRuntime {
   }
   #env(): FlowEnv {
     const runtime = this.runtime;
+    let waitingRun: string | undefined;
+    let retryAt = 0;
     return {
+      admit: (flow, quantity) => {
+        if (waitingRun === flow.runId && performance.now() < retryAt) return false;
+        let admitted = true;
+        this.bus.emit("flow:lot", {
+          runId: flow.runId,
+          flow: flow.name,
+          lotSeq: flow.nextSeq,
+          productCode: peekScheduled(flow).product.code,
+          quantity,
+          wait() {
+            admitted = false;
+          },
+        });
+        if (!admitted) {
+          waitingRun = flow.runId;
+          retryAt = performance.now() + 250;
+        }
+        return admitted;
+      },
       completed: (event) => this.bus.emit("flow:serial", event),
       readNumber(id, member) {
         const value = readSignal(runtime, id, member);

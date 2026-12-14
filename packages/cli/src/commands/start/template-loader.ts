@@ -160,6 +160,7 @@ function assertNoAssetClashes(
 
 export function createRuntimeTemplateLoader(
   bundles: Map<string, RuntimeTemplateBundle>,
+  guard?: (template: MiravoTemplate, loadedCount: number) => void,
 ): TemplateLoaderFn {
   const builtinModelRoots = collectBuiltinModelRoots(bundles);
 
@@ -183,6 +184,7 @@ export function createRuntimeTemplateLoader(
           requested: realPath(templatePath),
         });
       }
+      guard?.(template, loaded.size);
       const referencedModels = registerTemplateModels(templatePath, template, runtime, modelRoots);
       assertTemplateAssignments(templatePath, template, referencedModels, modelRoots);
 

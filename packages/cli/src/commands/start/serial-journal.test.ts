@@ -1,9 +1,17 @@
 import { Database } from "bun:sqlite";
-import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtemp, rm, stat } from "node:fs/promises";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { copyFile, mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { ContentCatalog, createEngine, createEventBus, type MiravoEvents } from "@miravo/core";
+import { dirname, join, resolve } from "node:path";
+import {
+  ContentCatalog,
+  createEngine,
+  createEventBus,
+  loadTemplate,
+  type MiravoEvents,
+} from "@miravo/core";
+import { parseDocument } from "yaml";
+import { orderTemplateGuard } from "./order-release.ts";
 import { openSerialJournal } from "./serial-journal.ts";
 import { buildRuntimeTemplateBundleMap, createRuntimeTemplateLoader } from "./template-loader.ts";
 
@@ -24,7 +32,23 @@ test("new journal files are private even in an existing directory", async () => 
   expect((await stat(file)).mode & 0o777).toBe(0o600);
 });
 
-test("accelerated Detroit replays every station outcome in emission order without physical truth", async () => {
+const detroitPath = resolve(
+  import.meta.dir,
+  "../../../../../examples/miravo-litmus-edge-dfd/miravo/acme-detroit/acme-detroit.miravo.yaml",
+);
+
+test("release mode requires a separate absolute path, a journal and one compatible serial schedule", async () => {
+  const release = join(home, "release.json");
+  expect(() => orderTemplateGuard("relative", path)).toThrow("absolute");
+  expect(() => orderTemplateGuard(release, undefined)).toThrow("MIRAVO_SERIAL_JOURNAL");
+  expect(() => orderTemplateGuard(path, path)).toThrow("distinct");
+  const guard = orderTemplateGuard(release, path);
+  const template = await loadTemplate(detroitPath);
+  expect(() => guard?.(template, 1)).toThrow("one template");
+  expect(() => guard?.({ ...template, flows: [] }, 0)).toThrow("serial flow");
+});
+
+async function detroit(release?: string) {
   const catalog = new ContentCatalog({ cwd: import.meta.dir, miravoHome: home });
   const engine = createEngine({
     factoryName: "journal",
@@ -33,14 +57,28 @@ test("accelerated Detroit replays every station outcome in emission order withou
     persistence: { enabled: false },
   });
   engine.setTemplateLoader(
-    createRuntimeTemplateLoader(await buildRuntimeTemplateBundleMap(catalog)),
+    createRuntimeTemplateLoader(
+      await buildRuntimeTemplateBundleMap(catalog),
+      orderTemplateGuard(release, path),
+    ),
   );
-  const templatePath = resolve(
-    import.meta.dir,
-    "../../../../../examples/miravo-litmus-edge-dfd/miravo/acme-detroit/acme-detroit.miravo.yaml",
-  );
+  let templatePath = detroitPath;
+  if (release) {
+    const model = "standby-generator.asset.yaml";
+    await copyFile(join(dirname(templatePath), model), join(home, model));
+    const source = parseDocument(await Bun.file(templatePath).text());
+    source.setIn(["flows", 0, "serials", "pieces_per_lot"], 2);
+    source.deleteIn(["flows", 0, "schedule", 0, "clean_min"]);
+    templatePath = join(home, "detroit.miravo.yaml");
+    await Bun.write(templatePath, source.toString());
+  }
   const result = await engine.execute({ type: "loadTemplate", templatePath });
-  expect(result.success).toBe(true);
+  expect(result.success, result.error).toBe(true);
+  return engine;
+}
+
+test("accelerated Detroit replays every station outcome in emission order without physical truth", async () => {
+  const engine = await detroit();
   const events: MiravoEvents["flow:serial"][] = [];
   engine.bus.on("flow:serial", (event) => events.push(event));
   const close = openSerialJournal(path, engine.bus, (error) => {
@@ -140,6 +178,163 @@ test("reopening preserves sequence, releases the old writer and rejects duplicat
     );
   } finally {
     restart();
+  }
+});
+
+function firstRelease(db: Database) {
+  const request = db
+    .query<{ runId: string; requestedAt: string }, []>(
+      "SELECT * FROM order_requests WHERE sequence = 1",
+    )
+    .get();
+  expect(request).toMatchObject({
+    flow: "detroit",
+    lotSeq: 1,
+    productCode: "DET-A",
+    quantity: 2,
+    orderId: null,
+    acceptedAt: null,
+  });
+  if (!request) throw new Error("No request");
+  return {
+    version: 1,
+    runId: request.runId,
+    flow: "detroit",
+    lotSeq: 1,
+    productCode: "DET-A",
+    quantity: 2,
+    orderId: `DET-${request.runId}-1`,
+    revision: "A1",
+    material: "4140",
+    plannedAt: request.requestedAt,
+  };
+}
+
+test("a failed acceptance stops the journal without starting the lot", async () => {
+  const failures: Error[] = [];
+  const release = join(home, "release.json");
+  const engine = await detroit(release);
+  const close = openSerialJournal(path, engine.bus, (error) => failures.push(error), release);
+  using clock = spyOn(performance, "now").mockReturnValue(0);
+  try {
+    engine.runtime.lines.reset();
+    engine.scheduler.tick();
+    using db = new Database(path);
+    await Bun.write(release, JSON.stringify(firstRelease(db)));
+    db.exec(
+      "CREATE TRIGGER refuse BEFORE UPDATE ON order_requests BEGIN SELECT RAISE(IGNORE); END",
+    );
+    clock.mockReturnValue(1000);
+    expect(() => engine.scheduler.tick()).toThrow("Order acceptance not recorded");
+    expect(failures).toHaveLength(1);
+    expect(engine.runtime.lines.flowLots("detroit")).toHaveLength(0);
+    expect(db.query("SELECT acceptedAt,orderId FROM order_requests").all()).toEqual([
+      { acceptedAt: null, orderId: null },
+    ]);
+  } finally {
+    close();
+  }
+});
+
+test("Detroit admits only the released lot, drains downstream and rejects replay across restarts", async () => {
+  const release = join(home, "release.json");
+  const engine = await detroit(release);
+  const close = openSerialJournal(
+    path,
+    engine.bus,
+    (error) => {
+      throw error;
+    },
+    release,
+  );
+  using clock = spyOn(performance, "now").mockReturnValue(0);
+  try {
+    engine.runtime.lines.reset();
+    engine.scheduler.tick();
+    expect(engine.runtime.lines.flowLots("detroit")).toHaveLength(0);
+    using db = new Database(path, { readonly: true });
+    const first = firstRelease(db);
+    const { orderId, runId } = first;
+    let now = 0;
+    const invalid = [
+      { lotSeq: 2 },
+      { orderId: `DET-${runId}-2` },
+      { revision: "B1" },
+      { material: 4140 },
+      { quantity: 401 },
+      { flow: "other" },
+      { productCode: "DET-B" },
+      { plannedAt: "2020-01-01T00:00:00.000Z" },
+      { version: 2 },
+      { other: true },
+      { runId: crypto.randomUUID() },
+    ];
+    for (const text of [
+      "{",
+      JSON.stringify(first).padEnd(4097),
+      ...invalid.map((patch) => JSON.stringify({ ...first, ...patch })),
+    ]) {
+      await Bun.write(release, text);
+      now += 1000;
+      clock.mockReturnValue(now);
+      engine.scheduler.tick();
+      expect(engine.runtime.lines.flowLots("detroit")).toHaveLength(0);
+    }
+    await Bun.write(release, JSON.stringify(first));
+    engine.scheduler.tick();
+    expect(engine.runtime.lines.flowLots("detroit")).toHaveLength(0);
+    clock.mockReturnValue(now + 1000);
+    engine.scheduler.tick();
+    expect(db.query("SELECT orderId,acceptedAt FROM order_requests").all()).toEqual([
+      { orderId, acceptedAt: expect.stringMatching(/Z$/) },
+    ]);
+    expect(engine.runtime.lines.flowLots("detroit")[0]?.created).toBeGreaterThan(0);
+    const lines = engine.runtime.lines;
+    const end = engine.scheduler.getSimulationTime() + 600;
+    lines.step(600, end, []);
+    expect(lines.flowLots("detroit").map((l) => l.created)).toEqual([2]);
+    expect(
+      db
+        .query(
+          "SELECT COUNT(*) n FROM completions WHERE disposition = 'scrap' OR station LIKE '%robot-pack'",
+        )
+        .get(),
+    ).toEqual({ n: 2 });
+    const second = db
+      .query<{ requestedAt: string }, []>("SELECT * FROM order_requests WHERE sequence=2")
+      .get();
+    expect(second).toMatchObject({
+      lotSeq: 2,
+      productCode: "DET-B",
+      orderId: null,
+      acceptedAt: null,
+    });
+    await Bun.write(
+      release,
+      JSON.stringify({
+        ...first,
+        orderId: `DET-${runId}-2`,
+        lotSeq: 2,
+        productCode: "DET-B",
+        material: "4340",
+        revision: "B1",
+        plannedAt: second?.requestedAt,
+      }),
+    );
+    clock.mockReturnValue(now + 2000);
+    lines.step(60, end + 60, []);
+    expect(lines.flowLots("detroit")[1]).toMatchObject({ seq: 2, product: "DET-B" });
+    await Bun.write(release, JSON.stringify(first));
+    lines.reset();
+    lines.step(60, end + 120, []);
+    expect(lines.flowLots("detroit")).toHaveLength(0);
+    expect(db.query("SELECT * FROM order_requests WHERE sequence=3").get()).toMatchObject({
+      lotSeq: 1,
+      runId: expect.not.stringMatching(runId),
+      orderId: null,
+    });
+  } finally {
+    close();
   }
 });
 

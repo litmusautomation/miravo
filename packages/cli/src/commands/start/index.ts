@@ -75,6 +75,7 @@ import {
   resolveFactoryName,
 } from "./engine-setup.ts";
 import { startPeriodicSummary, subscribeToEvents } from "./events.ts";
+import { orderTemplateGuard } from "./order-release.ts";
 import { discardedNotice, restoredNotice } from "./persistence-notice.ts";
 import { computeProtocolCoverage } from "./protocol-coverage.ts";
 import { resolveDetachAdapterConfigs } from "./protocol-plans.ts";
@@ -522,6 +523,11 @@ async function startAction(options: StartOptions): Promise<void> {
       builtinModelRoots = await loadBuiltinModelRoots(catalog);
     }
 
+    const journalPath = Bun.env["MIRAVO_SERIAL_JOURNAL"];
+    const releasePath = Bun.env["MIRAVO_ORDER_RELEASE"];
+    const guard = orderTemplateGuard(releasePath, journalPath);
+    guard?.(template, extraTemplatePaths.length);
+
     if (template?.protocols) {
       if (template.protocols.opcua !== undefined && options.opcua === undefined) {
         opcuaEnabled = true;
@@ -763,7 +769,7 @@ async function startAction(options: StartOptions): Promise<void> {
         configLog.warn(message);
       },
     });
-    engine.setTemplateLoader(createRuntimeTemplateLoader(runtimeTemplateBundleMap));
+    engine.setTemplateLoader(createRuntimeTemplateLoader(runtimeTemplateBundleMap, guard));
 
     await loadStartTemplates(engine, [
       ...(templatePath !== undefined ? [templatePath] : []),
@@ -923,14 +929,18 @@ async function startAction(options: StartOptions): Promise<void> {
       }
     });
 
-    const journalPath = Bun.env["MIRAVO_SERIAL_JOURNAL"];
     if (journalPath) {
-      closeJournal = openSerialJournal(journalPath, eng.bus, (error) => {
-        eng.scheduler.pause();
-        engineLog.error(error.message);
-        process.exitCode = 4;
-        if (!shutdown?.isShuttingDown()) shutdown?.requestShutdown("serial journal failure");
-      });
+      closeJournal = openSerialJournal(
+        journalPath,
+        eng.bus,
+        (error) => {
+          eng.scheduler.pause();
+          engineLog.error(error.message);
+          process.exitCode = 4;
+          if (!shutdown?.isShuttingDown()) shutdown?.requestShutdown("serial journal failure");
+        },
+        releasePath,
+      );
       shutdown.addTask("finalize", "serial journal", closeJournal);
     }
     const errorContextCounts = new Map<string, number>();
