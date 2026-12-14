@@ -31,10 +31,11 @@ function validateOrderTemplate(template: MiravoTemplate | undefined, extra: numb
     extra ||
     template?.flows?.length !== 1 ||
     !flow?.serials ||
+    flow.name !== "detroit" ||
     flow.schedule.some(({ product }) => !products.has(product))
   )
     throw new Error(
-      "MIRAVO_ORDER_RELEASE requires one template with a single serial flow scheduled for DET-A or DET-B. Select the Detroit template or unset MIRAVO_ORDER_RELEASE.",
+      "MIRAVO_ORDER_RELEASE requires one template with a single serial flow named 'detroit' scheduled for DET-A or DET-B. Select the Detroit template or unset MIRAVO_ORDER_RELEASE.",
     );
 }
 

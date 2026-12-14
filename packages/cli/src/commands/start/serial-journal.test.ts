@@ -46,6 +46,12 @@ test("release mode requires a separate absolute path, a journal and one compatib
   const template = await loadTemplate(detroitPath);
   expect(() => guard?.(template, 1)).toThrow("one template");
   expect(() => guard?.({ ...template, flows: [] }, 0)).toThrow("serial flow");
+  const renamed = {
+    ...template,
+    flows: (template.flows ?? []).map((flow) => ({ ...flow, name: "Detroit" })),
+  };
+  expect(() => guard?.(renamed, 0)).toThrow("'detroit'");
+  expect(() => orderTemplateGuard(undefined, path)?.(renamed, 0)).not.toThrow();
 });
 
 async function detroit(release?: string) {
