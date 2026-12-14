@@ -26,6 +26,7 @@ import { AssetIdCounters } from "./asset-id-counters.ts";
 import { AssetRuntimeWriters } from "./asset-runtime-writers.ts";
 import type { EventBus } from "./event-bus.ts";
 import type { FaultState, FaultTriggerResult } from "./fault-engine.ts";
+import { clampValue } from "./generators/generator-utils.ts";
 import { createGenerator } from "./generators/index.ts";
 import { resolveParamRef } from "./generators/param-ref.ts";
 import type { PersistedLifecycleState } from "./lifecycle.ts";
@@ -38,6 +39,8 @@ import { isBoundRangePhrase, numericOverrideError } from "./parameter-validation
 import { checkpointRNG } from "./rng.ts";
 import { coerceToDataType } from "./scheduler-helpers.ts";
 import { maintenanceReferenceIssue } from "./template-lifecycle.ts";
+
+export const removeForTemplate = Symbol("template teardown or replacement");
 
 /** Thrown when an asset ID is already taken; `assetId` names the claimed ID. */
 export class DuplicateAssetIdError extends MiravoError {
@@ -298,7 +301,7 @@ class AssetRuntime {
     try {
       return load();
     } catch (error) {
-      for (const id of this.#assets.keys()) if (!assets.has(id)) this.remove(id);
+      for (const id of this.#assets.keys()) if (!assets.has(id)) this[removeForTemplate](id);
       for (const id of this.lines.stationIds()) if (!stations.has(id)) this.lines.remove(id);
       restoreCounters();
       this.#models.clear();
@@ -674,8 +677,18 @@ class AssetRuntime {
    * Emits "asset:removed". No-op if the asset doesn't exist.
    */
   remove(id: string): void {
-    const asset = this.#assets.get(id);
-    if (!asset) return;
+    if (!this.#assets.has(id)) return;
+    const flow = this.lines.poweredFlow(id);
+    if (flow)
+      throw new MiravoError(
+        `Asset '${id}' is the feeder for flow '${flow}'.`,
+        "Unload its template to remove the flow.",
+      );
+    this[removeForTemplate](id);
+  }
+
+  [removeForTemplate](id: string): void {
+    if (!this.#assets.has(id)) return;
 
     this.graph.removeNode(id);
     this.lifecycleEngine.removeAsset(id);
@@ -746,7 +759,7 @@ class AssetRuntime {
   }
 
   /** Restart members' generators from their initial state, e.g. a new tool's wear after a tool change. */
-  resetMembers(assetId: string, memberNames: readonly string[]): void {
+  resetMembers(assetId: string, memberNames: readonly string[], timestamp = this.lines.now): void {
     const generators = this.#assetGenerators.get(assetId);
     const asset = this.#assets.get(assetId);
     const model = asset && this.#models.get(asset.assetType);
@@ -755,31 +768,52 @@ class AssetRuntime {
       const member = model.membersByName.get(name);
       if (!member?.generator) continue;
       const config = member.generator;
-      generators.set(name, createGenerator(config, model.name, name));
       const sample = asset.members.get(name);
-      if (!sample || this.getMemberOverride(assetId, name) !== undefined) continue;
-      const initial = "initial_value" in config ? config.initial_value : undefined;
-      if (initial === undefined) {
-        asset.members.set(name, { ...sample, quality: "uncertain" });
+      const writable = sample && this.getMemberOverride(assetId, name) === undefined;
+      if (!("initial_value" in config) || config.initial_value === undefined) {
+        generators.set(name, createGenerator(config, model.name, name));
+        if (writable) asset.members.set(name, { ...sample, timestamp, quality: "uncertain" });
         continue;
       }
-      const parameters: Record<string, number> = {};
-      for (const [key, value] of Object.entries(asset.parameters))
-        if (typeof value === "number") parameters[key] = value;
       try {
-        const value = coerceToDataType(
-          resolveParamRef(initial, parameters, model.name),
-          member.dataType,
+        const parameters: Record<string, number> = {};
+        for (const [key, value] of Object.entries(asset.parameters))
+          if (typeof value === "number") parameters[key] = value;
+        const resolve = (v: number | string) => resolveParamRef(v, parameters, model.name);
+        let initial = resolve(config.initial_value);
+        if (
+          config.type === "integrator" &&
+          config.wrap &&
+          config.wrap_at &&
+          initial >= config.wrap_at
+        )
+          initial %= config.wrap_at;
+        if ("min" in config && "max" in config)
+          initial = clampValue(
+            initial,
+            config.min === null ? null : resolve(config.min),
+            config.max === null ? null : resolve(config.max),
+          );
+        const process = coerceToDataType(initial, member.dataType);
+        if (typeof process !== "number" || !Number.isFinite(process))
+          throw new MiravoError(
+            `Invalid reset value for ${assetId}.${name}.`,
+            "Use a finite initial_value and bounds.",
+          );
+        generators.set(
+          name,
+          createGenerator({ ...config, initial_value: initial }, model.name, name),
         );
-        if (typeof value !== "number" || !Number.isFinite(value)) {
-          asset.members.set(name, { ...sample, quality: "bad" });
-          continue;
-        }
-        asset.members.set(name, { ...sample, value });
+        if (!writable) continue;
+        const value = member.euRange
+          ? coerceToDataType(clampValue(process, ...member.euRange), member.dataType)
+          : process;
+        asset.members.set(name, { ...sample, timestamp, value });
         asset.previousMembers.set(name, value);
-        asset.previousProcessValues.set(name, value);
+        asset.previousProcessValues.set(name, process);
       } catch (error) {
-        asset.members.set(name, { ...sample, quality: "bad" });
+        generators.set(name, createGenerator(config, model.name, name));
+        if (writable) asset.members.set(name, { ...sample, timestamp, quality: "bad" });
         this.bus.emit("engine:error", {
           error: error instanceof Error ? error : new Error(String(error)),
           context: `Resetting ${assetId}.${name}`,

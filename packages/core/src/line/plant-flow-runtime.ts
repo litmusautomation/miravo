@@ -123,7 +123,7 @@ export class PlantFlowRuntime {
           ? sample.value
           : undefined;
       },
-      resetMembers: (id, names) => runtime.resetMembers(id, names),
+      resetMembers: (id, names, time) => runtime.resetMembers(id, names, time),
       effectsOf(id, baseScrap) {
         const node = runtime.getAssets().get(id);
         return node

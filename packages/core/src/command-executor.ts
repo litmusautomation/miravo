@@ -159,13 +159,12 @@ export async function executeCommand(
         );
         return fail(error.message, error.fix);
       }
-      const poweredFlow = runtime.lines.poweredFlow(command.assetId);
-      if (poweredFlow)
-        return fail(
-          `Asset '${command.assetId}' is the feeder for flow '${poweredFlow}'.`,
-          "Unload its template to remove the flow.",
-        );
-      runtime.remove(command.assetId);
+      try {
+        runtime.remove(command.assetId);
+      } catch (error) {
+        if (error instanceof MiravoError) return fail(error.message, error.fix);
+        throw error;
+      }
       scheduler.removeAsset(command.assetId);
       return ok(`Removed asset "${command.assetId}".`);
     }
