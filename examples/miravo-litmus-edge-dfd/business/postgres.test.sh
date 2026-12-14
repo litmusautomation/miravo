@@ -146,4 +146,55 @@ drained() {
 }
 wait_for drained
 if released; then exit 1; fi
+fixture <<'JS'
+import {Database} from 'bun:sqlite';
+const db=new Database('/journal/plant.sqlite');
+db.exec(`INSERT INTO order_requests VALUES(6,'77efcf3d-c08c-40e3-bc43-2cc45259c47d','detroit',1,'DET-A',99997,'2025-01-05T00:00:00.000Z',NULL,NULL)`);
+JS
+new_shortage() { docker logs "$worker" 2>&1 | grep -q 'Insufficient 4140 stock'; }
+wait_for new_shortage
+psql -c "INSERT INTO correlation_events(event_id,status,site,root_asset,root_signal,root_value,affected_assets,summary,started_ms) VALUES('case-3','open','Detroit','compressor-001','pressure',5,'press-op40','Check air',1736035201000)"
+retried() { [ "$(docker logs "$worker" 2>&1 | grep -c 'Insufficient 4140 stock')" -ge 2 ]; }
+wait_for retried
+[ "$(psql -c 'SELECT count(*) FROM ops_service')" = 2 ]
+psql -c "UPDATE business_stock SET opening=100001 WHERE material='4140'"
+wait_for released
+psql -c "INSERT INTO correlation_events(event_id,status,site,root_asset,root_signal,root_value,affected_assets,summary,started_ms) VALUES('case-3','closed','Detroit','compressor-001','pressure',7,'press-op40','Air restored',1736035201000)"
+fixture <<'JS'
+import {Database} from 'bun:sqlite';
+const db=new Database('/journal/plant.sqlite');
+db.exec(`INSERT INTO order_requests VALUES(7,'58a62d88-c41a-43a0-82c5-8e46ebdc1938','detroit',1,'DET-A',99997,'2025-01-06T00:00:00.000Z',NULL,NULL)`);
+JS
+superseded() { [ "$(psql -c 'SELECT request_seq FROM business_cursor')" = 7 ]; }
+wait_for superseded
+[ "$(psql -c "SELECT count(*),min(run_id) FROM ops_service WHERE occurred_at='2025-01-05 00:00:01+00'")" = '1|77efcf3d-c08c-40e3-bc43-2cc45259c47d' ]
+[ "$(psql -c "SELECT available,reserved,consumed FROM ops_inventory WHERE material='4140'")" = '0|99997|4' ]
+[ "$(psql -c "SELECT reserved FROM ops_inventory WHERE material='4340'")" = 2 ]
+fixture <<'JS'
+import {Database} from 'bun:sqlite';
+const db=new Database('/journal/plant.sqlite');
+const {runId}=db.query('SELECT runId FROM order_requests WHERE sequence=7').get();
+db.transaction(()=>{
+ db.run(`UPDATE order_requests SET orderId=?,acceptedAt='2025-01-06T00:00:01.000Z' WHERE sequence=7`,[`DET-${runId}-1`]);
+ db.run(`INSERT INTO completions VALUES(17,1,'detroit',?,1,'DET-B',?,1,'cnc-op10','scrap','2025-01-06T00:01:00.000Z',?)`,[runId,runId+':1',JSON.stringify([{station:'cnc-op10',disposition:'scrap'}])]);
+})();
+JS
+wrong_product() { docker logs "$worker" 2>&1 | grep -q 'Product mismatch at completion 17'; }
+wait_for wrong_product
+[ "$(psql -c 'SELECT completion_seq FROM business_cursor')" = 16 ]
+fixture <<'JS'
+import {Database} from 'bun:sqlite';
+new Database('/journal/plant.sqlite').exec(`UPDATE completions SET productCode='DET-A',recordedAt='2025-01-06T00:00:00.000Z' WHERE sequence=17`);
+JS
+early() { docker logs "$worker" 2>&1 | grep -q 'Completion 17 precedes acceptance'; }
+wait_for early
+[ "$(psql -c 'SELECT completion_seq FROM business_cursor')" = 16 ]
+fixture <<'JS'
+import {Database} from 'bun:sqlite';
+new Database('/journal/plant.sqlite').exec(`UPDATE completions SET recordedAt='2025-01-06T00:01:00.000Z' WHERE sequence=17`);
+JS
+repaired() { [ "$(psql -c 'SELECT completion_seq FROM business_cursor')" = 17 ]; }
+wait_for repaired
+[ "$(psql -c "SELECT count(*) FROM ops_business_audit WHERE previous_state='reserved' AND state='released' AND run_id='77efcf3d-c08c-40e3-bc43-2cc45259c47d'")" = 1 ]
+[ "$(psql -c "SELECT available,reserved,consumed FROM ops_inventory WHERE material='4140'")" = '0|99996|5' ]
 echo 'Business restart, replay, stock, gaps, service and permissions passed.'

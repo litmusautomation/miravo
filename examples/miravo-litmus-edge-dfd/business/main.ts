@@ -11,10 +11,24 @@ function required(key: string) {
 }
 
 async function record(tx: SQL, row: Completion) {
-  const [order] =
-    await tx`SELECT order_id,quantity FROM business_orders JOIN business_acceptances USING(order_id)
- WHERE run_id=${row.runId} AND lot_seq=${row.lotSeq} AND product=${row.productCode} AND accepted_at<=${row.recordedAt}`;
-  if (!order) return;
+  const [order] = await tx`SELECT order_id,quantity,product,accepted_at<=${row.recordedAt} AS timely
+ FROM business_orders JOIN business_acceptances USING(order_id)
+ WHERE run_id=${row.runId} AND lot_seq=${row.lotSeq}`;
+  if (!order) {
+    const [known] = await tx`SELECT 1 FROM business_requests WHERE run_id=${row.runId} LIMIT 1`;
+    if (!known) return;
+    throw new Error(
+      `Missing accepted order at completion ${row.sequence}. Restore the matching request and acceptance.`,
+    );
+  }
+  if (order.product !== row.productCode)
+    throw new Error(
+      `Product mismatch at completion ${row.sequence}. Restore the matching journal row.`,
+    );
+  if (!order.timely)
+    throw new Error(
+      `Completion ${row.sequence} precedes acceptance. Reconcile journal timestamps.`,
+    );
   const { station, previous, history } = receipt(row, Number(order.quantity));
   await tx`INSERT INTO business_receipts(source_seq,order_id,serial_id,station,disposition,occurred_at,history,previous_state)
  SELECT ${row.sequence},${order.order_id},${row.serialId},${station},${row.disposition},${row.recordedAt},${history}::text::jsonb,
@@ -27,9 +41,10 @@ async function propose(tx: SQL) {
   await tx`INSERT INTO business_proposals(run_id,request_id,asset,occurred_at,reason,source_id)
  SELECT r.run_id, r.request_id, e.root_asset, to_timestamp(e.started_ms/1000.0),e.summary,e.id
  FROM correlation_events e CROSS JOIN LATERAL (
- SELECT run_id, 'service:' || run_id || ':' || e.started_ms || ':' || e.event_id AS request_id FROM business_orders
+ SELECT run_id, 'service:' || run_id || ':' || e.started_ms || ':' || e.event_id AS request_id FROM business_requests
  WHERE planned_at<=to_timestamp(e.started_ms/1000.0) ORDER BY planned_at DESC,request_seq DESC LIMIT 1
  ) r WHERE e.site='Detroit' AND e.started_ms<=extract(epoch FROM now())*1000
+ AND EXISTS(SELECT FROM business_orders o WHERE o.run_id=r.run_id)
  AND NOT EXISTS(SELECT FROM business_proposals p WHERE p.request_id=r.request_id)
  ORDER BY e.id LIMIT 64 ON CONFLICT DO NOTHING`;
 }
@@ -46,21 +61,30 @@ async function cycle(sql: SQL, db: Database) {
       const order = releaseFor(row);
       const { runId, orderId, lotSeq, productCode, revision, material, quantity, plannedAt } =
         order;
+      const [match] = await tx`WITH registered AS (
+ INSERT INTO business_requests(request_seq,run_id,order_id,product,quantity,planned_at)
+ VALUES (${row.sequence},${runId},${orderId},${productCode},${quantity},${plannedAt})
+ ON CONFLICT DO NOTHING RETURNING 1
+ ) SELECT 1 FROM registered UNION ALL SELECT 1 FROM business_requests
+ WHERE request_seq=${row.sequence} AND order_id=${orderId} AND product=${productCode} AND quantity=${quantity} AND planned_at=${plannedAt}`;
+      if (!match) throw new Error("Order cursor mismatch. Restore the matching journal volume.");
       if (row.sequence !== request) {
         const inserted =
           await tx`INSERT INTO business_orders(request_seq,run_id,order_id,lot_seq,product,revision,material,quantity,planned_at)
  SELECT ${row.sequence},${runId},${orderId},${lotSeq},${productCode},${revision},${material},${quantity},${plannedAt}
- WHERE (SELECT opening FROM business_stock WHERE material=${material}) >= ${quantity}::bigint +
- (SELECT coalesce(sum(quantity),0) FROM business_orders WHERE material=${material}) RETURNING order_id`;
+ WHERE (SELECT available FROM ops_inventory WHERE material=${material}) >= ${quantity}::bigint RETURNING order_id`;
         if (!inserted.length) {
+          if (
+            !row.acceptedAt &&
+            requests.some((next) => next.sequence > row.sequence && next.runId !== runId)
+          ) {
+            request = row.sequence;
+            continue;
+          }
           shortage = material;
           break;
         }
         request = row.sequence;
-      } else {
-        const [match] =
-          await tx`SELECT 1 FROM business_orders WHERE request_seq=${request} AND order_id=${orderId} AND product=${productCode} AND quantity=${quantity} AND planned_at=${plannedAt}`;
-        if (!match) throw new Error("Order cursor mismatch. Restore the matching journal volume.");
       }
       if (row.acceptedAt) {
         await tx`INSERT INTO business_acceptances VALUES (${orderId},${row.acceptedAt}) ON CONFLICT DO NOTHING`;

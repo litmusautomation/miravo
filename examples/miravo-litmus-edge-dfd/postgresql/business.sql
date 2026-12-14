@@ -42,6 +42,25 @@ CREATE TABLE IF NOT EXISTS business_acceptances (
   order_id text PRIMARY KEY REFERENCES business_orders,
   accepted_at timestamptz NOT NULL
 );
+CREATE TABLE IF NOT EXISTS business_requests (
+  request_seq bigint PRIMARY KEY,
+  run_id text NOT NULL,
+  order_id text UNIQUE NOT NULL,
+  product text NOT NULL,
+  quantity bigint NOT NULL,
+  planned_at timestamptz NOT NULL
+);
+INSERT INTO business_requests SELECT request_seq,run_id,order_id,product,quantity,planned_at
+FROM business_orders ON CONFLICT DO NOTHING;
+CREATE INDEX IF NOT EXISTS business_requests_time ON business_requests(planned_at,request_seq);
+CREATE INDEX IF NOT EXISTS business_requests_run ON business_requests(run_id);
+CREATE OR REPLACE VIEW business_releases AS
+SELECT o.order_id, o.run_id, successor.request_seq, successor.planned_at AS released_at
+FROM business_orders o CROSS JOIN LATERAL (
+  SELECT request_seq, planned_at FROM business_requests
+  WHERE request_seq > o.request_seq AND run_id <> o.run_id ORDER BY request_seq LIMIT 1
+) successor
+WHERE NOT EXISTS (SELECT FROM business_acceptances a WHERE a.order_id = o.order_id);
 CREATE TABLE IF NOT EXISTS business_receipts (
   source_seq bigint UNIQUE NOT NULL,
   order_id text NOT NULL REFERENCES business_acceptances,
@@ -74,12 +93,14 @@ CREATE TABLE IF NOT EXISTS business_proposals (
 );
 GRANT SELECT, UPDATE ON business_cursor TO detroit_business;
 GRANT SELECT ON business_stock TO detroit_business;
-GRANT SELECT, INSERT ON business_orders, business_acceptances, business_receipts,
+GRANT SELECT, INSERT ON business_requests, business_orders, business_acceptances, business_receipts,
   business_proposals TO detroit_business;
 
 CREATE OR REPLACE VIEW ops_inventory AS
 WITH reserved AS (
-  SELECT material, sum(quantity)::bigint AS total FROM business_orders GROUP BY material
+  SELECT material, sum(quantity)::bigint AS total FROM business_orders o
+  WHERE NOT EXISTS (SELECT FROM business_releases r WHERE r.order_id = o.order_id)
+  GROUP BY material
 ), used AS (
   SELECT material, count(*) AS consumed FROM business_orders JOIN business_receipts USING(order_id)
   WHERE station = 'cnc-op10' GROUP BY material
@@ -88,6 +109,7 @@ SELECT material, opening, opening - coalesce(total,0) AS available,
   coalesce(total,0) - coalesce(consumed,0) AS reserved, coalesce(consumed,0) AS consumed,
   opening - coalesce(consumed,0) AS on_hand
 FROM business_stock LEFT JOIN reserved USING(material) LEFT JOIN used USING(material);
+GRANT SELECT ON ops_inventory TO detroit_business;
 
 CREATE OR REPLACE VIEW ops_orders AS
 WITH totals AS (
@@ -100,7 +122,7 @@ WITH totals AS (
 SELECT run_id, order_id, lot_seq, product, revision, material, quantity, planned_at, accepted_at,
   CASE WHEN gap THEN 'gap'
        WHEN shipped + scrapped = quantity AND consumed = quantity THEN 'complete'
-       WHEN run_id <> (SELECT run_id FROM business_orders ORDER BY request_seq DESC LIMIT 1) THEN 'interrupted'
+       WHEN run_id <> (SELECT run_id FROM business_requests ORDER BY request_seq DESC LIMIT 1) THEN 'interrupted'
        WHEN accepted_at IS NULL THEN 'reserved' ELSE 'accepted' END AS status,
   coalesce(consumed,0) AS consumed, coalesce(shipped,0) AS shipped, coalesce(scrapped,0) AS scrapped
 FROM business_orders LEFT JOIN business_acceptances USING(order_id) LEFT JOIN totals USING(order_id);
@@ -115,6 +137,8 @@ CREATE OR REPLACE VIEW ops_business_audit AS
 SELECT order_id || ':reserve' AS action_id, run_id, planned_at AS occurred_at,
   'request:' || request_seq AS cause, 'requested' AS previous_state, 'reserved' AS state
 FROM business_orders
+UNION ALL SELECT order_id || ':release', run_id, released_at, 'request:' || request_seq, 'reserved', 'released'
+FROM business_releases
 UNION ALL SELECT order_id || ':accept', run_id, accepted_at, order_id, 'reserved', 'accepted'
 FROM business_acceptances JOIN business_orders USING(order_id)
 UNION ALL SELECT serial_id || ':' || station, run_id, occurred_at, 'completion:' || source_seq,
