@@ -19,16 +19,36 @@ function parse(line: string, source: string): unknown {
   }
 }
 
-function transitions(rows: string[], source: string) {
+interface Window {
+  from: number;
+  to: number;
+  stopped: number;
+}
+
+function transitions(rows: string[], source: string, window?: Window) {
   const facts = new Map<string, string>();
-  for (const row of rows) {
+  const seen = new Set<string>();
+  let duringPause = false;
+  for (const [offset, row] of rows.entries()) {
     const result = event.safeParse(parse(row, source));
     if (!result.success)
       throw new Error(`Invalid ${source} transition. Check downtime field names and types.`);
     const e = result.data;
     const id = JSON.stringify([e.event_id, e.status]);
-    if (facts.has(id)) throw new Error(`Duplicate ${source} transition. Check delivery retries.`);
+    if (seen.has(id)) throw new Error(`Duplicate ${source} transition. Check delivery retries.`);
+    seen.add(id);
+    if (window) {
+      const at = e.status === "open" ? e.started_ms : e.ended_ms;
+      if (!at) throw new Error("Missing closing time. Check the downtime mapping.");
+      if (at < window.from || at >= window.to) continue;
+      if (offset >= window.stopped) duringPause = true;
+    }
     facts.set(id, JSON.stringify({ ...e, ended_ms: e.ended_ms || null }));
+  }
+  if (window && (!duringPause || facts.size < 3)) {
+    throw new Error(
+      "Need three in-window transitions including a delivery during pause. Start a longer capture.",
+    );
   }
   return facts;
 }
@@ -39,6 +59,7 @@ export function compare(
   replay: string[],
   sql: string[],
   end: number,
+  window: Window,
 ) {
   if (
     first.length !== 2 ||
@@ -67,7 +88,7 @@ export function compare(
     }
     return a.data.value;
   });
-  const stream = transitions(payloads, "Kafka");
+  const stream = transitions(payloads, "Kafka", window);
   const database = transitions(sql, "SQL");
   if (
     database.size !== stream.size ||
@@ -81,23 +102,22 @@ export function compare(
 }
 
 if (import.meta.main) {
-  const [, , dir, end] = Bun.argv;
+  const [, , dir, output, end, from, to, stopped] = Bun.argv;
   async function lines(file: string) {
-    const text = (await Bun.file(`${dir}/${file}`).text()).trim();
+    const text = (await Bun.file(file).text()).trim();
     return text ? text.split("\n") : [];
   }
   try {
-    console.log(
-      JSON.stringify(
-        compare(
-          await lines("first"),
-          await lines("resumed"),
-          await lines("replay"),
-          await lines("sql"),
-          Number(end),
-        ),
-      ),
+    const window = { from: Number(from), to: Number(to), stopped: Number(stopped) };
+    const counts = compare(
+      await lines(`${dir}/first`),
+      await lines(`${dir}/committed/resumed`),
+      await lines(`${output}/replay`),
+      await lines(`${output}/sql`),
+      Number(end),
+      window,
     );
+    console.log(JSON.stringify({ ...window, ...counts }));
   } catch (error) {
     console.error(error instanceof Error ? error.message : "Check the capture directory.");
     process.exitCode = 1;

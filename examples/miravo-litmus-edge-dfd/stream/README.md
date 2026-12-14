@@ -4,7 +4,7 @@ This optional simulation check compares a stopped and resumed consumer with a fr
 
 ## Start an empty broker
 
-Use the example directory and the same shell, Compose project and launch files as the running plant. Check that the SQL connector is delivering current downtime events. Use a quiet period with no pending deliveries. This check needs a fresh stream volume, not a fresh plant.
+Use the example directory and the same shell, Compose project and launch files as the running plant. Check that the SQL connector is delivering current downtime events. This check needs a fresh stream volume, not a fresh plant. Confirm the database and Edge clocks agree at 1× speed.
 
 1. Keep the passwords outside the checkout. The private directory protects the file on the host. The container needs read access under its own user. Retain this directory for the life of the stream volume. Never print the passwords or include them in evidence.
 
@@ -65,12 +65,14 @@ Use the Litmus Agent Toolkit. Do not import a modified plant template. Select `-
 
 ## Stop, resume and reconcile
 
-1. Run `sh stream/evidence.sh begin` immediately before applying the reviewed enable action. This records the empty partition and the last SQL row ID. Verify the connector state through the toolkit.
-2. After at least two new downtime transitions, run `sh stream/evidence.sh pause`. Group `det01-audit` reads two records and exits. Check `paused` in `STREAM_EVIDENCE` for committed offset 2. Let additional transitions arrive while the consumer is stopped.
-3. Wait for both connectors to drain during a quiet interval. Run `time sh stream/evidence.sh verify`. The consumer resumes from its commit. An independent read starts at offset zero. The check requires continuous identical offsets and values, then compares both directions against every new `downtime_events` row by event ID, status, start, end, station, category and reason. SQL insertion order may differ. Open ends of zero and null are equivalent.
-4. Keep the counts, elapsed time, UTC window, project, run ID, commit and image digest with the qualification report. Check the final committed offset in `finished` against `replayed`. Keep the raw capture private. A pass covers this window only.
+1. Run `sh stream/evidence.sh begin` immediately before applying the reviewed enable action. It checks the empty partition and records the database clock. An unmatched SQL event during enablement fails the check. Verify the connector state through the toolkit.
+2. After two new downtime transitions, run `sh stream/evidence.sh pause`. Group `det01-audit` reads two records and exits. The script verifies committed offset 2 and saves the partition end offset (`stopped`). Existing backlog does not count as new delivery.
+3. Let more transitions arrive, then run `time sh stream/evidence.sh verify`. If the partition has not grown, wait and retry. Once it grows, the script closes the UTC window and waits 35 seconds for delayed events (including the 30-second idle threshold). It resumes the group to a fixed offset, verifies the commit and replays from offset zero. Other deliveries can continue.
+4. Keep the result, elapsed time, project, run ID, commit and image digest with the qualification report. Keep the raw capture private. `paused` and `committed/finished` record the group offsets.
 
-Each Compose read times out after 75 seconds. The capture accepts 3–10,000 records. For a mismatch, inspect both routes for lag, retries or transitions during setup. If only SQL is catching up, repeat `verify` before more events arrive. If a group read was interrupted, offsets expired or the window moved, report the gap and repeat with a fresh stream volume. Do not reset SQL or manufacture missing records.
+The replay must match the full consumer prefix by offset and value. SQL reconciliation covers `[from, to)` in UTC epoch milliseconds, using `started_ms` for opens and `ended_ms` for closes. At least three transitions must match, including one delivered during the pause. The check compares IDs, status, times, station, category and reason in both directions. An open end of zero equals null. SQL row order does not matter. Duplicate IDs with the same status fail even if one copy falls outside the window.
+
+Each Compose read times out after 75 seconds. The prefix limit is 10,000 records. If SQL lags or replay fails, rerun `verify` for up to three checks total. Each reads the same committed prefix and event window. A pass covers only those observations, not later arrivals. If a group read or commit check fails, inspect the gap and repeat with a fresh stream volume. Never reuse partial output or reset SQL.
 
 ## Detach without stopping the plant
 
