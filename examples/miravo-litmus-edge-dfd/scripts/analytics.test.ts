@@ -1,37 +1,15 @@
 import { expect, test } from "bun:test";
-import { scripts } from "./analytics";
-import { analytics2, type Fields, processor, start } from "./analytics-test-helper";
+import { type Fields, power, processor, start, stations } from "./analytics-test-helper";
+import { renderApplianceTemplate } from "./appliance-template";
 
 type Send = ReturnType<typeof processor>;
 
 const air = "compressor-001";
 const press = "press-op40";
-const stations = [
-  "cnc-op10",
-  "cnc-op20",
-  "robot-transfer",
-  press,
-  "conveyor-inspect",
-  "robot-pack",
-];
 const running = { run_id: "first", state_label: "running" };
 const down = { ...running, state_label: "down_unplanned" };
 const low = { header_pressure: 5.4 };
 const high = { header_pressure: 7 };
-
-test("the export installs the generated JavaScript in both processor settings and state", () => {
-  const installed = analytics2.Processors.filter(
-    (p: { FunctionName: string }) => p.FunctionName === "JavaScript processor",
-  );
-  const names = installed.map((p: { Name: string }) => p.Name);
-  expect(names.sort()).toEqual([...scripts.keys()].sort());
-  for (const p of installed) {
-    const script = scripts.get(p.Name);
-    expect(script).toBeDefined();
-    expect(p.Config.settings.script).toBe(script);
-    expect(p.State.script).toBe(script);
-  }
-});
 
 test("M01 Edge replay: only measured S7 temperatures pass and an incomplete accelerometer cannot yield RMS", async () => {
   const recording = await Bun.file(`${import.meta.dir}/../fixtures/edge-v1.json`).json();
@@ -384,34 +362,61 @@ test("OEE subtracts overlapping line stops once, exposes overspeed and leaves ze
   expect(idle.line_oee).toBe(1e-6);
 });
 
-test.each(["stopped", "draining", "missing", "off_shift"])("OEE after a minute: %s", (mode) => {
-  const send = processor("oee-calc");
-  const off = mode === "off_shift";
-  let row: Fields = {};
-  for (let t = 0; t <= 60; t += 2) {
-    for (const asset of stations) {
-      if (mode === "missing" && asset === press && t >= 56) continue;
-      row = send(t * 1000, asset, {
-        ...(off ? { ...running, state_label: "off_shift" } : asset === "cnc-op20" ? down : running),
-        scheduled_time_s: off ? 0 : t,
-        time_running_s: off || asset === "cnc-op20" ? 0 : t,
-        good_count: Number(mode === "draining" && asset === "robot-pack" && t >= 10),
-        scrap_count: 0,
-        ideal_cycle_time: 45,
-      });
-      if (t < 60) expect(row).toEqual({});
+test.each(["stopped", "draining", "missing", "off_shift"])(
+  "OEE after a minute: %s",
+  async (mode) => {
+    const send = processor("oee-calc");
+    const off = mode === "off_shift";
+    let row: Fields = {};
+    for (let t = 0; t <= 60; t += 2) {
+      for (const asset of stations) {
+        if (mode === "missing" && asset === press && t >= 56) continue;
+        row = send(t * 1000, asset, {
+          ...(off
+            ? { ...running, state_label: "off_shift" }
+            : asset === "cnc-op20"
+              ? down
+              : running),
+          scheduled_time_s: off ? 0 : t,
+          time_running_s: off || asset === "cnc-op20" ? 0 : t,
+          good_count: Number(mode === "draining" && asset === "robot-pack" && t >= 10),
+          scrap_count: 0,
+          ideal_cycle_time: 45,
+        });
+        if (t < 60) expect(row).toEqual({});
+      }
     }
-  }
-  if (off || mode === "missing") return expect(row).toEqual({});
-  expect(row.line_performance).toBeUndefined();
-  if (mode === "draining") {
-    expect(row.line_quality).toBeCloseTo(1);
-    expect(row.line_oee).toBeUndefined();
-  } else {
-    expect(row.line_quality).toBeUndefined();
-    expect(row.line_oee).toBe(1e-6);
-  }
-});
+    if (off || mode === "missing") return expect(row).toEqual({});
+    expect(row.line_performance).toBeUndefined();
+    if (mode === "draining") {
+      expect(row.line_quality).toBeCloseTo(1);
+      expect(row.line_oee).toBeUndefined();
+      const source = await Bun.file(`${import.meta.dir}/../le-setup/le-template.json`).text();
+      const template = JSON.parse(renderApplianceTemplate(source, { DETROIT_HOST: "192.0.2.10" }));
+      const topic = "acme.detroit.kpi.line1.oee";
+      const processors = template.analytics2.Processors;
+      const publish = processors.find(
+        (p: { Config: { settings: Fields } }) => p.Config.settings.topic === topic,
+      );
+      const gate = processors.find((p: { ID: string }) => p.ID === publish.InputEvents[0]);
+      for (const settings of [gate.Config.settings, gate.State]) {
+        expect(settings.rule).toBe("is not null");
+        expect(row[settings.field_name]).toBe(start + 60000);
+      }
+      const route = template.cc.instances.find(
+        (c: { topics: { localName: string }[] }) => c.topics[0]?.localName === topic,
+      );
+      const { mapping } = JSON.parse(route.config);
+      const mapped = (key: string) => row[mapping[key].slice(3, -2)] ?? null;
+      expect(mapped("line_availability")).toBe(1e-6);
+      expect(mapped("good_parts")).toBe(1);
+      expect(mapped("line_oee")).toBeNull();
+    } else {
+      expect(row.line_quality).toBeUndefined();
+      expect(row.line_oee).toBe(1e-6);
+    }
+  },
+);
 
 test.each([{ run_id: "other" }, { scrap_count: null }, { time_running_s: 0 }])(
   "OEE waits for a common window after %j",
@@ -421,22 +426,6 @@ test.each([{ run_id: "other" }, { scrap_count: null }, { time_running_s: 0 }])(
     expect(sampleLine(send, 75)).toEqual({});
   },
 );
-
-function power(send: Send, t: number, good: number, drive: number | null, skip = "") {
-  let first: Fields | undefined;
-  for (const asset of ["vfd-001", air, "chiller-001", ...stations]) {
-    if (asset === skip) continue;
-    const row = send(t * 1000, asset, {
-      ...running,
-      power_draw: 10,
-      motor_current: 0,
-      output_power: drive,
-      good_count: good,
-    });
-    if (row.timestamp) first ??= row;
-  }
-  return first ?? {};
-}
 
 test("energy integrates a transient even when it ends before the slowest twin publishes", () => {
   const send = processor("energy-calc");
@@ -491,7 +480,9 @@ test("air requires an observed stop after low pressure and fresh recovery at eve
   expect(closed).toMatchObject({
     event_id: open.event_id,
     status: "closed",
-    duration_s: 7.1,
+    duration_s: null,
+    ended_ms: start + 8100,
+    summary: expect.stringMatching(/^unobserved:/),
     lost_parts: null,
   });
   expect(closed.affected_assets).toContain("robot-pack");

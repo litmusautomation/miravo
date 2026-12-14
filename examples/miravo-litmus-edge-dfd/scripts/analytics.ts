@@ -33,10 +33,24 @@ function num(v) {
 }
 `;
 
+const variables = new Set<string>();
+function persistent(variable: string, body: string) {
+  if (variables.has(variable))
+    throw new Error(`Duplicate ${variable}. Give each writer its own variable.`);
+  variables.add(variable);
+  return `${inputs}var stateName = "${variable}";\n${body}`;
+}
+
+function sensor(asset: string, signal: string) {
+  return persistent(`anomaly_${asset.replaceAll("-", "_")}`, measurement(asset, signal));
+}
+
 function tracking(variable: string, assets: string[], body: string) {
-  return `${inputs}
+  return persistent(
+    variable,
+    `
 var assets = ${JSON.stringify(assets)}, line = ${JSON.stringify(stations)};
-var st = JSON.parse(variableGet("${variable}") || "{}");
+var st = JSON.parse(variableGet(stateName) || "{}");
 function reset(run, retired) { return { run: run, retired: retired, seen: {}, data: {}, now: 0 }; }
 if (!st.seen) st = reset("", []);
 ${body}
@@ -47,15 +61,21 @@ for (var i = 0; i < ids.length; i++) {
   var name = String(p.metadata.asset).replace(/-/g, "_"), ts = num(p.timestamp);
   if (assets.indexOf(name) < 0 || !fresh(ts) || ts <= st.seen[name]) continue;
   var m = good(p) && p.measurements || {};
-  var id = read(m.run_id);
-  if (typeof id === "string" && id.trim()) {
+  var id = read(m.run_id), station = line.indexOf(name) >= 0;
+  if (station && typeof id === "string" && id.trim()) {
     if (st.retired.indexOf(id) >= 0) continue;
     if (st.run && id !== st.run) {
-      if (ts < st.now) continue;
-      st = reset(id, st.retired.concat(st.run).slice(-8));
+      if (ts < st.lineTime) continue;
+      var old = st;
+      st = reset(id, old.retired.concat(old.run).slice(-8));
+      st.seen = old.seen;
+      st.elapsed = old.elapsed;
+      st.boundary = ts;
     }
     st.run = id;
-  } else if (line.indexOf(name) >= 0) m = {};
+    st.lineTime = Math.max(st.lineTime || 0, ts);
+  } else if (station) m = {};
+  else if (ts < st.boundary) continue;
   var gap = st.seen[name] && ts - st.seen[name] >= MAX_AGE;
   st.seen[name] = ts;
   st.now = Math.max(st.now, ts);
@@ -64,19 +84,20 @@ for (var i = 0; i < ids.length; i++) {
 }
 if (changed) {
   publish();
-  variableSet("${variable}", JSON.stringify(st));
+  variableSet(stateName, JSON.stringify(st));
 }
-`;
+`,
+  );
 }
 
 export const scripts = new Map([
-  ["op10-vib", inputs + measurement("cnc-op10", "vibration_rms")],
-  ["op20-vib", inputs + measurement("cnc-op20", "vibration_rms")],
-  ["compressor-vib", inputs + measurement("compressor-001", "vibration")],
-  ["pump-vib", inputs + measurement("pump-coolant", "vibration_radial")],
-  ["chiller-supply-temp", inputs + measurement("chiller-001", "supply_temp")],
-  ["op40-oil-temp", inputs + measurement("press-op40", "oil_temperature")],
-  ["flag-anomaly", inputs + anomaly],
+  ["op10-vib", sensor("cnc-op10", "vibration_rms")],
+  ["op20-vib", sensor("cnc-op20", "vibration_rms")],
+  ["compressor-vib", sensor("compressor-001", "vibration")],
+  ["pump-vib", sensor("pump-coolant", "vibration_radial")],
+  ["chiller-supply-temp", sensor("chiller-001", "supply_temp")],
+  ["op40-oil-temp", sensor("press-op40", "oil_temperature")],
+  ["flag-anomaly", persistent("anomaly_seen", anomaly)],
   ["forecast", tracking("predictive_state", ["cnc_op10", "cnc_op20"], forecast)],
   [
     "health-score",
@@ -113,8 +134,23 @@ export const scripts = new Map([
 if (import.meta.main) {
   const path = `${import.meta.dir}/../le-setup/le-template.json`;
   const template = await Bun.file(path).json();
+  template.analytics2.Variables = [...variables].sort().map((UniqueName) => ({
+    DBValue: "{}",
+    DataType: "STRING",
+    IsPersistent: true,
+    IsReadWrite: true,
+    UniqueName,
+  }));
+  const processors = template.analytics2.Processors;
+  const calc = processors.find((p: { Name: string }) => p.Name === "oee-calc");
+  const gate = processors.find(
+    (p: { Name: string; InputEvents: string[] }) =>
+      p.Name === "has-kpi" && p.InputEvents.includes(calc?.ID),
+  );
+  if (!gate) throw new Error("Missing OEE switch. Restore the has-kpi wiring.");
+  gate.Config.settings.field_name = gate.State.field_name = "timestamp";
   const remaining = new Map(scripts);
-  for (const processor of template.analytics2.Processors) {
+  for (const processor of processors) {
     if (processor.FunctionName !== "JavaScript processor") continue;
     const script = remaining.get(processor.Name);
     if (!script)

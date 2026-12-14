@@ -23,10 +23,11 @@ function observe(name, ts, m, gap) {
     else { delete st.data[name]; s = null; }
   }
   if (!state) return;
-  if (!s || s.label !== state) {
+  var reason = read(m.stop_reason);
+  if (typeof reason !== "string" || !reason.trim() || reason === "none") reason = null;
+  if (!s || s.label !== state || (reason && reason !== s.reason)) {
     if (s && s.open) enqueue(name, s, ts);
-    var reason = read(m.stop_reason);
-    s = { label: state, start: ts, reason: typeof reason === "string" && reason && reason !== "none" ? reason : state };
+    s = { label: state, start: ts, reason: reason || state };
     st.data[name] = s;
   }
   if (!s.open && ts - s.start >= delay[state]) {
@@ -45,6 +46,7 @@ export const correlate = `${labels}
 function observe(name, ts, m, gap) {
   if (name === "compressor_001") {
     var bar = num(m.header_pressure);
+    if (st.open && (gap || !(bar >= 0))) st.open.gap = true;
     if (!(bar >= 0)) { delete st.air; return; }
     var prev = !gap && st.air;
     st.air = { bar: bar, t: ts };
@@ -59,6 +61,7 @@ function observe(name, ts, m, gap) {
     return;
   }
   var state = label(m), last = !gap && st.data[name];
+  if (st.open && st.open.affected.indexOf(name) >= 0 && (gap || !state)) st.open.gap = true;
   if (!state) { delete st.data[name]; return; }
   var current = { t: ts, label: state };
   if (state === "down_unplanned" && last) {
@@ -77,9 +80,10 @@ function transition(status, ended) {
   result.affected_assets = event.affected.join(", ").replace(/_/g, "-");
   result.started_ms = event.start;
   result.ended_ms = ended;
-  result.duration_s = ended ? Math.round((ended - event.start) / 100) / 10 : null;
+  result.duration_s = ended && !event.gap ? Math.round((ended - event.start) / 100) / 10 : null;
   result.lost_parts = null;
-  result.summary = "Suspected air constraint: low header pressure and unplanned stop; cause unconfirmed." +
+  result.summary = (ended && event.gap ? "unobserved:" : "") +
+    "Suspected air constraint: low header pressure and unplanned stop; cause unconfirmed." +
     (ended ? " Pressure recovered and affected stations observed running." : "");
 }
 function publish() {

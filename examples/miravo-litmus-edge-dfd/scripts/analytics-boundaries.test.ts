@@ -1,0 +1,208 @@
+import { expect, test } from "bun:test";
+import { scripts } from "./analytics";
+import {
+  analytics2,
+  type Fields,
+  power,
+  processor,
+  start,
+  stations,
+} from "./analytics-test-helper";
+
+const press = "press-op40";
+const air = "compressor-001";
+const running = { run_id: "first", state_label: "running" };
+const down = { ...running, state_label: "down_unplanned" };
+const low = { header_pressure: 5.4 };
+const next = { ...running, run_id: "next" };
+
+test("a zero-to-zero meter discontinuity starts a new stable integer epoch", () => {
+  const send = processor("energy-calc");
+  const first = power(send, 0, 0, 12);
+  for (let t = 1; t < 4; t++) power(send, t, 0, 12, press);
+  const resumed = power(send, 4, 0, 12);
+  expect(resumed.kwh_plant).toBe(first.kwh_plant);
+  expect(first.meter_epoch_ms).toBe(start);
+  expect(resumed.meter_epoch_ms).toBe(start + 4000);
+  for (let t = 5; t < 19; t++) power(send, t, 0, 12);
+  expect(power(send, 19, 0, 12)).toMatchObject({ meter_epoch_ms: start + 4000, kwh_plant: 0.3 });
+});
+
+test("intermittent missing drive polls preserve the partial meter until coverage changes", () => {
+  const send = processor("energy-calc");
+  power(send, 0, 0, null);
+  for (let t = 1; t < 15; t++) power(send, t, 0, null, "vfd-001");
+  const partial = power(send, 15, 0, null);
+  expect(partial.kwh_plant).toBeCloseTo(0.25, 3);
+  expect(partial).toMatchObject({ coverage: "partial", meter_epoch_ms: start });
+  expect(power(send, 16, 0, 12)).toMatchObject({
+    coverage: "complete",
+    meter_epoch_ms: start + 16000,
+  });
+  expect(power(send, 17, 0, null)).toMatchObject({
+    coverage: "partial",
+    meter_epoch_ms: start + 17000,
+  });
+});
+
+test.each(["observed", "hidden", "reset"])(
+  "OEE checks %s counter loss before unioning line stops",
+  (mode) => {
+    const send = processor("oee-calc");
+    let row: Fields = {};
+    for (let t = 0; t <= 76; t += 2) {
+      for (const asset of stations) {
+        const target = asset === press;
+        const loss = target && t >= 10 ? 2 : 0;
+        row = send(t * 1000, asset, {
+          ...(target && t === 8 && mode === "observed" ? down : running),
+          scheduled_time_s: t,
+          time_running_s: t - loss,
+          time_down_unplanned_s: mode === "reset" ? 2 - loss : loss,
+          good_count: Number(t >= 46),
+          scrap_count: 0,
+          ideal_cycle_time: 45,
+        });
+      }
+      if (t !== 60 && t !== 76) continue;
+      expect(row.good_parts).toBe(1);
+      expect(row.line_quality).toBeCloseTo(1);
+      if (mode === "observed") {
+        expect(row.line_availability).toBeCloseTo((t - 2) / t, 4);
+        expect(row.line_performance).toBeCloseTo(45 / (t - 2), 4);
+      } else {
+        expect(row.line_availability).toBeUndefined();
+        expect(row.line_performance).toBeUndefined();
+        expect(row.line_oee).toBeUndefined();
+      }
+    }
+  },
+);
+
+test("utility polls ahead of the line cannot suppress rollover or replay prior pressure", () => {
+  const send = processor("correlate");
+  send(0, press, running);
+  send(1500, air, low);
+  send(1000, press, next, {}, 1500);
+  send(1500, air, low);
+  send(1900, air, low);
+  expect(send(1700, press, { ...down, run_id: "next" }, {}, 1900)).toEqual({});
+  send(2500, air, { header_pressure: 7 });
+  send(2000, press, next, {}, 2500);
+  send(3500, air, low);
+  send(4000, air, low);
+  expect(send(3600, press, { ...down, run_id: "next" }, {}, 4100).status).toBe("open");
+});
+
+test("a delayed unseen pressure sample predating rollover cannot open a new incident", () => {
+  const send = processor("correlate");
+  send(0, press, running);
+  send(1100, press, next);
+  send(1000, air, low, {}, 1200);
+  expect(send(1500, press, { ...down, run_id: "next" })).toEqual({});
+});
+
+test("a frozen pump heartbeat stays frozen across a line restart", () => {
+  const send = processor("health-score");
+  const pump = { vibration_radial: 1, bearing_temperature: 50, elapsed_s: 100 };
+  send(0, press, running);
+  send(500, "pump-coolant", pump);
+  send(1000, press, next);
+  expect(send(1500, "pump-coolant", pump)).toEqual({});
+  expect(send(2500, "pump-coolant", { ...pump, elapsed_s: 101 }).health_min).toBe(100);
+});
+
+test("a confirmed reason change splits one stop without inventing a change on missing readings", () => {
+  const send = processor("stop-tracker");
+  const first = send(0, press, { ...down, stop_reason: "minor_stop" });
+  expect(send(500, press, down)).toEqual({});
+  expect(send(700, press, { ...down, stop_reason: "none" })).toEqual({});
+  const fault = { ...down, stop_reason: "fault" };
+  expect(send(1000, press, fault)).toMatchObject({
+    status: "closed",
+    event_id: first.event_id,
+    duration_s: 1,
+    reason: "minor_stop",
+  });
+  const second = send(1500, press, fault);
+  expect(second).toMatchObject({ status: "open", started_ms: start + 1000, reason: "fault" });
+  expect(send(2000, press, running)).toMatchObject({
+    status: "closed",
+    event_id: second.event_id,
+    duration_s: 1,
+    reason: "fault",
+  });
+});
+
+test.each([air, press, "robot-pack"])(
+  "interrupted %s evidence affects only relevant air closures",
+  (asset) => {
+    const send = processor("correlate");
+    send(0, press, running);
+    send(500, air, low);
+    send(1000, press, down);
+    send(1200, asset, {}, { quality: "bad" });
+    send(1500, air, { header_pressure: 7 });
+    send(1700, press, running);
+    const close = send(2000, air, { header_pressure: 7 });
+    const interrupted = asset !== "robot-pack";
+    expect(close).toMatchObject({
+      status: "closed",
+      ended_ms: start + 2000,
+      duration_s: interrupted ? null : 1,
+    });
+    expect(String(close.summary).startsWith("unobserved:")).toBe(interrupted);
+  },
+);
+
+test("the export installs generated scripts in both settings and state with independent registered watermarks", () => {
+  const state = new Map<string, string>();
+  const installed = analytics2.Processors.filter(
+    (p: { FunctionName: string }) => p.FunctionName === "JavaScript processor",
+  );
+  const names = installed.map((p: { Name: string }) => p.Name);
+  expect(names.sort()).toEqual([...scripts.keys()].sort());
+  for (const p of installed) {
+    const script = scripts.get(p.Name);
+    expect(script).toBeDefined();
+    expect(p.Config.settings.script).toBe(script);
+    expect(p.State.script).toBe(script);
+    const count = state.size;
+    processor(p.Name, state)(0, p.Name === "correlate" ? press : "cnc-op10", running, {
+      asset: press,
+      signal: "oil_temperature",
+    });
+    expect(state.size).toBe(count + 1);
+  }
+  for (const UniqueName of state.keys()) {
+    expect(analytics2.Variables).toContainEqual(
+      expect.objectContaining({
+        UniqueName,
+        IsPersistent: true,
+        IsReadWrite: true,
+        DBValue: "{}",
+        DataType: "STRING",
+      }),
+    );
+  }
+});
+
+test.each([-0.00003, 0.00003, -1.2])(
+  "trend at %f mm/s/h cannot create a positive wear alert",
+  (rate) => {
+    const send = processor("forecast");
+    let result: Fields = {};
+    for (let t = 0; t <= 1200; t += 2) {
+      const v = 2 + (rate * t) / 3600;
+      result = send(t * 1000, "cnc-op10", {
+        ...running,
+        vibration_x: v,
+        vibration_y: v,
+        vibration_z: v,
+        tool_wear_pct: 10,
+      });
+    }
+    expect(result.cnc_op10_history_min).toBe(20);
+    expect(result.cnc_op10_vibration_trend_per_h).toBe(rate === -1.2 ? rate : undefined);
+  },
+);

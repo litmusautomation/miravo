@@ -28,7 +28,7 @@ function put(key, x, digits) {
 }
 `;
 
-export const energy = `${frames(2)}
+export const energy = `${frames(3)}
 var required = line.concat(["chiller_001", "compressor_001"]);
 function observe(name, ts, m, gap) {
   var kw = num(m.power_draw);
@@ -39,7 +39,8 @@ function observe(name, ts, m, gap) {
     a.good = num(m.good_count);
     if (!(a.good >= 0) || (prev && a.good < prev.good)) st.samples = [];
   }
-  if (gap || (!(kw >= 0) && prev)) restart();
+  var included = name !== "vfd_001" || (st.previous && st.previous.full);
+  if (included && (gap || (!(kw >= 0) && prev))) restart();
   if (!(kw >= 0)) delete st.data[name];
   else {
     a.kwh = prev && st.previous ? (prev.kwh || 0) + (prev.kw + kw) * (ts - prev.t) / 7200000 : 0;
@@ -57,12 +58,13 @@ function publish() {
     if (line.indexOf(name) >= 0) { prod += a.kw; p += a.kwh; }
     else { util += a.kw; u += a.kwh; }
   }
-  st.previous = { version: 2, full: full };
+  st.previous = { version: 3, full: full, epoch: st.previous ? st.previous.epoch : Math.floor(st.now) };
   var good = st.data.robot_pack.good;
   var first = full && typeof good === "number" && good >= 0 && baseline({ t: st.now, kwh: p + u, good: good });
   if (st.now - (st.lastEmit || 0) < 15000) return;
   for (var j = 0; j < names.length; j++) put("kw_" + names[j], st.data[names[j]].kw, 2);
   result.coverage = full ? "complete" : "partial";
+  result.meter_epoch_ms = st.previous.epoch;
   put("kw_production", prod, 2);
   put("kw_utilities", util, 2);
   put("kw_plant", prod + util, 2);
@@ -77,7 +79,7 @@ function publish() {
 }
 `;
 
-export const oee = `${frames(3)}
+export const oee = `${frames(4)}
 function observe(name, ts, m, gap) {
   var prev = st.data[name];
   var a = { t: ts, planned: num(m.scheduled_time_s), run: num(m.time_running_s),
@@ -90,9 +92,16 @@ function observe(name, ts, m, gap) {
       a.scrap < prev.scrap || a.ideal !== prev.ideal))) {
     restart(); prev = null;
   }
+  var lost = num(m.time_down_unplanned_s), down = a.state === "down_unplanned";
+  a.uncertain = prev && prev.uncertain || 0;
+  if (m.time_down_unplanned_s !== undefined || (prev && prev.lost !== undefined)) {
+    a.lost = lost >= 0 ? lost : null;
+    if (prev && (a.lost === null || typeof prev.lost !== "number" || lost < prev.lost ||
+        (lost > prev.lost && !down && prev.state !== "down_unplanned"))) a.uncertain++;
+  }
   var trace = prev && prev.trace || [];
   if (prev && a.planned === prev.planned) trace.pop();
-  trace.push({ planned: a.planned, run: a.run, good: a.good, scrap: a.scrap, down: a.state === "down_unplanned" });
+  trace.push({ planned: a.planned, run: a.run, good: a.good, scrap: a.scrap, down: down, uncertain: a.uncertain });
   if (trace.length > 16) trace.shift();
   a.trace = trace;
   st.data[name] = a;
@@ -109,10 +118,10 @@ function lossThrough(end, spans) {
 }
 function factors(key, planned, run, good, scrap, ideal) {
   var made = good + scrap;
+  if (made > 0) put(key + "_quality", good / made, 4);
+  if (run === null) return;
   if (planned > 0) put(key + "_availability", run / planned, 4);
   if (run > 0) put(key + "_performance", ideal * made / run, 4);
-  if (made > 0) put(key + "_quality", good / made, 4);
-  // Measured zero keeps the Edge KPI route open. Display the float sentinel 1e-6 as 0%.
   if (planned > 0 && ((run > 0 && made > 0) || (key === "line" && good === 0))) {
     put(key + "_oee", ideal * good / planned, 4);
   }
@@ -134,18 +143,19 @@ function publish() {
     counters[id] = trace[0];
   }
   var loss = lossThrough(end, spans);
-  st.previous = { version: 3, end: end, loss: loss };
+  st.previous = { version: 4, end: end, loss: loss };
   var first = baseline({ t: st.now, stations: counters, loss: loss, end: end });
   var elapsed = st.now - first.t, planned = end - first.end;
   if (elapsed < 60000 || planned <= 0 || st.now - (st.lastEmit || 0) < 15000) return;
-  var scrap = 0;
+  var scrap = 0, run = planned - (loss - first.loss);
   for (var j = 0; j < line.length; j++) {
     var name = line[j], a = first.stations[name], b = counters[name];
     factors(name, b.planned - a.planned, b.run - a.run, b.good - a.good, b.scrap - a.scrap, st.data[name].ideal);
+    if (a.uncertain !== b.uncertain) run = null;
     scrap += b.scrap - a.scrap;
   }
   var good = counters.robot_pack.good - first.stations.robot_pack.good;
-  factors("line", planned, planned - (loss - first.loss), good, scrap, c.ideal);
+  factors("line", planned, run, good, scrap, c.ideal);
   result.good_parts = good;
   result.scrap_parts = scrap;
   put("parts_per_hour", good * 3600000 / elapsed, 1);

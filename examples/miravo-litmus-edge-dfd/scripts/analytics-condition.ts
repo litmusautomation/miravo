@@ -15,10 +15,10 @@ export function measurement(asset: string, signal: string) {
   const pump = asset === "pump-coolant";
   return `${vibration ? rms : pump ? heartbeat : ""}
 var p = values[inputProcessors()[0]], ts = p && num(p.timestamp);
-var last = JSON.parse(variableGet("anomaly_seen") || "{}"), key = "input:${asset}";
-if (p && fresh(ts) && ts > (last[key] || 0)) {
+var last = JSON.parse(variableGet(stateName) || "{}");
+if (p && fresh(ts) && ts > (last.timestamp || 0)) {
   var m = good(p) && p.measurements || {}, value = ${vibration ? "rms(m)" : `num(m.${signal})`};
-  last[key] = ts;
+  last.timestamp = ts;
   if (${pump ? "heartbeat(last, m) && " : ""}isFinite(value)) {
     result.asset = "${asset}";
     result.signal = "${signal}";
@@ -26,7 +26,7 @@ if (p && fresh(ts) && ts > (last[key] || 0)) {
     result.timestamp = ts;
     result.datatype = "float64";
   }
-  variableSet("anomaly_seen", JSON.stringify(last));
+  variableSet(stateName, JSON.stringify(last));
 }
 `;
 }
@@ -139,7 +139,8 @@ function publish() {
     result[k + "_tool_wear_pct"] = real(Math.round(s.wear * 100) / 100);
     result[k + "_history_min"] = s.points.length;
     var slope = trend(s.points);
-    if (slope !== null) result[k + "_vibration_trend_per_h"] = real(Math.round(slope * 10000) / 10000);
+    var rounded = slope === null ? 0 : Math.round(slope * 10000) / 10000;
+    if (rounded !== 0) result[k + "_vibration_trend_per_h"] = real(rounded);
     newest = Math.max(newest, s.t);
   }
   if (!newest) return;
@@ -150,13 +151,14 @@ function publish() {
 `;
 
 export const anomaly = `${decimal}
-var ids = inputProcessors(), last = JSON.parse(variableGet("anomaly_seen") || "{}");
+var ids = inputProcessors(), changed = false, last = JSON.parse(variableGet(stateName) || "{}");
 for (var i = 0; i < ids.length; i++) {
   var a = values[ids[i]];
   if (!a || !good(a) || !a.asset || !a.signal) continue;
   var ts = num(a.timestamp);
   if (!fresh(ts) || ts <= last[ids[i]]) continue;
   last[ids[i]] = ts;
+  changed = true;
   var value = num(a.value), avg = num(a.movingAverage), hi = num(a.upperLimit), lo = num(a.lowerLimit);
   var sd = num(a.movingStandardDeviation);
   if (!isFinite(value) || !(lo <= avg && avg <= hi && sd >= 0)) continue;
@@ -168,5 +170,5 @@ for (var i = 0; i < ids.length; i++) {
   result.timestamp = ts;
   break;
 }
-variableSet("anomaly_seen", JSON.stringify(last));
+if (changed) variableSet(stateName, JSON.stringify(last));
 `;
