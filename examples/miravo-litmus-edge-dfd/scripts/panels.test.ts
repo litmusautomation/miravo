@@ -28,8 +28,9 @@ interface Dashboard {
     options?: { reduceOptions?: { fields: string } };
     links?: { url: string }[];
     targets?: { datasource: { uid: string }; rawSql: string }[];
+    transformations?: { id: string; options: Record<string, unknown> }[];
     fieldConfig?: {
-      overrides: { properties: { id: string; value: unknown }[] }[];
+      overrides: { matcher: { options: string }; properties: { id: string; value: unknown }[] }[];
     };
   }[];
 }
@@ -210,6 +211,78 @@ test("floor and incident drill-downs recognize affected IDs with or without Edge
     expect(sql).toMatch(/s\.asset\s*=\s*ANY\(i\.affected_ids\)/);
     if (uid === "acme-incidents") expect(sql).toMatch(/a\.asset\s*=\s*ANY\(i\.affected_ids\)/);
   }
+});
+
+test("floor stations have distinct short codes and keep their asset-specific route links", async () => {
+  const dashboard: Dashboard = await Bun.file(join(checkedIn, "01-plant-overview.json")).json();
+  const panel = dashboard.panels.find(({ title }) => title === "Line 01 / station evidence");
+  const sql = panel?.targets?.[0]?.rawSql ?? "";
+  const station = /SELECT ([^\n]+) AS "Station"/.exec(sql)?.[1];
+  if (!station) throw new Error("Missing the floor station code projection.");
+  using db = new Database(":memory:");
+  const display = db.query(`WITH r(display_tag) AS (VALUES
+    ('DET-L01-OP10'), ('DET-L01-OP20'), ('DET-L01-RB01'), ('DET-L01-OP40'), ('DET-L01-CV01'), ('DET-L01-RB02'))
+    SELECT ${station} FROM r`);
+  expect(display.values()).toEqual([["OP10"], ["OP20"], ["RB01"], ["OP40"], ["CV01"], ["RB02"]]);
+  expect(sql).toMatch(/r\.display_tag[^\n]+ AS "Equipment"/);
+  expect(sql).toContain('r.asset AS "Asset ID"');
+  const code = panel?.fieldConfig?.overrides.find(({ matcher }) => matcher.options === "Station");
+  expect(code?.properties).toContainEqual({
+    id: "links",
+    value: [
+      expect.objectContaining({
+        url: expect.stringContaining(
+          `/d/acme-edge/edge-operations?from=\${__from}&to=\${__to}&var-run=\${run:percentencode}&var-shift=\${shift:percentencode}&var-asset=\${__data.fields["Asset ID"]:percentencode}`,
+        ),
+      }),
+    ],
+  });
+});
+
+test("the floor incident table links real sources and never assigns a source to empty-state rows", async () => {
+  const dashboard: Dashboard = await Bun.file(join(checkedIn, "01-plant-overview.json")).json();
+  const panel = dashboard.panels.find(({ title }) => title === "Open incident evidence");
+  const sql = panel?.targets?.[0]?.rawSql ?? "";
+  const detail = /(jsonb_build_object\('[^']+', i\.root_asset\))::text AS detail/.exec(sql)?.[1];
+  const fallback = /NULL::timestamptz, ('[^']*')::text\s+WHERE NOT EXISTS/.exec(sql)?.[1];
+  if (!detail || !fallback) throw new Error("Missing incident and empty-state link payloads.");
+  using db = new Database(":memory:");
+  const rows = db
+    .query<
+      { payload: string },
+      []
+    >(`WITH i(root_asset) AS (VALUES ('compressor-001'), ('press-op40'))
+    SELECT ${detail.replace("jsonb_build_object", "json_object")} AS payload FROM i
+    UNION ALL SELECT ${fallback}`)
+    .all();
+  expect(rows.map(({ payload }) => JSON.parse(payload))).toEqual([
+    { Source: "compressor-001" },
+    { Source: "press-op40" },
+    {},
+  ]);
+  expect(panel?.transformations).toContainEqual(
+    expect.objectContaining({
+      id: "extractFields",
+      options: { source: "Incident detail", format: "json", replace: false },
+    }),
+  );
+  const linkedFields = panel?.fieldConfig?.overrides.filter(({ properties }) =>
+    properties.some(({ id }) => id === "links"),
+  );
+  expect(linkedFields?.map(({ matcher }) => matcher.options)).toEqual(["Source"]);
+  expect(linkedFields?.[0]?.properties).toContainEqual({
+    id: "links",
+    value: [
+      expect.objectContaining({
+        url: expect.stringContaining(
+          `/d/acme-incidents/incident-evidence?from=\${__from}&to=\${__to}&var-run=\${run:percentencode}&var-shift=\${shift:percentencode}&var-asset=\${__value.raw:percentencode}`,
+        ),
+      }),
+    ],
+  });
+  expect(panel?.links).toContainEqual(
+    expect.objectContaining({ url: expect.stringContaining("/d/acme-incidents/") }),
+  );
 });
 
 test("floor and energy Stat selectors retain text coverage alongside numeric readings", async () => {

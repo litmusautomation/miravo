@@ -24,6 +24,7 @@ interface PanelSpec {
   readonly points?: boolean;
   readonly statFields?: string;
   readonly readout?: boolean;
+  readonly transformations?: readonly { id: string; options: Record<string, unknown> }[];
 }
 
 type PanelType = "table" | "timeseries" | "stat" | "state-timeline" | "barchart";
@@ -141,6 +142,7 @@ export function panel(type: PanelType, spec: PanelSpec) {
         },
       ],
       options,
+      transformations: spec.transformations,
       fieldConfig: {
         defaults: {
           unit,

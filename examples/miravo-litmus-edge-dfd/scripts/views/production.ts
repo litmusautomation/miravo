@@ -11,12 +11,12 @@ const stationFields = equipment.slice(0, 6).map(
 const routeQuality = "('fresh', 'recent')";
 
 const stationEvidence = scoped(`${routes}${stops}
-SELECT r.display_tag AS "Station",
+SELECT replace(r.display_tag, 'DET-L01-', '') AS "Station",
   CASE WHEN coalesce(r.quality, 'unknown') NOT IN ${routeQuality} THEN 'unknown'
        WHEN d.category IS NOT NULL THEN d.category WHEN seen.at IS NOT NULL THEN 'receipt_seen'
        ELSE 'unknown' END AS "State",
-  r.quality AS "Delivery", r.age_s AS "Age", seen.at AS "Last receipt",
-  r.name AS "Equipment", r.asset AS "Asset ID"
+  r.quality AS "Delivery", concat_ws(' · ', r.display_tag, r.name) AS "Equipment",
+  r.age_s AS "Age", seen.at AS "Last receipt", r.asset AS "Asset ID"
 FROM routes r CROSS JOIN selected s
 LEFT JOIN LATERAL (
   SELECT st.category FROM stops st
@@ -60,19 +60,18 @@ SELECT span_start AS "Window start", span_end AS "Window end", coalesce(tag, sta
 FROM stops ORDER BY span_start DESC, station, event_id LIMIT 200`);
 
 const activeIncidents = scoped(`${incidentWindow}, open_incidents AS MATERIALIZED (
-  SELECT concat_ws(' · ', coalesce(e.tag, i.root_asset), replace(i.root_signal, '_', ' ')) AS evidence,
-         i.started_at AS first_seen
+  SELECT coalesce(replace(i.root_signal, '_', ' '), 'Signal unavailable') AS evidence,
+         i.started_at AS first_seen, jsonb_build_object('Source', i.root_asset)::text AS detail
   FROM incidents i CROSS JOIN selected s
-  LEFT JOIN equipment e ON e.asset = i.root_asset
   WHERE i.status = 'open' AND EXISTS (SELECT FROM windows WHERE ends_at = s.hi)
   ORDER BY i.started_at DESC LIMIT 30
 )
-SELECT evidence AS "Evidence", first_seen AS "First seen" FROM open_incidents
+SELECT evidence AS "Evidence", first_seen AS "First seen", detail AS "Incident detail" FROM open_incidents
 UNION ALL
 SELECT CASE WHEN NOT EXISTS (SELECT FROM selected) THEN 'No run in range'
             WHEN NOT EXISTS (SELECT FROM windows w JOIN selected s ON w.ends_at = s.hi)
               THEN 'No shift slice at range end'
-            ELSE 'No open record; check coverage' END, NULL::timestamptz
+            ELSE 'No open record; check coverage' END, NULL::timestamptz, '{}'::text
 WHERE NOT EXISTS (SELECT FROM open_incidents)
 ORDER BY "First seen" DESC NULLS LAST`);
 
@@ -140,14 +139,14 @@ export const floor = dashboard(
         "In process order. A current stop category needs an open physical event and recent SQL delivery. A recent receipt means a piece was recorded within two minutes of the range end; it does not certify that the station is still running. Missing delivery leaves state unknown.",
       fields: [
         field("Station", {
-          "custom.width": 112,
+          "custom.width": 70,
           links: [viewLink("routes", { asset: `\${__data.fields["Asset ID"]:percentencode}` })],
         }),
-        status("State", 116),
-        status("Delivery", 110),
+        status("State", 136),
+        status("Delivery", 122),
+        field("Equipment", { "custom.width": 290 }),
         field("Age", { unit: units.seconds, "custom.width": 88 }),
         field("Last receipt", { unit: units.instant, "custom.width": 177 }),
-        field("Equipment", { "custom.width": 205 }),
         field("Asset ID", { "custom.hidden": true }),
       ],
       links: ["production", "routes"],
@@ -158,10 +157,26 @@ export const floor = dashboard(
       title: "Open incident evidence",
       sql: activeIncidents,
       description:
-        "Open correlations as of the selected end. No recorded incident does not establish that the line is healthy. Open the Incidents view for affected equipment and measured evidence.",
+        "Open correlations as of the selected end. Select a source to inspect its incident history. No recorded incident does not establish that the line is healthy.",
+      transformations: [
+        {
+          id: "extractFields",
+          options: { source: "Incident detail", format: "json", replace: false },
+        },
+        {
+          id: "organize",
+          options: {
+            indexByName: { Source: 0, Evidence: 1, "First seen": 2, "Incident detail": 3 },
+          },
+        },
+      ],
       fields: [
-        field("Evidence", { "custom.width": 245 }),
+        field("Source", {
+          "custom.width": 128,
+          links: [viewLink("incidents", { asset: cellValue })],
+        }),
         field("First seen", { unit: units.instant, "custom.width": 165 }),
+        field("Incident detail", { "custom.hidden": true }),
       ],
       links: ["incidents"],
     }),
