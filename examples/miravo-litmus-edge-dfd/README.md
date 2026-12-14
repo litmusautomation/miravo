@@ -293,6 +293,8 @@ Grafana refreshes every 30 seconds. Edge normally reports health every 10 second
 
 **Edge Operations** checks the latest applicable health or power value. Three missed intervals mean stale (30 or 45 seconds). Missing means no usable delivery. Invalid or conflicting values can be bad. The generator has no such SQL route. A recent row cannot establish driver health. Check DeviceHub directly. A recent floor receipt covers two minutes and cannot certify current motion.
 
+During a conveyor outage the shared energy calculation waits for fresh inputs. Robot power rows can therefore age even when OPC UA is connected. Check **SQL origin** and compare CNC health, press health and compressor pressure before attributing a gap to a driver.
+
 In the [catalog](./scripts/catalog.ts), only pump `elapsed_s` promises a one-second MQTT heartbeat. On-change silence alone proves neither failure nor health. Keep observation and ingestion times separate. Leave unavailable source times unknown for plain MQTT and register images. Record UTC at the wire, in Edge, on SQL arrival and on first display to measure latency. Do not treat a refresh interval as a measured delay.
 
 ### Compare two incidents with normal production
