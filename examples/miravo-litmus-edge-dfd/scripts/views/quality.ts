@@ -56,10 +56,10 @@ WHERE ${serialOrAsset("s.asset IN ('*', p.station)")}
 ORDER BY p.occurred_at DESC, p.serial_id, e.position DESC LIMIT 200`);
 
 const audits = `, audits AS (
-  SELECT a.*, o.lot_seq, o.product, o.revision, (SELECT max(ends_at) FROM windows) AS cutoff
+  SELECT a.*, s.serial AS selected_serial, o.lot_seq, o.product, o.revision, (SELECT max(ends_at) FROM windows) AS cutoff
   FROM selected s JOIN public.ops_quality_audits a ON a.run_id = s.run_id
   JOIN public.ops_orders o ON o.run_id = a.run_id AND o.order_id = a.order_id
-  WHERE (s.serial <> '' AND a.serial_id = s.serial OR s.serial = '' AND s.asset IN ('*', 'conveyor-inspect', 'cnc-op10'))
+  WHERE (s.serial <> '' OR s.asset IN ('*', 'conveyor-inspect', 'cnc-op10'))
     AND EXISTS (SELECT 1 FROM windows w WHERE a.recorded_at >= w.starts_at AND a.recorded_at < w.ends_at)
 )`;
 
@@ -72,10 +72,16 @@ SELECT CASE WHEN a.escaped THEN 'Escape' ELSE 'Confirmed' END AS "Audit", a.seri
        a.audit_id AS "Audit ID"
 FROM audits a JOIN public.ops_parts p ON p.run_id = a.run_id AND p.order_id = a.order_id
   AND p.serial_id = a.serial_id AND p.station = 'conveyor-inspect' AND p.occurred_at = a.inspected_at
+WHERE a.selected_serial = '' OR a.serial_id = a.selected_serial
 ORDER BY a.recorded_at DESC, a.audit_id LIMIT 150`);
 
 const containment = scoped(`${audits}, lots AS (
-  SELECT DISTINCT run_id, order_id, lot_seq, cutoff FROM audits WHERE escaped
+  SELECT DISTINCT a.run_id, a.order_id, a.lot_seq, a.cutoff FROM audits a
+  WHERE a.escaped AND (a.selected_serial = '' OR EXISTS (
+    SELECT 1 FROM public.ops_parts member
+    WHERE member.run_id = a.run_id AND member.order_id = a.order_id
+      AND member.serial_id = a.selected_serial AND member.occurred_at < a.cutoff
+  ))
 )
 SELECT CASE WHEN count(b.state) < count(*) OR count(*) FILTER (WHERE b.state = 'unresolved') > 0 THEN 'Unresolved'
             WHEN count(*) FILTER (WHERE b.state = 'scrapped') > 0 THEN 'Scrapped'
@@ -118,7 +124,7 @@ export const quality = dashboard(
       title: "Proposed containment / lot review",
       sql: containment,
       description:
-        "Escaped serials and siblings with receipts before the last selected shift slice ends, including earlier receipts. Trace-back means already shipped. Unsent candidates need physical verification. Gaps are unresolved. This proposal does not prove stock on hand or a hold.",
+        "Escaped serials and siblings with receipts before the last selected shift slice ends, including earlier receipts. Selecting a sibling keeps its affected lot in view. Trace-back means already shipped. Unsent candidates need physical verification. Gaps are unresolved. This proposal does not prove stock on hand or a hold.",
       fields: [
         field("Review scope", { "custom.width": 155 }),
         serialLink,

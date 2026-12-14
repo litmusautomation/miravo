@@ -335,32 +335,36 @@ test("audit recording reveals an escape without backdating sibling shipments or 
     CREATE TABLE public.ops_parts(run_id,order_id,serial_id,station,occurred_at,history);
     INSERT INTO public.ops_parts VALUES
       ('run','order','A','conveyor-inspect',1,'[{"inspection":{"readings":[{"decision":"accept"}]}}]'),
-      ('run','order','B','cnc-op10',2,NULL), ('run','order','B','robot-pack',6,NULL),
+      ('run','order','B','conveyor-inspect',2,NULL), ('run','order','B','robot-pack',6,NULL),
       ('run','order','C','robot-pack',3,NULL), ('run','other','D','cnc-op10',3,NULL),
-      ('other','order','E','cnc-op10',3,NULL);
+      ('other','order','E','cnc-op10',3,NULL), ('run','order','F','cnc-op10',6,NULL);
     CREATE TABLE public.ops_business_audit(run_id,action_id,occurred_at,cause,state);
     INSERT INTO public.ops_business_audit VALUES ('run','A:conveyor-inspect',1,'completion:1','conveyor-inspect'),
-      ('run','B:cnc-op10',2,'completion:2','cnc-op10'), ('run','B:robot-pack',6,'completion:4','shipped'),
+      ('run','B:conveyor-inspect',2,'completion:2','conveyor-inspect'), ('run','B:robot-pack',6,'completion:4','shipped'),
       ('run','C:robot-pack',3,'completion:3','unresolved');`);
   function replay(title: string) {
     const sql = panelSql(check, "acme-quality", title);
-    return db.query(`WITH selected(run_id,asset,serial) AS (VALUES ('run','robot-pack','A')),
+    return db.query(`WITH selected(run_id,asset,serial) AS (VALUES ('run','robot-pack',?2)),
       windows(starts_at,ends_at) AS (VALUES (3,?1))
       ${sql.slice(sql.indexOf(", audits AS")).replaceAll("-> -1", "-> '$[#-1]'")}`);
   }
   const audits = replay("Later audits / original gauge");
   const lot = replay("Proposed containment / lot review");
-  expect(audits.all(4)).toEqual([]);
-  expect(lot.all(4)).toEqual([]);
-  expect(audits.all(6)).toEqual([
+  expect(audits.all(4, "A")).toEqual([]);
+  expect(lot.all(4, "A")).toEqual([]);
+  expect(audits.all(6, "A")).toEqual([
     expect.objectContaining({ Audit: "Escape", Serial: "A", Lot: 7, "Original gauge": "accept" }),
   ]);
-  expect(lot.values(6)).toEqual([
+  const siblings = [
     ["Unsent candidate", "A", 7, 1, "order"],
     ["Unsent candidate", "B", 7, 2, "order"],
     ["Unresolved", "C", 7, 3, "order"],
-  ]);
-  expect(lot.values(7)[1]).toEqual(["Trace-back", "B", 7, 6, "order"]);
+  ];
+  expect(lot.values(6, "A")).toEqual(siblings);
+  expect(lot.values(7, "A")[1]).toEqual(["Trace-back", "B", 7, 6, "order"]);
+  expect(audits.all(6, "B")).toEqual([]);
+  expect(lot.values(6, "B")).toEqual(siblings);
+  for (const serial of ["D", "E", "F"]) expect(lot.all(6, serial)).toEqual([]);
 });
 
 test("MQTT coverage uses the individual health observations even when conveyor power is absent", () => {
