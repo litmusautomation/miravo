@@ -1,8 +1,8 @@
 import { Database } from "bun:sqlite";
-import { rename, rm } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import { isAbsolute } from "node:path";
 import { SQL } from "bun";
-import { type Completion, receipt, releaseFor, snapshot } from "./journal.ts";
+import { type Completion, publish, receipt, releaseFor, snapshot } from "./journal.ts";
 
 function required(key: string) {
   const value = Bun.env[key];
@@ -10,13 +10,17 @@ function required(key: string) {
   return value;
 }
 
-async function record(tx: SQL, row: Completion) {
+async function record(tx: SQL, row: Completion, legacy: boolean) {
+  if (row.version !== 1 || row.flow !== "detroit") {
+    if (legacy) return;
+    throw new Error(`Unsupported completion ${row.sequence}. Restore the Detroit v1 journal.`);
+  }
   const [order] = await tx`SELECT order_id,quantity,product,accepted_at<=${row.recordedAt} AS timely
  FROM business_orders JOIN business_acceptances USING(order_id)
  WHERE run_id=${row.runId} AND lot_seq=${row.lotSeq}`;
   if (!order) {
     const [known] = await tx`SELECT 1 FROM business_requests WHERE run_id=${row.runId} LIMIT 1`;
-    if (!known) return;
+    if (!known && legacy) return;
     throw new Error(
       `Missing accepted order at completion ${row.sequence}. Restore the matching request and acceptance.`,
     );
@@ -38,24 +42,42 @@ async function record(tx: SQL, row: Completion) {
 }
 
 async function propose(tx: SQL) {
-  await tx`INSERT INTO business_proposals(run_id,request_id,asset,occurred_at,reason,source_id)
- SELECT r.run_id, r.request_id, e.root_asset, to_timestamp(e.started_ms/1000.0),e.summary,e.id
- FROM correlation_events e CROSS JOIN LATERAL (
- SELECT run_id, request_seq, 'service:' || run_id || ':' || e.started_ms || ':' || e.event_id AS request_id FROM business_requests
- WHERE planned_at<=to_timestamp(e.started_ms/1000.0) ORDER BY planned_at DESC,request_seq DESC LIMIT 1
- ) r WHERE e.site='Detroit' AND e.started_ms<=extract(epoch FROM now())*1000
- AND (EXISTS(SELECT FROM business_orders o WHERE o.run_id=r.run_id)
-      OR EXISTS(SELECT FROM business_requests newer WHERE newer.request_seq>r.request_seq AND newer.run_id<>r.run_id))
- AND NOT EXISTS(SELECT FROM business_proposals p WHERE p.request_id=r.request_id)
+  await tx`WITH anchors AS (
+ SELECT run_id,min(planned_at) AS first_at FROM (
+   SELECT run_id,planned_at FROM business_requests UNION ALL SELECT run_id,planned_at FROM business_orders
+ ) boundaries GROUP BY run_id
+ ), runs AS (
+ SELECT CASE WHEN count(*)=1 THEN min(run_id) END AS run_id,first_at,
+        lead(first_at) OVER (ORDER BY first_at) AS end_at FROM anchors GROUP BY first_at
+ ), incidents AS (
+ SELECT id,event_id,root_asset,summary,started_ms,
+        CASE WHEN started_ms BETWEEN 0 AND 253402300799999 THEN to_timestamp(started_ms/1000.0) END AS started_at
+ FROM correlation_events WHERE site='Detroit'
+ )
+ INSERT INTO business_proposals(run_id,request_id,asset,occurred_at,reason,source_id)
+ SELECT r.run_id, k.request_id, e.root_asset, e.started_at,e.summary,e.id
+ FROM incidents e JOIN runs r ON e.started_at>=r.first_at AND (r.end_at IS NULL OR e.started_at<r.end_at)
+ CROSS JOIN LATERAL (SELECT 'service:' || r.run_id || ':' || e.started_ms || ':' || e.event_id AS request_id) k
+ WHERE r.run_id IS NOT NULL AND e.started_at<=now()
+ AND (r.end_at IS NOT NULL OR EXISTS(SELECT FROM business_orders o WHERE o.run_id=r.run_id))
+ AND NOT EXISTS(SELECT FROM business_proposals p WHERE p.request_id=k.request_id)
  ORDER BY e.id LIMIT 64 ON CONFLICT DO NOTHING`;
 }
 
 async function cycle(sql: SQL, db: Database) {
   return sql.begin(async (tx) => {
-    const [cursor] = await tx`SELECT request_seq,completion_seq FROM business_cursor FOR UPDATE`;
+    const [cursor] =
+      await tx`SELECT request_seq,completion_seq,clock_timestamp()::text AS polled_at,
+        (SELECT min(source_seq) FROM business_receipts) AS first_receipt FROM business_cursor FOR UPDATE`;
     let request = Number(cursor.request_seq);
     let completion = Number(cursor.completion_seq);
-    const { requests, completions, caughtUp } = snapshot(db, request, completion);
+    const { requests, completions, caughtUp, legacyThrough, drained } = snapshot(
+      db,
+      request,
+      completion,
+      Number(cursor.first_receipt ?? Infinity),
+    );
+    let registeredThrough = request;
     let pending: ReturnType<typeof releaseFor> | undefined;
     let shortage: string | undefined;
     for (const row of requests) {
@@ -69,6 +91,7 @@ async function cycle(sql: SQL, db: Database) {
  ) SELECT 1 FROM registered UNION ALL SELECT 1 FROM business_requests
  WHERE request_seq=${row.sequence} AND order_id=${orderId} AND product=${productCode} AND quantity=${quantity} AND planned_at=${plannedAt}`;
       if (!match) throw new Error("Order cursor mismatch. Restore the matching journal volume.");
+      registeredThrough = row.sequence;
       if (row.sequence !== request) {
         const inserted =
           await tx`INSERT INTO business_orders(request_seq,run_id,order_id,lot_seq,product,revision,material,quantity,planned_at)
@@ -101,12 +124,14 @@ async function cycle(sql: SQL, db: Database) {
           )
         )
           break;
-        if (row.version === 1 && row.flow === "detroit") await record(tx, row);
+        await record(tx, row, row.sequence <= legacyThrough);
         completion = row.sequence;
       }
-      await propose(tx);
+      if (registeredThrough === requests.at(-1)?.sequence) await propose(tx);
     }
-    if (request !== Number(cursor.request_seq) || completion !== Number(cursor.completion_seq))
+    if (drained && !shortage)
+      await tx`UPDATE business_cursor SET request_seq=${request},completion_seq=${completion},receipts_through=${cursor.polled_at}`;
+    else if (request !== Number(cursor.request_seq) || completion !== Number(cursor.completion_seq))
       await tx`UPDATE business_cursor SET request_seq=${request},completion_seq=${completion}`;
     return { pending, shortage };
   });
@@ -132,12 +157,12 @@ async function main() {
   let db: Database | undefined;
   while (true) {
     try {
-      db ??= new Database(journal, { readonly: true });
-      const { pending, shortage } = await cycle(sql, db);
-      if (pending) {
-        await Bun.write(`${release}.next`, JSON.stringify(pending));
-        await rename(`${release}.next`, release);
-      } else await rm(release, { force: true });
+      if (!db) {
+        db = new Database(journal, { readonly: true });
+        db.exec("PRAGMA busy_timeout = 2000");
+      }
+      const reader = db;
+      const shortage = await publish(release, () => cycle(sql, reader));
       if (shortage)
         throw new Error(
           `Insufficient ${shortage} stock. Reconcile reservations and replenish before release.`,

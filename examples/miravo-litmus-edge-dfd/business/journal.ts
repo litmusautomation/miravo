@@ -1,4 +1,5 @@
-import type { Database } from "bun:sqlite";
+import { Database } from "bun:sqlite";
+import { rename, rm } from "node:fs/promises";
 
 interface Request {
   sequence: number;
@@ -128,7 +129,32 @@ export function receipt(row: Completion, quantity: number) {
   return { station, previous: route[index - 1] ?? null, history: JSON.stringify(measured) };
 }
 
-export function snapshot(db: Database, request: number, completion: number) {
+interface Poll {
+  pending?: ReturnType<typeof releaseFor> | undefined;
+  shortage?: string | undefined;
+}
+
+export async function publish(release: string, poll: () => Promise<Poll>) {
+  using lock = new Database(`${release}.lock`);
+  lock.exec("PRAGMA busy_timeout = 0; BEGIN IMMEDIATE");
+  try {
+    const { pending, shortage } = await poll();
+    if (pending) {
+      await Bun.write(`${release}.next`, JSON.stringify(pending));
+      await rename(`${release}.next`, release);
+    } else await rm(release, { force: true });
+    return shortage;
+  } finally {
+    lock.exec("ROLLBACK");
+  }
+}
+
+export function snapshot(
+  db: Database,
+  request: number,
+  completion: number,
+  firstReceipt = Infinity,
+) {
   return db.transaction(() => {
     const requests = db
       .query<Request, [number]>(
@@ -163,16 +189,33 @@ export function snapshot(db: Database, request: number, completion: number) {
         "SELECT requestedAt FROM order_requests ORDER BY sequence LIMIT 1",
       )
       .get();
+    const knownRun = db.query("SELECT 1 FROM order_requests WHERE runId = ? LIMIT 1");
     let previous = completion;
+    let legacyThrough = completion;
     for (const row of completions) {
-      const legacy = first && row.recordedAt < first.requestedAt;
-      if (!legacy && row.sequence !== previous + 1) {
+      if (
+        legacyThrough === previous &&
+        row.sequence < firstReceipt &&
+        first &&
+        row.recordedAt < first.requestedAt &&
+        new Date(row.recordedAt).toISOString() === row.recordedAt &&
+        !knownRun.get(row.runId)
+      ) {
+        legacyThrough = row.sequence;
+      } else if (row.sequence !== previous + 1) {
         throw new Error(
           `Missing completion sequence ${previous + 1} through ${row.sequence - 1}. Restore the missing journal rows to resume replay.`,
         );
       }
       previous = row.sequence;
     }
-    return { requests: requests.slice(0, 32), completions, caughtUp: requests.length < 33 };
+    const caughtUp = requests.length < 33;
+    return {
+      requests: requests.slice(0, 32),
+      completions,
+      legacyThrough,
+      caughtUp,
+      drained: caughtUp && requests.length > 0 && completions.length < 128,
+    };
   })();
 }

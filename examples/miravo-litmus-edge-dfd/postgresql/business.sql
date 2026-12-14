@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS business_cursor (
   request_seq bigint NOT NULL DEFAULT 0,
   completion_seq bigint NOT NULL DEFAULT 0
 );
+ALTER TABLE business_cursor ADD COLUMN IF NOT EXISTS receipts_through timestamptz;
 INSERT INTO business_cursor(singleton) VALUES (true) ON CONFLICT DO NOTHING;
 CREATE TABLE IF NOT EXISTS business_stock (
   material text PRIMARY KEY,
@@ -37,6 +38,8 @@ CREATE TABLE IF NOT EXISTS business_orders (
   planned_at timestamptz NOT NULL,
   UNIQUE(run_id, lot_seq)
 );
+ALTER TABLE business_orders ADD COLUMN IF NOT EXISTS reserved_at timestamptz;
+ALTER TABLE business_orders ALTER COLUMN reserved_at SET DEFAULT clock_timestamp();
 CREATE INDEX IF NOT EXISTS business_orders_time ON business_orders(planned_at);
 CREATE TABLE IF NOT EXISTS business_acceptances (
   order_id text PRIMARY KEY REFERENCES business_orders,
@@ -91,6 +94,8 @@ CREATE TABLE IF NOT EXISTS business_proposals (
   reason text NOT NULL,
   source_id bigint NOT NULL UNIQUE
 );
+ALTER TABLE business_proposals ADD COLUMN IF NOT EXISTS proposed_at timestamptz;
+ALTER TABLE business_proposals ALTER COLUMN proposed_at SET DEFAULT clock_timestamp();
 CREATE TABLE IF NOT EXISTS business_quality_audits (
   audit_id text PRIMARY KEY CHECK (audit_id ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$'),
   run_id text NOT NULL,
@@ -188,7 +193,7 @@ SELECT run_id, order_id, lot_seq, product, revision, material, quantity, planned
 FROM business_orders LEFT JOIN business_acceptances USING(order_id) LEFT JOIN totals USING(order_id);
 
 CREATE OR REPLACE VIEW ops_parts AS
-SELECT run_id, order_id, serial_id, station, disposition, occurred_at, history
+SELECT run_id, order_id, serial_id, station, disposition, occurred_at, history, previous_state
 FROM business_receipts JOIN business_orders USING(order_id);
 CREATE OR REPLACE VIEW ops_service AS
 SELECT run_id, request_id, asset, 'proposed'::text AS status, occurred_at, reason FROM business_proposals;
@@ -211,23 +216,23 @@ WHERE a.escaped
 GROUP BY a.run_id, a.order_id, a.audit_id, a.serial_id, r.serial_id, a.recorded_at;
 
 CREATE OR REPLACE VIEW ops_business_audit AS
-SELECT order_id || ':reserve' AS action_id, run_id, planned_at AS occurred_at,
-  'request:' || request_seq AS cause, 'requested' AS previous_state, 'reserved' AS state
+SELECT order_id || ':reserve' AS action_id, run_id, reserved_at AS occurred_at,
+  'request:' || request_seq AS cause, 'requested' AS previous_state, 'reserved' AS state, planned_at AS source_at
 FROM business_orders
-UNION ALL SELECT order_id || ':release', run_id, released_at, 'request:' || request_seq, 'reserved', 'released'
+UNION ALL SELECT order_id || ':release', run_id, released_at, 'request:' || request_seq, 'reserved', 'released', released_at
 FROM business_releases
-UNION ALL SELECT order_id || ':accept', run_id, accepted_at, order_id, 'reserved', 'accepted'
+UNION ALL SELECT order_id || ':accept', run_id, accepted_at, order_id, 'reserved', 'accepted', accepted_at
 FROM business_acceptances JOIN business_orders USING(order_id)
 UNION ALL SELECT serial_id || ':' || station, run_id, occurred_at, 'completion:' || source_seq,
   previous_state, CASE WHEN previous_state = 'gap' THEN 'unresolved' WHEN disposition = 'scrap' THEN 'scrapped'
-  WHEN station = 'robot-pack' THEN 'shipped' ELSE station END
+  WHEN station = 'robot-pack' THEN 'shipped' ELSE station END, occurred_at
 FROM business_receipts JOIN business_orders USING(order_id)
-UNION ALL SELECT request_id, run_id, occurred_at, 'correlation:' || source_id, 'observed', 'proposed'
+UNION ALL SELECT request_id, run_id, proposed_at, 'correlation:' || source_id, 'observed', 'proposed', occurred_at
 FROM business_proposals
 UNION ALL SELECT 'audit:' || audit_id, run_id, measured_at, serial_id || ':conveyor-inspect',
-  'accepted', CASE WHEN escaped THEN 'escaped' ELSE 'confirmed' END FROM ops_quality_audits
+  'accepted', CASE WHEN escaped THEN 'escaped' ELSE 'confirmed' END, measured_at FROM ops_quality_audits
 UNION ALL SELECT 'contain:' || audit_id, run_id, recorded_at, 'audit:' || audit_id,
-  'escaped', 'proposed' FROM ops_quality_audits WHERE escaped;
+  'escaped', 'proposed', measured_at FROM ops_quality_audits WHERE escaped;
 GRANT SELECT ON ops_orders, ops_parts, ops_service, ops_business_audit, ops_inventory,
   ops_quality_audits, ops_containment TO acme_reader;
 COMMIT;
