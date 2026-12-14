@@ -5,8 +5,15 @@ dir=${STREAM_EVIDENCE:?Set STREAM_EVIDENCE to a new private directory outside th
 topic=det01.incidents.v1
 compose() { timeout 75 docker compose --profile streaming exec -T "$@" || fail 'Command failed or timed out. Check Compose project, service health and event delivery.'; }
 rpk() { compose redpanda sh /stream/broker.sh rpk "$@"; }
-consume() { rpk topic consume "$topic" --pretty-print=false "$@"; }
-sql() { compose postgresql psql -XAtq -v ON_ERROR_STOP=1 -U acme -d acme -c "BEGIN READ ONLY; $1; COMMIT;"; }
+consume() { compose redpanda timeout -k 5 60 sh /stream/broker.sh rpk topic consume "$topic" --pretty-print=false "$@"; }
+sql() { compose postgresql psql -XAtq -v ON_ERROR_STOP=1 -U "${2:-acme}" -d acme -c "BEGIN READ ONLY; $1; COMMIT;"; }
+resolve_run() {
+  sql "SELECT json_build_object('runId', run_id, 'runStart', ceil(extract(epoch FROM started_at)*1000),
+      'runEnd', ceil(extract(epoch FROM ended_at)*1000)) FROM public.ops_runs
+      WHERE run_id IS NOT NULL AND started_at <= to_timestamp($1 / 1000.0)
+        AND (ended_at IS NULL OR ended_at > to_timestamp($1 / 1000.0))" acme_reader >"$2"
+  [ -s "$2" ] || fail 'Unknown run. Verify ops_runs and start a fresh capture.'
+}
 clock() { sql 'SELECT floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint'; }
 number() {
   value=$(cat "$1")
@@ -29,9 +36,10 @@ case "${1:-}" in
     watermark "$dir/before"
     [ "$(number "$dir/before")" = 0 ] || fail 'Start with an empty topic before enabling the connector.'
     clock >"$dir/from"
+    resolve_run "$(number "$dir/from")" "$dir/run"
     ;;
   pause)
-    test -s "$dir/from" && test ! -e "$dir/first" || fail 'Run begin once before pause.'
+    test -s "$dir/run" && test ! -e "$dir/first" || fail 'Run begin once before pause.'
     consume -g det01-audit -n 2 >"$dir/first"
     rpk group describe det01-audit >"$dir/paused"
     check_commit "$dir/paused" 2
@@ -72,8 +80,10 @@ case "${1:-}" in
     done
     consume -o start -n "$end" >"$output/replay"
     sql "WITH events AS (SELECT *, CASE WHEN status='open' THEN started_ms ELSE ended_ms END AS at_ms FROM downtime_events)
-      SELECT json_build_object('event_id',event_id,'status',status,'started_ms',started_ms,'ended_ms',ended_ms,'station',station,'category',category,'reason',reason)
+      SELECT json_build_object('event_id',event_id,'status',status,'started_ms',started_ms,'ended_ms',ended_ms,'station',station,
+        'category',category,'reason',reason,'site',site,'area',area,'line',line,'duration_s',duration_s)
       FROM events WHERE (event_id,status) IN (SELECT event_id,status FROM events WHERE at_ms >= $from AND at_ms < $to) LIMIT 10001" >"$output/sql"
+    resolve_run "$from" "$output/run"
     bun stream/compare.ts "$dir" "$output" "$end" "$from" "$to" "$stopped"
     ;;
   *) fail 'Choose begin, pause or verify.';;

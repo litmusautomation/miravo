@@ -4,7 +4,7 @@ services:
     image: docker.redpanda.com/redpandadata/redpanda:v25.2.9@sha256:bd6c35647153a4dbc19507c8037dcca0802484c23e6e5fbb97591a62539e313a
     entrypoint: [/bin/sh, /stream/broker.sh, start]
     environment:
-      STREAM_PROJECT: ${COMPOSE_PROJECT_NAME}
+      STREAM_PROJECT: ${COMPOSE_PROJECT_NAME:?Set the Compose project name}
     volumes:
       - stream-data:/var/lib/redpanda/data
       - ./stream:/stream:ro

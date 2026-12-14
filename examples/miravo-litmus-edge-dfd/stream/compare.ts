@@ -4,7 +4,11 @@ const event = z.object({
   event_id: z.string().min(1),
   status: z.enum(["open", "closed"]),
   started_ms: z.number().int().positive(),
-  ended_ms: z.number().int().nonnegative().nullish(),
+  ended_ms: z.number().int().nonnegative().nullable(),
+  duration_s: z.number().nonnegative().nullable(),
+  site: z.string().min(1),
+  area: z.string().min(1),
+  line: z.string().min(1),
   station: z.string(),
   category: z.string(),
   reason: z.string(),
@@ -19,13 +23,21 @@ function parse(line: string, source: string): unknown {
   }
 }
 
+const run = z.object({
+  runId: z.string().trim().min(1),
+  runStart: z.number().int(),
+  runEnd: z.number().int().nullable(),
+});
+
 interface Window {
+  runStart: number;
+  runEnd: number | null;
   from: number;
   to: number;
   stopped: number;
 }
 
-function transitions(rows: string[], source: string, window?: Window) {
+function transitions(rows: string[], source: "Kafka" | "SQL", window: Window) {
   const facts = new Map<string, string>();
   const seen = new Set<string>();
   let duringPause = false;
@@ -37,15 +49,22 @@ function transitions(rows: string[], source: string, window?: Window) {
     const id = JSON.stringify([e.event_id, e.status]);
     if (seen.has(id)) throw new Error(`Duplicate ${source} transition. Check delivery retries.`);
     seen.add(id);
-    if (window) {
-      const at = e.status === "open" ? e.started_ms : e.ended_ms;
-      if (!at) throw new Error("Missing closing time. Check the downtime mapping.");
+    const at = e.status === "open" ? e.started_ms : e.ended_ms;
+    if (!at) throw new Error("Missing closing time. Check the downtime mapping.");
+    if (
+      e.started_ms < window.runStart ||
+      at < e.started_ms ||
+      (window.runEnd !== null && at >= window.runEnd)
+    ) {
+      throw new Error(`${source} event crosses a run boundary. Start a fresh capture.`);
+    }
+    if (source === "Kafka") {
       if (at < window.from || at >= window.to) continue;
       if (offset >= window.stopped) duringPause = true;
     }
     facts.set(id, JSON.stringify({ ...e, ended_ms: e.ended_ms || null }));
   }
-  if (window && (!duringPause || facts.size < 3)) {
+  if (source === "Kafka" && (!duringPause || facts.size < 3)) {
     throw new Error(
       "Need three in-window transitions including a delivery during pause. Start a longer capture.",
     );
@@ -71,6 +90,9 @@ export function compare(
       "Incomplete capture. Check group offsets, retention and the final high watermark.",
     );
   }
+  if (window.from < window.runStart || (window.runEnd !== null && window.to > window.runEnd)) {
+    throw new Error("Capture spans multiple runs. Start a fresh capture.");
+  }
   const group = first.concat(resumed);
   const payloads = replay.map((line, offset) => {
     const a = record.safeParse(parse(line, "replay"));
@@ -89,7 +111,7 @@ export function compare(
     return a.data.value;
   });
   const stream = transitions(payloads, "Kafka", window);
-  const database = transitions(sql, "SQL");
+  const database = transitions(sql, "SQL", window);
   if (
     database.size !== stream.size ||
     [...stream].some(([id, value]) => database.get(id) !== value)
@@ -108,7 +130,22 @@ if (import.meta.main) {
     return text ? text.split("\n") : [];
   }
   try {
-    const window = { from: Number(from), to: Number(to), stopped: Number(stopped) };
+    const initial = run.safeParse(await Bun.file(`${dir}/run`).json());
+    const resolved = run.safeParse(await Bun.file(`${output}/run`).json());
+    if (
+      !initial.success ||
+      !resolved.success ||
+      initial.data.runId !== resolved.data.runId ||
+      initial.data.runStart !== resolved.data.runStart
+    ) {
+      throw new Error("Unknown or changed run. Check ops_runs and start a fresh capture.");
+    }
+    const window = {
+      ...resolved.data,
+      from: Number(from),
+      to: Number(to),
+      stopped: Number(stopped),
+    };
     const counts = compare(
       await lines(`${dir}/first`),
       await lines(`${dir}/committed/resumed`),
