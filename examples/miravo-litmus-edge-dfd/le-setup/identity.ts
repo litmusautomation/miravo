@@ -13,6 +13,14 @@ interface Twin {
 export interface DetroitExport {
   devicehub: {
     Devs: {
+      Registers: {
+        id: string;
+        deviceId: string;
+        name: string;
+        tag_name: string;
+        value_type: string;
+        settings?: Partial<Record<string, string>>;
+      }[];
       Dev: {
         id: string;
         name: string;

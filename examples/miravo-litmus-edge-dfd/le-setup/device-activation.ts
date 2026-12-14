@@ -33,7 +33,13 @@ async function connected(client: LEClient, auth: string, device: Device) {
     auth,
   );
   const ids = list.data?.ListRegisters?.Registers?.map((r) => r.ID);
-  if (list.status !== 200 || list.errors?.length || !ids?.length || ids.some((id) => !id))
+  if (
+    list.status !== 200 ||
+    list.errors?.length ||
+    ids?.length !== 3 ||
+    new Set(ids).size !== ids.length ||
+    ids.some((id) => !id)
+  )
     throw new FatalError(`Cannot probe ${device.Name}. Check imported registers.`);
   const states = await client.gql<{ RegistersStates: { ID: string; State: string }[] }>(
     hub,
@@ -46,11 +52,12 @@ async function connected(client: LEClient, auth: string, device: Device) {
     states.status !== 200 ||
     states.errors?.length ||
     !Array.isArray(samples) ||
+    new Set(samples.map((r) => r.ID)).size !== samples.length ||
     samples.some((r) => !ids.includes(r.ID) || !["Unknown", "Failed", "OK"].includes(r.State))
   )
     throw new FatalError(`Cannot verify ${device.Name}. Check OPC UA register states.`);
   if (samples.some((r) => r.State === "OK")) return true;
-  if (!samples.length || samples.some((r) => r.State === "Unknown")) {
+  if (samples.length !== ids.length || samples.some((r) => r.State === "Unknown")) {
     throw new Error(
       `Waiting for OPC UA samples from ${device.Name}. Check register states before restarting.`,
     );
