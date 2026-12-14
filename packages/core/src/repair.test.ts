@@ -6,7 +6,15 @@ import { createStatePersistence } from "./state-persistence.ts";
 import { TemplateRegistry } from "./template-registry.ts";
 import { createBareSchedulerStack, createPumpModel } from "./test-fixtures.ts";
 
-function stack(automatic = false) {
+function stack({
+  automatic = false,
+  wornMultiplier = 1,
+  duration,
+}: {
+  automatic?: boolean;
+  wornMultiplier?: number;
+  duration?: number;
+} = {}) {
   const s = createBareSchedulerStack();
   s.runtime.registerModel(
     createPumpModel({
@@ -23,16 +31,20 @@ function stack(automatic = false) {
         running_member: "running",
         stages: [
           { name: "new", duration_hours: [10, 10], effects: {} },
-          { name: "worn", duration_hours: [5, 5], effects: {} },
+          {
+            name: "worn",
+            duration_hours: [5, 5],
+            effects: { flow: { multiplier: wornMultiplier } },
+          },
         ],
       },
-      faults: ["seized", "blocked"].map((name) => ({
+      faults: ["seized", "blocked", "toString"].map((name) => ({
         name,
         trigger: {
           lifecycle_stage: "worn",
           rate_per_hour: automatic && name === "seized" ? 360000 : 0,
         },
-        effects: { flow: { multiplier: 0 } },
+        effects: { flow: { multiplier: 0, ...(duration && { duration_s: duration }) } },
       })),
     }),
   );
@@ -61,7 +73,7 @@ test("spawn rejects service plans that could never match a stage or trip", () =>
 for (const automatic of [false, true]) {
   for (const steps of [[1], [0.5, 1], Array<number>(10).fill(0.1)]) {
     test(`${automatic ? "automatic" : "manual"} one-second repair holds flow at zero for steps ${steps.join(", ")}`, () => {
-      const { runtime, scheduler } = stack(automatic);
+      const { runtime, scheduler } = stack({ automatic });
       const [pump] = runtime.spawn("pump", 1, {
         startingHours: 12,
         maintenance: { repair_after_s: { seized: 1 } },
@@ -148,6 +160,95 @@ test("a stopped asset resumes its full repair clock across restart with shorter 
   ]);
   log.close();
 });
+
+for (const duration of [0.05, 0.1, 0.25]) {
+  test(`a 0.1s repair competes with ${duration}s expiry before a longer step`, () => {
+    const { runtime, scheduler } = stack({ duration });
+    const [pump] = runtime.spawn("pump", 1, {
+      startingHours: 12,
+      maintenance: { repair_after_s: { seized: 0.1 } },
+    });
+    if (!pump) throw new Error("Spawn the worn pump.");
+    runtime.triggerFault(pump.id, "seized");
+    scheduler.setTimeMultiplier(0.1);
+    scheduler.tick();
+    expect(pump.activeFaults.has("seized")).toBe(true);
+    scheduler.setTimeMultiplier(1);
+    scheduler.tick();
+    expect(pump.activeFaults.size).toBe(0);
+    expect(pump.lifecycleStage).toBe(duration <= 0.1 ? "worn" : "new");
+  });
+}
+
+test("simultaneous repairs restore wear once and preserve its recovery ramp", () => {
+  const { runtime, scheduler, bus } = stack({ wornMultiplier: 0.5 });
+  const [pump] = runtime.spawn("pump", 1, {
+    startingHours: 12,
+    maintenance: { repair_after_s: { seized: 1, blocked: 1 } },
+  });
+  if (!pump) throw new Error("Spawn the worn pump.");
+  const services: string[] = [];
+  bus.on("asset:maintenance", ({ from }) => services.push(from));
+  runtime.triggerFault(pump.id, "seized");
+  runtime.triggerFault(pump.id, "blocked");
+  scheduler.tick();
+  scheduler.tick();
+  expect(services).toEqual(["worn"]);
+  expect(pump.activeFaults.size).toBe(0);
+  expect(pump.members.get("flow")?.value).toBe(5);
+});
+
+test("an unplanned fault named toString does not defer preventive service", () => {
+  const { runtime, scheduler } = stack();
+  const [pump] = runtime.spawn("pump", 1, {
+    startingHours: 12,
+    maintenance: { after_stage_hours: { worn: 1 }, repair_after_s: { seized: 4 } },
+  });
+  if (!pump) throw new Error("Spawn the worn pump.");
+  runtime.triggerFault(pump.id, "toString");
+  scheduler.tick();
+  expect(pump.lifecycleStage).toBe("new");
+  expect(pump.activeFaults.size).toBe(0);
+});
+
+test("a stage inspection deferred by a temporary fault runs after expiry", () => {
+  const { runtime, scheduler, bus } = stack({ duration: 0.5 });
+  const [pump] = runtime.spawn("pump", 1, {
+    startingHours: 9.9998,
+    maintenance: { after_stage_hours: { new: 10 }, repair_after_s: { seized: 4 } },
+  });
+  if (!pump) throw new Error("Spawn the pump.");
+  const events: string[] = [];
+  bus.on("fault:cleared", ({ fault }) => events.push(`cleared:${fault}`));
+  bus.on("asset:maintenance", ({ reason }) => events.push(`service:${reason}`));
+  runtime.setMemberValue(pump.id, "running", true);
+  runtime.triggerFault(pump.id, "seized");
+  scheduler.tick();
+  expect(pump.operatingHours).toBeGreaterThan(10);
+  expect(events).toEqual([]);
+  scheduler.tick();
+  scheduler.tick();
+  expect(events).toEqual(["cleared:seized", "service:scheduled"]);
+  expect(pump.lifecycleStage).toBe("new");
+});
+
+for (const deadline of [9.9999, 10, 10.0001]) {
+  test(`stage service at ${deadline}h competes with the 10h transition`, () => {
+    const { runtime, scheduler, bus } = stack();
+    const [pump] = runtime.spawn("pump", 1, {
+      startingHours: 9.9998,
+      maintenance: { after_stage_hours: { new: deadline } },
+    });
+    if (!pump) throw new Error("Spawn the pump.");
+    const events: string[] = [];
+    bus.on("asset:maintenance", ({ from }) => events.push(`service:${from}`));
+    bus.on("lifecycle:changed", ({ to }) => events.push(`stage:${to}`));
+    runtime.setMemberValue(pump.id, "running", true);
+    scheduler.tick();
+    scheduler.tick();
+    expect(events).toEqual(deadline <= 10 ? ["service:new"] : ["stage:worn"]);
+  });
+}
 
 test("stage service counts running hours, but a due inspection cannot shorten a repair", () => {
   const { runtime, scheduler } = stack();
