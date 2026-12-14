@@ -17,6 +17,8 @@ const command = z.discriminatedUnion("action", [
 const time = z.int().nonnegative();
 const state = z.strictObject({
   enabled: z.boolean(),
+  ownsSession: z.boolean(),
+  serverTime: time,
   runId: z.uuid().nullable(),
   mqtt: z.boolean(),
   session: z

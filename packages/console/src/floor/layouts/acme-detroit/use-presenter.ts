@@ -7,7 +7,7 @@ import { getErrorDescription, getErrorMessage } from "@/lib/get-error-message";
 import { queryKeys } from "@/lib/query-keys";
 import { commandBlockedReason } from "@/lib/runtime-link";
 import { useEngineStore } from "@/stores/engine-store";
-import { presenterActions } from "./presenter-actions";
+import { presenterView } from "./presenter-actions";
 import {
   AdminRoutes,
   type DetroitPresenterCommand,
@@ -88,9 +88,9 @@ export function usePresenter(operator: string) {
     const timer = setInterval(() => refresh((n) => n + 1), 500);
     return () => clearInterval(timer);
   }, []);
-  const now = Date.now();
-  const data = status.data;
-  const delay = now - status.dataUpdatedAt;
+  const localNow = Date.now();
+  const { data, dataUpdatedAt } = status;
+  const delay = localNow - dataUpdatedAt;
   const stale = delay >= 3 * poll || delay < 0;
   const issue =
     runtime.link ??
@@ -99,7 +99,7 @@ export function usePresenter(operator: string) {
       : runtime.run !== data?.runId || (data?.session && data.session.runId !== data.runId)
         ? "Waiting for the floor and presenter to share a run."
         : null);
-  const blocked = unavailable(runtime, now);
+  const blocked = unavailable(runtime, localNow);
   const mutation = useMutation({
     mutationKey: queryKey,
     networkMode: "always",
@@ -111,9 +111,10 @@ export function usePresenter(operator: string) {
         current.link ||
         issue ||
         !data ||
-        !presenterActions(data, operator, time)[action.action] ||
+        time < dataUpdatedAt ||
+        time - dataUpdatedAt >= 3 * poll ||
+        !presenterView(data, operator, time, dataUpdatedAt).actions[action.action] ||
         current.run !== action.runId ||
-        time - status.dataUpdatedAt >= 3 * poll ||
         (action.action !== "cancel" && unavailable(current, time))
       )
         throw new Error("Wait for fresh Detroit readings before trying again.");
@@ -129,6 +130,9 @@ export function usePresenter(operator: string) {
       }),
     onSettled: () => client.invalidateQueries({ queryKey }),
   });
-  const actions = data && !status.isError && !issue ? presenterActions(data, operator, now) : {};
-  return { status, now, issue, blocked, actions, send: mutation.mutate, busy };
+  const view =
+    data && !status.isError && !issue
+      ? presenterView(data, operator, localNow, dataUpdatedAt)
+      : { now: 0, actions: {} };
+  return { status, ...view, issue, blocked, send: mutation.mutate, busy };
 }

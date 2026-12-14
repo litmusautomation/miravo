@@ -6,13 +6,22 @@ export function isOpen(session: Session) {
   return session.phase === "normal" || session.phase === "active" || session.phase === "recovering";
 }
 
-export function presenterActions(state: DetroitPresenterState, operator: string, now: number) {
+export function presenterView(
+  state: DetroitPresenterState,
+  operator: string,
+  localNow: number,
+  receivedAt: number,
+) {
+  const now = state.serverTime + Math.max(0, localNow - receivedAt);
+  return { now, actions: presenterActions(state, operator, now) };
+}
+
+function presenterActions(state: DetroitPresenterState, operator: string, now: number) {
   const { runId, session } = state;
   if (!state.enabled || !runId || !operator || operator === "anonymous") return {};
   if (session && session.runId !== runId) return {};
   if (!session || !isOpen(session)) return { start: { action: "start", runId } as const };
-  // Cookie logins append an opaque suffix. Only the server can verify the exact login.
-  if (operator !== session.operator.split(":")[0] || now >= session.expiresAt) return {};
+  if (!state.ownsSession || now >= session.expiresAt) return {};
   const bound = { runId, sessionId: session.sessionId };
   const cancel = { ...bound, action: "cancel" } as const;
   if (session.mode === "unattended" || session.phase === "recovering") return { cancel };

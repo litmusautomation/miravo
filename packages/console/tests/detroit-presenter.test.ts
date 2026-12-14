@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { presenterActions } from "../src/floor/layouts/acme-detroit/presenter-actions";
+import { presenterView } from "../src/floor/layouts/acme-detroit/presenter-actions";
 
 const proposal = {
   runId: crypto.randomUUID(),
@@ -19,10 +19,61 @@ const proposal = {
   baselineBar: 7.1,
   reason: "Review proposed service.",
 } as const;
-const state = { enabled: true, runId: proposal.runId, mqtt: true, session: proposal };
+const state = {
+  enabled: true,
+  runId: proposal.runId,
+  mqtt: true,
+  session: proposal,
+  ownsSession: true,
+  serverTime: 10_000,
+};
+
+function presenterActions(
+  snapshot: Parameters<typeof presenterView>[0],
+  operator: string,
+  time: number,
+) {
+  return presenterView({ ...snapshot, serverTime: time }, operator, time, time).actions;
+}
+
+test("a second admin login can observe but cannot control the owner's session", () => {
+  const session = { ...proposal, operator: "admin:A" };
+  const observer = { ...state, session, ownsSession: false };
+  expect(presenterActions(observer, "admin", 10_000)).toEqual({});
+  expect(
+    presenterActions({ ...observer, session: { ...session, phase: "normal" } }, "admin", 10_000),
+  ).toEqual({});
+  expect(presenterActions({ ...state, session }, "admin", 10_000).approve?.proposalId).toBe(
+    proposal.proposalId,
+  );
+});
+
+test("browser skew cannot shorten approval or remove cancellation before the server deadline", () => {
+  const fast = state.serverTime + 65_000;
+  const initial = presenterView(state, "sam", fast, fast);
+  expect(initial.now).toBe(10_000);
+  expect(initial.actions.approve?.proposalId).toBe(proposal.proposalId);
+  const lastSecond = { ...state, serverTime: proposal.expiresAt - 1_000 };
+  const received = lastSecond.serverTime + 65_000;
+  expect(presenterView(lastSecond, "sam", received + 999, received).actions.cancel?.sessionId).toBe(
+    proposal.sessionId,
+  );
+  expect(presenterView(lastSecond, "sam", received + 1_000, received).actions).toEqual({});
+});
+
+test("a slow browser cannot keep approval open between polls", () => {
+  const nearlyExpired = { ...state, serverTime: proposal.approvalExpiresAt - 500 };
+  const received = nearlyExpired.serverTime - 65_000;
+  const before = presenterView(nearlyExpired, "sam", received + 499, received);
+  expect(before.now).toBe(69_999);
+  expect(before.actions.approve?.proposalId).toBe(proposal.proposalId);
+  expect(
+    presenterView(nearlyExpired, "sam", received + 500, received).actions.approve,
+  ).toBeUndefined();
+});
 
 test("no start is offered without an enabled run and authenticated login", () => {
-  const idle = { ...state, session: null };
+  const idle = { ...state, session: null, ownsSession: false };
   expect(presenterActions(idle, "anonymous", 0)).toEqual({});
   expect(presenterActions({ ...idle, enabled: false }, "sam", 0)).toEqual({});
   expect(presenterActions({ ...idle, runId: null }, "sam", 0)).toEqual({});
@@ -71,7 +122,7 @@ test("approval binds the signed-in operator’s live low-pressure proposal to it
   });
   expect(presenterActions(state, "sam", 301_000)).toEqual({});
   expect(presenterActions(state, "sam", 70_000).approve).toBeUndefined();
-  expect(presenterActions(state, "other", 69_999)).toEqual({});
+  expect(presenterActions({ ...state, ownsSession: false }, "other", 69_999)).toEqual({});
   expect(presenterActions({ ...state, runId: crypto.randomUUID() }, "sam", 69_999)).toEqual({});
   for (const change of [
     { pressureBar: null },
