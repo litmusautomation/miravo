@@ -78,17 +78,17 @@ RETURNS TABLE (
 ) LANGUAGE sql STABLE STRICT AS $$
     WITH run AS (
         SELECT *, least(p_to, ended_at) AS cutoff FROM public.ops_runs WHERE run_id = p_run
-    ), transitions AS (
-        SELECT c.*, c.status = 'closed' AND (
-                   c.ended_ms IS NULL OR c.ended_ms NOT BETWEEN c.started_ms AND 253402300799999
-                   OR c.ended_ms < extract(epoch FROM r.cutoff) * 1000
-               ) AS visible_close,
+    ), candidates AS (
+        SELECT c.*, r.cutoff,
                CASE WHEN c.status = 'closed' AND c.ended_ms BETWEEN c.started_ms AND 253402300799999
                     THEN c.ended_ms END AS valid_end
         FROM public.correlation_events c CROSS JOIN run r
         WHERE c.site = 'Detroit' AND c.started_ms BETWEEN 0 AND 253402300799999
           AND c.started_ms >= extract(epoch FROM r.started_at) * 1000
           AND c.started_ms < extract(epoch FROM r.cutoff) * 1000
+    ), transitions AS (
+        SELECT *, valid_end IS NOT NULL AND valid_end < extract(epoch FROM cutoff) * 1000 AS visible_close
+        FROM candidates
     ), incidents AS (
         SELECT site, event_id, started_ms,
                min(id) FILTER (WHERE status = 'open') AS open_id,
@@ -98,7 +98,8 @@ RETURNS TABLE (
                -- Without an open, keep disputed overlap visible as unknown, never as proof of recovery.
                max(valid_end) AS possible_end,
                count(DISTINCT (root_asset, root_signal)) FILTER (WHERE status = 'open' OR visible_close) > 1 AS mixed_roots,
-               bool_or(visible_close AND valid_end IS NULL)
+               -- Receipt can dispute recovery, but cannot timestamp a measurement.
+               bool_or(status = 'closed' AND valid_end IS NULL AND inserted_at < cutoff)
                  OR count(DISTINCT valid_end) FILTER (WHERE visible_close) > 1 AS disputed,
                bool_or(visible_close AND duration_s IS NULL AND summary LIKE 'unobserved:%') AS interrupted
         FROM transitions GROUP BY site, event_id, started_ms
@@ -130,7 +131,7 @@ RETURNS TABLE (
            CASE WHEN recovered OR s.open_id IS NULL THEN s.close_id END,
            CASE WHEN recovered AND confirmed THEN 'closed'
                 WHEN s.mixed_roots OR s.open_id IS NULL OR run_end <= p_to THEN 'unknown'
-                WHEN s.close_id IS NULL OR s.first_close_at >= hi THEN 'open'
+                WHEN (s.close_id IS NULL AND NOT s.invalid_close) OR s.first_close_at >= hi THEN 'open'
                 ELSE 'unknown' END,
            s.started_at, CASE WHEN recovered THEN s.ended_at END,
            lo, CASE WHEN confirmed THEN least(s.ended_at, hi) END,

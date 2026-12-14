@@ -374,4 +374,45 @@ BEGIN
         RAISE EXCEPTION 'Blind planned stop lost its classification or exposed future recovery';
     END IF;
 END $$;
+RESET ROLE;
+
+INSERT INTO correlation_events
+    (site, root_asset, root_signal, event_id, status, started_ms, ended_ms,
+     root_value, affected_assets, summary, inserted_at)
+SELECT 'Detroit', 'pump', 'flow', event, 'closed', 1704067200000, finish,
+       99, 'robot', 'unsupported', '2024-01-01 00:00:20+00'
+FROM (VALUES ('untimed', NULL::bigint), ('backwards', 1704067199999),
+             ('overflow', 253402300800000), ('observed', NULL), ('ongoing', NULL)) t(event, finish);
+INSERT INTO correlation_events
+    (site, root_asset, root_signal, event_id, status, started_ms, ended_ms,
+     root_value, affected_assets, summary, inserted_at)
+VALUES ('Detroit', 'compressor', 'pressure', 'observed', 'closed', 1704067200000,
+        1704067210000, 5.8, 'press', 'recovered', '2024-01-01 00:00:11+00'),
+       ('Detroit', 'compressor', 'pressure', 'ongoing', 'open', 1704067200000,
+        NULL, 4.2, 'press', 'suspected', '2024-01-01 00:00:01+00');
+SET LOCAL ROLE acme_reader;
+DO $$
+DECLARE
+    a timestamptz := '2024-01-01 00:00:00+00';
+    receipt timestamptz := a + interval '20 seconds';
+    later timestamptz := receipt + interval '1 microsecond';
+BEGIN
+    IF EXISTS (SELECT FROM (VALUES (receipt), (later)) cutoff(at_time)
+               CROSS JOIN LATERAL ops_incidents('one', a, cutoff.at_time) i
+               WHERE event_id IN ('untimed', 'backwards', 'overflow')) THEN
+        RAISE EXCEPTION 'Receipt alone exposed a close without a valid observation time';
+    END IF;
+    IF NOT EXISTS (SELECT FROM ops_incidents('one', a, receipt)
+                   WHERE event_id = 'observed' AND status = 'closed' AND duration_s = 10)
+       OR NOT EXISTS (SELECT FROM ops_incidents('one', a, receipt)
+                      WHERE event_id = 'ongoing' AND status = 'open' AND summary = 'suspected') THEN
+        RAISE EXCEPTION 'An untimed close changed evidence before its receipt';
+    END IF;
+    IF (SELECT count(*) FROM ops_incidents('one', a, later)
+        WHERE event_id IN ('observed', 'ongoing') AND status = 'unknown'
+          AND root_asset = 'compressor' AND affected_assets = 'press'
+          AND ended_at IS NULL AND duration_s IS NULL AND estimated_lost_parts IS NULL) <> 2 THEN
+        RAISE EXCEPTION 'An untimed close must dispute recovery without replacing observed metadata';
+    END IF;
+END $$;
 ROLLBACK;
