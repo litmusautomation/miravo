@@ -37,7 +37,7 @@ import { compileModel } from "./model-compiler.ts";
 import { createObservationChain, type ObservationChain } from "./observation/index.ts";
 import { isBoundRangePhrase, numericOverrideError } from "./parameter-validation.ts";
 import { checkpointRNG } from "./rng.ts";
-import { coerceToDataType } from "./scheduler-helpers.ts";
+import { coerceToDataType, type SchedulerFaultEngine } from "./scheduler-helpers.ts";
 import { maintenanceReferenceIssue } from "./template-lifecycle.ts";
 
 export const removeForTemplate = Symbol("template teardown or replacement");
@@ -84,7 +84,7 @@ interface AssetRuntimeLifecycle {
   removeAsset(id: string): void;
 }
 
-interface AssetRuntimeFaultEngine {
+interface AssetRuntimeFaultEngine extends Pick<SchedulerFaultEngine, "getFaultQuality"> {
   triggerFault(
     asset: AssetNode,
     fault: Fault,
@@ -764,6 +764,7 @@ class AssetRuntime {
     const asset = this.#assets.get(assetId);
     const model = asset && this.#models.get(asset.assetType);
     if (!generators || !model || !asset) return;
+    const hasProcessHistory = asset.previousProcessValues.size > 0;
     for (const name of memberNames) {
       const member = model.membersByName.get(name);
       if (!member?.generator) continue;
@@ -808,12 +809,22 @@ class AssetRuntime {
           createGenerator({ ...config, initial_value: initial }, model.name, name),
         );
         if (!writable) continue;
+        if (hasProcessHistory) asset.previousProcessValues.set(name, process);
+        const observations = this.#observationChains.get(assetId)?.get(name)?.serialize();
+        if (
+          member.observationEffects?.some(
+            (effect, i) => effect.type === "gap" && observations?.[i]?.["active"] === true,
+          )
+        ) {
+          asset.members.set(name, { ...sample, quality: "bad" });
+          continue;
+        }
+        const quality = this.faultEngine.getFaultQuality(name, asset, model);
         const value = member.euRange
           ? coerceToDataType(clampValue(process, ...member.euRange), member.dataType)
           : process;
-        asset.members.set(name, { ...sample, timestamp, value });
+        asset.members.set(name, { ...sample, timestamp, value, quality });
         asset.previousMembers.set(name, value);
-        asset.previousProcessValues.set(name, process);
       } catch (error) {
         generators.set(name, createGenerator(config, model.name, name));
         if (writable) {
