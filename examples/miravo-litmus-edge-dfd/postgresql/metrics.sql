@@ -36,6 +36,9 @@ LANGUAGE sql STABLE STRICT SECURITY DEFINER SET search_path = pg_catalog AS $$
     FROM public.ops_windows(p_run, p_from, p_to, p_shift) w ORDER BY w.starts_at
 $$;
 
+-- Parsing depends only on the input and statement settings. VOLATILE forces a sort of the entire KPI view before LIMIT.
+ALTER FUNCTION public.history_number(text) STABLE;
+
 CREATE OR REPLACE FUNCTION public.ops_routes(p_run text, p_from timestamptz, p_to timestamptz, p_shift text)
 RETURNS TABLE (asset text, display_tag text, protocol text, route text, quality text, driver_status text,
                observed_at timestamptz, age_s numeric, expected_s numeric)
@@ -45,45 +48,57 @@ LANGUAGE sql STABLE STRICT SET search_path = pg_catalog AS $$
         FROM (SELECT range_agg(tstzrange(starts_at, ends_at, '[)')) AS spans
               FROM public.ops_shifts(p_run, p_from, p_to, p_shift)) w
         CROSS JOIN LATERAL unnest(spans) AS u(r) ORDER BY upper(r) DESC LIMIT 1
-    ), energy AS MATERIALIZED (
-        SELECT e.* FROM selected s CROSS JOIN LATERAL (
-            SELECT * FROM public.kpi_energy WHERE time >= s.starts_at AND time < s.ends_at
-            ORDER BY time DESC FETCH FIRST 1 ROW WITH TIES
-        ) e
-    ), health AS MATERIALIZED (
-        SELECT h.* FROM selected s CROSS JOIN LATERAL (
-            SELECT time, health_pump_coolant FROM public.kpi_asset_health
-            WHERE time >= s.starts_at AND time < s.ends_at ORDER BY time DESC FETCH FIRST 1 ROW WITH TIES
-        ) h
-    ), readings AS (
-        SELECT id, tag, source, 'kpi_energy.' || field AS path, e.time AS t, val, 15::numeric AS cadence
-        FROM (SELECT 1) seed LEFT JOIN energy e ON true CROSS JOIN LATERAL (VALUES
-            ('cnc-op10','DET-L01-OP10','OPC UA','kw_cnc_op10',e.kw_cnc_op10),
-            ('cnc-op20','DET-L01-OP20','OPC UA','kw_cnc_op20',e.kw_cnc_op20),
-            ('robot-transfer','DET-L01-RB01','OPC UA','kw_robot_transfer',e.kw_robot_transfer),
-            ('press-op40','DET-L01-OP40','S7','kw_press_op40',e.kw_press_op40),
-            ('conveyor-inspect','DET-L01-CV01','MQTT','kw_conveyor_inspect',e.kw_conveyor_inspect),
-            ('robot-pack','DET-L01-RB02','OPC UA','kw_robot_pack',e.kw_robot_pack),
-            ('compressor-001','DET-UTL-AC01','Modbus TCP','kw_compressor_001',e.kw_compressor_001),
-            ('chiller-001','DET-UTL-CH01','S7','kw_chiller_001',e.kw_chiller_001),
-            ('vfd-001','DET-UTL-VFD01','Modbus TCP','kw_vfd_001',e.kw_vfd_001)
-        ) AS device(id,tag,source,field,val)
-        UNION ALL
-        SELECT 'pump-coolant','DET-UTL-P01','MQTT','kpi_asset_health.health_pump_coolant',
-               h.time, h.health_pump_coolant, 10 FROM (SELECT 1) seed LEFT JOIN health h ON true
-        UNION ALL
-        SELECT 'genset-001','DET-UTL-G01','Modbus TCP','No history route',NULL,NULL,NULL
-    ), latest AS (
-        SELECT id, tag, source, path, cadence, max(t) FILTER (WHERE val IS NOT NULL) AS seen,
-               min(val) < 0 OR min(val) <> max(val) OR count(val) <> count(*)
-                 OR (id = 'pump-coolant' AND max(val) > 100.000001) AS bad
-        FROM readings GROUP BY id, tag, source, path, cadence
+    ), devices(id, tag, source, health, energy) AS (VALUES
+        ('cnc-op10','DET-L01-OP10','OPC UA','health_cnc_op10','kw_cnc_op10'),
+        ('cnc-op20','DET-L01-OP20','OPC UA','health_cnc_op20','kw_cnc_op20'),
+        ('robot-transfer','DET-L01-RB01','OPC UA',NULL,'kw_robot_transfer'),
+        ('press-op40','DET-L01-OP40','S7','health_press_op40','kw_press_op40'),
+        ('conveyor-inspect','DET-L01-CV01','MQTT','health_conveyor_inspect','kw_conveyor_inspect'),
+        ('robot-pack','DET-L01-RB02','OPC UA',NULL,'kw_robot_pack'),
+        ('compressor-001','DET-UTL-AC01','Modbus TCP','health_compressor_001','kw_compressor_001'),
+        ('chiller-001','DET-UTL-CH01','S7','health_chiller_001','kw_chiller_001'),
+        ('pump-coolant','DET-UTL-P01','MQTT','health_pump_coolant',NULL),
+        ('vfd-001','DET-UTL-VFD01','Modbus TCP',NULL,'kw_vfd_001'),
+        ('genset-001','DET-UTL-G01','Modbus TCP',NULL,NULL)
     )
-    SELECT id, tag, source, path,
+    SELECT id, tag, source, coalesce(path, 'kpi_asset_health.' || health, 'kpi_energy.' || energy, 'No history route'),
            CASE WHEN seen IS NULL THEN 'missing' WHEN bad THEN 'bad'
                 WHEN age >= 3 * cadence THEN 'stale' ELSE 'recent' END,
-           'unknown', seen, age, cadence
-    FROM latest CROSS JOIN LATERAL (SELECT extract(epoch FROM (SELECT ends_at FROM selected) - seen) AS age) a
+           'unknown', seen, age, coalesce(cadence, CASE WHEN health IS NOT NULL THEN 10 WHEN energy IS NOT NULL THEN 15 END)
+    FROM devices d LEFT JOIN selected s ON true
+    LEFT JOIN LATERAL (
+        (SELECT 'kpi_asset_health.' || health AS path, 10::numeric AS cadence, h.time AS seen,
+                min(val) < 0 OR max(val) > 100.000001 OR min(val) <> max(val) OR count(val) <> count(*) AS bad
+         FROM public.kpi_asset_health h
+         CROSS JOIN LATERAL (SELECT CASE health
+             WHEN 'health_cnc_op10' THEN h.health_cnc_op10
+             WHEN 'health_cnc_op20' THEN h.health_cnc_op20
+             WHEN 'health_press_op40' THEN h.health_press_op40
+             WHEN 'health_conveyor_inspect' THEN h.health_conveyor_inspect
+             WHEN 'health_compressor_001' THEN h.health_compressor_001
+             WHEN 'health_chiller_001' THEN h.health_chiller_001
+             WHEN 'health_pump_coolant' THEN h.health_pump_coolant END AS val) score
+         WHERE health IS NOT NULL AND h.time >= s.starts_at AND h.time < s.ends_at
+         GROUP BY h.time HAVING count(val) > 0 ORDER BY h.time DESC LIMIT 1)
+        UNION ALL
+        (SELECT 'kpi_energy.' || energy, 15::numeric, e.time,
+                min(val) < 0 OR min(val) <> max(val) OR count(val) <> count(*)
+         FROM public.kpi_energy e
+         CROSS JOIN LATERAL (SELECT CASE energy
+             WHEN 'kw_cnc_op10' THEN e.kw_cnc_op10
+             WHEN 'kw_cnc_op20' THEN e.kw_cnc_op20
+             WHEN 'kw_robot_transfer' THEN e.kw_robot_transfer
+             WHEN 'kw_press_op40' THEN e.kw_press_op40
+             WHEN 'kw_conveyor_inspect' THEN e.kw_conveyor_inspect
+             WHEN 'kw_robot_pack' THEN e.kw_robot_pack
+             WHEN 'kw_compressor_001' THEN e.kw_compressor_001
+             WHEN 'kw_chiller_001' THEN e.kw_chiller_001
+             WHEN 'kw_vfd_001' THEN e.kw_vfd_001 END AS val) load
+         WHERE energy IS NOT NULL AND e.time >= s.starts_at AND e.time < s.ends_at
+         GROUP BY e.time HAVING count(val) > 0 ORDER BY e.time DESC LIMIT 1)
+        ORDER BY seen DESC, bad DESC, cadence LIMIT 1
+    ) latest ON true
+    CROSS JOIN LATERAL (SELECT extract(epoch FROM s.ends_at - seen) AS age) a
 $$;
 
 CREATE OR REPLACE FUNCTION public.ops_period(p_run text, p_from timestamptz, p_to timestamptz, p_shift text)

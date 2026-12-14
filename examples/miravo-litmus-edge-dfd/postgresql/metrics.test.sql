@@ -230,4 +230,44 @@ BEGIN
         RAISE EXCEPTION 'Missing frame after initial readiness ignored: %', m;
     END IF;
 END $$;
+RESET ROLE;
+INSERT INTO history_asset_health (observed_ms, health_cnc_op10, health_cnc_op20, health_press_op40,
+                                  health_conveyor_inspect, health_pump_coolant, worst_asset)
+SELECT 1000 * extract(epoch FROM '2024-11-03 11:00Z'::timestamptz) + s * 1000,
+       '95', op20, '101', mqtt, mqtt, 'cnc-op20'
+FROM (VALUES (-10,'90','80'), (0,'90','80'), (30,'90',''), (50,'90',''), (50,'89',''),
+             (52,'90','82')) f(s, op20, mqtt);
+INSERT INTO history_energy (observed_ms, kw_cnc_op10, kw_conveyor_inspect, kw_robot_pack)
+SELECT 1000 * extract(epoch FROM '2024-11-03 11:00Z'::timestamptz) + s * 1000, '4', mqtt, pack
+FROM (VALUES (0,'2','1'), (5,'',''), (55,'2','1')) f(s, mqtt, pack);
+SET LOCAL ROLE acme_reader;
+DO $$
+DECLARE
+    t timestamptz := '2024-11-03 11:00Z';
+    cutoff timestamptz := t + interval '52 seconds';
+BEGIN
+    IF NOT (SELECT count(*) = 11 AND count(DISTINCT asset) = 11 AND bool_and(driver_status = 'unknown')
+            AND count(*) FILTER (WHERE protocol = 'MQTT' AND quality = 'stale' AND age_s = 52
+                                 AND expected_s = 10 AND observed_at = t) = 2
+            AND count(*) FILTER (WHERE asset = 'cnc-op10' AND quality = 'recent' AND age_s = 2
+                                 AND route = 'kpi_asset_health.health_cnc_op10' AND expected_s = 10) = 1
+            AND count(*) FILTER (WHERE asset IN ('cnc-op20','press-op40') AND quality = 'bad') = 2
+            AND count(*) FILTER (WHERE asset = 'robot-pack' AND quality = 'stale' AND age_s = 52) = 1
+            AND count(*) FILTER (WHERE asset IN ('vfd-001','genset-001') AND quality = 'missing') = 2
+            FROM ops_routes('next', t, cutoff, 'All')) THEN
+        RAISE EXCEPTION 'MQTT outage erased prior evidence, hid bad scores or aged independent routes';
+    END IF;
+    IF EXISTS (SELECT FROM ops_routes('next', t + interval '1 second', cutoff, 'Day')
+               WHERE protocol = 'MQTT' AND observed_at IS NOT NULL)
+       OR EXISTS (SELECT FROM ops_routes('first', t - interval '1 minute', cutoff, 'All')
+                  WHERE observed_at >= t) THEN
+        RAISE EXCEPTION 'Route evidence crossed a slice or run boundary';
+    END IF;
+    IF (SELECT count(*) FROM ops_routes('next', t, t + interval '56 seconds', 'All')
+        WHERE quality = 'recent' AND ((asset = 'pump-coolant' AND age_s = 4 AND expected_s = 10)
+           OR (asset = 'conveyor-inspect' AND age_s = 1 AND expected_s = 15
+               AND route = 'kpi_energy.kw_conveyor_inspect'))) <> 2 THEN
+        RAISE EXCEPTION 'Reconnected MQTT routes did not use their newest measurements';
+    END IF;
+END $$;
 ROLLBACK;
