@@ -9,7 +9,9 @@ export const runContext = `WITH input AS (
          ${bind("shift")} AS shift, ${bind("asset")} AS asset, ${bind("serial")} AS serial,
          $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at
 ), selected AS MATERIALIZED (
-  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,
+  SELECT r.run_id, i.shift, i.asset, i.from_at, i.to_at,
+         CASE WHEN i.serial LIKE '%:%' AND substr(i.serial, 1, length(r.run_id) + 1) <> r.run_id || ':'
+              THEN '' ELSE i.serial END AS serial,
          greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi
   FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved
   WHERE r.started_at < i.to_at AND i.from_at < i.to_at`;
@@ -28,13 +30,14 @@ export function scoped(body: string) {
 
 export const period = (fields: string) =>
   scoped(`SELECT ${fields}
-FROM selected s CROSS JOIN LATERAL public.ops_period(s.run_id, s.lo, s.hi, s.shift) p`);
+FROM selected s CROSS JOIN LATERAL public.ops_period(s.run_id, s.lo, s.hi, s.shift) p
+WHERE EXISTS (SELECT 1 FROM windows)`);
 
 export const routes = `, routes AS MATERIALIZED (
   SELECT r.*, e.name, e.position FROM selected s
   CROSS JOIN LATERAL public.ops_routes(s.run_id, s.lo, s.hi, s.shift) r
   JOIN equipment e ON e.asset = r.asset
-  WHERE s.asset = '*' OR r.asset = s.asset
+  WHERE EXISTS (SELECT 1 FROM windows) AND (s.asset = '*' OR r.asset = s.asset)
 )`;
 
 function stationWindows(related = "") {
@@ -113,21 +116,24 @@ export function trend({ view, fields, cadence, where }: Trend) {
     })
     .join(",\n    ");
   return scoped(`, bucket AS (
-  SELECT lo, hi, make_interval(secs => greatest(${cadence}, ceil(extract(epoch FROM hi - lo) / 240))) AS step
-  FROM selected
+  SELECT w.starts_at AS lo, w.ends_at AS hi, lead(w.starts_at) OVER (ORDER BY w.starts_at) AS next_lo,
+         make_interval(secs => greatest(${cadence}, ceil(extract(epoch FROM s.hi - s.lo) / 240))) AS step
+  FROM selected s CROSS JOIN windows w
 ), data AS (
   SELECT date_bin(b.step, h.time, b.lo) AS time,
     ${aggregate}
-  FROM selected s CROSS JOIN bucket b CROSS JOIN windows w
-  JOIN public.${view} h ON h.time >= w.starts_at AND h.time < w.ends_at
+  FROM selected s CROSS JOIN bucket b
+  JOIN public.${view} h ON h.time >= b.lo AND h.time < b.hi
   ${where ? `WHERE ${where}` : ""}
   GROUP BY 1
+), grid AS (
+  SELECT t.time AS time FROM bucket b CROSS JOIN LATERAL generate_series(b.lo, b.hi, b.step) AS t(time)
+  WHERE t.time < b.hi
+  UNION ALL SELECT hi FROM bucket WHERE hi < next_lo
 )
-SELECT t.time AS "time", ${fields.map(({ label }) => `d."${label}"`).join(", ")}
-FROM bucket b CROSS JOIN LATERAL generate_series(b.lo, b.hi, b.step) AS t(time)
-LEFT JOIN data d USING (time)
-WHERE t.time < b.hi
-ORDER BY t.time`);
+SELECT g.time AS "time", ${fields.map(({ label }) => `d."${label}"`).join(", ")}
+FROM grid g LEFT JOIN data d ON d.time = g.time
+ORDER BY g.time`);
 }
 
 interface Signal {

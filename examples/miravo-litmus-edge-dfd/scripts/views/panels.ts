@@ -14,7 +14,7 @@ interface Field {
 const readoutSizes = { station: 16, compact: 18, standard: 26, large: 36 };
 
 interface PanelSpec {
-  readonly id?: number;
+  readonly id: number;
   readonly width: number;
   readonly title: string;
   readonly description: string;
@@ -202,8 +202,7 @@ export function dashboard(page: Page, lead: string, panels: ReturnType<typeof pa
   const headerHeight = 3;
   let y = headerHeight;
   let rowHeight = 0;
-  const reserved = new Set(panels.map(({ id }) => id));
-  let nextId = 2;
+  const ids = new Set([1]);
   const positioned = panels.map(({ id, width, height, panel: item }) => {
     if (x + width > 24) {
       y += rowHeight;
@@ -213,8 +212,10 @@ export function dashboard(page: Page, lead: string, panels: ReturnType<typeof pa
     const gridPos = { x, y, w: width, h: height };
     x += width;
     rowHeight = Math.max(rowHeight, height);
-    while (reserved.has(nextId)) nextId++;
-    return { id: id ?? nextId++, gridPos, ...item };
+    if (ids.has(id))
+      throw new Error(`Duplicate panel ${uid}/${id}. Assign a new ID to ${item.title}.`);
+    ids.add(id);
+    return { id, gridPos, ...item };
   });
   return {
     file: `${file}.json`,
@@ -236,10 +237,10 @@ export function dashboard(page: Page, lead: string, panels: ReturnType<typeof pa
       links: (Object.keys(pages) as Page[])
         .filter((target) => target !== page)
         .map((target) => ({
-          ...viewLink(target),
+          ...viewLink(target, {}, "dashboard"),
           type: "link",
           includeVars: false,
-          keepTime: false,
+          keepTime: true,
           targetBlank: false,
           icon: "dashboard",
         })),

@@ -165,6 +165,7 @@ const oeeFields = [
 const floorCoverage =
   scoped(`SELECT extract(epoch FROM ${shiftEnd} - p.last_seen)::double precision AS "Age (s)", p.oee AS "OEE",
        CASE WHEN s.run_id IS NULL THEN 'No run in range'
+            WHEN NOT EXISTS (SELECT 1 FROM windows) THEN 'No matching shift'
             WHEN p.state = 'unknown' AND p.availability IS NULL THEN 'availability_gap'
             WHEN p.state = 'unknown' AND p.performance IS NULL THEN 'performance_gap'
             WHEN p.state = 'unknown' AND p.quality IS NULL THEN 'quality_gap'
@@ -182,6 +183,7 @@ export const floor = dashboard(
     stage("Line 01 / assembly → packing", 3),
     panel("stat", {
       width: 7,
+      id: 2,
       title: "Output · selected period",
       sql: period(`p.good AS "Good packs", p.scrap AS "Scrap"`),
       readout: "large",
@@ -195,6 +197,7 @@ export const floor = dashboard(
     }),
     panel("stat", {
       width: 8,
+      id: 8,
       title: "Orders · selected period",
       sql: period(`p.target_parts AS "Released", p.started AS "Started"`),
       description:
@@ -208,6 +211,7 @@ export const floor = dashboard(
     }),
     panel("stat", {
       width: 9,
+      id: 3,
       title: "Evidence at range end",
       sql: floorCoverage,
       readout: "compact",
@@ -223,6 +227,7 @@ export const floor = dashboard(
     }),
     panel("timeseries", {
       width: 13,
+      id: 6,
       title: "Litmus Edge · rolling OEE",
       height: 9,
       unit: units.percent,
@@ -235,6 +240,7 @@ export const floor = dashboard(
     }),
     panel("timeseries", {
       width: 11,
+      id: 9,
       title: "Shop air · compressor AC01",
       height: 9,
       legendStats: ["min", "max"],
@@ -260,6 +266,7 @@ export const floor = dashboard(
     panel("table", {
       width: 15,
       height: 8,
+      id: 4,
       title: "Line 01 / station evidence",
       sql: stationEvidence(),
       description:
@@ -280,6 +287,7 @@ export const floor = dashboard(
     panel("table", {
       width: 9,
       height: 8,
+      id: 5,
       title: "Open incident evidence",
       sql: activeIncidents,
       description:
@@ -309,6 +317,7 @@ export const floor = dashboard(
     panel("table", {
       width: 24,
       height: 5,
+      id: 7,
       title: "Runs in range",
       sql: runRegister,
       description:
@@ -329,6 +338,7 @@ export const production = dashboard(
     panel("stat", {
       width: 12,
       height: 6,
+      id: 2,
       title: "Period score and time",
       readout: "standard",
       sql: period(
@@ -346,6 +356,7 @@ export const production = dashboard(
     panel("gauge", {
       width: 12,
       height: 6,
+      id: 3,
       title: "OEE factors",
       unit: units.percent,
       decimals: 1,
@@ -359,6 +370,7 @@ export const production = dashboard(
     panel("state-timeline", {
       width: 16,
       height: 10,
+      id: 4,
       title: "Verified station intervals",
       sql: stationTimeline(stops),
       description:
@@ -368,6 +380,7 @@ export const production = dashboard(
     panel("barchart", {
       width: 8,
       height: 10,
+      id: 5,
       title: "Unplanned time by reason",
       unit: "suffix: s",
       decimals: 1,
@@ -378,6 +391,7 @@ export const production = dashboard(
     }),
     panel("table", {
       width: 24,
+      id: 6,
       title: "Stop register",
       sql: stopLog,
       description:
@@ -394,6 +408,7 @@ export const production = dashboard(
     }),
     panel("stat", {
       width: 10,
+      id: 7,
       title: "Recorded material and dispositions",
       readout: "standard",
       unit: units.parts,
@@ -405,6 +420,7 @@ export const production = dashboard(
     }),
     panel("timeseries", {
       width: 14,
+      id: 8,
       title: "Edge rolling OEE and factors",
       unit: units.percent,
       decimals: 1,

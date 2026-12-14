@@ -83,6 +83,7 @@ export const incidents = dashboard(
     panel("stat", {
       width: 24,
       height: 4,
+      id: 5,
       title: "Edge reports · check gaps",
       readout: "standard",
       decimals: 0,
@@ -107,6 +108,7 @@ export const incidents = dashboard(
     panel("timeseries", {
       width: 24,
       height: 7,
+      id: 3,
       title: "AC01 pressure evidence",
       unit: units.bar,
       decimals: 2,
@@ -140,6 +142,7 @@ export const incidents = dashboard(
     panel("table", {
       width: 24,
       height: 6,
+      id: 2,
       title: "Correlated incidents",
       sql: incidentEvidence,
       description:
@@ -166,6 +169,7 @@ export const incidents = dashboard(
     panel("table", {
       width: 24,
       height: 7,
+      id: 4,
       title: "Independent station symptoms",
       sql: symptomLog,
       description:
@@ -208,10 +212,11 @@ export const edge = dashboard(
     panel("stat", {
       width: 24,
       height: 4,
+      id: 2,
       title: "Device delivery · shift end",
       readout: "standard",
       decimals: 0,
-      nullText: "Unknown",
+      nullText: "No matching run or shift",
       sql: routeSummary,
       description:
         "Device counts as of the last selected shift slice. Stale means at least three missed expected reporting intervals. Counts describe observations, not physical line state or driver connection.",
@@ -241,6 +246,7 @@ export const edge = dashboard(
     panel("table", {
       width: 24,
       height: 12,
+      id: 3,
       title: "DeviceHub and twin delivery paths",
       sql: delivery,
       description:
@@ -273,6 +279,7 @@ export const edge = dashboard(
     panel("timeseries", {
       width: 12,
       height: 7,
+      id: 4,
       title: "MQTT / CV01 delivery coverage",
       fields: [coverage("CV01", color.measure)],
       unit: units.percent,
@@ -284,6 +291,7 @@ export const edge = dashboard(
     panel("timeseries", {
       width: 12,
       height: 7,
+      id: 5,
       title: "MQTT / P01 delivery coverage",
       fields: [coverage("P01", color.good)],
       unit: units.percent,

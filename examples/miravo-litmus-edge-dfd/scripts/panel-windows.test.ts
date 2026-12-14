@@ -3,7 +3,45 @@ import { expect, test } from "bun:test";
 import { energy } from "./views/energy.ts";
 import { edge, incidents } from "./views/evidence.ts";
 import { executive } from "./views/executive.ts";
+import { maintenance } from "./views/maintenance.ts";
 import { floor, production } from "./views/production.ts";
+import { quality } from "./views/quality.ts";
+
+test("saved viewPanel links still open the same evidence after layout changes", () => {
+  for (const [view, id, evidence] of [
+    [floor, 3, "Evidence at range end"],
+    [floor, 4, "station evidence"],
+    [floor, 5, "Open incident"],
+    [floor, 6, "rolling OEE"],
+    [floor, 7, "Runs in range"],
+    [quality, 2, "Later audits"],
+    [quality, 3, "containment"],
+    [quality, 4, "Diameter drift"],
+    [quality, 5, "Inspection attempts"],
+    [maintenance, 4, "Service request"],
+    [maintenance, 7, "Machining load"],
+    [maintenance, 8, "vibration axes"],
+    [incidents, 2, "Correlated incidents"],
+    [incidents, 4, "Independent station symptoms"],
+    [executive, 2, "previous day"],
+    [executive, 3, "lost opportunity"],
+    [executive, 4, "production"],
+    [executive, 5, "Accepted mix"],
+    [executive, 6, "Order release"],
+    [energy, 2, "Meter totals"],
+    [energy, 3, "demand by load"],
+    [energy, 4, "reported peak"],
+    [energy, 5, "shop-air header"],
+    [energy, 6, "cooling supply"],
+    [energy, 7, "discharge flow"],
+    [energy, 8, "motor current"],
+  ] as const) {
+    const target = view.model.panels.find((item) => item.id === id);
+    if (!target || !("targets" in target))
+      throw new Error(`Missing ${view.model.uid}?viewPanel=${id}`);
+    expect(target.title).toContain(evidence);
+  }
+});
 
 function query(view: typeof production, title: string) {
   for (const panel of view.model.panels) {
@@ -12,6 +50,30 @@ function query(view: typeof production, title: string) {
   }
   throw new Error(`Missing ${title} query.`);
 }
+
+test("a serial follows its run but cannot hide another run's genealogy after the run selector changes", () => {
+  using db = new Database(":memory:");
+  db.exec(`ATTACH ':memory:' AS public;
+    CREATE TABLE public.ops_runs(run_id, started_at, ended_at);
+    INSERT INTO public.ops_runs VALUES ('A',1,3),('B',3,5);
+    CREATE TABLE public.ops_orders(run_id,order_id,product,revision,lot_seq);
+    INSERT INTO public.ops_orders VALUES ('A','first','DET-A','A1',1), ('B','next','DET-B','B1',1);
+    CREATE TABLE public.ops_parts(run_id,order_id,serial_id,station,occurred_at,disposition);
+    INSERT INTO public.ops_parts VALUES ('A','first','A:1','robot-pack',1,'good'),
+      ('A','first','A:2','robot-pack',2,'good'),('B','next','B:1','robot-pack',4,'good');`);
+  const sql = query(quality, "Serial route and disposition history");
+  const selection = sql
+    .slice(sql.indexOf(", selected AS"), sql.indexOf(", windows AS"))
+    .replaceAll("greatest(", "max(")
+    .replaceAll("least(", "min(");
+  const history =
+    db.query(`WITH input(resolved,shift,asset,serial,from_at,to_at) AS (VALUES (?1,'All','*',?2,1,5)),
+    windows(starts_at,ends_at) AS (VALUES (1,5)) ${selection}
+    ${sql.slice(sql.lastIndexOf("\nSELECT ")).replaceAll("SELECT FROM", "SELECT 1 FROM")}`);
+  expect(history.all("A", "A:1")).toEqual([expect.objectContaining({ Serial: "A:1" })]);
+  expect(history.all("A", "A:3")).toEqual([]);
+  expect(history.all("B", "A:1")).toEqual([expect.objectContaining({ Serial: "B:1" })]);
+});
 
 test("a source drill shows only overlapping affected stations, not every stop or a duplicate per correlation", () => {
   using db = new Database(":memory:");
@@ -89,6 +151,37 @@ function trace(view: typeof production, title: string, series: string) {
   throw new Error(`Missing ${title} / ${series} trace.`);
 }
 
+test("pressure buckets start inside each shift and leave a null between disjoint slices", () => {
+  using db = new Database(":memory:");
+  db.exec(`ATTACH ':memory:' AS public;
+    CREATE TABLE public.sensor_history(time,asset,tag,value);
+    INSERT INTO public.sensor_history VALUES (0,'compressor-001','header_pressure',99),
+      (1,'compressor-001','header_pressure',5),(3,'compressor-001','header_pressure',7),
+      (4,'compressor-001','header_pressure',8),(5,'compressor-001','header_pressure',99),
+      (9,'compressor-001','header_pressure',4),(12,'compressor-001','header_pressure',3);
+    CREATE TABLE selected(lo,hi); INSERT INTO selected VALUES (0,13);
+    CREATE TABLE windows(starts_at,ends_at); INSERT INTO windows VALUES (1,5),(9,12),(12,13);`);
+  const sql = query(floor, "Shop air · compressor AC01");
+  const trend = sql
+    .slice(sql.indexOf(", bucket AS"))
+    .replace(/make_interval\(.+ AS step/, "3 AS step")
+    .replace(/date_bin\(([^,]+), ([^,]+), ([^)]+)\)/, "($3 + (($2 - $3) / $1) * $1)")
+    .replace("LATERAL generate_series(b.lo, b.hi, b.step) AS t(time)", "steps t")
+    .replaceAll("t.time", "(b.lo + t.n * b.step)");
+  const pressure = db.query(
+    `WITH RECURSIVE steps(n) AS (SELECT 0 UNION ALL SELECT n+1 FROM steps WHERE n<13) ${trend}`,
+  );
+  expect(pressure.values()).toEqual([
+    [1, 6],
+    [4, 8],
+    [5, null],
+    [9, 4],
+    [12, 3],
+  ]);
+  db.run("DELETE FROM windows");
+  expect(pressure.values()).toEqual([]);
+});
+
 test("MQTT bars start at the reported bucket boundary, never in the previous gap", () => {
   for (const code of ["CV01", "P01"]) {
     const title = `MQTT / ${code} delivery coverage`;
@@ -111,10 +204,11 @@ function energyPeriods(db: Database, title: string) {
     ${sql.slice(sql.indexOf("SELECT p.kwh"), sql.lastIndexOf("FROM selected"))} FROM p`);
 }
 
-test("narrow screens keep energy and coverage together and per-pack readings separate", () => {
+test("meter totals, coverage and individual per-pack readings share one query snapshot", () => {
   using db = new Database(":memory:");
   const groups = energy.model.panels.flatMap((panel) => {
     if (panel.type !== "stat" || !("targets" in panel)) return [];
+    expect(panel.targets).toHaveLength(1);
     const pattern = panel.options.reduceOptions?.fields.match(/^\/(.*)\/$/)?.[1];
     if (!pattern) throw new Error(`Missing field selector for ${panel.title}.`);
     const selector = new RegExp(pattern);
@@ -125,16 +219,17 @@ test("narrow screens keep energy and coverage together and per-pack readings sep
     });
     return [names.filter((name) => selector.test(name))];
   });
-  expect(groups).toEqual([
-    ["Energy", "Peak", "Coverage"],
-    ["Usage", "Est. cost"],
-  ]);
+  expect(groups).toEqual([["Energy", "Peak", "Coverage", "Usage", "Est. cost"]]);
 });
 
 test("complete meters still require eligible pack counts for intensity", () => {
   using db = new Database(":memory:");
-  const periods = energyPeriods(db, "Per good pack");
-  expect(periods.values().map((row) => row[2])).toEqual([null, 0.5, null]);
+  const periods = energyPeriods(db, "Meter totals and usage per good pack");
+  expect(periods.all()).toEqual([
+    expect.objectContaining({ Usage: null, "Est. cost": null }),
+    expect.objectContaining({ Usage: 0.5, "Est. cost": 0.06 }),
+    expect.objectContaining({ Usage: null, "Est. cost": null }),
+  ]);
 });
 
 test("register shows stock-blocked requests without inventing an acceptance or borrowing another run", async () => {
@@ -193,6 +288,33 @@ test("floor age and receipt lookback end with the selected shift, including adja
   expect(evidence.values()).toEqual([[1, 99]]);
   db.run("DELETE FROM windows WHERE ends_at = 100");
   expect(evidence.values()).toEqual([[1, null]]);
+});
+
+test("an empty shift has no stations or route counts, unlike a shift with missing delivery", () => {
+  using db = new Database(":memory:");
+  db.exec(`CREATE TABLE selected(asset); INSERT INTO selected VALUES ('*');
+    CREATE TABLE equipment(asset,name,position); INSERT INTO equipment VALUES ('press','Press',4);
+    CREATE TABLE devices(asset,quality); INSERT INTO devices VALUES ('press','missing');
+    CREATE TABLE windows(starts_at,ends_at);`);
+  const routesFor = (sql: string) =>
+    sql
+      .slice(sql.indexOf(", routes AS"), sql.indexOf("\n)", sql.indexOf(", routes AS")) + 2)
+      .replace(/CROSS JOIN LATERAL public.ops_routes\([^)]+\)/, "CROSS JOIN devices");
+  const delivery = query(edge, "Device delivery · shift end");
+  const counts = db.query(
+    `WITH dummy AS (SELECT 1) ${routesFor(delivery)} ${delivery.slice(delivery.lastIndexOf("\nSELECT "))}`,
+  );
+  const stations = db.query(
+    `WITH dummy AS (SELECT 1) ${routesFor(query(floor, "Line 01 / assembly → packing"))} SELECT asset FROM routes`,
+  );
+  expect(stations.values()).toEqual([]);
+  expect(counts.get()).toBeNull();
+  db.run("UPDATE selected SET asset='press'");
+  expect(stations.values()).toEqual([]);
+  expect(counts.get()).toBeNull();
+  db.run("INSERT INTO windows VALUES (1,10)");
+  expect(stations.values()).toEqual([["press"]]);
+  expect(counts.get()).toEqual({ Recent: 0, Stale: 0, Bad: 0, "Missing or unknown": 1 });
 });
 
 test("the floor board follows process order and withholds physical state on stale delivery", () => {
@@ -276,6 +398,7 @@ test("the floor explains the first unavailable OEE factor without hiding stale d
   const sql = query(floor, "Evidence at range end");
   const coverage = sql.slice(sql.lastIndexOf("CASE WHEN s.run_id"), sql.lastIndexOf(" END AS") + 4);
   using db = new Database(":memory:");
+  db.exec("CREATE TABLE windows(starts_at,ends_at); INSERT INTO windows VALUES (1,10)");
   const label = db.query(`SELECT ${coverage} FROM (SELECT 'run' AS run_id) s,
     (SELECT ? AS state, ? AS availability, ? AS performance, ? AS quality) p`);
   expect(label.values("unknown", null, null, 1)).toEqual([["availability_gap"]]);
@@ -283,4 +406,7 @@ test("the floor explains the first unavailable OEE factor without hiding stale d
   expect(label.values("unknown", 1, 0.9, null)).toEqual([["quality_gap"]]);
   expect(label.values("stale", null, null, null)).toEqual([["stale"]]);
   expect(label.values("observed", 1, 0.9, 1)).toEqual([["observed"]]);
+  expect(label.values("missing", null, null, null)).toEqual([["missing"]]);
+  db.run("DELETE FROM windows");
+  expect(label.values("missing", null, null, null)).toEqual([["No matching shift"]]);
 });

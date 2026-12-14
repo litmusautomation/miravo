@@ -59,6 +59,7 @@ export const executive = dashboard(
   [
     panel("stat", {
       width: 13,
+      id: 4,
       title: "Selected shifts · production",
       readout: "standard",
       decimals: 0,
@@ -75,6 +76,7 @@ export const executive = dashboard(
     }),
     panel("stat", {
       width: 11,
+      id: 7,
       title: "Selected shifts · effectiveness",
       readout: "standard",
       nullText: "N/A",
@@ -88,6 +90,7 @@ export const executive = dashboard(
     panel("table", {
       width: 24,
       height: 5,
+      id: 2,
       title: "Same shift / previous day",
       sql: compare,
       description:
@@ -115,6 +118,7 @@ export const executive = dashboard(
     panel("table", {
       width: 13,
       height: 5,
+      id: 3,
       title: "Last shift slice / estimated lost opportunity",
       sql: scoped(`SELECT m.low AS "Low", m.estimate AS "Estimate", m.high AS "High",
        m.matched_windows AS "Matches", m.basis AS "Baseline and coverage"
@@ -133,6 +137,7 @@ FROM selected s CROSS JOIN LATERAL public.ops_loss_estimate(s.run_id, s.lo, s.hi
     panel("table", {
       width: 11,
       height: 5,
+      id: 5,
       title: "Accepted mix / full selection",
       sql: mix,
       fields: [
@@ -146,6 +151,7 @@ FROM selected s CROSS JOIN LATERAL public.ops_loss_estimate(s.run_id, s.lo, s.hi
     }),
     panel("table", {
       width: 24,
+      id: 6,
       title: "Order release register",
       sql: orders,
       description:

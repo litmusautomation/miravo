@@ -127,6 +127,7 @@ export const quality = dashboard(
     panel("timeseries", {
       width: 24,
       height: 10,
+      id: 4,
       title: "Diameter drift against recipe tolerance",
       sql: dimension,
       unit: units.mm,
@@ -153,6 +154,7 @@ export const quality = dashboard(
     panel("table", {
       width: 24,
       height: 8,
+      id: 5,
       title: "Inspection attempts and tool wear",
       sql: gauge,
       description:
@@ -178,6 +180,7 @@ export const quality = dashboard(
     panel("table", {
       width: 24,
       height: 6,
+      id: 2,
       title: "Later audits / original gauge",
       sql: findings,
       description:
@@ -200,6 +203,7 @@ export const quality = dashboard(
     panel("table", {
       width: 24,
       height: 6,
+      id: 3,
       title: "Proposed containment / lot review",
       sql: containment,
       description:
@@ -215,6 +219,7 @@ export const quality = dashboard(
     panel("table", {
       width: 24,
       height: 8,
+      id: 6,
       title: "Serial route and disposition history",
       sql: genealogy,
       description:

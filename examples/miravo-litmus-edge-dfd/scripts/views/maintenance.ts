@@ -53,6 +53,7 @@ export const maintenance = dashboard(
     panel("timeseries", {
       width: 15,
       height: 9,
+      id: 2,
       title: "Spindle vibration trend",
       legendStats: ["max"],
       sql: machiningTrend("vibration_rms"),
@@ -78,6 +79,7 @@ export const maintenance = dashboard(
     panel("timeseries", {
       width: 9,
       height: 9,
+      id: 3,
       title: "Tool wear trend",
       sql: machiningTrend("tool_wear_pct"),
       unit: "percent",
@@ -90,6 +92,7 @@ export const maintenance = dashboard(
     panel("timeseries", {
       width: 9,
       height: 8,
+      id: 7,
       title: "Machining load",
       unit: units.kw,
       decimals: 1,
@@ -108,6 +111,7 @@ export const maintenance = dashboard(
     panel("timeseries", {
       width: 15,
       height: 8,
+      id: 5,
       title: "OP10 vibration bands",
       sql: vibrationBands,
       unit: units.vibration,
@@ -143,6 +147,7 @@ export const maintenance = dashboard(
     panel("timeseries", {
       width: 12,
       height: 7,
+      id: 6,
       title: "OP10 bearing temperature",
       fields: [field("Bearing temperature", { color: tone(color.accent) })],
       unit: units.temp,
@@ -154,6 +159,7 @@ export const maintenance = dashboard(
     panel("timeseries", {
       width: 12,
       height: 7,
+      id: 8,
       title: "OP10 vibration axes",
       unit: units.vibration,
       decimals: 2,
@@ -172,6 +178,7 @@ export const maintenance = dashboard(
     panel("table", {
       width: 24,
       height: 6,
+      id: 4,
       title: "Service request register",
       sql: service,
       description:

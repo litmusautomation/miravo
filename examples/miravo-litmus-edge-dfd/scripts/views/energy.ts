@@ -53,24 +53,26 @@ const loadTones = [
   "#d5d9df",
 ];
 
-const energySummary = period(`p.kwh AS "Measured energy", p.peak_kw AS "Peak",
+const energySummary =
+  period(`p.kwh AS "Measured energy", p.peak_kw AS "Peak", p.energy_coverage AS "Coverage",
        CASE WHEN p.energy_coverage = 'complete' AND p.usd_per_good IS NOT NULL THEN p.kwh / nullif(p.good, 0) END AS "Usage",
-       p.usd_per_good AS "Est. cost", p.energy_coverage AS "Coverage"`);
+       p.usd_per_good AS "Est. cost"`);
 
 export const energy = dashboard(
   "energy",
   "Find the loads behind the measured peak. Cost uses an assumed 0.12 USD/kWh; the site subtotal can be partial.",
   [
     panel("stat", {
-      width: 13,
-      height: 4,
-      readout: "standard",
-      title: "Meter totals · selected period",
-      statFields: "/^(Measured energy|Energy|Peak|Coverage)$/",
+      width: 24,
+      height: 7,
+      readout: "compact",
+      id: 2,
+      title: "Meter totals and usage per good pack",
+      statFields: "/.*/",
       nullText: "N/A",
       sql: energySummary,
       description:
-        "Totals ignore the equipment filter. Partial coverage can exclude the drive or missing intervals. Peak is the highest reported subtotal. Meter changes exclude resets and gaps.",
+        "Totals ignore the equipment filter. Partial coverage can exclude the drive or missing intervals. Peak is the highest reported subtotal. Meter changes exclude resets and gaps. Usage and estimated cost per good pack require complete coverage and eligible output. Assumed tariff: USD 0.12/kWh.",
       fields: [
         field("Measured energy", {
           displayName: "Energy",
@@ -80,28 +82,15 @@ export const energy = dashboard(
         }),
         field("Peak", { unit: units.kw, decimals: 1 }),
         status("Coverage"),
-      ],
-      links: ["routes"],
-    }),
-    panel("stat", {
-      width: 11,
-      height: 4,
-      readout: "standard",
-      title: "Per good pack",
-      statFields: "/^(Usage|Est\\. cost)$/",
-      nullText: "N/A",
-      sql: energySummary,
-      description:
-        "Line energy and estimated cost divided by good packs. Both require complete coverage and eligible output. Assumed tariff: USD 0.12/kWh.",
-      fields: [
         field("Usage", { unit: units.energyPerGood, decimals: 3 }),
         field("Est. cost", { unit: units.usdPerGood, decimals: 3 }),
       ],
-      links: ["executive"],
+      links: ["routes", "executive"],
     }),
     panel("timeseries", {
       width: 24,
       height: 10,
+      id: 3,
       title: "Reported demand by load",
       sql: demand,
       unit: units.kw,
@@ -123,6 +112,7 @@ export const energy = dashboard(
     panel("table", {
       width: 24,
       height: 12,
+      id: 4,
       title: "Loads at the reported peak",
       sql: peakPower,
       description:
@@ -137,6 +127,7 @@ export const energy = dashboard(
     panel("timeseries", {
       width: 12,
       height: 7,
+      id: 5,
       title: "AC01 shop-air header",
       legendStats: ["min", "max"],
       sql: sensors("compressor-001", [{ tag: "header_pressure", label: "Header pressure" }]),
@@ -149,6 +140,7 @@ export const energy = dashboard(
     panel("timeseries", {
       width: 12,
       height: 7,
+      id: 6,
       title: "CH01 cooling supply",
       sql: sensors("chiller-001", [
         { tag: "supply_temp", label: "Supply" },
@@ -169,6 +161,7 @@ export const energy = dashboard(
     panel("timeseries", {
       width: 12,
       height: 7,
+      id: 7,
       title: "AC01 discharge flow",
       fields: [field("Discharge flow", { color: tone(color.good) })],
       sql: sensors("compressor-001", [{ tag: "discharge_flow", label: "Discharge flow" }]),
@@ -180,6 +173,7 @@ export const energy = dashboard(
     panel("timeseries", {
       width: 12,
       height: 7,
+      id: 8,
       title: "AC01 motor current",
       fields: [field("Motor current", { color: tone(color.compare) })],
       sql: sensors("compressor-001", [{ tag: "motor_current", label: "Motor current" }]),

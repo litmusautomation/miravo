@@ -183,64 +183,64 @@
   "links": [
     {
       "title": "Floor",
-      "url": "/d/acme-overview/plant-overview?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}",
+      "url": "/d/acme-overview/plant-overview?var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}",
       "type": "link",
       "includeVars": false,
-      "keepTime": false,
+      "keepTime": true,
       "targetBlank": false,
       "icon": "dashboard"
     },
     {
       "title": "Production",
-      "url": "/d/acme-line/line-1-oee-downtime?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}",
+      "url": "/d/acme-line/line-1-oee-downtime?var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}",
       "type": "link",
       "includeVars": false,
-      "keepTime": false,
+      "keepTime": true,
       "targetBlank": false,
       "icon": "dashboard"
     },
     {
       "title": "Maintenance",
-      "url": "/d/acme-condition/asset-condition-predictive?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}",
+      "url": "/d/acme-condition/asset-condition-predictive?var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}",
       "type": "link",
       "includeVars": false,
-      "keepTime": false,
+      "keepTime": true,
       "targetBlank": false,
       "icon": "dashboard"
     },
     {
       "title": "Energy",
-      "url": "/d/acme-energy/energy-utilities?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}",
+      "url": "/d/acme-energy/energy-utilities?var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}",
       "type": "link",
       "includeVars": false,
-      "keepTime": false,
+      "keepTime": true,
       "targetBlank": false,
       "icon": "dashboard"
     },
     {
       "title": "Quality",
-      "url": "/d/acme-quality/quality-genealogy?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}",
+      "url": "/d/acme-quality/quality-genealogy?var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}",
       "type": "link",
       "includeVars": false,
-      "keepTime": false,
+      "keepTime": true,
       "targetBlank": false,
       "icon": "dashboard"
     },
     {
       "title": "Incidents",
-      "url": "/d/acme-incidents/incident-evidence?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}",
+      "url": "/d/acme-incidents/incident-evidence?var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}",
       "type": "link",
       "includeVars": false,
-      "keepTime": false,
+      "keepTime": true,
       "targetBlank": false,
       "icon": "dashboard"
     },
     {
       "title": "Edge operations",
-      "url": "/d/acme-edge/edge-operations?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}",
+      "url": "/d/acme-edge/edge-operations?var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}",
       "type": "link",
       "includeVars": false,
-      "keepTime": false,
+      "keepTime": true,
       "targetBlank": false,
       "icon": "dashboard"
     }
@@ -262,7 +262,7 @@
       }
     },
     {
-      "id": 2,
+      "id": 4,
       "gridPos": {
         "x": 0,
         "y": 3,
@@ -294,7 +294,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\nSELECT p.good AS \"Good packs\", p.scrap AS \"Scrap\", p.target_parts AS \"Released\"\nFROM selected s CROSS JOIN LATERAL public.ops_period(s.run_id, s.lo, s.hi, s.shift) p"
+          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, i.shift, i.asset, i.from_at, i.to_at,\n         CASE WHEN i.serial LIKE '%:%' AND substr(i.serial, 1, length(r.run_id) + 1) <> r.run_id || ':'\n              THEN '' ELSE i.serial END AS serial,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\nSELECT p.good AS \"Good packs\", p.scrap AS \"Scrap\", p.target_parts AS \"Released\"\nFROM selected s CROSS JOIN LATERAL public.ops_period(s.run_id, s.lo, s.hi, s.shift) p\nWHERE EXISTS (SELECT 1 FROM windows)"
         }
       ],
       "options": {
@@ -387,7 +387,7 @@
       }
     },
     {
-      "id": 3,
+      "id": 7,
       "gridPos": {
         "x": 13,
         "y": 3,
@@ -423,7 +423,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\nSELECT p.oee AS \"OEE\", p.state AS \"Evidence\"\nFROM selected s CROSS JOIN LATERAL public.ops_period(s.run_id, s.lo, s.hi, s.shift) p"
+          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, i.shift, i.asset, i.from_at, i.to_at,\n         CASE WHEN i.serial LIKE '%:%' AND substr(i.serial, 1, length(r.run_id) + 1) <> r.run_id || ':'\n              THEN '' ELSE i.serial END AS serial,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\nSELECT p.oee AS \"OEE\", p.state AS \"Evidence\"\nFROM selected s CROSS JOIN LATERAL public.ops_period(s.run_id, s.lo, s.hi, s.shift) p\nWHERE EXISTS (SELECT 1 FROM windows)"
         }
       ],
       "options": {
@@ -700,7 +700,7 @@
       }
     },
     {
-      "id": 4,
+      "id": 2,
       "gridPos": {
         "x": 0,
         "y": 7,
@@ -736,7 +736,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\n, focus AS (\n  SELECT s.run_id, w.*,\n         (date_trunc('day', (w.starts_at AT TIME ZONE 'America/Detroit') - clock.shift_offset)\n           + clock.shift_offset) AS local_start\n  FROM selected s CROSS JOIN windows w\n  CROSS JOIN LATERAL (VALUES (CASE w.shift_name WHEN 'Day' THEN interval '6 hours'\n       WHEN 'Afternoon' THEN interval '14 hours' ELSE interval '22 hours' END)) clock(shift_offset)\n  ORDER BY w.ends_at DESC LIMIT 1\n), offset_clock AS (\n  SELECT f.*, starts_at - (local_start AT TIME ZONE 'America/Detroit') AS elapsed_before,\n         ends_at - starts_at AS elapsed_span\n  FROM focus f\n), candidates AS (\n  SELECT f.*, ((local_start - interval '1 day') AT TIME ZONE 'America/Detroit') + elapsed_before AS prior_start\n  FROM offset_clock f\n), equal_span AS (\n  SELECT f.*, q.starts_at AS matched_start, q.ends_at AS matched_end\n  FROM candidates f LEFT JOIN LATERAL public.ops_shifts(f.run_id, f.prior_start, f.prior_start + f.elapsed_span, f.shift_name) q\n    ON q.starts_at = f.prior_start AND q.ends_at = f.prior_start + f.elapsed_span AND q.planned_s = f.planned_s\n), periods AS (\n  SELECT e.run_id, e.shift_name, e.planned_s, w.* FROM equal_span e\n  CROSS JOIN LATERAL (VALUES (1, 'Selected', e.starts_at, e.ends_at),\n                             (2, 'Prior day', e.matched_start, e.matched_end)) w(position, label, lo, hi)\n)\nSELECT t.label AS \"Window\", p.good AS \"Good\", p.scrap AS \"Scrap\", p.oee AS \"OEE\",\n       p.downtime_s AS \"Line loss\", CASE WHEN t.lo IS NULL THEN 'No match' ELSE p.state END AS \"Evidence\",\n       p.usd_per_good AS \"Est. cost / good\", p.energy_coverage AS \"Energy\", p.energy_cost_usd AS \"Est. cost\",\n       t.shift_name AS \"Shift\", t.lo AS \"From\", t.hi AS \"To\",\n       CASE WHEN t.lo IS NOT NULL THEN extract(epoch FROM t.hi - t.lo) END AS \"Elapsed\",\n       CASE WHEN t.lo IS NOT NULL THEN t.planned_s END AS \"Planned\"\nFROM periods t LEFT JOIN LATERAL public.ops_period(t.run_id, t.lo, t.hi, t.shift_name) p ON true\nORDER BY t.position"
+          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, i.shift, i.asset, i.from_at, i.to_at,\n         CASE WHEN i.serial LIKE '%:%' AND substr(i.serial, 1, length(r.run_id) + 1) <> r.run_id || ':'\n              THEN '' ELSE i.serial END AS serial,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\n, focus AS (\n  SELECT s.run_id, w.*,\n         (date_trunc('day', (w.starts_at AT TIME ZONE 'America/Detroit') - clock.shift_offset)\n           + clock.shift_offset) AS local_start\n  FROM selected s CROSS JOIN windows w\n  CROSS JOIN LATERAL (VALUES (CASE w.shift_name WHEN 'Day' THEN interval '6 hours'\n       WHEN 'Afternoon' THEN interval '14 hours' ELSE interval '22 hours' END)) clock(shift_offset)\n  ORDER BY w.ends_at DESC LIMIT 1\n), offset_clock AS (\n  SELECT f.*, starts_at - (local_start AT TIME ZONE 'America/Detroit') AS elapsed_before,\n         ends_at - starts_at AS elapsed_span\n  FROM focus f\n), candidates AS (\n  SELECT f.*, ((local_start - interval '1 day') AT TIME ZONE 'America/Detroit') + elapsed_before AS prior_start\n  FROM offset_clock f\n), equal_span AS (\n  SELECT f.*, q.starts_at AS matched_start, q.ends_at AS matched_end\n  FROM candidates f LEFT JOIN LATERAL public.ops_shifts(f.run_id, f.prior_start, f.prior_start + f.elapsed_span, f.shift_name) q\n    ON q.starts_at = f.prior_start AND q.ends_at = f.prior_start + f.elapsed_span AND q.planned_s = f.planned_s\n), periods AS (\n  SELECT e.run_id, e.shift_name, e.planned_s, w.* FROM equal_span e\n  CROSS JOIN LATERAL (VALUES (1, 'Selected', e.starts_at, e.ends_at),\n                             (2, 'Prior day', e.matched_start, e.matched_end)) w(position, label, lo, hi)\n)\nSELECT t.label AS \"Window\", p.good AS \"Good\", p.scrap AS \"Scrap\", p.oee AS \"OEE\",\n       p.downtime_s AS \"Line loss\", CASE WHEN t.lo IS NULL THEN 'No match' ELSE p.state END AS \"Evidence\",\n       p.usd_per_good AS \"Est. cost / good\", p.energy_coverage AS \"Energy\", p.energy_cost_usd AS \"Est. cost\",\n       t.shift_name AS \"Shift\", t.lo AS \"From\", t.hi AS \"To\",\n       CASE WHEN t.lo IS NOT NULL THEN extract(epoch FROM t.hi - t.lo) END AS \"Elapsed\",\n       CASE WHEN t.lo IS NOT NULL THEN t.planned_s END AS \"Planned\"\nFROM periods t LEFT JOIN LATERAL public.ops_period(t.run_id, t.lo, t.hi, t.shift_name) p ON true\nORDER BY t.position"
         }
       ],
       "options": {
@@ -1404,7 +1404,7 @@
       }
     },
     {
-      "id": 5,
+      "id": 3,
       "gridPos": {
         "x": 0,
         "y": 12,
@@ -1436,7 +1436,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\nSELECT m.low AS \"Low\", m.estimate AS \"Estimate\", m.high AS \"High\",\n       m.matched_windows AS \"Matches\", m.basis AS \"Baseline and coverage\"\nFROM selected s CROSS JOIN LATERAL public.ops_loss_estimate(s.run_id, s.lo, s.hi, s.shift) m"
+          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, i.shift, i.asset, i.from_at, i.to_at,\n         CASE WHEN i.serial LIKE '%:%' AND substr(i.serial, 1, length(r.run_id) + 1) <> r.run_id || ':'\n              THEN '' ELSE i.serial END AS serial,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\nSELECT m.low AS \"Low\", m.estimate AS \"Estimate\", m.high AS \"High\",\n       m.matched_windows AS \"Matches\", m.basis AS \"Baseline and coverage\"\nFROM selected s CROSS JOIN LATERAL public.ops_loss_estimate(s.run_id, s.lo, s.hi, s.shift) m"
         }
       ],
       "options": {
@@ -1553,7 +1553,7 @@
       }
     },
     {
-      "id": 6,
+      "id": 5,
       "gridPos": {
         "x": 13,
         "y": 12,
@@ -1585,7 +1585,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\nSELECT o.product AS \"Recipe\", o.revision AS \"Rev\", o.material AS \"Material\",\n       count(*) AS \"Accepted orders\", sum(o.quantity) AS \"Released quantity\"\nFROM selected s JOIN public.ops_orders o ON o.run_id = s.run_id\nWHERE o.accepted_at >= s.lo AND o.accepted_at < s.hi\n  AND EXISTS (SELECT FROM windows w WHERE o.accepted_at >= w.starts_at AND o.accepted_at < w.ends_at)\nGROUP BY o.product, o.revision, o.material ORDER BY \"Released quantity\" DESC, o.product, o.revision, o.material LIMIT 40"
+          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, i.shift, i.asset, i.from_at, i.to_at,\n         CASE WHEN i.serial LIKE '%:%' AND substr(i.serial, 1, length(r.run_id) + 1) <> r.run_id || ':'\n              THEN '' ELSE i.serial END AS serial,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\nSELECT o.product AS \"Recipe\", o.revision AS \"Rev\", o.material AS \"Material\",\n       count(*) AS \"Accepted orders\", sum(o.quantity) AS \"Released quantity\"\nFROM selected s JOIN public.ops_orders o ON o.run_id = s.run_id\nWHERE o.accepted_at >= s.lo AND o.accepted_at < s.hi\n  AND EXISTS (SELECT FROM windows w WHERE o.accepted_at >= w.starts_at AND o.accepted_at < w.ends_at)\nGROUP BY o.product, o.revision, o.material ORDER BY \"Released quantity\" DESC, o.product, o.revision, o.material LIMIT 40"
         }
       ],
       "options": {
@@ -1677,7 +1677,7 @@
       }
     },
     {
-      "id": 7,
+      "id": 6,
       "gridPos": {
         "x": 0,
         "y": 17,
@@ -1713,7 +1713,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\nSELECT r.planned_at AS \"Requested\",\n       CASE WHEN o.accepted_at < (SELECT max(ends_at) FROM windows) THEN o.accepted_at END AS \"Accepted\",\n       o.lot_seq AS \"Lot\", r.product AS \"Recipe\", o.revision AS \"Rev\", o.material AS \"Material\",\n       r.quantity AS \"Requested quantity\", r.order_id AS \"Order ID\"\nFROM selected s JOIN public.ops_requests r ON r.run_id = s.run_id\nLEFT JOIN public.ops_orders o ON o.run_id = r.run_id AND o.order_id = r.order_id\nWHERE (o.accepted_at >= s.lo AND o.accepted_at < s.hi OR r.planned_at >= s.lo AND r.planned_at < s.hi)\n  AND EXISTS (SELECT FROM windows w WHERE r.planned_at >= w.starts_at AND r.planned_at < w.ends_at\n                 OR o.accepted_at >= w.starts_at AND o.accepted_at < w.ends_at)\nORDER BY r.planned_at DESC, r.order_id LIMIT 150"
+          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, i.shift, i.asset, i.from_at, i.to_at,\n         CASE WHEN i.serial LIKE '%:%' AND substr(i.serial, 1, length(r.run_id) + 1) <> r.run_id || ':'\n              THEN '' ELSE i.serial END AS serial,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\nSELECT r.planned_at AS \"Requested\",\n       CASE WHEN o.accepted_at < (SELECT max(ends_at) FROM windows) THEN o.accepted_at END AS \"Accepted\",\n       o.lot_seq AS \"Lot\", r.product AS \"Recipe\", o.revision AS \"Rev\", o.material AS \"Material\",\n       r.quantity AS \"Requested quantity\", r.order_id AS \"Order ID\"\nFROM selected s JOIN public.ops_requests r ON r.run_id = s.run_id\nLEFT JOIN public.ops_orders o ON o.run_id = r.run_id AND o.order_id = r.order_id\nWHERE (o.accepted_at >= s.lo AND o.accepted_at < s.hi OR r.planned_at >= s.lo AND r.planned_at < s.hi)\n  AND EXISTS (SELECT FROM windows w WHERE r.planned_at >= w.starts_at AND r.planned_at < w.ends_at\n                 OR o.accepted_at >= w.starts_at AND o.accepted_at < w.ends_at)\nORDER BY r.planned_at DESC, r.order_id LIMIT 150"
         }
       ],
       "options": {

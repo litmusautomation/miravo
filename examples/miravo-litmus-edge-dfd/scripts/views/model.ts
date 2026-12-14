@@ -54,18 +54,24 @@ export function resolveRun(pick: string, to: string) {
 
 export const resolvedRunQuery = `SELECT ${resolveRun(bind("run"), "$__timeTo()::timestamptz")} AS __value`;
 
-export function viewLink(page: Page, select: Partial<Bindings> = {}) {
+export function viewLink(
+  page: Page,
+  select: Partial<Bindings> = {},
+  range: "snapshot" | "dashboard" = "snapshot",
+) {
   const [_, uid, title, label] = pages[page];
   const slug = title.toLowerCase().replaceAll(/[^a-z0-9]+/g, "-");
   const query = Object.keys(defaults).map((key) => {
     const variable = key as Variable;
-    const chosen = select[variable];
+    const chosen =
+      variable === "serial" && select.run !== undefined ? defaults.serial : select[variable];
     const source = variable === "run" ? resolvedRunVariable : variable;
     return `var-${key}=${chosen ?? `\${${source}:percentencode}`}`;
   });
+  if (range === "snapshot") query.unshift(`from=\${__from}`, `to=\${__to}`);
   return {
     title: label,
-    url: `/d/${uid}/${slug}?from=\${__from}&to=\${__to}&${query.join("&")}`,
+    url: `/d/${uid}/${slug}?${query.join("&")}`,
   };
 }
 
