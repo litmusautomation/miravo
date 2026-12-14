@@ -64,11 +64,12 @@ export function openSerialJournal(
         }
       };
     }
+    const gate = releasePath === undefined ? undefined : orderGate(db, releasePath);
     const append = guarded((event: MiravoEvents["flow:serial"]) => {
       const step = event.history.at(-1);
       if (!step) throw new Error("Missing completion history");
       insert.run(
-        new Date().toISOString(),
+        gate?.timestamp() ?? new Date().toISOString(),
         step.handedOff ?? step.finished,
         event.flow,
         event.runId,
@@ -83,11 +84,23 @@ export function openSerialJournal(
         JSON.stringify(event.history),
       );
     });
-    const gate = releasePath === undefined ? undefined : guarded(orderGate(db, releasePath));
-    if (gate) bus.on("flow:lot", gate);
+    let unsubscribe: (() => void) | undefined;
+    if (gate) {
+      const request = guarded(gate.ensureRequest);
+      const check = guarded(gate.check);
+      const commit = guarded(gate.commit);
+      bus.on("flow:run", request);
+      bus.on("flow:lot", check);
+      bus.on("flow:admitted", commit);
+      unsubscribe = () => {
+        bus.off("flow:run", request);
+        bus.off("flow:lot", check);
+        bus.off("flow:admitted", commit);
+      };
+    }
     bus.on("flow:serial", append);
     return () => {
-      if (gate) bus.off("flow:lot", gate);
+      unsubscribe?.();
       bus.off("flow:serial", append);
       insert.finalize();
       db.close();
