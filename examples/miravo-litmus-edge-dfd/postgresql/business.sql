@@ -110,6 +110,8 @@ DECLARE
   gauge jsonb;
   reading jsonb;
   attempts integer;
+  first_mm double precision;
+  needs_recheck boolean;
 BEGIN
   SELECT r.source_seq, r.occurred_at, r.history -> -1 AS step,
          CASE WHEN (product,revision) = ('DET-A','A1') THEN 40
@@ -128,9 +130,13 @@ BEGIN
   gauge := original.step -> 'inspection';
   reading := gauge -> 'readings' -> -1;
   attempts := jsonb_array_length(gauge -> 'readings');
+  first_mm := (gauge #>> '{readings,0,measured}')::double precision;
+  needs_recheck := abs(least(first_mm - NEW.lower_mm::double precision,
+                             NEW.upper_mm::double precision - first_mm)) <= 0.003::double precision;
   IF (original.step @> '{"station":"conveyor-inspect","disposition":"good"}'
       AND gauge @> jsonb_build_object('unit','mm','lower',NEW.lower_mm,'upper',NEW.upper_mm)
-      AND (attempts = 1 OR (attempts = 2 AND gauge -> 'readings' -> 0 @> '{"attempt":1,"decision":"recheck"}'
+      AND ((attempts = 1 AND NOT needs_recheck)
+        OR (attempts = 2 AND needs_recheck AND gauge -> 'readings' -> 0 @> '{"attempt":1,"decision":"recheck"}'
            AND jsonb_typeof(gauge #> '{readings,0,measured}') = 'number'
            AND jsonb_typeof(gauge #> '{readings,0,time}') = 'number'
            AND gauge #> '{readings,0,time}' < reading -> 'time'))

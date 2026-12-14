@@ -261,14 +261,26 @@ SELECT 100+n,o.order_id,o.run_id||':'||n,'conveyor-inspect','good','2025-01-06 0
          WHEN 4 THEN jsonb_set(r.history,'{-1,inspection,lower}','39.95')
          WHEN 5 THEN jsonb_set(r.history,'{-1,inspection,readings,-1,measured}','"40.01"')
          WHEN 6 THEN jsonb_set(r.history,'{-1,inspection,readings,-1,decision}','"reject"')
+         WHEN 7 THEN jsonb_set(r.history,'{-1,inspection,readings}',
+           '[{"attempt":1,"time":60,"measured":40.019,"decision":"accept"}]')
+         WHEN 8 THEN jsonb_set(r.history,'{-1,inspection,readings,0,measured}','50')
+         WHEN 9 THEN jsonb_set(r.history,'{-1,inspection,readings}',
+           '[{"attempt":1,"time":60,"measured":40.017,"decision":"accept"}]')
+         WHEN 10 THEN jsonb_set(r.history,'{-1,inspection,readings}',
+           '[{"attempt":1,"time":60,"measured":39.983,"decision":"accept"}]')
+         WHEN 11 THEN jsonb_set(r.history,'{-1,inspection,readings,0,measured}','40.022')
+         WHEN 12 THEN jsonb_set(r.history,'{-1,inspection,readings,0,measured}','40.023')
          ELSE r.history END, 'press-op40'
-FROM business_orders o CROSS JOIN business_receipts r CROSS JOIN generate_series(2,6) n
+FROM business_orders o CROSS JOIN business_receipts r CROSS JOIN generate_series(2,12) n
 WHERE o.request_seq=7 AND r.station='conveyor-inspect' AND r.serial_id='f32ba6d2-d60c-457e-b1e3-b52093e50591:1';
 SQL
-for n in 3 4 5 6; do
+for n in 3 4 5 6 7 8 12; do
   reject_audit "$other" "$other:$n" "invalid-$n" 39.97 2025-01-06T00:03:00.000Z
 done
+for n in 9 10 11; do
+  audit "$other" "$other:$n" "boundary-$n" 40.01 2025-01-06T00:03:00.000Z
+done
 audit "$other" "$other:2" gauge-3 39.97 2025-01-06T00:03:00.000Z
-[ "$(psql -c "SELECT count(*) FROM ops_containment WHERE audit_id='gauge-3' AND scope='unsent-candidate' AND serial_id<>escaped_serial_id")" = 4 ]
+[ "$(psql -c "SELECT count(*) FROM ops_containment WHERE audit_id='gauge-3' AND scope='unsent-candidate' AND serial_id<>escaped_serial_id")" = 10 ]
 [ "$(psql -c "SELECT has_table_privilege('detroit_business','business_quality_audits','UPDATE,DELETE') OR has_table_privilege('acme_reader','business_quality_audits','SELECT') OR has_table_privilege('acme','business_quality_audits','INSERT')")" = f ]
 echo 'Business restart, replay, stock, gaps, service, audits, containment and permissions passed.'
