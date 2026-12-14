@@ -47,6 +47,16 @@ test("rejects a restart during the window or a replay carrying another run's eve
   );
 });
 
+test("matching events from another site cannot qualify a Detroit run", () => {
+  const foreign = [open, closed, next].map((row) => ({ ...row, site: "other" }));
+  const records = foreign.map(message);
+  const rows = foreign.map((row) => JSON.stringify(row));
+  expect(() => compare(records.slice(0, 2), records.slice(2), records, rows, 3, window)).toThrow(
+    "Invalid Kafka",
+  );
+  expect(() => compare(first, resumed, replay, rows, 3, window)).toThrow("Invalid SQL");
+});
+
 test("preserves unknown recovery duration and location on both routes", () => {
   const uncertain = { ...closed, reason: "unobserved:air" };
   const rows = [JSON.stringify(uncertain), ...sql.slice(1)];

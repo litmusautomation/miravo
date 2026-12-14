@@ -6,7 +6,7 @@ const event = z.object({
   started_ms: z.number().int().positive(),
   ended_ms: z.number().int().nonnegative().nullable(),
   duration_s: z.number().nonnegative().nullable(),
-  site: z.string().min(1),
+  site: z.literal("Detroit"),
   area: z.string().min(1),
   line: z.string().min(1),
   station: z.string(),

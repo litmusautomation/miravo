@@ -69,7 +69,7 @@ case "$*" in
     if [ -f topic ]; then echo "$topic 1 1"; fi;;
   'topic create det01.incidents.v1 '*) [ ! -f topic ]; touch topic;;
   'topic describe det01.incidents.v1 -p') echo "0 1 0 [1] 0 \${HIGH:-0}";;
-  'topic describe det01.incidents.v1 -c') echo "retention.ms \${RETENTION:-86400000}"; echo 'retention.bytes 134217728';;
+  'topic describe det01.incidents.v1 -c') echo "retention.ms \${RETENTION:-86400000}"; echo 'retention.bytes 134217728'; echo "cleanup.policy \${POLICY:-delete}";;
   'security user list') echo USER; echo detroitAdmin; if [ -f user ]; then echo detroitEdge; fi;;
   'security acl list'*) echo 'PRINCIPAL HOST RESOURCE-TYPE RESOURCE-NAME RESOURCE-PATTERN-TYPE OPERATION PERMISSION ERROR'; if [ -f acl ]; then cat acl; fi;;
   'security acl create '*) [ ! -f interrupt ]; for op in WRITE DESCRIBE; do echo "User:detroitEdge * TOPIC $topic LITERAL $op ALLOW"; done >acl;;
@@ -124,7 +124,7 @@ test("rejects invalid passwords and addresses and confines auxiliary listeners t
     expect(run("start", { STREAM_HOST })).toContain("IPv4");
   const internal = run("start");
   expect(internal).not.toContain("19092");
-  for (const listener of ["admin", "pandaproxy", "schema_registry", "rpc"])
+  for (const listener of ["admin", "pandaproxy", "schema-registry", "rpc"])
     expect(internal).toMatch(new RegExp(`${listener}[^=]*[= ][^0-9]*127\\.0\\.0\\.1`));
   expect(run("start", { STREAM_HOST: "192.0.2.1" })).toContain("lab://192.0.2.1:19092");
   writeFileSync(`${root}/keys`, `${"a".repeat(64)}\n`.repeat(2));
@@ -135,6 +135,12 @@ test("retries after topic creation only when the empty topic has the expected re
   const { root, run } = fixture();
   expect(run("start")).toContain("redpanda start");
   writeFileSync(`${root}/topic`, "");
+  for (const POLICY of ["compact", "compact,delete"]) {
+    expect(run("init", { POLICY })).toContain("cleanup");
+    expect(existsSync(`${root}/user`)).toBe(false);
+    expect(existsSync(`${root}/acl`)).toBe(false);
+    expect(readFileSync(`${root}/args`, "utf8")).not.toMatch(/topic (create|alter-config|delete)/);
+  }
   expect(run("init", { RETENTION: "0" })).toContain("Conflicting topic retention");
   expect(existsSync(`${root}/user`)).toBe(false);
   expect(run("init")).not.toStartWith("failed:");
@@ -150,6 +156,7 @@ test("resumes after user creation without resetting credentials, topic or unrela
   rmSync(`${root}/interrupt`);
   expect(run("init")).not.toStartWith("failed:");
   const args = readFileSync(`${root}/args`, "utf8");
+  expect(args).toMatch(/topic create det01\.incidents\.v1 .* -c cleanup\.policy=delete\b/);
   expect(args).toContain(
     "--allow-principal User:detroitEdge --operation write --operation describe --topic det01.incidents.v1",
   );

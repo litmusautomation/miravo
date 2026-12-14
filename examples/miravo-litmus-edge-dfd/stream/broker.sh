@@ -43,8 +43,7 @@ if [ "$cmd" = start ]; then
     --kafka-addr "$bind" --advertise-kafka-addr "$advertise" \
     --rpc-addr 127.0.0.1:33145 --advertise-rpc-addr 127.0.0.1:33145 \
     --set redpanda.admin='[{address: 127.0.0.1, port: 9644}]' \
-    --set pandaproxy.pandaproxy='[{address: 127.0.0.1, port: 8082}]' \
-    --set schema_registry.schema_registry='[{address: 127.0.0.1, port: 8081}]' \
+    --pandaproxy-addr 127.0.0.1:8082 --schema-registry-addr 127.0.0.1:8081 \
     --set redpanda.enable_sasl=true --set redpanda.superusers='[detroitAdmin]' \
     --set redpanda.auto_create_topics_enabled=false --set redpanda.log_retention_ms=86400000
 fi
@@ -82,11 +81,12 @@ fi
 topics=$(rpk topic list)
 if ! printf '%s\n' "$topics" | awk -v topic="$topic" '$1 == topic {found=1} END {exit !found}'; then
   [ "$create_user" = yes ] || fail 'Missing topic for existing detroitEdge. Check the project.'
-  rpk topic create "$topic" -p 1 -r 1 -c retention.ms=86400000 -c retention.bytes=134217728
+  rpk topic create "$topic" -p 1 -r 1 -c cleanup.policy=delete -c retention.ms=86400000 -c retention.bytes=134217728
 fi
 partitions=$(rpk topic describe "$topic" -p)
 printf '%s\n' "$partitions" | awk '$1 ~ /^[0-9]+$/ {n++; if ($1 != 0 || $NF != "0") bad=1} END {exit bad || n != 1}' || fail 'Expected an empty single-partition topic. Check the project.'
 config=$(rpk topic describe "$topic" -c)
+printf '%s\n' "$config" | awk '$1 == "cleanup.policy" && $2 == "delete" {ok=1} END {exit !ok}' || fail 'Expected delete-only topic cleanup. Check the project.'
 printf '%s\n' "$config" | awk '$1 == "retention.ms" && $2 == "86400000" {ms=1}
   $1 == "retention.bytes" && $2 == "134217728" {bytes=1} END {exit !ms || !bytes}' || fail 'Conflicting topic retention. Check the project.'
 if [ "$create_user" = yes ]; then
