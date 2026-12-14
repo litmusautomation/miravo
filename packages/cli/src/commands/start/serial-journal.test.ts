@@ -449,7 +449,7 @@ test("Detroit admits only the released lot, drains downstream and rejects replay
   }
 });
 
-test("clock rollback cannot put acceptance, receipts or a restarted run before the request", async () => {
+test.each([0, 5000])("rollback separates runs past a receipt %i ms ahead", async (ahead) => {
   const release = join(home, "release.json");
   const engine = await detroit(release);
   const open = () => openSerialJournal(path, engine.bus, fail, release);
@@ -457,7 +457,7 @@ test("clock rollback cannot put acceptance, receipts or a restarted run before t
   using clock = spyOn(performance, "now").mockReturnValue(0);
   try {
     engine.scheduler.tick();
-    using db = new Database(path, { readonly: true });
+    using db = new Database(path);
     const first = firstRelease(db);
     await Bun.write(release, JSON.stringify(first));
     setSystemTime(Date.parse(first.plannedAt) - 60000);
@@ -470,11 +470,19 @@ test("clock rollback cannot put acceptance, receipts or a restarted run before t
       { recordedAt: first.plannedAt },
     ]);
     close();
+    const peak = Date.parse(first.plannedAt) + ahead;
+    if (ahead) {
+      const stamp = new Date(peak).toISOString();
+      db.run("UPDATE completions SET recordedAt=? WHERE sequence=1", [stamp]);
+    }
     close = open();
     engine.runtime.lines.reset();
-    expect(
-      db.query("SELECT requestedAt FROM order_requests WHERE runId <> ?").all(first.runId),
-    ).toEqual([{ requestedAt: first.plannedAt }]);
+    const runs = db.query(`SELECT runId, min(requestedAt) AS start
+        FROM order_requests GROUP BY runId ORDER BY start`);
+    expect(runs.all()).toEqual([
+      { runId: first.runId, start: first.plannedAt },
+      { runId: expect.not.stringMatching(first.runId), start: new Date(peak + 1).toISOString() },
+    ]);
   } finally {
     setSystemTime();
     close();

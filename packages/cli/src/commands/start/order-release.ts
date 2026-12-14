@@ -164,13 +164,14 @@ export function orderGate(db: Database, path: string) {
   ) STRICT`);
   const previous = db
     .query<{ last: string | null }, []>(`SELECT max(stamp) AS last FROM (
-    SELECT (SELECT coalesce(acceptedAt, requestedAt) FROM order_requests ORDER BY sequence DESC LIMIT 1) AS stamp
-    UNION ALL SELECT (SELECT recordedAt FROM completions ORDER BY sequence DESC LIMIT 1)
+    SELECT max(requestedAt) AS stamp FROM order_requests
+    UNION ALL SELECT max(acceptedAt) FROM order_requests
+    UNION ALL SELECT max(recordedAt) FROM completions
   )`)
     .get()?.last;
-  let floor = previous ? Date.parse(previous) : 0;
-  function timestamp() {
-    floor = Math.max(floor, Date.now());
+  let floor = previous ? Date.parse(previous) : -Infinity;
+  function timestamp(newRun = false) {
+    floor = Math.max(floor + (newRun ? 1 : 0), Date.now());
     return new Date(floor).toISOString();
   }
   const request = db.query(`INSERT INTO order_requests
@@ -181,7 +182,7 @@ export function orderGate(db: Database, path: string) {
   function ensureRequest(lot: Lot) {
     const { runId, flow, lotSeq, productCode, quantity } = lot;
     if (pending?.runId !== runId) {
-      const requestedAt = timestamp();
+      const requestedAt = timestamp(lotSeq === 1);
       const schema = expectedRelease(lot, requestedAt);
       const result = request.run(runId, flow, lotSeq, productCode, quantity, requestedAt);
       if (result.changes !== 1)
