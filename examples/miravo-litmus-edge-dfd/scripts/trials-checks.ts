@@ -1,7 +1,8 @@
 import type { Recording } from "./evidence.ts";
+import type { Case } from "./trials.ts";
 import { compareBearing } from "./trials-bearing.ts";
 import { compareDemand } from "./trials-demand.ts";
-import { type Case, demandStart, MissingMeasurement, type Run, value } from "./trials-run.ts";
+import { demandStart, MissingMeasurement, type Run, value } from "./trials-run.ts";
 
 function first(r: Run, after: number, match: (s: Run["samples"][number]) => boolean) {
   return r.samples.find((s) => s.second > after && match(s))?.second ?? null;

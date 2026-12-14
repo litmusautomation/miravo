@@ -9,16 +9,23 @@ import { bearingEnd, bearingOptions } from "./trials-bearing.ts";
 import { check } from "./trials-checks.ts";
 import { demandEnd } from "./trials-demand.ts";
 import { operatorJSON, summarize } from "./trials-evidence.ts";
-import {
-  type Case,
-  cases,
-  channels,
-  keys,
-  MissingMeasurement,
-  modes,
-  type Run,
-  run,
-} from "./trials-run.ts";
+import { channels, keys, MissingMeasurement, type Run, run } from "./trials-run.ts";
+
+const cases = [
+  { id: "01", mode: "air", control: "control", seconds: 720 },
+  { id: "02", mode: "gap", control: "control", seconds: 720 },
+  { id: "03", mode: "bearing", control: "healthy", seconds: bearingEnd },
+  { id: "04", mode: "scheduled", control: "early", seconds: 24000 },
+  { id: "05", mode: "cooling", control: "control", seconds: 2200 },
+  { id: "06", mode: "scheduled", control: "early", seconds: 24000 },
+  { id: "07", mode: "scheduled", control: "early", seconds: 24000 },
+  { id: "08", mode: "peak", control: "drain", seconds: 900 },
+  { id: "09", mode: "grid", control: "control", seconds: 720 },
+  { id: "10", mode: "repair", control: "control", seconds: 2200 },
+  { id: "normal", mode: "control", control: "control", seconds: 720 },
+  { id: "ambiguous", mode: "air", control: "control", seconds: 720 },
+] as const;
+export type Case = (typeof cases)[number]["id"];
 
 const usage =
   "Use bun scripts/trials.ts --out NEW_DIR --seed UINT32 [--case 01..10|normal|ambiguous] [--shuffle].";
@@ -143,11 +150,11 @@ export async function trials(args: string[]) {
   });
   const { out } = values;
   const seed = Number(values.seed);
-  const order = cases.filter((id) => values.case === undefined || id === values.case);
+  const order = cases.filter(({ id }) => values.case === undefined || id === values.case);
   if (!out || !values.seed || !/^\d+$/.test(values.seed) || seed > 0xffffffff || !order.length)
     throw new Error(usage);
   if (values.shuffle)
-    order.sort((a, b) => hash(`${seed}:${a}`).localeCompare(hash(`${seed}:${b}`)));
+    order.sort((a, b) => hash(`${seed}:${a.id}`).localeCompare(hash(`${seed}:${b.id}`)));
   const commit = (await Bun.$`git rev-parse HEAD`.cwd(import.meta.dir).quiet()).text().trim();
   const template = await Bun.file(join(import.meta.dir, "../le-setup/le-template.json")).text();
   const source: unknown = JSON.parse(template);
@@ -163,28 +170,10 @@ export async function trials(args: string[]) {
   await mkdir(operator, { mode: 0o700 });
   await mkdir(readable, { mode: 0o700 });
   const results = [];
-  for (const id of order) {
-    const mode = modes[id];
-    const seconds =
-      mode === "scheduled"
-        ? 24000
-        : mode === "bearing"
-          ? bearingEnd
-          : ["cooling", "repair"].includes(mode)
-            ? 2200
-            : mode === "peak"
-              ? 900
-              : 720;
-    const caseSeed = (seed + cases.indexOf(id)) >>> 0;
+  for (const trial of order) {
+    const { id, mode, control, seconds } = trial;
+    const caseSeed = (seed + cases.indexOf(trial)) >>> 0;
     const options = mode === "bearing" ? bearingOptions : undefined;
-    const control =
-      mode === "scheduled"
-        ? "early"
-        : mode === "bearing"
-          ? "healthy"
-          : mode === "peak"
-            ? "drain"
-            : "control";
     const baseline = await run(caseSeed, control, seconds, options);
     const subject = await run(caseSeed, mode, seconds, options);
     const stagger = id === "08" ? await run(caseSeed, "stagger", seconds) : undefined;

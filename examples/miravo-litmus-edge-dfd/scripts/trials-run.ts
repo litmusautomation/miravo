@@ -2,21 +2,6 @@ import type { MiravoEvents } from "../../../packages/core/src/event-bus.ts";
 import { type BootOptions, boot } from "./campaign.ts";
 import { Recovery } from "./campaign-trace.ts";
 
-export const cases = [
-  "01",
-  "02",
-  "03",
-  "04",
-  "05",
-  "06",
-  "07",
-  "08",
-  "09",
-  "10",
-  "normal",
-  "ambiguous",
-] as const;
-export type Case = (typeof cases)[number];
 export const demandStart = 265;
 export const pulseSeconds = 22;
 export const receiverTau = 45;
@@ -36,20 +21,7 @@ type Mode =
   | "stagger"
   | "grid"
   | "repair";
-export const modes: Record<Case, Mode> = {
-  "01": "air",
-  "02": "gap",
-  "03": "bearing",
-  "04": "scheduled",
-  "05": "cooling",
-  "06": "scheduled",
-  "07": "scheduled",
-  "08": "peak",
-  "09": "grid",
-  "10": "repair",
-  normal: "control",
-  ambiguous: "air",
-};
+
 const source = "cnc-op10",
   drive = "vfd-001",
   air = "compressor-001",

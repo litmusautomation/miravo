@@ -3,10 +3,10 @@ import { mkdtemp, readdir, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { recordingSchema } from "./evidence.ts";
-import { trials } from "./trials.ts";
+import { type Case, trials } from "./trials.ts";
 import { bearingEnd, compareBearing } from "./trials-bearing.ts";
 import { check } from "./trials-checks.ts";
-import { type Case, MissingMeasurement, type Run, run } from "./trials-run.ts";
+import { MissingMeasurement, type Run, run } from "./trials-run.ts";
 
 test("an offline MQTT gap hides both devices without stopping production or exposing the answer", async () => {
   const dir = await mkdtemp(join(tmpdir(), "detroit-trial-"));
@@ -246,7 +246,18 @@ test("stagger coolant beyond recharge during the same planned machining check an
     ).toBe(true);
     expect(r.samples.at(-1)?.readings.cut).toBeGreaterThan(Number(hold.readings.cut));
     expect(summary.packed).toBeGreaterThan(0);
-    expect(summary.packed).toBe(checks.peak.packed);
+    const packs = r.completions.filter((e) => {
+      const at = e.history.at(-1)?.handedOff;
+      return (
+        e.station === "robot-pack" &&
+        e.disposition === "good" &&
+        typeof at === "number" &&
+        at > 265 &&
+        at <= checks.endSecond
+      );
+    });
+    expect(summary.packed).toBe(packs.length);
+    if (r !== subject) expect(summary.packed).toBe(checks.peak.packed);
     expect(
       r.samples.slice(checks.endSecond - 2, checks.endSecond).map((s) => s.readings.airFlow),
     ).toEqual([0, 0]);
