@@ -72,6 +72,7 @@ history_checks() {
   reject history-grants 'ALTER TABLE history_supply_target RENAME COLUMN observed_ms TO wrong_clock'
   reject history-grants 'ALTER TABLE history_energy RENAME COLUMN kw_plant TO old_kw'
   reject history-grants 'ALTER TABLE history_energy RENAME COLUMN meter_epoch_ms TO old_epoch'
+  reject history-grants 'ALTER TABLE history_line1_oee RENAME COLUMN window_min TO old_window'
   reject history-grants 'ALTER VIEW kpi_energy RENAME COLUMN meter_epoch_ms TO old_epoch'
   reject history-grants 'ALTER TABLE history_asset_health RENAME COLUMN worst_asset TO old_worst'
   reject history-grants 'ALTER VIEW kpi_energy RENAME COLUMN kw_plant TO old_kw'

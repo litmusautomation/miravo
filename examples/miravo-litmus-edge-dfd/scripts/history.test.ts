@@ -124,6 +124,7 @@ test("KPI mappings read the exported processors' flat payloads after warm-up, in
       return result;
     };
     const initial = replay(0);
+    if (topic.endsWith(".oee")) expect(mapping["window_min"]).toBe("{{.window_min}}");
     if (topic.endsWith("energy")) {
       expect(mapping["meter_epoch_ms"]).toBe("{{.meter_epoch_ms}}");
       expect(initial["meter_epoch_ms"]).toBe(start);

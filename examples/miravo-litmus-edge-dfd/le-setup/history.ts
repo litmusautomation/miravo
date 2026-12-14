@@ -107,6 +107,7 @@ const streams: Stream[] = [
     fields: [
       "line_oee",
       "line_availability",
+      "window_min",
       "line_performance",
       "line_quality",
       "good_parts",

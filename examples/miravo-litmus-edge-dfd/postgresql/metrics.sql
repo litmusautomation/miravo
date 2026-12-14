@@ -147,17 +147,30 @@ LANGUAGE sql STABLE STRICT SECURITY DEFINER SET search_path = pg_catalog AS $$
     ), stops AS (
         SELECT range_agg(tstzrange(d.clipped_start, d.clipped_end, '[)'))
                    FILTER (WHERE d.clipped_end IS NOT NULL) AS confirmed,
-               bool_or(d.clipped_end IS NULL AND s.active && tstzrange(d.clipped_start, s.hi, '[)')) AS uncertain
-        FROM selection s CROSS JOIN LATERAL public.ops_downtime(p_run, s.lo - interval '1 hour', s.hi) d
+               bool_or(d.clipped_end IS NULL) AS uncertain
+        FROM shifts s CROSS JOIN LATERAL public.ops_downtime(p_run, s.starts_at, s.ends_at) d
         WHERE (d.category = 'down_unplanned' OR d.category IS NULL)
           AND (d.line = 'Line-1' OR d.line IS NULL) AND (d.area = 'Production' OR d.area IS NULL)
-    ), rolling AS (
-        -- Edge looks back up to an hour. Earlier stops can explain a degraded frame,
-        -- but only the intersection with selected planned time contributes to lost seconds.
-        SELECT range_agg(tstzrange(lower(r), upper(r) + interval '1 hour', '()')) AS supported
-        FROM selection s CROSS JOIN stops
-        CROSS JOIN LATERAL public.ops_windows(p_run, s.lo - interval '1 hour', s.hi, 'All') w
-        CROSS JOIN LATERAL unnest(w.planned * confirmed) AS u(r)
+          AND s.planned && tstzrange(d.clipped_start, coalesce(d.clipped_end, s.ends_at), '[)')
+    ), history AS MATERIALIZED (
+        SELECT d.clipped_start AS a, d.clipped_end AS b
+        FROM selection s CROSS JOIN LATERAL public.ops_downtime(p_run, s.lo - interval '3604 seconds', s.hi) d
+        WHERE d.clipped_end IS NOT NULL AND d.category = 'down_unplanned'
+          AND d.line = 'Line-1' AND d.area = 'Production'
+    ), rolling AS MATERIALIZED (
+        -- A transition falls between polls (<3s). Union the earliest and latest
+        -- possible stop spans separately, excluding physical breaks from both.
+        SELECT s.starts_at, s.ends_at, planned_time,
+               planned_time * coalesce(longest, '{}') AS possible,
+               planned_time * coalesce(shortest, '{}') AS definite
+        FROM shifts s CROSS JOIN LATERAL (
+            SELECT range_agg(w.planned) AS planned_time
+            FROM public.ops_windows(p_run, s.starts_at - interval '3604 seconds', s.ends_at, 'All') w
+        ) calendar CROSS JOIN LATERAL (
+            SELECT range_agg(tstzrange(a - interval '3 seconds', b)) AS longest,
+                   range_agg(tstzrange(a, greatest(a, b - interval '3 seconds'))) AS shortest
+            FROM history WHERE b > s.starts_at - interval '3604 seconds' AND a < s.ends_at
+        ) bounds
     ), timing AS (
         SELECT (SELECT sum(extract(epoch FROM upper(r) - lower(r))) FROM unnest(active) AS u(r)) AS scheduled,
                coalesce((SELECT sum(extract(epoch FROM upper(r) - lower(r)))
@@ -165,17 +178,42 @@ LANGUAGE sql STABLE STRICT SECURITY DEFINER SET search_path = pg_catalog AS $$
         FROM selection CROSS JOIN stops
     ), line_status AS (
         SELECT max(last_at) AS seen, bool_and(complete) AS covered
-        FROM windows w CROSS JOIN rolling CROSS JOIN LATERAL (
+        FROM windows w CROSS JOIN LATERAL (
             WITH samples AS (
                 SELECT t, count(val) > 0 AS present,
-                       count(val) = count(*) AND min(val) = max(val) AND
-                       (min(val) IN (1, 1.000001) OR (min(val) BETWEEN 0 AND 1
-                         AND (rolling.supported @> t) IS TRUE)) AS valid
-                FROM (
-                    SELECT time AS t, public.history_number(line_availability) AS val
-                    FROM public.history_line1_oee WHERE time >= w.a AND time < w.b
-                    OFFSET 0
-                ) parsed GROUP BY t
+                       count(val) = count(*) AND min(val) = max(val) AND count(width) = count(*)
+                       AND min(width) = max(width) AND bool_and(consistent) AS valid
+                FROM rolling r CROSS JOIN LATERAL (
+                    SELECT time AS t, public.history_number(line_availability) AS val,
+                           CASE WHEN window_min IS NULL THEN 0
+                                WHEN minutes BETWEEN 1 AND 60.000001 THEN round(minutes * 10) * 6 END AS width
+                    FROM public.history_line1_oee
+                    CROSS JOIN LATERAL (SELECT public.history_number(window_min) AS minutes) m
+                    WHERE time >= r.starts_at AND time < r.ends_at OFFSET 0
+                ) parsed CROSS JOIN LATERAL (
+                    -- Edge rounds minutes to tenths (±3s). Its common cutoff can lag
+                    -- the newest input by 4s. Legacy rows only bound the window to 1–60 min.
+                    SELECT tstzrange(t - (least(3600, nullif(width, 0) + 3) + 4) * interval '1 second', t) AS outer_span,
+                           tstzrange(t - greatest(60, width - 3) * interval '1 second', t - interval '4 seconds') AS inner_span
+                ) spans CROSS JOIN LATERAL (
+                    SELECT r.possible * tstzmultirange(outer_span) AS max_loss,
+                           r.definite * tstzmultirange(inner_span) AS min_loss OFFSET 0
+                ) losses CROSS JOIN LATERAL (
+                    -- The reported ratio is rounded to four decimals; Edge offsets
+                    -- integer results by 0.000001 to keep the payload type stable.
+                    SELECT CASE val WHEN 1.000001 THEN 0 WHEN 0.000001 THEN 1 ELSE 1 - val::numeric END AS fraction,
+                           tstzmultirange(tstzrange(least(lower(inner_span), upper(max_loss)), upper(inner_span))) AS required
+                ) bounds CROSS JOIN LATERAL (
+                    SELECT fraction BETWEEN 0 AND 1
+                      AND (fraction = 0 OR (NOT isempty(max_loss) AND
+                           (SELECT sum(extract(epoch FROM upper(x)-lower(x))) FROM unnest(max_loss) x)
+                            >= (fraction - 0.00005) * coalesce((SELECT sum(extract(epoch FROM upper(x)-lower(x)))
+                                  FROM unnest(r.planned_time * required) x), 0)))
+                      AND (isempty(min_loss) OR
+                           (SELECT sum(extract(epoch FROM upper(x)-lower(x))) FROM unnest(min_loss) x)
+                            <= (fraction + 0.00005) * (SELECT sum(extract(epoch FROM upper(x)-lower(x)))
+                                  FROM unnest(r.planned_time * tstzmultirange(outer_span)) x)) AS consistent
+                ) evidence WHERE r.starts_at >= w.a AND r.ends_at <= w.b GROUP BY t
             ), readiness AS (
                 SELECT t, valid, min(t) FILTER (WHERE present) OVER () AS first_value_at,
                        lag(t) OVER (ORDER BY t) AS prev FROM samples

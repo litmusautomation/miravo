@@ -13,6 +13,7 @@ SELECT to_regclass('public.history_line1_oee') IS NULL AS install_history \gset
   \ir history.sql
 \else
   BEGIN;
+  ALTER TABLE public.history_line1_oee ADD COLUMN IF NOT EXISTS window_min text;
   ALTER TABLE public.history_energy ADD COLUMN IF NOT EXISTS meter_epoch_ms text;
   SELECT format('CREATE OR REPLACE VIEW public.kpi_energy AS SELECT time, %s,
                  public.history_number(meter_epoch_ms) AS meter_epoch_ms FROM public.history_energy',

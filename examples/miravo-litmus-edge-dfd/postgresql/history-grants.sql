@@ -30,6 +30,7 @@ WITH kpis(name, fields, label) AS (
   SELECT to_regclass('public.history_' || name), 'r',
          ARRAY['observed_ms bigint', 'time timestamp with time zone'] ||
          ARRAY(SELECT field || ' text' FROM unnest(fields) AS field) ||
+         CASE WHEN name = 'line1_oee' THEN ARRAY['window_min text'] ELSE ARRAY[]::text[] END ||
          CASE WHEN label IS NULL THEN ARRAY[]::text[] ELSE ARRAY[label || ' text'] END
   FROM streams
   UNION ALL

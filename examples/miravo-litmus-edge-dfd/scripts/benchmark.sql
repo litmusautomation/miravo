@@ -109,11 +109,11 @@ WITH output AS (
 )
 INSERT INTO history_line1_oee (observed_ms,line_oee,line_availability,line_performance,line_quality,
     good_parts,scrap_parts,parts_per_hour,cnc_op10_availability,cnc_op20_availability,
-    robot_transfer_availability,press_op40_availability,conveyor_inspect_availability,robot_pack_availability)
+    robot_transfer_availability,press_op40_availability,conveyor_inspect_availability,robot_pack_availability,window_min)
 SELECT :epoch_ms+s::bigint*1000,(45*packed/planned)::text,availability,
        (45*(packed+rejects)/(planned-lost))::text,(packed/nullif(packed+rejects,0))::text,
        packed::text,rejects::text,(packed*3600/least(s,3600))::text,
-       '1','1','1',availability,'1','1' FROM ratios;
+       '1','1','1',availability,'1','1',round(least(s,3600)/60.0,1)::text FROM ratios;
 SELECT format('ALTER TABLE %s ENABLE TRIGGER expire',tgrelid::regclass)
 FROM pg_trigger WHERE tgname = 'expire' \gexec
 

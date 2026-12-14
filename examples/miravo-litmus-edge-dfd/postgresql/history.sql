@@ -61,6 +61,7 @@ SELECT pg_temp.history_stream('line1_oee', ARRAY[
     'good_parts', 'scrap_parts', 'parts_per_hour', 'cnc_op10_availability',
     'cnc_op20_availability', 'robot_transfer_availability', 'press_op40_availability',
     'conveyor_inspect_availability', 'robot_pack_availability']);
+ALTER TABLE history_line1_oee ADD COLUMN window_min text;
 SELECT pg_temp.history_stream('energy', ARRAY[
     'kw_plant', 'kw_production', 'kw_utilities', 'kwh_plant', 'kwh_production',
     'kwh_utilities', 'kwh_per_good_part', 'kw_cnc_op10', 'kw_cnc_op20',

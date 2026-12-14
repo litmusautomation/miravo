@@ -39,9 +39,9 @@ SELECT 'Detroit', 'Production', 'Line-1', 'press-op40', 'down_unplanned', 'unobs
        'gap', 'closed', 1000 * extract(epoch FROM ts), 1000 * extract(epoch FROM ts + interval '10 minutes')
 FROM (SELECT '2024-03-09 20:00Z'::timestamptz AS ts) gap;
 
-INSERT INTO history_line1_oee (observed_ms, line_availability, good_parts, scrap_parts)
+INSERT INTO history_line1_oee (observed_ms, line_availability, good_parts, scrap_parts, window_min)
 SELECT 1000 * extract(epoch FROM '2024-03-09 11:00Z'::timestamptz) + s * 1000,
-       CASE WHEN s >= 65 THEN '0.85' END, '200', '80'
+       CASE WHEN s >= 65 THEN round(1 - 30.0/s, 4)::text END, '200', '80', round(s/60.0,1)::text
 FROM unnest(ARRAY[15, 30, 65, 90, 105, 180, 210]) s;
 INSERT INTO history_line1_oee (observed_ms, line_availability)
 SELECT 1000 * extract(epoch FROM ts) + s * 1000, '1'
@@ -180,9 +180,29 @@ BEGIN
 END $$;
 RESET ROLE;
 SAVEPOINT evidence;
+INSERT INTO downtime_events (site, area, line, station, category, reason, event_id, status, started_ms, ended_ms)
+SELECT 'Detroit','Production','Line-1','press-op40','down_unplanned','air','prior','closed',ms,ms+1000
+FROM (SELECT 1000 * extract(epoch FROM '2024-03-09 12:50Z'::timestamptz) AS ms) prior;
+DO $$
+DECLARE t timestamptz := '2024-03-09 13:00Z';
+BEGIN
+    INSERT INTO history_line1_oee (observed_ms, line_availability, window_min)
+    SELECT 1000 * extract(epoch FROM t) + s * 1000, '0.9997', '60.000001' FROM generate_series(0,45,15) s;
+    IF NOT EXISTS (SELECT FROM ops_period('first',t,t+interval '1 minute','Day') WHERE availability=1 AND downtime_s=0)
+    THEN RAISE EXCEPTION 'Rounded one-second prior loss contaminated a healthy minute'; END IF;
+    UPDATE history_line1_oee SET window_min='1.000001' WHERE time=t;
+    IF EXISTS (SELECT FROM ops_period('first',t,t+interval '1 minute','Day') WHERE availability IS NOT NULL)
+    THEN RAISE EXCEPTION 'Minute-wide frame used a stop ten minutes earlier'; END IF;
+    UPDATE history_line1_oee SET window_min='60', line_availability = CASE WHEN time=t THEN '0.99' ELSE '0.50' END
+    WHERE time >= t AND time < t+interval '1 minute';
+    IF NOT EXISTS (SELECT FROM ops_period('first',t,t+interval '1 minute','Day')
+                   WHERE state='unknown' AND availability IS NULL AND downtime_s IS NULL AND performance IS NULL)
+    THEN RAISE EXCEPTION 'Prior second of downtime excused a missing later transition'; END IF;
+END $$;
+ROLLBACK TO evidence;
 UPDATE business_cursor SET receipts_through = '2024-03-09 19:00Z';
-INSERT INTO history_line1_oee (observed_ms, line_availability)
-SELECT 1000 * extract(epoch FROM '2024-03-09 15:01Z'::timestamptz) + s * 1000, '0.999'
+INSERT INTO history_line1_oee (observed_ms, line_availability, window_min)
+SELECT 1000 * extract(epoch FROM '2024-03-09 15:01Z'::timestamptz) + s * 1000, round(1-10.0/(3540-s),4)::text,'60'
 FROM generate_series(0, 45, 15) s;
 DO $$
 BEGIN
