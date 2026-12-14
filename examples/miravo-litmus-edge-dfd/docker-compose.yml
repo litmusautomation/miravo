@@ -210,10 +210,9 @@ services:
       LE_TSDB_USER: grafana
       LE_TSDB_PASSWORD: ${LE_TSDB_PASSWORD:-Miravo@Demo1}
       PLANT_EVENTS_PASSWORD: ${POSTGRES_PASSWORD:-Miravo@Demo1}
+      POSTGRES_READER_PASSWORD: ${POSTGRES_READER_PASSWORD:-${COMPOSE_PROJECT_NAME}-demo-reader}
       LITMUS_EDGE_LICENSE_KEY: ${LITMUS_EDGE_LICENSE_KEY:-}
     depends_on:
-      business:
-        condition: service_healthy
       litmus-edge:
         condition: service_healthy
       miravo:
@@ -263,7 +262,7 @@ services:
       - /bin/sh
       - -ec
       - |
-        if ! grep -Eq '^[^ ]+ /journal [^ ]+ ro,' /proc/mounts ||
+        if ! grep -Eq '^[^ ]+ /journal [^ ]+ ro(,| )' /proc/mounts ||
           [ -e /journal/detroit-owner ] || [ -L /journal/serial.sqlite ] || [ ! -s /journal/serial.sqlite ]; then
           echo 'Expected the read-only journal subpath. Run ./preflight.sh before starting Detroit.' >&2
           exit 1
@@ -323,10 +322,6 @@ services:
     depends_on:
       postgresql:
         condition: service_healthy
-      business:
-        condition: service_healthy
-      le-setup:
-        condition: service_completed_successfully
     networks:
       operations:
         aliases: [det01-ops]

@@ -22,6 +22,31 @@ test("identity binding encodes twin units without changing DeviceHub engineering
   );
 });
 
+test.each(["disconnected", "wrong field", "wrong rule", "inactive producer", "nullable OEE"])(
+  "both modes reject a broken Analytics gate: %s",
+  (fault) => {
+    const changed = structuredClone(source);
+    const processors = changed.analytics2.Processors;
+    const gate = processors.find(
+      (p) =>
+        p.FunctionName === "Switch" &&
+        p.Config.settings.field_name === (fault === "nullable OEE" ? "timestamp" : "health_min"),
+    );
+    const producer = processors.find((p) => p.ID === gate?.InputEvents[0]);
+    if (!gate || !producer) throw new Error("Missing Analytics gate or producer");
+    if (fault === "disconnected") gate.InputEvents = [];
+    else if (fault === "inactive producer") producer.IsActive = false;
+    else if (fault === "wrong rule") gate.Config.settings.rule = "is null";
+    else gate.Config.settings.field_name = fault === "nullable OEE" ? "line_oee" : "source";
+    expect(() => historyConnectors(bindDetroitIdentity(changed, plant), plant)).toThrow(
+      "publisher",
+    );
+    expect(() =>
+      renderApplianceTemplate(JSON.stringify(changed), { DETROIT_HOST: "192.0.2.10" }),
+    ).toThrow("publisher");
+  },
+);
+
 test.each(["topic", "input", "id"])(
   "both modes reject a same-workspace health/anomaly %s swap",
   (field) => {

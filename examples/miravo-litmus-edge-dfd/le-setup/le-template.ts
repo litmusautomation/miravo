@@ -104,7 +104,12 @@ async function verifyGroups(
     },
     { maxAttempts: 12, initialDelayMs: 5000, maxDelayMs: 15000, label: "analytics/ready" },
   );
-  await verifyPublishers(client, auth, workspaces);
+  await retry(() => verifyPublishers(client, auth, workspaces), {
+    maxAttempts: 5,
+    initialDelayMs: 1000,
+    maxDelayMs: 5000,
+    label: "analytics/publishers",
+  });
   if (!pending) return;
   async function locked(group: string) {
     const { status, errors, data } = await client.gql<{

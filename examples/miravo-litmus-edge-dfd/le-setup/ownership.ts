@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import { publisherSettings, publishers } from "./history.js";
+import { publisherChain, publishers } from "./history.js";
 import { basicAuth, type LEClient } from "./http.js";
 import type { DetroitExport, ExportedConnector } from "./identity.js";
 import { FatalError } from "./retry.js";
@@ -345,36 +345,36 @@ export async function verifyPublishers(client: LEClient, auth: string, workspace
       { workspaceID: ID },
       auth,
     );
+    if (status !== 200 || errors?.length)
+      throw new Error(
+        `Cannot read Analytics publishers in ${Name} (${status}). Check Analytics readiness and permissions.`,
+      );
     const processors = data?.GetWorkspaceProcessors;
     const expected = publishers.filter((p) => p.group === Name);
     if (
-      status !== 200 ||
-      errors?.length ||
       data?.GetWorkspace?.ID !== ID ||
       data.GetWorkspace.Name !== Name ||
       !Array.isArray(processors) ||
       processors.filter((p) => p.Function === "DataHub Publish").length !== expected.length
     )
       mismatch(`Analytics publisher inventory in ${Name}`);
-    for (const { id, input, topic } of expected) {
-      const writers = processors.filter((p) => p.ID === id);
-      const writer = writers[0];
-      const inputs = processors.filter((p) => p.ID === input);
-      if (
-        writers.length !== 1 ||
-        writer?.Function !== "DataHub Publish" ||
-        writer.Active !== true ||
-        !isDeepStrictEqual(writer.EventInputs, [input]) ||
-        !Array.isArray(writer.Parameters) ||
-        inputs.length !== 1 ||
-        inputs[0]?.Function !== "Switch" ||
-        inputs[0].Active !== true
-      )
-        mismatch(`Analytics publisher binding for ${topic}`);
-      for (const [key, value] of Object.entries(publisherSettings(topic))) {
-        const rows = writer.Parameters.filter((p) => p.Key === key);
-        if (rows.length !== 1 || rows[0]?.Value !== String(value))
-          mismatch(`Analytics publisher parameters for ${topic}`);
+    for (const publisher of expected) {
+      for (const node of publisherChain(publisher)) {
+        const matches = processors.filter((p) => p.ID === node.key);
+        const processor = matches[0];
+        if (matches.length !== 1 || processor?.Function !== node.fn || processor.Active !== true)
+          mismatch(`Analytics publisher binding for ${publisher.topic}`);
+        if (!("from" in node)) continue;
+        if (
+          !isDeepStrictEqual(processor.EventInputs, [node.from]) ||
+          !Array.isArray(processor.Parameters)
+        )
+          mismatch(`Analytics publisher input for ${publisher.topic}`);
+        for (const [key, value] of Object.entries(node.settings)) {
+          const rows = processor.Parameters.filter((p) => p.Key === key);
+          if (rows.length !== 1 || rows[0]?.Value !== String(value))
+            mismatch(`Analytics publisher parameters for ${publisher.topic}`);
+        }
       }
     }
   }

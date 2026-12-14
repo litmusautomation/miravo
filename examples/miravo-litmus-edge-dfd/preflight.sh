@@ -30,7 +30,7 @@ trap 'exit 1' INT TERM
 image=oven/bun:1.4.3-alpine
 docker run --rm --network none -v "$volume:/probe" "$image" sh -ec 'mkdir /probe/journal; touch /probe/journal/inside /probe/outside'
 docker run --rm --network none --mount "type=volume,source=$volume,target=/probe,volume-subpath=journal,volume-nocopy,readonly" \
-  "$image" sh -ec 'test -f /probe/inside && test ! -e /probe/outside && grep -Eq "^[^ ]+ /probe [^ ]+ ro," /proc/mounts' || {
+  "$image" sh -ec 'test -f /probe/inside && test ! -e /probe/outside && grep -Eq "^[^ ]+ /probe [^ ]+ ro(,| )" /proc/mounts' || {
     echo 'Docker did not isolate the journal. Upgrade the Docker client and Engine before launching Detroit.' >&2
     exit 1
   }

@@ -82,7 +82,12 @@ class Edge extends DeviceHub {
     const twins = [...template.dtwin.instances, ...template.dtwin.models];
     if (path === "/devicehub/v2") return super.gql<T>(path, query, vars);
     let data: unknown;
-    if (this.imported && path === "/cc/v2" && this.outage && query.includes(this.outage)) {
+    if (
+      this.imported &&
+      (path === "/cc/v2" || path === "/analytics/v3") &&
+      this.outage &&
+      query.includes(this.outage)
+    ) {
       this.outage = "";
       return { status: 503, data: null as T };
     }
@@ -386,8 +391,12 @@ test("reruns reject changed or incomplete subscriptions even with all writers on
   expect(edge.checkouts).toBe(6);
 });
 
-for (const operation of ["ListInstances", "ListSubscriptionsWithPagingAndFilter"]) {
-  test(`transient Integration ${operation} outage after upload retries without replay`, async () => {
+for (const operation of [
+  "ListInstances",
+  "ListSubscriptionsWithPagingAndFilter",
+  "GetWorkspaceProcessors",
+]) {
+  test(`transient ${operation} outage after upload retries without replay`, async () => {
     const { edge, run } = project();
     edge.outage = operation;
     expect((await run()).groupsReady).toBe(6);
@@ -420,6 +429,17 @@ test("a completed receipt cannot hide live publisher drift or authorize replay",
     await expect(run()).rejects.toThrow("publisher");
   }
   Object.assign(writer, original);
+  const gate = workspace.GetWorkspaceProcessors.find((p) => p.ID === writer.EventInputs[0]);
+  if (!gate) throw new Error("Missing energy gate");
+  const saved = { ...gate };
+  gate.EventInputs = [];
+  await expect(run()).rejects.toThrow("publisher");
+  Object.assign(gate, saved);
+  gate.Parameters = gate.Parameters.map((p) =>
+    p.Key === "field_name" ? { ...p, Value: "source" } : p,
+  );
+  await expect(run()).rejects.toThrow("publisher");
+  Object.assign(gate, saved);
   workspace.GetWorkspace.ID = crypto.randomUUID();
   await expect(run()).rejects.toThrow("publisher");
   expect(edge.sessions).toBe(1);
