@@ -794,6 +794,11 @@ class MQTTAdapter implements ProtocolAdapter {
       this.#pendingPublishes.clear();
     }
     const projected = this.#flattenGraph(graph);
+    if (this.#reconnectInFlight && this.#client?.connected) {
+      for (const [topic, deletion] of this.#retainedTopics) {
+        if (deletion === null && !projected.has(topic)) this.#pendingDeletes.add(topic);
+      }
+    }
     for (const [topic, value] of projected) {
       this.#pendingDeletes.delete(topic);
       this.#pendingPublishes.set(topic, value);
@@ -1519,7 +1524,8 @@ class MQTTAdapter implements ProtocolAdapter {
         this.#pendingPublishes.clear();
         this.#lastPublished.clear();
         this.#assetTopics.clear();
-        this.#pendingDeletes = new Set(this.#retainedTopics.keys());
+        this.#pendingDeletes.clear();
+        for (const topic of this.#retainedTopics.keys()) this.#retainedTopics.set(topic, null);
         this.#populateFromProjection(this.#lastGraph);
         this.#coldStartSeeded = true;
         this.#cursor = 0;

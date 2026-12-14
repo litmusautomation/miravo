@@ -1591,17 +1591,19 @@ describeIfTcp("MQTTAdapter delta pipeline", () => {
       let interrupt = false;
       let blocked = false;
       let deferred = false;
+      let interruptedClient: MqttClient | null = null;
       const adapter = new MQTTAdapter(deltaBus?.bus, {
         publishBatchSize: 1,
-        getStream: () => {
-          if (blocked) deferred = true;
+        getStream: (client) => {
+          if (blocked && client !== interruptedClient) deferred = true;
           return createMockStream(blocked ? 20000 : 0);
         },
         yieldToEventLoop: async () => {
           if (!interrupt) return;
           interrupt = false;
           blocked = true;
-          adapter.getClient()?.stream.destroy();
+          interruptedClient = adapter.getClient();
+          interruptedClient?.stream.destroy();
         },
       });
       adapters.add(adapter);
@@ -1661,6 +1663,10 @@ describeIfTcp("MQTTAdapter delta pipeline", () => {
         });
         publisher.stream.destroy();
         await waitUntil(() => deferred);
+        if (!deltaDriven) {
+          await adapter.onTick(createTestSnapshot([...live, { topic: old.topic, value: 99 }]));
+          await adapter.onTick(createTestSnapshot(live));
+        }
         blocked = false;
         await waitUntil(() => deletions.length > 0);
         expect(deletions).toEqual([old.topic]);
