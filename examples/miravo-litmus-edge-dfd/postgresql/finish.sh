@@ -7,3 +7,4 @@ set -eu
 } > "$PGDATA/pg_hba.detroit"
 mv "$PGDATA/pg_hba.detroit" "$PGDATA/pg_hba.conf"
 printf '%s\n' "$DETROIT_STORE" > "$PGDATA/detroit-owner"
+sh /detroit/upgrade.sh

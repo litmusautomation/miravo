@@ -1,288 +1,366 @@
 {
-  "id": null,
   "uid": "acme-condition",
   "title": "Asset Condition & Predictive",
-  "tags": ["acme"],
-  "editable": false,
-  "timezone": "browser",
-  "refresh": "10s",
+  "description": "AcmePrecision Detroit simulation. Check wear against load and review service requests. Remaining life is withheld until a forecast passes held-out tests.",
+  "tags": ["acme", "detroit-simulation"],
+  "timezone": "utc",
   "schemaVersion": 39,
   "version": 1,
+  "editable": false,
+  "graphTooltip": 1,
+  "hideControls": false,
+  "refresh": "30s",
   "time": {
     "from": "now-1h",
     "to": "now"
   },
-  "graphTooltip": 1,
-  "style": "dark",
-  "liveNow": false,
-  "annotations": {
-    "list": [
-      {
-        "builtIn": 1,
-        "datasource": {
-          "type": "grafana",
-          "uid": "-- Grafana --"
-        },
-        "enable": true,
-        "hide": true,
-        "iconColor": "rgba(0, 211, 255, 1)",
-        "name": "Annotations & Alerts",
-        "type": "dashboard"
-      }
-    ]
+  "timepicker": {
+    "refresh_intervals": ["30s", "1m", "5m", "15m"]
   },
   "templating": {
     "list": [
       {
-        "name": "signal",
-        "label": "Signal",
-        "type": "custom",
-        "query": "cnc-op10/vibration_rms,cnc-op20/vibration_rms,compressor-001/vibration,pump-coolant/vibration_radial,press-op40/oil_temperature,chiller-001/supply_temp",
-        "current": {
-          "text": "cnc-op10/vibration_rms",
-          "value": "cnc-op10/vibration_rms"
+        "name": "run",
+        "label": "Run",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "plant-events"
         },
+        "definition": "SELECT label AS __text, id AS __value FROM (\n  SELECT 'Latest run at range end' AS label, '@latest' AS id, NULL::timestamptz AS started_at\n  UNION ALL\n  (SELECT left(run_id, 8) || ' · ' || to_char(started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') || ' UTC',\n          run_id, started_at FROM public.ops_runs WHERE run_id IS NOT NULL ORDER BY started_at DESC LIMIT 200)\n) AS runs ORDER BY started_at DESC NULLS FIRST",
+        "query": "SELECT label AS __text, id AS __value FROM (\n  SELECT 'Latest run at range end' AS label, '@latest' AS id, NULL::timestamptz AS started_at\n  UNION ALL\n  (SELECT left(run_id, 8) || ' · ' || to_char(started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') || ' UTC',\n          run_id, started_at FROM public.ops_runs WHERE run_id IS NOT NULL ORDER BY started_at DESC LIMIT 200)\n) AS runs ORDER BY started_at DESC NULLS FIRST",
+        "refresh": 1,
+        "options": [],
+        "current": {
+          "text": "Latest run at range end",
+          "value": "@latest",
+          "selected": true
+        },
+        "skipUrlSync": false
+      },
+      {
+        "name": "resolved_run",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "plant-events"
+        },
+        "definition": "SELECT coalesce((SELECT run_id FROM public.ops_runs WHERE started_at < least($__timeTo()::timestamptz, now())\n    AND (${run:sqlstring} = '@latest' OR run_id = ${run:sqlstring}) ORDER BY started_at DESC LIMIT 1), '@none') AS __value",
+        "query": "SELECT coalesce((SELECT run_id FROM public.ops_runs WHERE started_at < least($__timeTo()::timestamptz, now())\n    AND (${run:sqlstring} = '@latest' OR run_id = ${run:sqlstring}) ORDER BY started_at DESC LIMIT 1), '@none') AS __value",
+        "refresh": 2,
+        "hide": 2,
+        "options": [],
+        "current": {
+          "text": "No matching run",
+          "value": "@none",
+          "selected": true
+        },
+        "skipUrlSync": true
+      },
+      {
+        "name": "shift",
+        "label": "Detroit shift",
+        "type": "custom",
+        "query": "All,Day,Afternoon,Night",
         "options": [
           {
-            "text": "cnc-op10/vibration_rms",
-            "value": "cnc-op10/vibration_rms",
+            "text": "All",
+            "value": "All",
             "selected": true
           },
           {
-            "text": "cnc-op20/vibration_rms",
-            "value": "cnc-op20/vibration_rms",
+            "text": "Day",
+            "value": "Day",
             "selected": false
           },
           {
-            "text": "compressor-001/vibration",
-            "value": "compressor-001/vibration",
+            "text": "Afternoon",
+            "value": "Afternoon",
             "selected": false
           },
           {
-            "text": "pump-coolant/vibration_radial",
-            "value": "pump-coolant/vibration_radial",
-            "selected": false
-          },
-          {
-            "text": "press-op40/oil_temperature",
-            "value": "press-op40/oil_temperature",
-            "selected": false
-          },
-          {
-            "text": "chiller-001/supply_temp",
-            "value": "chiller-001/supply_temp",
+            "text": "Night",
+            "value": "Night",
             "selected": false
           }
         ],
-        "multi": false,
-        "includeAll": false,
-        "hide": 0
+        "current": {
+          "text": "All",
+          "value": "All",
+          "selected": true
+        },
+        "skipUrlSync": false
+      },
+      {
+        "name": "asset",
+        "label": "Equipment",
+        "type": "custom",
+        "query": "All equipment : *,DET-L01-OP10 · Rough machining center : cnc-op10,DET-L01-OP20 · Finish machining center : cnc-op20,DET-L01-RB01 · Transfer robot : robot-transfer,DET-L01-OP40 · Assembly press : press-op40,DET-L01-CV01 · Inspection conveyor : conveyor-inspect,DET-L01-RB02 · Packing robot : robot-pack,DET-UTL-AC01 · Shop air compressor : compressor-001,DET-UTL-CH01 · Process chiller : chiller-001,DET-UTL-P01 · Coolant pump : pump-coolant,DET-UTL-VFD01 · Coolant pump drive : vfd-001,DET-UTL-G01 · Standby generator : genset-001",
+        "options": [
+          {
+            "text": "All equipment",
+            "value": "*",
+            "selected": true
+          },
+          {
+            "text": "DET-L01-OP10 · Rough machining center",
+            "value": "cnc-op10",
+            "selected": false
+          },
+          {
+            "text": "DET-L01-OP20 · Finish machining center",
+            "value": "cnc-op20",
+            "selected": false
+          },
+          {
+            "text": "DET-L01-RB01 · Transfer robot",
+            "value": "robot-transfer",
+            "selected": false
+          },
+          {
+            "text": "DET-L01-OP40 · Assembly press",
+            "value": "press-op40",
+            "selected": false
+          },
+          {
+            "text": "DET-L01-CV01 · Inspection conveyor",
+            "value": "conveyor-inspect",
+            "selected": false
+          },
+          {
+            "text": "DET-L01-RB02 · Packing robot",
+            "value": "robot-pack",
+            "selected": false
+          },
+          {
+            "text": "DET-UTL-AC01 · Shop air compressor",
+            "value": "compressor-001",
+            "selected": false
+          },
+          {
+            "text": "DET-UTL-CH01 · Process chiller",
+            "value": "chiller-001",
+            "selected": false
+          },
+          {
+            "text": "DET-UTL-P01 · Coolant pump",
+            "value": "pump-coolant",
+            "selected": false
+          },
+          {
+            "text": "DET-UTL-VFD01 · Coolant pump drive",
+            "value": "vfd-001",
+            "selected": false
+          },
+          {
+            "text": "DET-UTL-G01 · Standby generator",
+            "value": "genset-001",
+            "selected": false
+          }
+        ],
+        "current": {
+          "text": "All equipment",
+          "value": "*",
+          "selected": true
+        },
+        "skipUrlSync": false
+      },
+      {
+        "name": "serial",
+        "label": "Exact serial",
+        "type": "textbox",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": "",
+          "selected": true
+        },
+        "skipUrlSync": false
       }
     ]
   },
   "links": [
     {
-      "title": "AcmePrecision dashboards",
-      "type": "dashboards",
-      "tags": ["acme"],
-      "asDropdown": false,
+      "title": "Floor",
+      "url": "/d/acme-overview/plant-overview?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}",
+      "type": "link",
       "includeVars": false,
-      "keepTime": true,
-      "icon": "external link",
+      "keepTime": false,
       "targetBlank": false,
-      "url": "",
-      "tooltip": ""
+      "icon": "dashboard"
+    },
+    {
+      "title": "Production",
+      "url": "/d/acme-line/line-1-oee-downtime?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}",
+      "type": "link",
+      "includeVars": false,
+      "keepTime": false,
+      "targetBlank": false,
+      "icon": "dashboard"
+    },
+    {
+      "title": "Energy",
+      "url": "/d/acme-energy/energy-utilities?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}",
+      "type": "link",
+      "includeVars": false,
+      "keepTime": false,
+      "targetBlank": false,
+      "icon": "dashboard"
+    },
+    {
+      "title": "Quality",
+      "url": "/d/acme-quality/quality-genealogy?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}",
+      "type": "link",
+      "includeVars": false,
+      "keepTime": false,
+      "targetBlank": false,
+      "icon": "dashboard"
+    },
+    {
+      "title": "Incidents",
+      "url": "/d/acme-incidents/incident-evidence?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}",
+      "type": "link",
+      "includeVars": false,
+      "keepTime": false,
+      "targetBlank": false,
+      "icon": "dashboard"
+    },
+    {
+      "title": "Executive",
+      "url": "/d/acme-executive/shift-comparison?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}",
+      "type": "link",
+      "includeVars": false,
+      "keepTime": false,
+      "targetBlank": false,
+      "icon": "dashboard"
+    },
+    {
+      "title": "Edge operations",
+      "url": "/d/acme-edge/edge-operations?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}",
+      "type": "link",
+      "includeVars": false,
+      "keepTime": false,
+      "targetBlank": false,
+      "icon": "dashboard"
     }
   ],
   "panels": [
     {
-      "id": 21,
-      "type": "timeseries",
-      "title": "Asset health",
-      "description": "Litmus Edge Analytics: 0-100 health score per asset, scored from condition signals against alarm limits.",
-      "datasource": {
-        "type": "influxdb",
-        "uid": "le-tsdb"
-      },
+      "id": 1,
+      "type": "text",
+      "transparent": true,
       "gridPos": {
         "x": 0,
         "y": 0,
         "w": 24,
-        "h": 8
+        "h": 3
       },
+      "options": {
+        "mode": "markdown",
+        "content": "#### AcmePrecision Detroit / Maintenance\n\n**Simulation · Line 01** · UTC timestamps · Detroit shifts · Run ${resolved_run:text}"
+      }
+    },
+    {
+      "id": 2,
+      "gridPos": {
+        "x": 0,
+        "y": 3,
+        "w": 14,
+        "h": 10
+      },
+      "title": "Spindle vibration trend",
+      "description": "Mean Edge RMS vibration per bucket. The dashed line is an illustrative OP20 watch threshold (2.8 mm/s), not a safety limit. Compare similar loads. Offline qualification f9be052: before scheduled service, zero positive trends qualified on three simulated wear histories; the threshold alerted on all three. Neither method alerted on the three paired healthy controls. No lifetime prediction or live performance guarantee. Zoom to inspect gaps shorter than a bucket.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "plant-events"
+      },
+      "links": [
+        {
+          "title": "Energy",
+          "url": "/d/acme-energy/energy-utilities?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}"
+        },
+        {
+          "title": "Edge operations",
+          "url": "/d/acme-edge/edge-operations?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}"
+        }
+      ],
+      "maxDataPoints": 241,
+      "interval": "1s",
       "targets": [
         {
           "refId": "A",
           "datasource": {
-            "type": "influxdb",
-            "uid": "le-tsdb"
+            "type": "grafana-postgresql-datasource",
+            "uid": "plant-events"
           },
+          "editorMode": "code",
+          "format": "time_series",
           "rawQuery": true,
-          "resultFormat": "time_series",
-          "query": "SELECT mean(\"health_cnc_op10\") AS \"CNC OP10\", mean(\"health_cnc_op20\") AS \"CNC OP20\", mean(\"health_press_op40\") AS \"Press OP40\", mean(\"health_conveyor_inspect\") AS \"Inspection\", mean(\"health_compressor_001\") AS \"Compressor\", mean(\"health_pump_coolant\") AS \"Coolant pump\", mean(\"health_chiller_001\") AS \"Chiller\" FROM \"kpi_asset_health\" WHERE $timeFilter GROUP BY time($__interval) fill(null)"
+          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\n, bucket AS (\n  SELECT lo, hi, make_interval(secs => greatest(30, ceil(extract(epoch FROM hi - lo) / 240))) AS step\n  FROM selected\n), data AS (\n  SELECT date_bin(b.step, h.time, b.lo) AS time,\n    avg(h.cnc_op10_vibration_rms) FILTER (WHERE (s.asset = '*' OR s.asset = 'cnc-op10')) AS \"DET-L01-OP10\",\n    avg(h.cnc_op20_vibration_rms) FILTER (WHERE (s.asset = '*' OR s.asset = 'cnc-op20')) AS \"DET-L01-OP20\"\n  FROM selected s CROSS JOIN bucket b CROSS JOIN windows w\n  JOIN public.kpi_predictive h ON h.time >= w.starts_at AND h.time < w.ends_at\n  \n  GROUP BY 1\n)\nSELECT t.time AS \"time\", d.\"DET-L01-OP10\", d.\"DET-L01-OP20\"\nFROM bucket b CROSS JOIN LATERAL generate_series(b.lo, b.hi, b.step) AS t(time)\nLEFT JOIN data d USING (time)\nWHERE t.time < b.hi\nORDER BY t.time"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 1,
-            "fillOpacity": 0,
-            "showPoints": "never",
-            "spanNulls": true,
-            "thresholdsStyle": {
-              "mode": "dashed"
-            },
-            "stacking": {
-              "mode": "none",
-              "group": "A"
-            }
-          },
-          "unit": "none",
-          "color": {
-            "mode": "palette-classic"
-          },
-          "min": 0,
-          "max": 100,
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "red",
-                "value": null
-              },
-              {
-                "color": "orange",
-                "value": 40
-              },
-              {
-                "color": "#E0B04A",
-                "value": 60
-              },
-              {
-                "color": "green",
-                "value": 80
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "list",
           "placement": "bottom",
-          "showLegend": true
+          "calcs": []
         },
         "tooltip": {
           "mode": "multi",
           "sort": "none"
         }
       },
-      "transformations": [
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^.*\\.([^.]+)$",
-            "renamePattern": "$1"
-          }
-        }
-      ]
-    },
-    {
-      "id": 22,
-      "type": "timeseries",
-      "title": "Anomaly detection ($signal)",
-      "description": "Litmus Edge Analytics: 1 Hz signal with rolling moving average and +/- limit band; red points are samples flagged as anomalies. Pick the signal in the variable above.",
-      "datasource": {
-        "type": "influxdb",
-        "uid": "le-tsdb"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 8,
-        "w": 24,
-        "h": 9
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "influxdb",
-            "uid": "le-tsdb"
-          },
-          "rawQuery": true,
-          "resultFormat": "time_series",
-          "query": "SELECT mean(\"value\") AS \"value\", mean(\"moving_average\") AS \"moving average\", mean(\"upper_limit\") AS \"upper limit\", mean(\"lower_limit\") AS \"lower limit\" FROM \"kpi_anomaly\" WHERE \"source\" = '$signal' AND $timeFilter GROUP BY time($__interval) fill(null)"
-        },
-        {
-          "refId": "B",
-          "datasource": {
-            "type": "influxdb",
-            "uid": "le-tsdb"
-          },
-          "rawQuery": true,
-          "resultFormat": "time_series",
-          "query": "SELECT \"value\" AS \"anomaly\" FROM \"kpi_anomaly\" WHERE \"source\" = '$signal' AND \"anomaly\" = 1 AND $timeFilter"
-        }
-      ],
       "fieldConfig": {
         "defaults": {
+          "unit": "suffix: mm/s",
+          "decimals": 2,
+          "noValue": "—",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#3fbcf0"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#3fbcf0",
+                "value": null
+              }
+            ]
+          },
           "custom": {
             "drawStyle": "line",
-            "lineWidth": 1,
-            "fillOpacity": 0,
-            "showPoints": "never",
-            "spanNulls": true,
             "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "auto",
+            "pointSize": 4,
+            "spanNulls": false,
+            "insertNulls": false,
             "stacking": {
               "mode": "none",
               "group": "A"
+            },
+            "axisPlacement": "auto",
+            "scaleDistribution": {
+              "type": "linear"
             }
-          },
-          "unit": "none",
-          "color": {
-            "mode": "palette-classic"
           }
         },
         "overrides": [
           {
             "matcher": {
               "id": "byName",
-              "options": "value"
+              "options": "DET-L01-OP10"
             },
             "properties": [
               {
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "#5794F2"
-                }
-              },
-              {
-                "id": "custom.lineWidth",
-                "value": 2
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "moving average"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "gray"
-                }
-              },
-              {
-                "id": "custom.lineStyle",
-                "value": {
-                  "fill": "dash",
-                  "dash": [8, 6]
+                  "fixedColor": "#3fbcf0"
                 }
               }
             ]
@@ -290,37 +368,14 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "upper limit"
+              "options": "DET-L01-OP20"
             },
             "properties": [
               {
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "orange"
-                }
-              },
-              {
-                "id": "custom.fillBelowTo",
-                "value": "lower limit"
-              },
-              {
-                "id": "custom.fillOpacity",
-                "value": 12
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "lower limit"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "orange"
+                  "fixedColor": "#69cfbb"
                 }
               }
             ]
@@ -328,874 +383,924 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "anomaly"
+              "options": "DET-L01-OP20"
             },
             "properties": [
               {
-                "id": "color",
+                "id": "custom.thresholdsStyle",
                 "value": {
-                  "mode": "fixed",
-                  "fixedColor": "red"
+                  "mode": "dashed"
                 }
               },
               {
-                "id": "custom.drawStyle",
-                "value": "points"
-              },
-              {
-                "id": "custom.pointSize",
-                "value": 8
-              },
-              {
-                "id": "custom.showPoints",
-                "value": "always"
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "transparent",
+                      "value": null
+                    },
+                    {
+                      "color": "#f0a646",
+                      "value": 2.8
+                    }
+                  ]
+                }
               }
             ]
           }
         ]
+      }
+    },
+    {
+      "id": 3,
+      "gridPos": {
+        "x": 14,
+        "y": 3,
+        "w": 10,
+        "h": 10
       },
+      "title": "Tool wear trend",
+      "description": "Bucket mean of observed wear percentage. A reset is a change in the signal, not proof of approved service. Compare with measured dimensions for that lot. Zoom to inspect gaps shorter than a bucket.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "plant-events"
+      },
+      "links": [
+        {
+          "title": "Quality",
+          "url": "/d/acme-quality/quality-genealogy?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}"
+        }
+      ],
+      "maxDataPoints": 241,
+      "interval": "1s",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "plant-events"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\n, bucket AS (\n  SELECT lo, hi, make_interval(secs => greatest(30, ceil(extract(epoch FROM hi - lo) / 240))) AS step\n  FROM selected\n), data AS (\n  SELECT date_bin(b.step, h.time, b.lo) AS time,\n    avg(h.cnc_op10_tool_wear_pct) FILTER (WHERE (s.asset = '*' OR s.asset = 'cnc-op10')) AS \"DET-L01-OP10\",\n    avg(h.cnc_op20_tool_wear_pct) FILTER (WHERE (s.asset = '*' OR s.asset = 'cnc-op20')) AS \"DET-L01-OP20\"\n  FROM selected s CROSS JOIN bucket b CROSS JOIN windows w\n  JOIN public.kpi_predictive h ON h.time >= w.starts_at AND h.time < w.ends_at\n  \n  GROUP BY 1\n)\nSELECT t.time AS \"time\", d.\"DET-L01-OP10\", d.\"DET-L01-OP20\"\nFROM bucket b CROSS JOIN LATERAL generate_series(b.lo, b.hi, b.step) AS t(time)\nLEFT JOIN data d USING (time)\nWHERE t.time < b.hi\nORDER BY t.time"
+        }
+      ],
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "list",
           "placement": "bottom",
-          "showLegend": true
+          "calcs": []
         },
         "tooltip": {
           "mode": "multi",
           "sort": "none"
         }
       },
-      "interval": "10s",
-      "transformations": [
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^.*\\.([^.]+)$",
-            "renamePattern": "$1"
-          }
-        }
-      ]
-    },
-    {
-      "id": 23,
-      "type": "timeseries",
-      "title": "OP10 vibration",
-      "description": "Raw LE DataHub history of the OP10 spindle vibration axes (X/Y/Z).",
-      "datasource": {
-        "type": "influxdb",
-        "uid": "le-tsdb"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 17,
-        "w": 12,
-        "h": 8
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "influxdb",
-            "uid": "le-tsdb"
-          },
-          "rawQuery": true,
-          "resultFormat": "time_series",
-          "query": "SELECT mean(\"value\") FROM /^acme_detroit_cnc_op10\\./ WHERE \"tag\" =~ /^(vibration_x|vibration_y|vibration_z)/ AND $timeFilter GROUP BY time($__interval), \"tag\" fill(null)",
-          "alias": "$tag_tag"
-        }
-      ],
       "fieldConfig": {
         "defaults": {
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 1,
-            "fillOpacity": 0,
-            "showPoints": "never",
-            "spanNulls": true,
-            "lineInterpolation": "linear",
-            "stacking": {
-              "mode": "none",
-              "group": "A"
-            }
-          },
-          "unit": "none",
-          "color": {
-            "mode": "palette-classic"
-          },
-          "min": 0
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "none"
-        }
-      },
-      "transformations": [
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^.*\\.([^.]+)$",
-            "renamePattern": "$1"
-          }
-        }
-      ]
-    },
-    {
-      "id": 24,
-      "type": "timeseries",
-      "title": "OP10 bearing temp",
-      "description": "Raw LE DataHub history of the OP10 spindle bearing temperature.",
-      "datasource": {
-        "type": "influxdb",
-        "uid": "le-tsdb"
-      },
-      "gridPos": {
-        "x": 12,
-        "y": 17,
-        "w": 12,
-        "h": 8
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "influxdb",
-            "uid": "le-tsdb"
-          },
-          "rawQuery": true,
-          "resultFormat": "time_series",
-          "query": "SELECT mean(\"value\") FROM /^acme_detroit_cnc_op10\\./ WHERE \"tag\" =~ /^(bearing_temp)/ AND $timeFilter GROUP BY time($__interval), \"tag\" fill(null)",
-          "alias": "Bearing temp"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 1,
-            "fillOpacity": 0,
-            "showPoints": "never",
-            "spanNulls": true,
-            "lineInterpolation": "linear",
-            "stacking": {
-              "mode": "none",
-              "group": "A"
-            }
-          },
-          "unit": "celsius",
-          "color": {
-            "mode": "palette-classic"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "none"
-        }
-      },
-      "transformations": [
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^.*\\.([^.]+)$",
-            "renamePattern": "$1"
-          }
-        }
-      ]
-    },
-    {
-      "id": 25,
-      "type": "stat",
-      "title": "OP10 bearing life",
-      "description": "Litmus Edge Analytics: linear fit (OLS over the last 90 min) of bearing vibration RMS, extrapolated to the alarm limit. 'stable' when the trend is flat. 'learning' until 20 minutes of cutting history exist.",
-      "datasource": {
-        "type": "influxdb",
-        "uid": "le-tsdb"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 25,
-        "w": 4,
-        "h": 4
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "influxdb",
-            "uid": "le-tsdb"
-          },
-          "rawQuery": true,
-          "resultFormat": "time_series",
-          "query": "SELECT last(\"cnc_op10_bearing_hours_to_limit\") FROM \"kpi_predictive\" WHERE $timeFilter"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "h",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "red",
-                "value": null
-              },
-              {
-                "color": "#E0B04A",
-                "value": 8
-              },
-              {
-                "color": "green",
-                "value": 24
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          },
-          "decimals": 1,
-          "mappings": [
-            {
-              "type": "range",
-              "options": {
-                "from": -2,
-                "to": 0,
-                "result": {
-                  "text": "stable",
-                  "color": "green"
-                }
-              }
-            }
-          ],
-          "noValue": "learning"
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": ["lastNotNull"],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "area",
-        "textMode": "value",
-        "justifyMode": "auto",
-        "orientation": "auto"
-      },
-      "transformations": [
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^.*\\.([^.]+)$",
-            "renamePattern": "$1"
-          }
-        }
-      ]
-    },
-    {
-      "id": 26,
-      "type": "stat",
-      "title": "OP20 bearing life",
-      "description": "Litmus Edge Analytics: linear fit (OLS over the last 90 min) of bearing vibration RMS, extrapolated to the alarm limit. 'stable' when the trend is flat. 'learning' until 20 minutes of cutting history exist.",
-      "datasource": {
-        "type": "influxdb",
-        "uid": "le-tsdb"
-      },
-      "gridPos": {
-        "x": 4,
-        "y": 25,
-        "w": 4,
-        "h": 4
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "influxdb",
-            "uid": "le-tsdb"
-          },
-          "rawQuery": true,
-          "resultFormat": "time_series",
-          "query": "SELECT last(\"cnc_op20_bearing_hours_to_limit\") FROM \"kpi_predictive\" WHERE $timeFilter"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "h",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "red",
-                "value": null
-              },
-              {
-                "color": "#E0B04A",
-                "value": 8
-              },
-              {
-                "color": "green",
-                "value": 24
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          },
-          "decimals": 1,
-          "mappings": [
-            {
-              "type": "range",
-              "options": {
-                "from": -2,
-                "to": 0,
-                "result": {
-                  "text": "stable",
-                  "color": "green"
-                }
-              }
-            }
-          ],
-          "noValue": "learning"
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": ["lastNotNull"],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "area",
-        "textMode": "value",
-        "justifyMode": "auto",
-        "orientation": "auto"
-      },
-      "transformations": [
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^.*\\.([^.]+)$",
-            "renamePattern": "$1"
-          }
-        }
-      ]
-    },
-    {
-      "id": 27,
-      "type": "stat",
-      "title": "OP10 tool change",
-      "description": "Litmus Edge Analytics: hours until tool wear reaches the change threshold, extrapolated from the recent wear rate. 'learning' until 20 minutes of cutting history exist.",
-      "datasource": {
-        "type": "influxdb",
-        "uid": "le-tsdb"
-      },
-      "gridPos": {
-        "x": 8,
-        "y": 25,
-        "w": 4,
-        "h": 4
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "influxdb",
-            "uid": "le-tsdb"
-          },
-          "rawQuery": true,
-          "resultFormat": "time_series",
-          "query": "SELECT last(\"cnc_op10_tool_hours_to_change\") FROM \"kpi_predictive\" WHERE $timeFilter"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "h",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "red",
-                "value": null
-              },
-              {
-                "color": "#E0B04A",
-                "value": 2
-              },
-              {
-                "color": "green",
-                "value": 8
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          },
-          "decimals": 1,
-          "mappings": [
-            {
-              "type": "range",
-              "options": {
-                "from": -2,
-                "to": 0,
-                "result": {
-                  "text": "stable",
-                  "color": "green"
-                }
-              }
-            }
-          ],
-          "noValue": "learning"
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": ["lastNotNull"],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "area",
-        "textMode": "value",
-        "justifyMode": "auto",
-        "orientation": "auto"
-      },
-      "transformations": [
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^.*\\.([^.]+)$",
-            "renamePattern": "$1"
-          }
-        }
-      ]
-    },
-    {
-      "id": 28,
-      "type": "stat",
-      "title": "OP20 tool change",
-      "description": "Litmus Edge Analytics: hours until tool wear reaches the change threshold, extrapolated from the recent wear rate. 'learning' until 20 minutes of cutting history exist.",
-      "datasource": {
-        "type": "influxdb",
-        "uid": "le-tsdb"
-      },
-      "gridPos": {
-        "x": 12,
-        "y": 25,
-        "w": 4,
-        "h": 4
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "influxdb",
-            "uid": "le-tsdb"
-          },
-          "rawQuery": true,
-          "resultFormat": "time_series",
-          "query": "SELECT last(\"cnc_op20_tool_hours_to_change\") FROM \"kpi_predictive\" WHERE $timeFilter"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "h",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "red",
-                "value": null
-              },
-              {
-                "color": "#E0B04A",
-                "value": 2
-              },
-              {
-                "color": "green",
-                "value": 8
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          },
-          "decimals": 1,
-          "mappings": [
-            {
-              "type": "range",
-              "options": {
-                "from": -2,
-                "to": 0,
-                "result": {
-                  "text": "stable",
-                  "color": "green"
-                }
-              }
-            }
-          ],
-          "noValue": "learning"
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": ["lastNotNull"],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "area",
-        "textMode": "value",
-        "justifyMode": "auto",
-        "orientation": "auto"
-      },
-      "transformations": [
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^.*\\.([^.]+)$",
-            "renamePattern": "$1"
-          }
-        }
-      ]
-    },
-    {
-      "id": 29,
-      "type": "stat",
-      "title": "OP10 vibration trend",
-      "description": "Litmus Edge Analytics: vibration RMS slope per hour from the OLS fit; positive means rising.",
-      "datasource": {
-        "type": "influxdb",
-        "uid": "le-tsdb"
-      },
-      "gridPos": {
-        "x": 16,
-        "y": 25,
-        "w": 4,
-        "h": 4
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "influxdb",
-            "uid": "le-tsdb"
-          },
-          "rawQuery": true,
-          "resultFormat": "time_series",
-          "query": "SELECT last(\"cnc_op10_vibration_trend_per_h\") FROM \"kpi_predictive\" WHERE $timeFilter"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "suffix: mm/s/h",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "#E0B04A",
-                "value": 0.1
-              },
-              {
-                "color": "red",
-                "value": 0.5
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          },
-          "decimals": 2,
-          "mappings": [
-            {
-              "type": "range",
-              "options": {
-                "from": -0.001,
-                "to": 0.001,
-                "result": {
-                  "text": "flat",
-                  "color": "green"
-                }
-              }
-            }
-          ],
-          "noValue": "flat"
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": ["lastNotNull"],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "area",
-        "textMode": "value",
-        "justifyMode": "auto",
-        "orientation": "auto"
-      },
-      "transformations": [
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^.*\\.([^.]+)$",
-            "renamePattern": "$1"
-          }
-        }
-      ]
-    },
-    {
-      "id": 30,
-      "type": "stat",
-      "title": "OP20 vibration trend",
-      "description": "Litmus Edge Analytics: vibration RMS slope per hour from the OLS fit; positive means rising.",
-      "datasource": {
-        "type": "influxdb",
-        "uid": "le-tsdb"
-      },
-      "gridPos": {
-        "x": 20,
-        "y": 25,
-        "w": 4,
-        "h": 4
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "influxdb",
-            "uid": "le-tsdb"
-          },
-          "rawQuery": true,
-          "resultFormat": "time_series",
-          "query": "SELECT last(\"cnc_op20_vibration_trend_per_h\") FROM \"kpi_predictive\" WHERE $timeFilter"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "suffix: mm/s/h",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "#E0B04A",
-                "value": 0.1
-              },
-              {
-                "color": "red",
-                "value": 0.5
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          },
-          "decimals": 2,
-          "mappings": [
-            {
-              "type": "range",
-              "options": {
-                "from": -0.001,
-                "to": 0.001,
-                "result": {
-                  "text": "flat",
-                  "color": "green"
-                }
-              }
-            }
-          ],
-          "noValue": "flat"
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": ["lastNotNull"],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "area",
-        "textMode": "value",
-        "justifyMode": "auto",
-        "orientation": "auto"
-      },
-      "transformations": [
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^.*\\.([^.]+)$",
-            "renamePattern": "$1"
-          }
-        }
-      ]
-    },
-    {
-      "id": 31,
-      "type": "timeseries",
-      "title": "Tool wear",
-      "description": "Litmus Edge Analytics: tool wear percentage per CNC station.",
-      "datasource": {
-        "type": "influxdb",
-        "uid": "le-tsdb"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 29,
-        "w": 12,
-        "h": 8
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "influxdb",
-            "uid": "le-tsdb"
-          },
-          "rawQuery": true,
-          "resultFormat": "time_series",
-          "query": "SELECT mean(\"cnc_op10_tool_wear_pct\") AS \"OP10\", mean(\"cnc_op20_tool_wear_pct\") AS \"OP20\" FROM \"kpi_predictive\" WHERE $timeFilter GROUP BY time($__interval) fill(null)"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 1,
-            "fillOpacity": 0,
-            "showPoints": "never",
-            "spanNulls": true,
-            "lineInterpolation": "linear",
-            "stacking": {
-              "mode": "none",
-              "group": "A"
-            }
-          },
           "unit": "percent",
+          "decimals": 1,
+          "noValue": "—",
           "color": {
-            "mode": "palette-classic"
+            "mode": "fixed",
+            "fixedColor": "#3fbcf0"
           },
-          "min": 0
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "none"
-        }
-      },
-      "transformations": [
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^.*\\.([^.]+)$",
-            "renamePattern": "$1"
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#3fbcf0",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "auto",
+            "pointSize": 4,
+            "spanNulls": false,
+            "insertNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "axisPlacement": "auto",
+            "scaleDistribution": {
+              "type": "linear"
+            }
           }
-        }
-      ]
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "DET-L01-OP10"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#3fbcf0"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "DET-L01-OP20"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#69cfbb"
+                }
+              }
+            ]
+          }
+        ]
+      }
     },
     {
-      "id": 32,
-      "type": "timeseries",
-      "title": "Vibration RMS",
-      "description": "Litmus Edge Analytics: vibration RMS per CNC station feeding the predictive model.",
-      "datasource": {
-        "type": "influxdb",
-        "uid": "le-tsdb"
-      },
+      "id": 4,
       "gridPos": {
-        "x": 12,
-        "y": 29,
-        "w": 12,
+        "x": 0,
+        "y": 13,
+        "w": 24,
         "h": 8
       },
+      "title": "Service request register",
+      "description": "Newest 150 recorded work requests from measured Edge evidence. Proposed is a request for review. Service is not assumed unless an action and result are recorded.",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "plant-events"
+      },
+      "links": [
+        {
+          "title": "Incidents",
+          "url": "/d/acme-incidents/incident-evidence?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}"
+        }
+      ],
+      "maxDataPoints": 241,
+      "interval": "1s",
       "targets": [
         {
           "refId": "A",
           "datasource": {
-            "type": "influxdb",
-            "uid": "le-tsdb"
+            "type": "grafana-postgresql-datasource",
+            "uid": "plant-events"
           },
+          "editorMode": "code",
+          "format": "table",
           "rawQuery": true,
-          "resultFormat": "time_series",
-          "query": "SELECT mean(\"cnc_op10_vibration_rms\") AS \"OP10\", mean(\"cnc_op20_vibration_rms\") AS \"OP20\" FROM \"kpi_predictive\" WHERE $timeFilter GROUP BY time($__interval) fill(null)"
+          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\nSELECT r.occurred_at AS \"Recorded\", e.tag AS \"Equipment\", r.status AS \"Request status\",\n       r.reason AS \"Measured trigger\", r.request_id AS \"Request ID\", r.asset AS \"Asset ID\"\nFROM selected s JOIN public.ops_service r ON r.run_id = s.run_id\nLEFT JOIN equipment e ON e.asset = r.asset\nWHERE (s.asset = '*' OR r.asset = s.asset)\n  AND r.occurred_at >= s.lo AND r.occurred_at < s.hi\n  AND EXISTS (SELECT FROM windows w WHERE r.occurred_at >= w.starts_at AND r.occurred_at < w.ends_at)\nORDER BY r.occurred_at DESC, r.request_id LIMIT 150"
         }
       ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "enablePagination": true
+      },
       "fieldConfig": {
         "defaults": {
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 1,
-            "fillOpacity": 0,
-            "showPoints": "never",
-            "spanNulls": true,
-            "lineInterpolation": "linear",
-            "stacking": {
-              "mode": "none",
-              "group": "A"
-            }
-          },
-          "unit": "none",
+          "noValue": "—",
           "color": {
-            "mode": "palette-classic"
+            "mode": "thresholds"
           },
-          "min": 0
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#3fbcf0",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "minWidth": 105,
+            "align": "auto"
+          }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Recorded"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeAsIso"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Request status"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "running": {
+                        "text": "Running",
+                        "color": "#49a46e",
+                        "index": 0
+                      },
+                      "fresh": {
+                        "text": "Recent delivery",
+                        "color": "#49a46e",
+                        "index": 1
+                      },
+                      "recent": {
+                        "text": "Recent delivery",
+                        "color": "#49a46e",
+                        "index": 2
+                      },
+                      "stale": {
+                        "text": "Stale",
+                        "color": "#f0a646",
+                        "index": 3
+                      },
+                      "warming": {
+                        "text": "Warming up",
+                        "color": "#f0a646",
+                        "index": 4
+                      },
+                      "warming up": {
+                        "text": "Warming up",
+                        "color": "#f0a646",
+                        "index": 5
+                      },
+                      "partial": {
+                        "text": "Partial",
+                        "color": "#f0a646",
+                        "index": 6
+                      },
+                      "bad": {
+                        "text": "Bad quality",
+                        "color": "#fa676e",
+                        "index": 7
+                      },
+                      "missing": {
+                        "text": "Missing",
+                        "color": "#9a9fa3",
+                        "index": 8
+                      },
+                      "No run in range": {
+                        "text": "No run in range",
+                        "color": "#9a9fa3",
+                        "index": 9
+                      },
+                      "unknown": {
+                        "text": "Unknown",
+                        "color": "#9a9fa3",
+                        "index": 10
+                      },
+                      "down_unplanned": {
+                        "text": "Unplanned stop",
+                        "color": "#fa676e",
+                        "index": 11
+                      },
+                      "down_planned": {
+                        "text": "Planned stop",
+                        "color": "#3fbcf0",
+                        "index": 12
+                      },
+                      "starved": {
+                        "text": "Starved",
+                        "color": "#f0a646",
+                        "index": 13
+                      },
+                      "blocked": {
+                        "text": "Blocked",
+                        "color": "#f0a646",
+                        "index": 14
+                      },
+                      "idle": {
+                        "text": "Idle",
+                        "color": "#9a9fa3",
+                        "index": 15
+                      },
+                      "open": {
+                        "text": "Open",
+                        "color": "#f0a646",
+                        "index": 16
+                      },
+                      "closed": {
+                        "text": "Closed",
+                        "color": "#49a46e",
+                        "index": 17
+                      },
+                      "proposed": {
+                        "text": "Proposed",
+                        "color": "#f0a646",
+                        "index": 18
+                      },
+                      "complete": {
+                        "text": "Complete",
+                        "color": "#49a46e",
+                        "index": 19
+                      },
+                      "observed": {
+                        "text": "Observed",
+                        "color": "#49a46e",
+                        "index": 20
+                      },
+                      "receipt_seen": {
+                        "text": "Recent receipt",
+                        "color": "#49a46e",
+                        "index": 21
+                      },
+                      "estimated_power": {
+                        "text": "Current-based estimate",
+                        "color": "#f0a646",
+                        "index": 22
+                      },
+                      "awaiting order": {
+                        "text": "Awaiting order",
+                        "color": "#f0a646",
+                        "index": 23
+                      },
+                      "planned break": {
+                        "text": "Planned break",
+                        "color": "#3fbcf0",
+                        "index": 24
+                      },
+                      "above ideal rate": {
+                        "text": "Above ideal rate",
+                        "color": "#f0a646",
+                        "index": 25
+                      },
+                      "incomplete": {
+                        "text": "Incomplete",
+                        "color": "#f0a646",
+                        "index": 26
+                      },
+                      "interrupted": {
+                        "text": "Interrupted",
+                        "color": "#f0a646",
+                        "index": 27
+                      },
+                      "gap": {
+                        "text": "Evidence gap",
+                        "color": "#f0a646",
+                        "index": 28
+                      },
+                      "unresolved": {
+                        "text": "Unresolved",
+                        "color": "#f0a646",
+                        "index": 29
+                      },
+                      "good": {
+                        "text": "Good",
+                        "color": "#49a46e",
+                        "index": 30
+                      },
+                      "shipped": {
+                        "text": "Shipped",
+                        "color": "#49a46e",
+                        "index": 31
+                      },
+                      "scrap": {
+                        "text": "Scrap",
+                        "color": "#fa676e",
+                        "index": 32
+                      },
+                      "recheck": {
+                        "text": "Recheck",
+                        "color": "#f0a646",
+                        "index": 33
+                      },
+                      "reject": {
+                        "text": "Reject",
+                        "color": "#fa676e",
+                        "index": 34
+                      },
+                      "accept": {
+                        "text": "Accept",
+                        "color": "#49a46e",
+                        "index": 35
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Asset ID"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Incidents",
+                    "url": "/d/acme-incidents/incident-evidence?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${__value.raw:percentencode}&var-serial=${serial:percentencode}"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 5,
+      "gridPos": {
+        "x": 0,
+        "y": 21,
+        "w": 15,
+        "h": 9
       },
+      "title": "OP10 vibration against Edge bands",
+      "description": "Bucket means for the measured signal and rolling statistical bands, plus the highest flagged point per bucket. The bands mark deviations; they are not engineering limits or a life forecast. Zoom to inspect gaps shorter than a bucket.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "plant-events"
+      },
+      "links": [
+        {
+          "title": "Edge operations",
+          "url": "/d/acme-edge/edge-operations?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}"
+        }
+      ],
+      "maxDataPoints": 241,
+      "interval": "1s",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "plant-events"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\n, bucket AS (\n  SELECT lo, hi, make_interval(secs => greatest(10, ceil(extract(epoch FROM hi - lo) / 240))) AS step\n  FROM selected\n), data AS (\n  SELECT date_bin(b.step, h.time, b.lo) AS time,\n    avg(h.value) FILTER (WHERE (s.asset = '*' OR s.asset = 'cnc-op10')) AS \"Vibration RMS\",\n    avg(h.moving_average) FILTER (WHERE (s.asset = '*' OR s.asset = 'cnc-op10')) AS \"Moving baseline\",\n    avg(h.upper_limit) FILTER (WHERE (s.asset = '*' OR s.asset = 'cnc-op10')) AS \"Upper band\",\n    avg(h.lower_limit) FILTER (WHERE (s.asset = '*' OR s.asset = 'cnc-op10')) AS \"Lower band\",\n    max(CASE WHEN h.anomaly = 1 THEN h.value END) FILTER (WHERE (s.asset = '*' OR s.asset = 'cnc-op10')) AS \"Highest flagged sample\"\n  FROM selected s CROSS JOIN bucket b CROSS JOIN windows w\n  JOIN public.kpi_anomaly h ON h.time >= w.starts_at AND h.time < w.ends_at\n  WHERE h.source = 'cnc-op10/vibration_rms'\n  GROUP BY 1\n)\nSELECT t.time AS \"time\", d.\"Vibration RMS\", d.\"Moving baseline\", d.\"Upper band\", d.\"Lower band\", d.\"Highest flagged sample\"\nFROM bucket b CROSS JOIN LATERAL generate_series(b.lo, b.hi, b.step) AS t(time)\nLEFT JOIN data d USING (time)\nWHERE t.time < b.hi\nORDER BY t.time"
+        }
+      ],
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "list",
           "placement": "bottom",
-          "showLegend": true
+          "calcs": []
         },
         "tooltip": {
           "mode": "multi",
           "sort": "none"
         }
       },
-      "transformations": [
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^.*\\.([^.]+)$",
-            "renamePattern": "$1"
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: mm/s",
+          "decimals": 2,
+          "noValue": "—",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#3fbcf0"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#3fbcf0",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "auto",
+            "pointSize": 4,
+            "spanNulls": false,
+            "insertNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "axisPlacement": "auto",
+            "scaleDistribution": {
+              "type": "linear"
+            }
           }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Moving baseline"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#a6aab0"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Upper band"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#f0a646"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Lower band"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#f0a646"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Highest flagged sample"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#fa676e"
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 0
+              },
+              {
+                "id": "custom.showPoints",
+                "value": "always"
+              },
+              {
+                "id": "custom.pointSize",
+                "value": 6
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 6,
+      "gridPos": {
+        "x": 15,
+        "y": 21,
+        "w": 9,
+        "h": 9
+      },
+      "title": "OP10 bearing temperature",
+      "description": "Means of DeviceHub bearing temperature observations. Check whether heat follows vibration and compare at similar load. A lack of readings does not imply cooling. Zoom to inspect gaps shorter than a bucket.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "plant-events"
+      },
+      "links": [],
+      "maxDataPoints": 241,
+      "interval": "1s",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "plant-events"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\n, bucket AS (\n  SELECT lo, hi, make_interval(secs => greatest(2, ceil(extract(epoch FROM hi - lo) / 240))) AS step\n  FROM selected\n), data AS (\n  SELECT date_bin(b.step, h.time, b.lo) AS time,\n    avg(CASE WHEN h.tag = 'bearing_temp' THEN h.value END) AS \"Bearing temperature\"\n  FROM selected s CROSS JOIN bucket b CROSS JOIN windows w\n  JOIN public.sensor_history h ON h.time >= w.starts_at AND h.time < w.ends_at\n  WHERE s.asset IN ('*', 'cnc-op10')\n      AND h.asset = 'cnc-op10' AND h.tag IN ('bearing_temp')\n  GROUP BY 1\n)\nSELECT t.time AS \"time\", d.\"Bearing temperature\"\nFROM bucket b CROSS JOIN LATERAL generate_series(b.lo, b.hi, b.step) AS t(time)\nLEFT JOIN data d USING (time)\nWHERE t.time < b.hi\nORDER BY t.time"
         }
-      ]
+      ],
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "decimals": 1,
+          "noValue": "—",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#3fbcf0"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#3fbcf0",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "auto",
+            "pointSize": 4,
+            "spanNulls": false,
+            "insertNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "axisPlacement": "auto",
+            "scaleDistribution": {
+              "type": "linear"
+            }
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 7,
+      "gridPos": {
+        "x": 0,
+        "y": 30,
+        "w": 12,
+        "h": 9
+      },
+      "title": "Machining load for comparison",
+      "description": "Mean reported electrical demand for each machining center. Compare wear or vibration only across similar load, recipe and operating state. Load alone does not establish a comparable cut. Zoom to inspect gaps shorter than a bucket.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "plant-events"
+      },
+      "links": [],
+      "maxDataPoints": 241,
+      "interval": "1s",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "plant-events"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\n, bucket AS (\n  SELECT lo, hi, make_interval(secs => greatest(15, ceil(extract(epoch FROM hi - lo) / 240))) AS step\n  FROM selected\n), data AS (\n  SELECT date_bin(b.step, h.time, b.lo) AS time,\n    avg(h.kw_cnc_op10) FILTER (WHERE (s.asset = '*' OR s.asset = 'cnc-op10')) AS \"DET-L01-OP10\",\n    avg(h.kw_cnc_op20) FILTER (WHERE (s.asset = '*' OR s.asset = 'cnc-op20')) AS \"DET-L01-OP20\"\n  FROM selected s CROSS JOIN bucket b CROSS JOIN windows w\n  JOIN public.kpi_energy h ON h.time >= w.starts_at AND h.time < w.ends_at\n  \n  GROUP BY 1\n)\nSELECT t.time AS \"time\", d.\"DET-L01-OP10\", d.\"DET-L01-OP20\"\nFROM bucket b CROSS JOIN LATERAL generate_series(b.lo, b.hi, b.step) AS t(time)\nLEFT JOIN data d USING (time)\nWHERE t.time < b.hi\nORDER BY t.time"
+        }
+      ],
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "kwatt",
+          "decimals": 1,
+          "noValue": "—",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#3fbcf0"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#3fbcf0",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "auto",
+            "pointSize": 4,
+            "spanNulls": false,
+            "insertNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "axisPlacement": "auto",
+            "scaleDistribution": {
+              "type": "linear"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "DET-L01-OP10"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#3fbcf0"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "DET-L01-OP20"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#69cfbb"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 8,
+      "gridPos": {
+        "x": 12,
+        "y": 30,
+        "w": 12,
+        "h": 9
+      },
+      "title": "OP10 vibration axes",
+      "description": "Separate means of DeviceHub observations per axis, in mm/s. They are independent of the Edge rolling bands; missing axes are not reconstructed. Zoom to inspect gaps shorter than a bucket.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "plant-events"
+      },
+      "links": [],
+      "maxDataPoints": 241,
+      "interval": "1s",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "plant-events"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\n, bucket AS (\n  SELECT lo, hi, make_interval(secs => greatest(2, ceil(extract(epoch FROM hi - lo) / 240))) AS step\n  FROM selected\n), data AS (\n  SELECT date_bin(b.step, h.time, b.lo) AS time,\n    avg(CASE WHEN h.tag = 'vibration_x' THEN h.value END) AS \"X\",\n    avg(CASE WHEN h.tag = 'vibration_y' THEN h.value END) AS \"Y\",\n    avg(CASE WHEN h.tag = 'vibration_z' THEN h.value END) AS \"Z\"\n  FROM selected s CROSS JOIN bucket b CROSS JOIN windows w\n  JOIN public.sensor_history h ON h.time >= w.starts_at AND h.time < w.ends_at\n  WHERE s.asset IN ('*', 'cnc-op10')\n      AND h.asset = 'cnc-op10' AND h.tag IN ('vibration_x', 'vibration_y', 'vibration_z')\n  GROUP BY 1\n)\nSELECT t.time AS \"time\", d.\"X\", d.\"Y\", d.\"Z\"\nFROM bucket b CROSS JOIN LATERAL generate_series(b.lo, b.hi, b.step) AS t(time)\nLEFT JOIN data d USING (time)\nWHERE t.time < b.hi\nORDER BY t.time"
+        }
+      ],
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: mm/s",
+          "decimals": 2,
+          "noValue": "—",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#3fbcf0"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#3fbcf0",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "auto",
+            "pointSize": 4,
+            "spanNulls": false,
+            "insertNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "axisPlacement": "auto",
+            "scaleDistribution": {
+              "type": "linear"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Y"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#69cfbb"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Z"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e29b00"
+                }
+              }
+            ]
+          }
+        ]
+      }
     }
   ]
 }

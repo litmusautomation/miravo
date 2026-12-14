@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
+import { publisherChain, publishers } from "./history.js";
 import { basicAuth, type LEClient } from "./http.js";
 import type { DetroitExport, ExportedConnector } from "./identity.js";
 import { FatalError } from "./retry.js";
@@ -202,10 +203,9 @@ async function checkConnectors(
     }
     if (!config || typeof config !== "object" || Array.isArray(config))
       mismatch("connector settings");
-    for (const [key, value] of Object.entries(JSON.parse(connector.config))) {
-      if (key !== "password" && !isDeepStrictEqual(Reflect.get(config, key), value))
-        mismatch("connector settings");
-    }
+    const expectedConfig = JSON.parse(connector.config);
+    if (Reflect.get(config, "password") === "***") expectedConfig.password = "***";
+    if (!isDeepStrictEqual(config, expectedConfig)) mismatch("connector settings");
     if (live.Online !== true)
       throw new Error(
         "PostgreSQL connector not online. Check Integration and PostgreSQL health; do not reimport.",
@@ -319,6 +319,65 @@ export async function ownedResources(
   if (devices.length !== 11 || new Set(devices.map((d) => d.ID)).size !== 11)
     mismatch("device set");
   return devices;
+}
+
+interface WorkspaceInventory {
+  GetWorkspace: Resource | null;
+  GetWorkspaceProcessors: {
+    ID: string;
+    Function: string;
+    Active: boolean;
+    EventInputs: string[];
+    Parameters: { Key: string; Value: string }[];
+  }[];
+}
+
+export async function verifyPublishers(client: LEClient, auth: string, workspaces: Resource[]) {
+  for (const { ID, Name } of workspaces) {
+    const { status, errors, data } = await client.gql<WorkspaceInventory>(
+      "/analytics/v3",
+      `query($workspaceID: String!) {
+      GetWorkspace(input: $workspaceID) { ID Name }
+      GetWorkspaceProcessors(workspaceID: $workspaceID) {
+        ID Function Active EventInputs Parameters { Key Value }
+      }
+    }`,
+      { workspaceID: ID },
+      auth,
+    );
+    if (status !== 200 || errors?.length)
+      throw new Error(
+        `Cannot read Analytics publishers in ${Name} (${status}). Check Analytics readiness and permissions.`,
+      );
+    const processors = data?.GetWorkspaceProcessors;
+    const expected = publishers.filter((p) => p.group === Name);
+    if (
+      data?.GetWorkspace?.ID !== ID ||
+      data.GetWorkspace.Name !== Name ||
+      !Array.isArray(processors) ||
+      processors.filter((p) => p.Function === "DataHub Publish").length !== expected.length
+    )
+      mismatch(`Analytics publisher inventory in ${Name}`);
+    for (const publisher of expected) {
+      for (const node of publisherChain(publisher)) {
+        const matches = processors.filter((p) => p.ID === node.key);
+        const processor = matches[0];
+        if (matches.length !== 1 || processor?.Function !== node.fn || processor.Active !== true)
+          mismatch(`Analytics publisher binding for ${publisher.topic}`);
+        if (!("from" in node)) continue;
+        if (
+          !isDeepStrictEqual(processor.EventInputs, [node.from]) ||
+          !Array.isArray(processor.Parameters)
+        )
+          mismatch(`Analytics publisher input for ${publisher.topic}`);
+        for (const [key, value] of Object.entries(node.settings)) {
+          const rows = processor.Parameters.filter((p) => p.Key === key);
+          if (rows.length !== 1 || rows[0]?.Value !== String(value))
+            mismatch(`Analytics publisher parameters for ${publisher.topic}`);
+        }
+      }
+    }
+  }
 }
 
 export function analyticsGroups({ analytics2 }: DetroitExport) {

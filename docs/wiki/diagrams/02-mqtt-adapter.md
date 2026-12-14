@@ -130,6 +130,8 @@ flowchart TD
     WAIT --> STOPPED{"#stopped during await?"}
     STOPPED -->|Yes| CLEANUP["Clean up new client"]
     STOPPED -->|No| COMMIT["Detach old client, commit new, reset attempts"]
+    COMMIT -->|retain enabled| CLEAR["Discard pending snapshot, queue and RBE cache"]
+    CLEAR --> SEED["Next tick: project current graph including static tags"]
 ```
 
 ## Broker Modes

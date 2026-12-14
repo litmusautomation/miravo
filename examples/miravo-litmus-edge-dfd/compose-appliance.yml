@@ -15,6 +15,11 @@ services:
       - line-home:/data/miravo
       - ./miravo/acme-detroit:/data/miravo/templates/acme-detroit:ro
       - ./miravo/entrypoint.sh:/entrypoint.sh:ro
+      - type: volume
+        source: order-release
+        target: /orders
+        read_only: true
+        volume: { nocopy: true }
     ports:
       - "${DETROIT_HOST:?Set DETROIT_HOST to the lab interface IP}:${DETROIT_OPCUA_PORT:-14840}:4840"
       - "${DETROIT_HOST:?Set DETROIT_HOST to the lab interface IP}:${DETROIT_MODBUS_PORT:-1502}:502"
@@ -27,23 +32,17 @@ services:
   postgresql:
     environment:
       DETROIT_HOST: ${DETROIT_HOST:?Set DETROIT_HOST to the lab interface IP}
-      DETROIT_EXTERNAL_HISTORY: "${LE_TSDB_URL:+yes}"
-    volumes:
-      - ./postgresql/history.sql:/docker-entrypoint-initdb.d/15-history.sql:ro
     ports:
       - "${DETROIT_HOST:?Set DETROIT_HOST to the lab interface IP}:${DETROIT_POSTGRES_PORT:-15432}:5432"
 
   grafana:
-    depends_on: !override
-      postgresql:
-        condition: service_healthy
     environment:
       LE_TSDB_URL: ${LE_TSDB_URL:-}
       LE_TSDB_USER: ${LE_TSDB_USER:-grafana}
       LE_TSDB_PASSWORD: ${LE_TSDB_URL:+${LE_TSDB_PASSWORD:-Miravo@Demo1}}
     volumes:
       - type: bind
-        source: ./grafana/appliance/${LE_TSDB_URL:+../}dashboards
+        source: ./grafana/dashboards
         target: /var/lib/grafana/dashboards
         read_only: true
         bind: { create_host_path: false }

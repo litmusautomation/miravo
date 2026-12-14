@@ -1,0 +1,162 @@
+import { Database } from "bun:sqlite";
+import { expect, test } from "bun:test";
+import { energy } from "./views/energy.ts";
+import { incidents } from "./views/evidence.ts";
+import { executive } from "./views/executive.ts";
+import { floor, production } from "./views/production.ts";
+
+function query(view: typeof production, title: string) {
+  for (const panel of view.model.panels) {
+    if ("targets" in panel && panel.title === title && panel.targets[0])
+      return panel.targets[0].rawSql;
+  }
+  throw new Error(`Missing ${title} query.`);
+}
+
+test("a source drill shows only overlapping affected stations, not every stop or a duplicate per correlation", () => {
+  using db = new Database(":memory:");
+  db.exec(`CREATE TABLE selected(asset,run_id,to_at);
+    INSERT INTO selected VALUES ('compressor-001','A',30);
+    CREATE TABLE incident_slices(root_asset,affected_ids,started_at,ended_at,window_start,status);
+    INSERT INTO incident_slices VALUES ('compressor-001','press',3,7,0,'closed'),('compressor-001','press',4,8,0,'closed');
+    ALTER TABLE incident_slices ADD COLUMN event_id;
+    CREATE TABLE overlaps(event_id,started_at);
+    CREATE TABLE equipment(asset,tag,name);
+    CREATE TABLE windows(starts_at,ends_at);
+    INSERT INTO windows VALUES (0,10);
+    CREATE TABLE events(station,clipped_start,clipped_end,started_at,ended_at,status);
+    INSERT INTO events VALUES ('press',1,3,1,3,'closed'),('press',3,6,3,6,'closed'),
+      ('robot',4,6,4,6,'closed'), ('press',8,9,8,9,'closed'), ('press',1,NULL,1,NULL,'unknown');
+    ALTER TABLE events ADD COLUMN event_id;`);
+  function stations(view: typeof production, title: string) {
+    const sql = query(view, title);
+    const fragment = sql
+      .slice(sql.indexOf(", stops AS"), sql.lastIndexOf("\nSELECT "))
+      .replace(/CROSS JOIN LATERAL public.ops_downtime\([^)]+\) d/, "CROSS JOIN events d")
+      .replaceAll(/public.ops_(downtime|incidents)\([^)]+\) x/g, "overlaps x")
+      .replaceAll("greatest(", "max(")
+      .replaceAll("least(", "min(")
+      .replaceAll("= ANY(i.affected_ids)", "= i.affected_ids")
+      .replaceAll("SELECT FROM", "SELECT 1 FROM");
+    return db
+      .query(
+        `WITH dummy AS (SELECT 1) ${fragment} SELECT station,span_start,span_end FROM stops ORDER BY span_start,span_end`,
+      )
+      .values();
+  }
+  expect(stations(incidents, "Independent station symptoms")).toEqual([["press", 3, 6]]);
+  expect(stations(production, "Stop register")).toEqual([]);
+  db.run("UPDATE selected SET asset='press'");
+  expect(stations(production, "Stop register")).toEqual([
+    ["press", 1, null],
+    ["press", 1, 3],
+    ["press", 3, 6],
+    ["press", 8, 9],
+  ]);
+});
+
+test("each shift asks for possible event overlap from its own start but observes status through the replay cutoff", () => {
+  using db = new Database(":memory:");
+  for (const [view, title] of [
+    [incidents, "Correlated incidents"],
+    [incidents, "Independent station symptoms"],
+    [production, "Stop register"],
+    [floor, "Open incident evidence"],
+  ] as const) {
+    const sql = query(view, title);
+    const calls = [
+      ...sql.matchAll(/CROSS JOIN LATERAL public\.ops_(downtime|incidents)\(([^)]+)\)/g),
+    ];
+    expect(calls.length).toBe(title === "Independent station symptoms" ? 2 : 1);
+    for (const [, , args] of calls) {
+      const ranges =
+        db.query(`WITH s(run_id,lo,hi,to_at) AS (VALUES ('A',1,24,27)), w(starts_at,ends_at) AS (VALUES (2,6),(15,20))
+        SELECT ${args} FROM s CROSS JOIN w ORDER BY w.starts_at`);
+      expect(ranges.values()).toEqual([
+        ["A", 2, 27],
+        ["A", 15, 27],
+      ]);
+    }
+  }
+});
+
+test("complete meters still require eligible pack counts for intensity", () => {
+  const sql = query(energy, "Period energy and cost");
+  using db = new Database(":memory:");
+  const periods = db.query(`WITH p(kwh,peak_kw,good,usd_per_good,energy_coverage) AS
+    (VALUES (2.0,3,1,NULL,'complete'),(2.0,3,4,0.06,'complete'),(2.0,3,0,NULL,'complete'))
+    ${sql.slice(sql.indexOf("SELECT p.kwh"), sql.lastIndexOf("FROM selected"))} FROM p`);
+  expect(periods.values().map((row) => row[2])).toEqual([null, 0.5, null]);
+});
+
+test("register shows stock-blocked requests without inventing an acceptance or borrowing another run", async () => {
+  const sql = query(executive, "Order release register");
+  const schema = await Bun.file(`${import.meta.dir}/../postgresql/business.sql`).text();
+  const view = /CREATE OR REPLACE VIEW ops_requests AS\s+([^;]+);/i.exec(schema)?.[1];
+  if (!view) throw new Error("Missing the reader projection for requests before reservation.");
+  using db = new Database(":memory:");
+  db.exec(`ATTACH ':memory:' AS public;
+    CREATE TABLE public.business_requests(run_id,order_id,product,quantity,planned_at,request_seq);
+    CREATE VIEW public.ops_requests AS ${view};
+    INSERT INTO public.business_requests(run_id,order_id,product,quantity,planned_at) VALUES ('A','blocked','DET-A',7,4), ('B','other','DET-B',9,4), ('A','late','DET-A',3,2), ('A','outside','DET-A',3,5);
+    CREATE TABLE public.ops_orders(run_id,order_id,product,quantity,planned_at,lot_seq,revision,material,accepted_at);
+    INSERT INTO public.ops_orders VALUES ('A','late','DET-A',3,2,1,'A1','4140',5);`);
+  expect(
+    Object.keys(
+      db.query<Record<string, unknown>, []>("SELECT * FROM public.ops_requests LIMIT 1").get() ??
+        {},
+    ).sort(),
+  ).toEqual(["order_id", "planned_at", "product", "quantity", "run_id"]);
+  const register =
+    db.query(`WITH selected(run_id,lo,hi) AS (VALUES ('A',1,6)), windows(starts_at,ends_at) AS (VALUES (1,5))
+    ${sql.slice(sql.lastIndexOf("\nSELECT ")).replaceAll("SELECT FROM", "SELECT 1 FROM")}`);
+  expect(register.all()).toEqual([
+    expect.objectContaining({
+      Requested: 4,
+      Accepted: null,
+      Recipe: "DET-A",
+      "Requested quantity": 7,
+      "Order ID": "blocked",
+    }),
+    expect.objectContaining({ Requested: 2, Accepted: null, "Order ID": "late" }),
+  ]);
+});
+
+test("floor age and receipt lookback end with the selected shift, including adjacent slices", () => {
+  using db = new Database(":memory:");
+  db.exec(`ATTACH ':memory:' AS public;
+    CREATE TABLE public.ops_parts(run_id,station,occurred_at);
+    INSERT INTO public.ops_parts VALUES ('A','press',99), ('A','press',105), ('A','press',110);
+    CREATE TABLE windows(starts_at,ends_at);
+    INSERT INTO windows VALUES (0,100),(100,105);
+    CREATE TABLE selected(run_id,hi);
+    INSERT INTO selected VALUES ('A',110);`);
+  const age = query(floor, "Evidence at range end")
+    .split("extract(epoch FROM ")[1]
+    ?.split(')::double precision AS "Age (s)"')[0];
+  const receipt = query(floor, "Line 01 / station evidence")
+    .split("LEFT JOIN LATERAL (")
+    .at(-1)
+    ?.split(") seen")[0];
+  if (!age || !receipt) throw new Error("Missing observation or receipt time.");
+  const evidence = db.query(`WITH r(asset) AS (VALUES ('press')), p(last_seen) AS (VALUES (104))
+    SELECT ${age}, (${receipt.replaceAll("interval '2 minutes'", "120").replaceAll("greatest(", "max(")})
+    FROM selected s CROSS JOIN r CROSS JOIN p`);
+  expect(evidence.values()).toEqual([[1, 99]]);
+  db.run("DELETE FROM windows WHERE ends_at = 100");
+  expect(evidence.values()).toEqual([[1, null]]);
+});
+
+test("timeline emits null at every gap and at the very last confirmed stop end", () => {
+  const sql = query(production, "Verified station intervals");
+  using db = new Database(":memory:");
+  const timeline = db.query(`WITH stops(station,category,span_start,span_end,event_id) AS (VALUES
+    ('cnc-op10','blocked',1,2,'a'), ('cnc-op10','starved',4,5,'b'), ('cnc-op10','idle',6,NULL,'c'))
+    ${sql.slice(sql.indexOf(", recent AS")).replaceAll(/\(array_agg\(d.category ORDER BY [^\n]+\n {4}FILTER \(WHERE d.station = ('[^']+')\)\)\[1\]/g, "max(d.category) FILTER (WHERE d.station = $1)")}`);
+  expect(timeline.values().map(([time, , state]) => [time, state])).toEqual([
+    [1, "blocked"],
+    [2, null],
+    [4, "starved"],
+    [5, null],
+  ]);
+});

@@ -61,11 +61,12 @@ SELECT pg_temp.history_stream('line1_oee', ARRAY[
     'good_parts', 'scrap_parts', 'parts_per_hour', 'cnc_op10_availability',
     'cnc_op20_availability', 'robot_transfer_availability', 'press_op40_availability',
     'conveyor_inspect_availability', 'robot_pack_availability']);
+ALTER TABLE history_line1_oee ADD COLUMN window_min text;
 SELECT pg_temp.history_stream('energy', ARRAY[
     'kw_plant', 'kw_production', 'kw_utilities', 'kwh_plant', 'kwh_production',
     'kwh_utilities', 'kwh_per_good_part', 'kw_cnc_op10', 'kw_cnc_op20',
     'kw_robot_transfer', 'kw_press_op40', 'kw_conveyor_inspect', 'kw_robot_pack',
-    'kw_compressor_001', 'kw_chiller_001', 'kw_vfd_001']);
+    'kw_compressor_001', 'kw_chiller_001', 'kw_vfd_001', 'meter_epoch_ms']);
 SELECT pg_temp.history_stream('asset_health', ARRAY[
     'health_min', 'health_cnc_op10', 'health_cnc_op20', 'health_press_op40',
     'health_conveyor_inspect', 'health_compressor_001', 'health_pump_coolant',

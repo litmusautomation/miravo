@@ -6,8 +6,9 @@ import { buildLeDeviceHubDeviceProperties } from "../../../packages/cli/src/lib/
 import { LE_DRIVER_IDS } from "../../../packages/cli/src/lib/le/le-drivers.ts";
 import { buildDesiredStateFromTemplate } from "../../../packages/cli/src/lib/le/le-static-planner.ts";
 import { ContentCatalog } from "../../../packages/core/src/index.ts";
-import { bindDetroitIdentity, validateRuntimeId } from "../le-setup/identity.ts";
-import { historyConnectors } from "./history.ts";
+import type { PublisherExport } from "../le-setup/history.ts";
+import { bindDetroitIdentity } from "../le-setup/identity.ts";
+import { routeWriters } from "./history.ts";
 
 type Fields = Record<string, unknown>;
 interface Device {
@@ -39,17 +40,12 @@ interface TwinInstance extends Twin {
 interface Template {
   version: string;
   dtwin: { models: Twin[]; instances: TwinInstance[] };
-  analytics2: {
+  analytics2: PublisherExport["analytics2"] & {
     Variables: { DBValue?: string; Value?: string }[];
-    Processors: {
-      FunctionName: string;
-      IsActive: boolean;
-      Config: { settings: { topic?: string } };
-    }[];
   };
   stats: { devices: { id: string; name: string }[] };
   devicehub: { Devs: { Dev: Device; Registers: Register[] }[] };
-  cc: { instances: { providerId: string; config: Fields | string }[] };
+  cc: PublisherExport["cc"];
 }
 
 const root = join(import.meta.dir, "..");
@@ -115,13 +111,6 @@ function fields(raw: Fields | string): Fields {
   const value = typeof raw === "string" ? parse(raw) : raw;
   requireSource(value && typeof value === "object" && !Array.isArray(value));
   return value as Fields;
-}
-
-function replaceRoute(raw: Fields | string, original: Fields, replacement: Fields) {
-  const value = fields(raw);
-  for (const [key, expected] of Object.entries(original)) requireSource(value[key] === expected);
-  Object.assign(value, replacement);
-  return typeof raw === "string" ? JSON.stringify(value) : value;
 }
 
 function checkRegisters(registers: Register[], owner: string, asset: string, ids: Set<string>) {
@@ -249,43 +238,8 @@ export function commissioningExport(source: string) {
 
 function routeTemplate(source: string, env: Environment): Template {
   const target = routes(env);
-  const { host } = target;
   const template = checkedExport(source, target);
-  const tables = new Set(["downtime_events", "correlation_events"]);
-  for (const connector of template.cc.instances) {
-    requireSource(connector?.providerId === "postgresql");
-    const table = fields(connector.config)["table"];
-    requireSource(typeof table === "string" && tables.delete(table));
-    connector.config = replaceRoute(
-      connector.config,
-      { hostname: "postgresql", port: 5432, username: "acme", database: "acme", password: "***" },
-      { hostname: host, port: target.postgres },
-    );
-  }
-  requireSource(tables.size === 0);
-  if (!env["LE_TSDB_URL"]) {
-    const published = new Set<string>();
-    for (const { Dev, Registers } of template.devicehub.Devs)
-      for (const register of Registers)
-        published.add(`devicehub.alias.${Dev.name}.${register.tag_name}`);
-    const base = template.cc.instances[0];
-    requireSource(base && Array.isArray(template.analytics2.Processors));
-    for (const processor of template.analytics2.Processors) {
-      if (processor.IsActive && processor.FunctionName === "DataHub Publish") {
-        const topic = processor.Config.settings.topic;
-        if (topic) published.add(topic);
-      }
-    }
-    const runtime = env["DETROIT_MIRAVO_ID"];
-    if (runtime) validateRuntimeId(runtime);
-    template.cc.instances.push(
-      ...historyConnectors(
-        fields(base.config),
-        runtime ?? "00000000-0000-0000-0000-000000000000",
-        published,
-      ),
-    );
-  }
+  routeWriters(template, target, env["DETROIT_MIRAVO_ID"], true);
   return template;
 }
 
@@ -332,4 +286,8 @@ if (import.meta.path === Bun.main) {
   const source = await Bun.file(exportPath).text();
   const render = flag === "--upload-output" ? renderUpload : renderApplianceTemplate;
   await writeFile(output, render(source, Bun.env), { flag: "wx", mode: 0o600 });
+  if (flag === "--output" && Bun.env["LE_TSDB_URL"])
+    console.error(
+      "LE_TSDB_URL adds a Grafana datasource. The import still uses all 16 PostgreSQL connectors.",
+    );
 }

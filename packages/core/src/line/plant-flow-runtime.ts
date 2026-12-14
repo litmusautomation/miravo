@@ -6,7 +6,7 @@ import { productionEffects } from "./effects.ts";
 import { plantStationMemberDefs } from "./members.ts";
 import { buildFlow, validateFlow } from "./plant-flow-build.ts";
 import { roomRuns } from "./plant-flow-hold.ts";
-import { emptyLedger } from "./plant-flow-material.ts";
+import { emptyLedger, peekScheduled } from "./plant-flow-material.ts";
 import { stationValues } from "./plant-flow-publish.ts";
 import { advance, nextEvent, settle } from "./plant-flow-sim.ts";
 import {
@@ -32,6 +32,16 @@ function readSignal(runtime: SchedulerRuntime, id: string, member: string) {
   return sample?.quality === "good" ? sample.value : undefined;
 }
 
+function scheduledLot(flow: Flow, quantity: number) {
+  return {
+    runId: flow.runId,
+    flow: flow.name,
+    lotSeq: flow.nextSeq,
+    productCode: peekScheduled(flow).product.code,
+    quantity,
+  };
+}
+
 /** One lot's ledger per stage, with the units it still has in buffers and rooms. */
 export interface LotReport {
   readonly lot: string;
@@ -48,6 +58,7 @@ export interface LotReport {
 /** Plant flows: stages joined by `from`, lots moving FIFO through buffers, pools and holds. */
 export class PlantFlowRuntime {
   readonly #flows: Flow[] = [];
+  readonly #started = new WeakSet<Flow>();
   readonly #pendingInitial = new Map<string, MemberChanged[]>();
   #now = 0;
   constructor(
@@ -120,7 +131,26 @@ export class PlantFlowRuntime {
   }
   #env(): FlowEnv {
     const runtime = this.runtime;
+    let waitingRun: string | undefined;
+    let retryAt = 0;
     return {
+      admit: (flow, quantity) => {
+        if (waitingRun === flow.runId && performance.now() < retryAt) return false;
+        let admitted = true;
+        const lot = scheduledLot(flow, quantity);
+        this.bus.emit("flow:lot", {
+          ...lot,
+          wait() {
+            admitted = false;
+          },
+        });
+        if (admitted) this.bus.emit("flow:admitted", lot);
+        else {
+          waitingRun = flow.runId;
+          retryAt = performance.now() + 250;
+        }
+        return admitted;
+      },
       completed: (event) => this.bus.emit("flow:serial", event),
       readNumber(id, member) {
         const value = readSignal(runtime, id, member);
@@ -190,6 +220,10 @@ export class PlantFlowRuntime {
     for (const flow of this.#flows) {
       const stations = stationsOf(flow);
       if (stations.some((s) => !this.runtime.hasAsset(s.id))) continue;
+      if (flow.config.serials && !this.#started.has(flow)) {
+        this.bus.emit("flow:run", scheduledLot(flow, flow.config.serials.pieces_per_lot));
+        this.#started.add(flow);
+      }
       const feeder = flow.config.power_available;
       const signal = feeder && readSignal(this.runtime, feeder.asset, feeder.member);
       const powered =

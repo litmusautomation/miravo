@@ -1,28 +1,16 @@
 # Miravo × Litmus Edge: AcmePrecision Detroit
 
-```mermaid
-flowchart LR
-  M[Miravo · one simulated line and its utilities] -->|OPC UA · Modbus TCP · S7| D
-  M -->|plain MQTT| B[Mosquitto] --> D
-  subgraph Edge[Litmus Edge · bundled OR assigned]
-    D[DeviceHub] --> T[Digital Twins] --> A[Analytics]
-    D --> H[(Edge history)]
-    A --> H
-    A --> I[Integration]
-    D --> I
-  end
-  I -->|events and optional history| P[(PostgreSQL)] --> G[Grafana]
-  H -. direct history when available .-> G
-  M --> J[(SQLite · serial completions)]
-```
+Follow a hub from a 400-piece order through six simulated stations. Use Grafana to check which parts shipped, what stopped the line and whether the sensors support that conclusion.
 
-Run one simulated Detroit plant. Watch the first blank become a packed hub, then compare a loss of shop air with a loss of sensor data. The [plant template](./miravo/acme-detroit/acme-detroit.miravo.yaml) drives all 11 assets. Only the broker runs separately from the physical simulation.
+![Plant Overview showing output, OEE and station evidence from the Detroit simulation](img/plant-overview.png)
+
+This screenshot illustrates an earlier run. Shipments can include carry-in from earlier orders. The difference between releases and shipments is **not** a count of lost parts.
 
 ## Start a fresh project
 
-Choose **one** Edge. Use the [bundled quick start](#start-the-bundled-edge) for an authorized local installation or the [appliance procedure](#connect-an-assigned-development-appliance) for a dedicated development Edge. Neither procedure migrates an existing demo.
+Choose **one** Edge: [bundled](#start-the-bundled-edge) for an authorized local installation or [assigned](#connect-an-assigned-development-appliance) for a dedicated lab appliance. Use an unused project name and new volumes. For an existing database, see [upgrade](#upgrade-an-owned-database).
 
-Use a full checkout, Docker Engine 24+ with Linux containers and Docker Compose **2.24.4+** (the overlay uses `!override`). Use Bun with the repository lockfile for the appliance and offline tools. From the repository root:
+Use a full checkout, Bun, Bash, `jq` and Linux containers. Docker client and Engine both need API 1.45 or later. Use a current Compose release supporting `volume.subpath` and `!override`. Match the Edge image and native S7 build to the host CPU. From the repository root:
 
 ```bash
 bun install --frozen-lockfile
@@ -30,80 +18,69 @@ bun test packages/cli/src/lib/le/litmus-demo-addresses.test.ts
 cd examples/miravo-litmus-edge-dfd
 ```
 
-Run the remaining commands here, in the same shell. Use an unused Compose project name. Save the name, mode, revision, image versions, port choices and credentials privately for restarts. Never attach old volumes or point either mode at production equipment.
+Run the remaining commands here in the same shell. Export distinct generated passwords privately:
 
-- Match the host architecture to the Edge image and Miravo's native S7 library. A build for one CPU does not qualify another. Allow room for the source build, database writes and the journal. There is no measured minimum RAM or sustained capacity guarantee for the complete stack.
-- Keep secrets in a local secret store. Export distinct generated values for `MIRAVO_ADMIN_PASSWORD`, `GF_SECURITY_ADMIN_PASSWORD`, `POSTGRES_OWNER_PASSWORD`, `POSTGRES_PASSWORD` and `POSTGRES_READER_PASSWORD`. The last three belong to `detroit_owner`, `acme` (Integration writer) and `acme_reader` (Grafana) respectively. All three are required for an appliance. Do not rely on local demo defaults outside loopback.
-- Use a private lab network. Grafana permits anonymous viewing. Mosquitto accepts anonymous clients. The industrial endpoints are for this simulation only. Never publish a rendered Compose configuration, upload file or bootstrap volume.
+- `MIRAVO_ADMIN_PASSWORD` and `GF_SECURITY_ADMIN_PASSWORD` for the two web apps.
+- `POSTGRES_OWNER_PASSWORD` for `detroit_owner`, `POSTGRES_PASSWORD` for the Edge writer `acme`, `DETROIT_BUSINESS_PASSWORD` for `detroit_business` and `POSTGRES_READER_PASSWORD` for `acme_reader`.
 
-Start with **all new volumes**, including PostgreSQL. The [entrypoint](./miravo/entrypoint.sh) locks the plant home for the life of Miravo and binds it to the project, mode and plant UUID. A second writer or mismatched identity fails. Do not remove locks or ownership files. Miravo does not restart automatically on exit.
+Save the project name, mode, revision, image versions, ports and passwords for restarts. Keep the lab isolated. Grafana allows anonymous viewing and Mosquitto accepts anonymous clients. Never publish rendered configurations, upload files or bootstrap volumes.
 
 ### Start the bundled Edge
 
-Obtain a compatible licensed image from [Litmus Central](https://portal.litmus.io/downloads). Compose expects `litmusedge-std-docker:4.4.2` locally and **never pulls it**. Load the authorized archive with `docker load -i "$LE_ARCHIVE"`. If the printed tag differs, export it as `LE_IMAGE`. The pin is a build target, not proof of availability or a successful first boot.
+Obtain the authorized Linux image from [Litmus Central](https://portal.litmus.io/downloads). Load it with `docker load -i "$LE_ARCHIVE"`. Compose expects `litmusedge-std-docker:4.4.2` locally and never pulls it. Set `LE_IMAGE` if the compatible archive has a different tag.
 
-Export `LE_ADMIN_PASSWORD` and `LE_TSDB_PASSWORD` for separate Edge admin and history reader accounts. Supply `LITMUS_EDGE_LICENSE_KEY` privately if authorized for online activation. Check actual license status in Edge. Setup can continue after an activation warning. Do not assume a trial is available.
-
-**Only with authorization to accept the Edge terms**, set `LE_ACCEPT_EULA=Y` before launch. Both the container and first-boot client can accept terms. The default is `N`. If approval, licensing or the image is unavailable, stop here. An appliance run cannot verify bundled setup.
+Export `LE_ADMIN_PASSWORD` and `LE_TSDB_PASSWORD` for separate Edge accounts. Supply `LITMUS_EDGE_LICENSE_KEY` privately if authorized for online activation. **Only with permission to accept the Edge terms**, set `LE_ACCEPT_EULA=Y`. Both the container and setup client can accept terms. Otherwise stop here.
 
 ```bash
 export COMPOSE_PROJECT_NAME=detroit-local-01
 unset DETROIT_HOST COMPOSE_FILE COMPOSE_PROFILES
-docker compose config --quiet
-docker compose up -d --build
+docker compose config --quiet && ./preflight.sh && docker compose up -d --build
 docker compose ps -a
 docker compose logs --tail=80 le-setup
 docker compose port litmus-edge 443
 ```
 
-Compose builds Miravo and `le-setup` from this checkout. To use prebuilt images, set `MIRAVO_IMAGE` and `LE_SETUP_IMAGE` to builds of this same revision. Do not mix a release image with a different checkout's register plan.
+The preflight tests journal isolation with a temporary volume. Stop if it fails. Compose builds Miravo, setup and business from this checkout. If using `MIRAVO_IMAGE` and `LE_SETUP_IMAGE`, use builds of this revision.
 
-Bundled startup has not been verified end to end on this revision. Before Edge boots, `edge-bind` checks the plant and bootstrap identities and marks the fresh Edge data volume. [Setup](./le-setup/README.md) takes a separate exclusive lock on the bootstrap volume. The plant watches the read-only token mount and saves the **Litmus Edge Demo** target with `le target add --label` or `le target update` by label.
+Grafana starts once PostgreSQL is healthy, even if business or Edge setup fails. Use it for diagnostics. For commissioning, require fresh readings on all 14 PostgreSQL history streams, `le-setup complete` and exit 0. [Bundled setup](./le-setup/README.md) has ten minutes after it starts. Check the license in Edge even if setup succeeds. Activation can warn and continue. Bundled first boot remains unverified on this revision. An appliance run cannot certify it.
 
-Wait for `le-setup complete` and exit code 0 before opening Grafana. Setup has a ten-minute deadline after it starts. It checks the plant, imports one copy of the [sanitized export](./le-setup/le-template.json), starts devices and checks changing samples in Edge history. It grants `grafana` read access to `tsdata`. The two PostgreSQL connectors carry events only. The Edge API key stays in the project; it is not a broker password.
+Continue to [verify the live plant](#verify-the-live-plant).
 
 ### Connect an assigned development appliance
 
-Use an already licensed, signed-in development appliance with the four drivers, Digital Twins, Analytics and PostgreSQL Integration. The development target is Edge 4.4.1. Verify the installed build and entitlements before import. Never run bundled bootstrap against it. Keep the Litmus Agent Toolkit profile on the operator host.
+Use a licensed development Edge with the four drivers, Digital Twins, Analytics and PostgreSQL Integration. Check the installed build against the development target, Edge 4.4.1. Keep the Litmus Agent Toolkit profile on the operator host. Never run bundled bootstrap here.
 
-1. Confirm the assigned profile with `litmus profile test "$EDGE_PROFILE"`. Use `--profile "$EDGE_PROFILE"` on every appliance operation. Inventory devices, twins, workspaces and connectors. Stop if ownership is unclear or Detroit names collide. This procedure requires a clean, dedicated target. Preserve unrelated content, access, networking, licensing and system services.
-2. Export `DETROIT_HOST` as the Compose host's non-loopback lab IPv4 address, **not** the Edge address. Restrict the five published TCP ports to the approved lab participants. Edge must reach the host. A working login in the opposite direction proves nothing about that path.
-3. Choose the history route **before** starting. By default leave `LE_TSDB_URL` unset. Native Edge connectors write five analytics streams and nine sensor series to PostgreSQL, alongside the two event routes. Generate the four SQL dashboards from the checked-in originals:
+1. Confirm the assigned profile with `litmus profile test "$EDGE_PROFILE"`. Use `--profile "$EDGE_PROFILE"` for every target operation. Inventory devices, twins, workspaces and connectors. Stop on a name collision or uncertain ownership. Use one active Detroit project per appliance.
+2. Export `DETROIT_HOST` as the Compose host's non-loopback lab IPv4 address, not the Edge address. Restrict the five data ports below to approved lab participants. Edge must reach this host.
+3. Start the local services. `LE_TSDB_URL` only adds an optional Grafana data source. Preview and upload both include two event and 14 history routes.
 
 ```bash
 export COMPOSE_PROJECT_NAME=detroit-lab-01
 export COMPOSE_FILE=docker-compose.yml:compose-appliance.yml
 unset COMPOSE_PROFILES LE_TSDB_URL
-bun scripts/panels.ts
-bun scripts/panels.ts --check >/dev/null
-docker compose config --quiet
-docker compose config --services
+docker compose config --quiet && docker compose config --services
 ```
 
-Expect only `miravo`, `mqtt`, `postgresql` and `grafana`. If `edge-bind`, `litmus-edge` or `le-setup` appears, stop before `up`. The overlay removes the bootstrap token mount. Grafana can start with empty panels before Edge publishes.
-
-Alternatively, if Grafana can already query `tsdata` over an approved route, set `LE_TSDB_URL`, `LE_TSDB_USER` and `LE_TSDB_PASSWORD` **instead of** unsetting the URL. Skip both `panels.ts` commands. This selects the original dashboards and only two event connectors. Do not open a new appliance port or assume Docker's `litmus-edge:8086` resolves externally.
-
-| Route      | Bundled destination              | Appliance port on `DETROIT_HOST` | Override                |
-| ---------- | -------------------------------- | -------------------------------: | ----------------------- |
-| OPC UA     | `{asset}.det.acme.internal:4840` |                            14840 | `DETROIT_OPCUA_PORT`    |
-| Modbus TCP | `{asset}.det.acme.internal:502`  |                             1502 | `DETROIT_MODBUS_PORT`   |
-| Siemens S7 | `{asset}.det.acme.internal:102`  |                             1102 | `DETROIT_S7_PORT`       |
-| MQTT       | `mqtt.det.acme.internal:1883`    |                            11883 | `DETROIT_MQTT_PORT`     |
-| PostgreSQL | `postgresql:5432`                |                            15432 | `DETROIT_POSTGRES_PORT` |
-
-Use distinct ports. Export the same settings for Compose, the wire check and the offline renderer. Mosquitto alone owns the MQTT alias. Miravo publishes bare values to `mqtt://mqtt:1883` and reconnects after broker loss.
-
-Always run the preflight before Compose publishes any appliance ports, including on later launches. It checks that the host owns the selected IPv4 address and that all five ports are distinct. It cannot prove reachability from Edge. If it fails, correct the exported settings before proceeding.
+Expect only `miravo`, `mqtt`, `postgresql`, `business` and `grafana`. Stop if any bundled Edge service appears. Run both preflights before publishing ports, including on later launches:
 
 ```bash
-bun scripts/appliance-template.ts --preflight && docker compose up -d --build --wait
+./preflight.sh && bun scripts/appliance-template.ts --preflight && docker compose up -d --build --wait
 bun scripts/verify-wire.ts
 ```
 
+The appliance preflight checks the local interface and distinct ports. The wire check samples a changing value per protocol from the host. Neither proves Edge can read the plant. Grafana can open before any Edge data arrives.
+
+| Route | Bundled destination | Appliance port on `DETROIT_HOST` | Override |
+| --- | --- | ---: | --- |
+| OPC UA | `{asset}.det.acme.internal:4840` | 14840 | `DETROIT_OPCUA_PORT` |
+| Modbus TCP | `{asset}.det.acme.internal:502` | 1502 | `DETROIT_MODBUS_PORT` |
+| Siemens S7 | `{asset}.det.acme.internal:102` | 1102 | `DETROIT_S7_PORT` |
+| MQTT | `mqtt.det.acme.internal:1883` | 11883 | `DETROIT_MQTT_PORT` |
+| PostgreSQL | `postgresql:5432` | 15432 | `DETROIT_POSTGRES_PORT` |
+
 #### Import one complete template
 
-Read the persistent plant identity from the running project. Render to new files outside the checkout:
+Keep the same exported ports for Compose, verification and rendering. Read the plant identity from this project:
 
 ```bash
 umask 077
@@ -113,66 +90,74 @@ export DETROIT_MIRAVO_ID
 bun scripts/appliance-template.ts --output "$work/preview.json"
 ```
 
-Review the masked routes, topics, twin bindings and stopped devices. The preview is not an upload. The next command binds ownership, encodes twin units and embeds the **plaintext writer password**. Keep the file private.
+Review the masked routes, topics, twin bindings and stopped devices. The preview is not an upload. The following command binds ownership, encodes twin units and embeds the **plaintext writer password**:
 
 ```bash
 bun scripts/appliance-template.ts --upload-output "$work/upload.json"
 ```
 
-Use `litmus find "template import"` and the installed command's `--context`. Preview the complete upload on the assigned profile. If supported and approved, apply it **once**. Delete both files with `rm -f "$work/upload.json" "$work/preview.json"` and remove the empty directory with `rmdir "$work"`, including on failure.
+Use `litmus find "template import"` and the installed command's `--context`. Preview the complete upload on the assigned profile. If supported and approved, apply it once. On success or failure, delete both files with `rm -f "$work/upload.json" "$work/preview.json"` and run `rmdir "$work"`.
 
-Read every component result. Require 11 devices, 11 twin instances, six Detroit workspaces and 16 PostgreSQL connectors for native history (two for direct history). Check workspace locks and twin subscriptions before previewing and starting only the imported simulation devices. Verify their actual readings. An online connector or a successful upload is not proof of delivery.
+Check each component result: 11 devices, 11 twin instances, six Detroit workspaces and 16 PostgreSQL connectors. Verify workspace locks and twin subscriptions. Preview and start only the imported simulation devices. Check actual readings from the consumer side.
 
-**Partial, uncertain or policy-blocked import:** stop. Record what succeeded, failed and was skipped. Do not retry the upload, import fragments, run `miravo le apply` over it or bypass a toolkit hold. Reconcile the inventory with the owner. Restore a known clean target before a new commissioning attempt.
+If the import is partial, uncertain or blocked, stop. Record what succeeded, failed or was skipped. Do not retry the upload, import fragments, run `miravo le apply` over it or bypass a toolkit hold. Reconcile the inventory with the owner before trying a clean target.
 
 ## Verify the live plant
-
-Resolve loopback ports in the active project:
 
 ```bash
 docker compose ps -a
 docker compose port miravo 8080
 docker compose port grafana 3000
-docker compose logs --tail=50 miravo mqtt postgresql
+docker compose logs --tail=50 miravo mqtt postgresql business
 ```
 
-Use HTTP for Miravo and Grafana (defaults `8080` and `3000`). Bundled Edge uses HTTPS (`8443`). Set `MIRAVO_PORT`, `GRAFANA_PORT` or `LE_UI_PORT` before launch to change host ports. Bundled `LE_BROKER_PORT` defaults to `4222` for the optional Edge NATS proxy, not plant MQTT. Port publication does not enable the proxy.
+Open the reported loopback addresses over HTTP for Miravo and Grafana, HTTPS for bundled Edge. The host defaults are `MIRAVO_PORT=8080`, `GRAFANA_PORT=3000` and `LE_UI_PORT=8443`. Bundled `LE_BROKER_PORT=4222` is for the optional Edge NATS proxy, separate from plant MQTT.
 
-The checks below are read-only. Keep the plant running. Import, device activation, incident drills and project retirement are separate operations that require authorization.
+Open **Plant Overview** in Grafana. Look for an accepted order in **Shift Comparison**, then a first receipt in **Line-1 OEE & Downtime**. Allow several minutes for the first pack. Verify [Edge delivery](#follow-a-measurement-through-edge) separately: the order loop can run without telemetry.
+
+```mermaid
+flowchart LR
+  M[Miravo · line and utilities] -->|OPC UA · Modbus TCP · S7| D
+  M -->|plain MQTT| B[Mosquitto] --> D
+  subgraph Edge[Litmus Edge · bundled or assigned]
+    D[DeviceHub] --> T[Digital Twins] --> A[Analytics]
+    D --> I[Integration]
+    A --> I
+  end
+  I -->|2 event and 14 history routes| P[(PostgreSQL)]
+  M -->|requests · acceptances · completions| J[(SQLite journal)]
+  J -->|read only| S[Business simulator]
+  S -->|one lot release| M
+  S -->|orders · stock · receipts · proposals| P
+  P -->|correlations| S
+  P -->|reader views| G[Grafana · eight views]
+  I -. optional downtime replay .-> R[Redpanda]
+```
+
+Both modes use the same [template](./miravo/acme-detroit/acme-detroit.miravo.yaml), [Edge export](./le-setup/le-template.json) and [dashboards](./grafana/dashboards). All panels query PostgreSQL through `plant-events`. A direct `tsdata` reader is optional for exploration. It does not replace any SQL connector. No dashboard generation or Kafka setup is needed to start.
 
 ### Follow a measurement through Edge
 
-Keep live runs at 1×. Record UTC start, clock skew and run identity. Subscribe before the change. Compare at least two fresh readings, units and receipt times at Miravo, the protocol endpoint, DeviceHub and the twin. Check history only where the signal is stored. Bundled setup samples Miravo, the wire and Edge history separately. For an appliance, run `bun scripts/verify-wire.ts` on the Compose host. It checks changing values on one device per protocol, not every listed signal, the path from Edge or connector delivery.
+Keep live runs at 1×. Note the UTC window, clock skew and station `run_id` as `RUN_UUID`. Subscribe before a change. Compare two fresh values, units and timestamps at Miravo, the wire, DeviceHub and the twin. Check all 11 devices, including both MQTT subscriptions.
 
-| Protocol   | Assets                                                 | Compare                                                  |
-| ---------- | ------------------------------------------------------ | -------------------------------------------------------- |
-| OPC UA     | `cnc-op10`, `cnc-op20`, `robot-transfer`, `robot-pack` | OP10 `vibration_x` (mm/s) and `bearing_temp` (°C)        |
-| Modbus TCP | `compressor-001`, `vfd-001`, `genset-001`              | Compressor `header_pressure` (bar)                       |
-| S7         | `press-op40`, `chiller-001`                            | Press `oil_temperature` (°C) across multiple cycles      |
-| MQTT       | `pump-coolant`, `conveyor-inspect`                     | Pump `elapsed_s` heartbeat and a changing conveyor value |
+| Protocol | Assets | Compare |
+| --- | --- | --- |
+| OPC UA | `cnc-op10`, `cnc-op20`, `robot-transfer`, `robot-pack` | OP10 `vibration_x` (mm/s), `bearing_temp` (°C) |
+| Modbus TCP | `compressor-001`, `vfd-001`, `genset-001` | Compressor `header_pressure` (bar) |
+| S7 | `press-op40`, `chiller-001` | Press `oil_temperature` (°C) across cycles |
+| MQTT | `pump-coolant`, `conveyor-inspect` | Pump `elapsed_s` heartbeat and a changing conveyor value |
 
-Check all 11 devices in Edge, including the conveyor separately from the pump probe. For example, match `DET-L01-OP10` to `cnc-op10` and `devicehub.alias.acme_detroit_cnc_op10.vibration_x`. Confirm the OPC UA endpoint and MQTT broker address from the consumer side.
+For example, match `DET-L01-OP10` to `cnc-op10` and `devicehub.alias.acme_detroit_cnc_op10.vibration_x`. Compare the twin reading with `sensor_history` and **Asset Condition & Predictive → OP10 vibration axes**. The chart averages readings per bucket. Confirm the advertised OPC UA endpoint and broker from Edge. Mosquitto alone owns the MQTT alias.
 
-Native PostgreSQL history has [nine raw series](./scripts/history.ts): OP10 bearing temperature and three vibration axes, compressor header pressure, discharge flow and motor current, and chiller supply temperature and target. The other five streams contain derived OEE, energy, health, predictive and anomaly data. Neither press oil temperature nor pump or conveyor readings are raw SQL series. Check those in DeviceHub or enabled Edge history. A derived value does not prove raw delivery.
-
-In the [v1 catalog](./scripts/catalog.ts), only pump `elapsed_s` promises a one-second MQTT heartbeat. With `heartbeatMs: null`, silence means unknown. A fresh read proves health only at receipt. For actual checks supply `subscription: { route, observedMs, good, intervalMs }` on the same topic. Use `null` for an unscheduled interval. An explicit failure or three missed scheduled checks mean stale if previously good, missing if never seen. Other topics cannot refresh a reading. Unknown is an API result, not a v1 recording sample. Keep warming, bad and missing values distinct from zero. Leave source time unknown for plain MQTT and register images. Record observation and ingestion times separately.
+[Native history](./le-setup/history.ts) carries nine raw series: OP10 bearing temperature and three vibration axes, compressor header pressure, discharge flow and motor current, and chiller supply temperature and target. Five other streams carry OEE, energy, health, predictive and anomaly results. Check press oil temperature and both MQTT devices in DeviceHub or enabled Edge history. A derived score cannot prove raw delivery.
 
 ### Trace the first pack
 
-Open the Detroit floor in Miravo. The `detroit` flow starts empty. Follow roughing → finishing → transfer → press → inspection → packing. Nominal cycles are 45, 40, 18, 35, 25 and 12 seconds. Allow several minutes for the first good pack. A station waiting for its first piece is not necessarily down.
+The Miravo floor starts empty. Follow roughing → finishing → transfer → press → inspection → packing. Nominal cycles are 45, 40, 18, 35, 25 and 12 seconds. On the [mobile floor](img/detroit-floor.png), choose a station below the drawing, then **Plant** to return. For [No floor for this template](img/floor-unavailable.png), check the Miravo build, template and original asset IDs.
 
-On a phone, the [Detroit floor](img/detroit-floor.png) shows station counts below the drawing. Choose a station to inspect it, then select **Plant** to return. If you see [No floor for this template](img/floor-unavailable.png), check the Miravo version and confirm the project loaded the Detroit template with its original asset IDs.
+The schedule alternates 400 standard hubs (`DET-A`, revision `A1`, material `4140`) and 400 hardened hubs (`DET-B`, `B1`, `4340`). Allow 60 seconds for stock transfer and 15 minutes for recipe cleaning. OP10 changes tools every 400 parts. The final cut keeps its original wear reading. Inspection measures 40 or 42 mm respectively, both ±0.020 mm. A recheck near a limit uses the same serial. Gauge noise can hide a defect.
 
-- The schedule alternates 400-piece lots of `DET-A` (standard hub) and `DET-B` (hardened hub). Watch for a 60-second stock transfer, 15-minute recipe cleaning and the OP10 tool change every 400 parts. Wear resets on the first changeover sample. The last cut keeps its original wear reading in the part history as it moves downstream.
-- Compare the measured diameter with the right recipe: 40 or 42 mm, both ±0.020 mm. Tool wear shifts the cut. Inspection has gauge noise and a recheck band. A pass is not proof of the true dimension. A recheck does not create a second blank.
-- The schedule starts Monday at 06:00, fixed **UTC−04:00** all year, not Detroit daylight-saving rules. Shifts start at 06:00, 14:00 and 22:00 daily. Breaks last 15 minutes at 10:00, 18:00 and 02:00. Use `detroitShifts` in `scripts/shifts.ts` to distinguish the run-relative physical shift from fixed-offset and `America/Detroit` civil reporting windows. For accelerated runs, add simulated elapsed time to the catalog start.
-- Service times are model assumptions. OP10 starts worn and returns to degraded at its 15-hour service. OP20, robots, press and chiller have separate intervals. Specified failures have repair delays, such as two hours for spindle seizure. A repair is not an instant reset or a guarantee of uptime.
-
-Read `run_id` from a Detroit station during the run and save it as `RUN_UUID`. `robot-pack.last_serial_history` shows only the latest good pack. Inspection can already refer to a reject. For the first pack and scrap, use the private SQLite journal, not the latest row across runs.
-
-Use an authorized, consistent SQLite snapshot as `JOURNAL`. If none is available, defer tracing until the project is already stopped cleanly. Only then can you copy it with `docker compose cp miravo:/data/miravo/journal/serial.sqlite "$JOURNAL"` into a private directory. Do not stop or restart a live plant for a trace. Never copy the open database directly.
-
-On a host with `sqlite3`, run:
+In **Quality & Genealogy**, select a serial to see station receipts within the selected shifts and range. An exact serial takes precedence over equipment for this trace. `robot-pack.last_serial_history` only describes the latest pack. For an independent first-pack check, use a private consistent SQLite snapshot as `JOURNAL`. Never copy an open database. If the project is already stopped cleanly, use `docker compose cp miravo:/data/miravo/journal/serial.sqlite "$JOURNAL"`.
 
 ```bash
 [[ ${RUN_UUID:?Use the observed run_id} =~ ^[[:xdigit:]]{8}(-[[:xdigit:]]{4}){3}-[[:xdigit:]]{12}$ ]] &&
@@ -191,75 +176,187 @@ ORDER BY sequence LIMIT 1;
 SQL
 ```
 
-Expect six ordered completions for a good pack. The second result includes the first reject's cumulative `history`. An empty result means no matching outcome in this snapshot. Never substitute a previous run. Check for sequence gaps and reconcile starts with packed, scrapped and still-active pieces. Do not subtract counters across restarts. Remove the private copy when finished.
+Expect six ordered completions for a good pack. The second query returns the first reject, if any. Remove the private copy after reconciliation. Keep simulator truth out of operator investigations.
 
-### Verify dashboards and event delivery
+### Reconcile orders and stock
 
-Check the six Analytics workspaces: `line1-oee`, `downtime-events`, `energy`, `condition-health`, `predictive` and `air-cascade`. Open **Plant Overview**, **Line-1 OEE & Downtime**, **Asset Condition & Predictive** and **Energy & Utilities**. Compare one timestamped value per dashboard with Edge over the same interval. Allow the rolling 60-minute OEE window to fill. Energy per good part needs output. Forecasts need sufficient cutting history.
+Miravo owns the schedule. With `MIRAVO_ORDER_RELEASE` and `MIRAVO_SERIAL_JOURNAL` set, the [order gate](../../packages/cli/src/commands/start/order-release.ts) waits at each lot boundary. Standalone operation without the release setting follows the template directly.
 
-Use the reader account to check both event routes after an observed stop and recovery:
+1. Miravo journals the first request on the first flow step, even during a stop. Later requests occur at lot admission. Earlier work can finish while the source waits.
+2. [Business](./business/main.ts) reads only the journal subdirectory. It reserves the full quantity once in PostgreSQL, then atomically publishes `/orders/current.json` until acknowledged. Miravo mounts the release volume read-only. Business has no Edge credentials.
+3. Miravo requires a regular UTF-8 JSON file of at most 4,096 bytes. Version 1 must match the run, `detroit` flow, lot sequence, product, quantity, revision, material, `DET-<runId>-<lotSeq>` order ID and request time (`plannedAt`). Extra fields, missing files, mismatches and old releases cannot start a lot. Miravo records acceptance only after all start holds clear, before admitting material. A hold can leave stock reserved without consuming it.
+4. Each material starts with 100,000 blanks. An OP10 receipt moves one reserved blank to consumed. `on_hand = opening − consumed = available + reserved`. Insufficient available stock blocks release and fails business readiness. Reconcile inventory with the owner before replenishment. Never edit the release file.
+5. A verified good pack counts as shipped in this simulation. Scrap is terminal. A complete order requires `consumed = shipped + scrapped = quantity` with no gaps. Missing predecessors remain unresolved. A new run frees unaccepted reservations, but interrupted accepted work retains outstanding reservations. Do not count these as available stock.
+
+Use the reader for current balances and proposals. These views show the latest reconciliation, not a historical dashboard cutoff:
 
 ```bash
-docker compose exec -T postgresql psql -U acme_reader -d acme <<'SQL'
-SELECT event_id, station, reason, status, started_at, ended_at
-FROM downtime ORDER BY started_at DESC LIMIT 10;
-SELECT event_id, root_asset, affected_assets, status, started_at, ended_at, lost_parts
-FROM correlations ORDER BY started_at DESC LIMIT 5;
+docker compose exec -T postgresql psql -X -v ON_ERROR_STOP=1 -U acme_reader -d acme \
+  -v run="${RUN_UUID:?Use the observed run_id}" <<'SQL'
+SELECT * FROM ops_inventory ORDER BY material;
+SELECT * FROM ops_requests WHERE run_id = :'run' ORDER BY planned_at DESC LIMIT 10;
+SELECT * FROM ops_orders WHERE run_id = :'run' ORDER BY lot_seq DESC LIMIT 10;
+SELECT * FROM ops_service WHERE run_id = :'run' ORDER BY occurred_at DESC LIMIT 10;
+SELECT * FROM ops_business_audit WHERE run_id = :'run' ORDER BY occurred_at DESC LIMIT 20;
 SQL
 ```
 
-For native history, also query `SELECT * FROM sensor_history ORDER BY time DESC LIMIT 10;`. The `acme.detroit.events.downtime` and `acme.detroit.events.correlation` routes append transitions to `downtime_events` and `correlation_events`. The reader views show the last arrival per event ID. They do not resolve out-of-order arrivals or isolate engine runs. Keep original rows intact. Compare event times with insertion times under authorized access if a close appears missing. Bound comparisons to one run and a UTC interval `[start, end)`.
+A request without an `ops_orders` row has no reservation. Check available stock. A blank acceptance in **Shift Comparison** means no acceptance by the cutoff, not necessarily a shortage.
+
+A Detroit correlation can create one service proposal per run, start time and event ID. Check the asset and reason against **Incident Evidence**. `proposed` records a request for review. It does not authorize or perform service.
+
+### Record a later quality audit
+
+This command **writes** a simulated remeasurement. Use it only with approval and an actual later reading. Set `SERIAL` to the full accepted inspection serial (`RUN_UUID:number`), `TRACE_ID` to a unique trace reference, `MM` to the positive reading and `MEASURED_AT` to a non-future UTC instant with milliseconds (`YYYY-MM-DDTHH:mm:ss.sssZ`).
+
+```bash
+docker compose exec -T business bun audit.ts "$RUN_UUID" "$SERIAL" "$TRACE_ID" "$MM" "$MEASURED_AT"
+```
+
+An identical retry returns `replay: true`. A conflicting reference or serial measurement time fails. An out-of-tolerance reading returns `escaped: true`. In **Quality & Genealogy**, pin the original run and include the later audit's recording time, even after the run ends. Select a sibling in the proposed lot review. The original gauge decision remains intact. `ops_quality_audits` and `ops_containment` distinguish shipped trace-back, unsent candidates, scrap and unresolved history. A proposal does not hold or recall stock.
+
+### Verify dashboards and event delivery
+
+Start with the last hour. Under **Runs in range**, select a run ID to pin it instead of following **Latest run at range end**. Choose **Detroit shift**, **Equipment** and optionally **Exact serial**. From **Plant Overview**, follow dashboard links such as **Production** or **Maintenance** to keep the resolved run and time range. Panel links also carry this context. A drill can change a filter. Check the destination equipment and serial. Selecting an incident source can also show overlapping stops at affected stations. Clear the serial and restore **All equipment** before switching investigations. Line totals stay line-wide.
+
+| Dashboard | What to check next |
+| --- | --- |
+| Plant Overview | Compare releases with good packs. Follow a station to its delivery path or an open incident to its source. |
+| Line-1 OEE & Downtime | Compare period factors with rolling values. Select a stop's asset ID to investigate its reason. |
+| Quality & Genealogy | Follow measured attempts, engineering limits, tool wear, lot and disposition by serial. |
+| Asset Condition & Predictive | Compare vibration and temperature at similar loads. Follow a service request to incident evidence. |
+| Energy & Utilities | Find the simultaneous loads behind the peak. Check drive coverage, air pressure and cooling. |
+| Incident Evidence | Sequence pressure, station symptoms and closure. Check the candidate source in Edge Operations. |
+| Shift Comparison | Compare the final shift slice with the same elapsed offsets yesterday. Check planned time, recipe mix and releases. |
+| Edge Operations | Match the equipment tag, alias and protocol. Compare SQL age with source health and both MQTT proxies. |
+
+Check all six Analytics workspaces: `line1-oee`, `downtime-events`, `energy`, `condition-health`, `predictive` and `air-cascade`. For this SQL comparison, pin `RUN_UUID`. Choose a finished interval wholly inside that run and one civil shift. Set identical absolute bounds in Grafana and `FROM_UTC` and `TO_UTC` (UTC ISO instants ending in `Z`). Reset **Detroit shift** to **All**, **Equipment** to **All equipment** and **Exact serial** to empty. For other filters or ranges crossing shifts, use the panel's Query Inspector SQL. Stops split across shifts and incident drills can include related stations.
+
+```bash
+docker compose exec -T postgresql psql -X -v ON_ERROR_STOP=1 -U acme_reader -d acme \
+  -v run="$RUN_UUID" -v lo="$FROM_UTC" -v hi="$TO_UTC" <<'SQL'
+BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
+SET LOCAL TIME ZONE 'UTC';
+SELECT * FROM ops_shifts(:'run', :'lo', :'hi', 'All');
+SELECT * FROM ops_period(:'run', :'lo', :'hi', 'All');
+SELECT * FROM ops_routes(:'run', :'lo', :'hi', 'All');
+SELECT * FROM ops_downtime(:'run', :'lo', :'hi') ORDER BY started_at DESC LIMIT 20;
+SELECT * FROM ops_incidents(:'run', :'lo', :'hi') ORDER BY started_at DESC LIMIT 10;
+SELECT * FROM sensor_history WHERE time >= :'lo' AND time < :'hi' ORDER BY time DESC LIMIT 10;
+COMMIT;
+SQL
+```
+
+Require one shift window with the requested bounds. Compare period totals and routes directly. The last queries sample event details and raw observations, not bucket averages. Late deliveries can change subsequent results.
+
+The `acme.detroit.events.downtime` and `acme.detroit.events.correlation` routes append raw transitions. [Operations](./postgresql/operations.sql) groups stream, site, event ID and start time. A close wins over a delayed open. A new start is a separate occurrence. Status reflects the selected end. A later valid close can establish clipped stop duration without showing the future closure. Incident evidence only uses closures before the cutoff. Conflicting roots or closes, interrupted observations or open events at a run boundary can leave status unknown. Never extend a stop across a restart.
+
+### Read the clocks and calculations
+
+All reporting uses UTC `[start, end)`: include the start, exclude the end. `ops_runs` and service proposals infer run membership from event start between successive first requests (`planned_at`), even without stock. Events before the earliest anchor have no inferred run. Tied anchors are ambiguous. Receipts carry a run ID and journal recording time.
+
+The anchor marks the first flow step, not process launch. The journal advances a new anchor past prior records even if the host clock moves back. Edge clocks are independent. During a restart gap or on older runs with delayed requests, startup events can fall in the previous run. Exclude disputed intervals from attribution and break-based comparisons. Never subtract counters across restarts.
+
+The physical calendar starts Monday at 06:00, fixed UTC−04:00. Breaks last 15 minutes starting four hours into each eight-hour shift. SQL approximates those breaks from elapsed wall time since the first request at 1×. It cannot reconstruct pauses, clock skew or speed changes. The **Day**, **Afternoon** and **Night** filters start at 06:00, 14:00 and 22:00 in civil `America/Detroit`. Daylight-saving changes can move these boundaries relative to the simulation. Check `ops_shifts` for the clipped windows.
+
+[Period metrics](./postgresql/metrics.sql) use accepted orders, verified receipts and physical stops within that selection:
+
+- **Released quantity** sums whole orders accepted in the window. First receipts, good packs and scrap count when recorded. Work can cross both boundaries.
+- **Receipt coverage** uses `business_cursor.receipts_through`, the database poll time recorded after business drains the journal without a shortage. If absent or more than 15 seconds behind the last selected slice end, period starts, good, scrap and OEE are unknown. This checks replay progress, not station motion.
+- **Planned seconds** exclude physical breaks. Subtract the union of confirmed unplanned line stops during planned time to get run seconds. Never add station-reason bars to calculate line loss.
+- **Availability** = run / planned seconds. **Performance** = 45 ideal seconds × (good + scrap) / run seconds. **Quality** = good / (good + scrap). **Overall equipment effectiveness (OEE)** = availability × performance × quality. SQL returns ratios, Grafana shows percentages. Missing coverage, invalid denominators, uncertain stops or rates above ideal can suppress the score.
+- **Edge rolling OEE** uses station counter changes at a common cutoff, with packing output and station scrap. It starts after at least 60 seconds and builds toward an hour. A reset or gap can restart the window. Ambiguous poll transitions can suppress rolling factors. Period availability checks rolling loss against possible stop spans, allowing for poll timing. Bucket means may include earlier production. Do not average them to reconstruct period OEE.
+- **Estimated lost opportunity** uses the last shift slice. Multiply unioned unplanned seconds by mean healthy good packs per planned second. Require two or more healthy slices from the same run in the prior seven days, matching Detroit hours, elapsed and planned time, recipe, revision and material. Each slice needs accepted order coverage throughout planned time, observed activity and unambiguous stops closed by its end. Every planned second outside confirmed unplanned stops must fall within 45 seconds of a verified receipt in the slice. Healthy comparisons need starts, good output, no downtime and full rolling availability. Missing evidence or mixed recipes leave the estimate blank. Low and high use observed rates, not confidence bounds. This is neither actual scrap nor loss attributable to a specific incident.
+- **Peak kW** is the highest valid reported subtotal. Edge integrates successive kW readings by the trapezoid rule. Compressor and conveyor demand use √3 × 400 V × current in A × 0.86 / 1,000. A missing drive makes coverage partial. Do not infer unreported loads.
+- **Period kWh** sums nonnegative changes in the same-run energy counter. Do not bridge a missing or changed `meter_epoch_ms`, counter decrease, drive coverage change, invalid frame or gap of 45 seconds or more. A new meter can start above the old reading. Older rows without a meter ID can still show kW, not a verified delta. Complete coverage permits cost at an assumed USD 0.12/kWh. Divide kWh or estimated USD by positive good packs for per-part figures.
+
+### Diagnose missing or delayed data
+
+Grafana refreshes every 30 seconds. Edge normally reports health every 10 seconds, energy and rolling OEE every 15 seconds, and predictive readings every 30 seconds when eligible. Allow for polling, publication, connector delivery and refresh. SQL can show **Warming up** for the first 75 seconds. A late import can leave the full run incomplete. Select a later covered window instead of filling the gap.
+
+[Edge Analytics](./scripts/analytics.ts) ignores inputs three seconds old or more, or over one second ahead. Check clock skew before diagnosing a missing route.
+
+**Edge Operations** checks the latest applicable health or power value. Three missed intervals mean stale (30 or 45 seconds). Missing means no usable delivery. Invalid or conflicting values can be bad. The generator has no such SQL route. A recent row cannot establish driver health. Check DeviceHub directly. A recent floor receipt covers two minutes and cannot certify current motion.
+
+In the [catalog](./scripts/catalog.ts), only pump `elapsed_s` promises a one-second MQTT heartbeat. On-change silence alone proves neither failure nor health. Keep observation and ingestion times separate. Leave unavailable source times unknown for plain MQTT and register images. Record UTC at the wire, in Edge, on SQL arrival and on first display to measure latency. Do not treat a refresh interval as a measured delay.
 
 ### Compare two incidents with normal production
 
-Only run these disruptive drills in an authorized disposable simulation. For live observation, compare recorded intervals instead.
+Run disruptive drills only in an authorized disposable simulation. Otherwise compare recordings. Start outside a break with steady air, changing samples on all four protocols and advancing packs. Record a baseline, trigger and recovery separately.
 
-Record a healthy interval first: stable air, changing samples on all four routes, advancing packs and no unexplained stop. Run one drill at a time outside a planned break. Record trigger and recovery times.
+**Loss of air.** Inject `valve_leak` on simulated `compressor-001` in Miravo. Compare pressure with both robots and the press. [Air correlation](./scripts/analytics-events.ts) needs pressure below 6 bar and a fresh transition to an unplanned stop. A measured decline can allow the first low poll to trail a stop by up to one second. Pressure alone cannot identify a leak. Closure needs at least 0.5 seconds at or above 6.5 bar and fresh running observations from every affected station. A gap can leave recovery timing unknown even after operation resumes. Verify resumed packs and one proposal for the occurrence. If interrupted, clear only your own injected fault.
 
-**Loss of air.** In Miravo, inject `valve_leak` on the simulated `compressor-001`. Watch header pressure, then both robot grippers and the press clamp. Check for `gripper_misgrip` and `air_pressure_loss`. Look for one correlated incident and the affected station events. The modeled leak lasts about four minutes. Verify pressure recovery, resumed cycles and the matching closed event. If interrupted, clear only your injected fault in Miravo. Treat lost parts as an estimate. Pressure alone does not prove a leak.
-
-**Loss of telemetry.** Stop only this project's broker. Capture the gap, then restore it even if a check fails:
+**Loss of telemetry.** Stop only this project's broker. Restore it even if a check fails:
 
 ```bash
 docker compose stop mqtt
-# Observe both MQTT devices and the other three protocols.
+# Observe both MQTT subscriptions, the three other protocols and pack receipts.
 docker compose start mqtt
 docker compose ps
 ```
 
-Expect the pump heartbeat to lapse while independent reads and physical cycles continue. Check the conveyor subscription separately. The four-route check should fail during the gap. Verify fresh MQTT values after reconnect. Do not invent a physical stop or backfill the missing interval.
-
-For longer observations, compare bearing vibration at like loads, coolant flow before CNC temperature changes and peak demand in kW against integrated kWh. The drive supplies the pump. The chiller serves both CNCs. During simulated grid loss, check transfer delay, unmet demand and fuel use. The standby generator supplies essential loads before utilities. Its frequency drop scales with load relative to rated kW (0.8 × rated kVA). `protection_ok` is the remaining frequency margin, not a Boolean. Production requires stable grid return. During a break or off shift, the scheduled state takes priority over `power_loss`.
+Check for new values after reconnect. Retained messages alone do not establish recovery. Edge records planned and unplanned stops immediately, but waits 30 seconds for blocked, starved or idle states. A telemetry gap does not establish a stop or its duration.
 
 ## Recover or retire a project
 
-- **Bundled Grafana waits:** inspect `docker compose logs le-setup` and license, Stats and Analytics readiness. After a confirmed complete import, repeating `docker compose up -d` checks the matching receipt and resources without replaying the upload. Never delete the receipt. For an interrupted import or workspace lock, inspect the report and restore a matching volume set or start a fresh project.
-- **No data:** check the time range, active processors, DeviceHub storage and live twin values. For native SQL, verify the generated dashboards, writer login, reader grants and new rows. For direct history, verify `tsdata` read access from Grafana. A working panel query with no rows is not a live test.
-- **Wrong values or a disconnect after filling:** compare the checkout and export. Relative to `3de434e`, the press `state` moved from S7 DB2 byte 1928 to 4040. S7 reserves 256 bytes for the generated `last_serial_history` but exports no tag. Block reads return zeros in that range. It is not writable. Use SQLite instead. Do not reuse an old allocation ledger or edit the original export to match a stale volume.
-- **Ownership, login or schema mismatch:** restore the original project, mode, passwords and volume set. Changing environment variables does not rotate initialized PostgreSQL roles. Do not switch history modes on an existing database.
-- **Journal write failure:** Miravo pauses and requests shutdown (exit 4). It does not restart automatically. SQLite allows 1,048,576 pages (4 GiB at 4 KiB per page). The journal has no automatic rotation. Check free space, write permissions and the last saved sequence before restarting. Preserve the gap. Monitor `docker stats --no-stream` and disk growth. [Native history](./postgresql/history.sql) budgets about 1.32 million rows/day at 1 Hz, more with faster OP10 publication. Inserts prune rows older than seven days in batches. This does not prune the event store or serial journal.
+- **Business unhealthy:** inspect `docker compose logs --tail=80 business postgresql miravo`. Check journal isolation, stock, logins and release permissions. Business polls about once a second, retries errors after three seconds and needs a heartbeat younger than 15 seconds. It resumes from committed cursors. For missing sequences restore matching evidence, never advance the cursor by hand.
+- **Grafana unavailable:** check PostgreSQL health and Grafana logs. If the UI opens but bundled setup fails, inspect `le-setup`, license, Stats, Analytics and fresh SQL history. A shortage can fail `--wait` even with working dashboards. Repeating launch checks matching receipts and resources. Never delete a receipt or lock. A changed template or uncertain import requires reconciliation.
+- **Empty panels:** check the pinned run, UTC range, filters, active processors, twin values and 16 connector destinations. Verify fresh rows and reader grants. A successful query with no rows proves only access.
+- **Wrong S7 values:** match the checkout, export and register allocation. Press `state` uses DB2 byte 4040. S7 reserves 256 bytes for `last_serial_history` but exposes no tag. Use the journal for genealogy.
+- **Journal failure:** Miravo pauses and requests shutdown (exit 4). It does not restart automatically. Check permissions, free space and the last sequence. The journal limit is 1,048,576 pages (4 GiB at 4 KiB per page), without automatic rotation.
+- **Storage growth:** monitor disk and `docker stats --no-stream`. [SQL history](./postgresql/history.sql) budgets about 1.32 million rows/day at 1 Hz, plus about 346,000 if four OP10 aliases publish at 2 Hz. Inserts prune up to 500 rows older than seven days per batch. This does not rotate events, business records or SQLite. Quiet history tables can retain older rows.
 
-Only for a separately approved restart test on a disposable project, repeat the appliance preflight if applicable before restarting. Check `docker compose ps`, repeat the four-route proof and time recovery. The plant identity persists. Elapsed time, work in progress and the serial run restart. Keep prior evidence separate. Do not reimport the appliance template.
+`docker compose down` preserves named volumes. Restore the same project, mode, passwords and complete volume set before repeating the launch. Do not reimport the appliance. Miravo retains the plant identity but starts a new run without prior work in progress. Verify routes, balances and interrupted orders again. A business-only restart should not duplicate receipts or proposals.
 
-`docker compose down` preserves named volumes. To return, use the same settings and repeat the launch for your mode, including appliance preflight. Before retiring an appliance project, preview and remove only its authorized test resources through the assigned profile. Verify unrelated inventory and access afterward. Compose cannot undo an external import. Only after verifying the disposable project name and saving needed evidence, use `docker compose down -v` to destroy its volumes.
+Before retiring an appliance project, preview and remove only its authorized test resources through the assigned profile. Verify unrelated inventory and access. Compose cannot undo an external import. Preserve historical volumes and matching project settings.
+
+### Upgrade an owned database
+
+For a previous Detroit events database, stop dependent writers and back up the matching database, journal and volume set first. Restore the original project, mode and credentials. Set `DETROIT_BUSINESS_PASSWORD` before recreating the database container. Verify `docker compose config --services` matches your original mode. For bundled mode, unset `COMPOSE_FILE`. For the appliance overlay, export `COMPOSE_FILE=docker-compose.yml:compose-appliance.yml` and restore `DETROIT_HOST` and the original ports. Do not use `--wait` until the schema is installed.
+
+```bash
+./preflight.sh &&
+  { [[ ${COMPOSE_FILE:-} == '' ]] || bun scripts/appliance-template.ts --preflight; } &&
+  docker compose up -d --no-deps --force-recreate postgresql
+docker compose exec -T postgresql pg_isready -U detroit_owner -d acme
+```
+
+Wait for PostgreSQL to accept connections, then run:
+
+```bash
+docker compose exec -T postgresql sh /detroit/upgrade.sh
+docker compose exec -T postgresql sh /detroit/health.sh
+```
+
+Fresh volumes run `init.sql`, `history.sql`, `business.sql`, `operations.sql` and `metrics.sql` in order. [Upgrade](./postgresql/upgrade.sql) installs or extends history, then reapplies business, operations and metrics. It adds the receipt watermark and preserves old events without inventing orders or meter IDs. Pre-order journal history does not establish shipments. Restore original settings if ownership or login checks fail. Changing environment variables does not rotate existing roles.
+
+#### Reconcile Edge before resuming writers
+
+SQL upgrade does not update Edge. On an older assigned appliance, verify `$EDGE_PROFILE` and inventory first. Compare the current masked preview with owned resources. Preview and approve changes through the toolkit, not a second full import:
+
+1. Keep both event routes. If only direct Edge history existed, add all 14 native [history mappings](./le-setup/history.ts). Otherwise update OEE `window_min` and energy `meter_epoch_ms`. Avoid duplicate writers.
+2. Match the [current export](./le-setup/le-template.json). Older deployments with seven variables need six more persistent read/write `STRING` variables initialized to `{}`: `anomaly_chiller_001`, `anomaly_cnc_op10`, `anomaly_cnc_op20`, `anomaly_compressor_001`, `anomaly_press_op40` and `anomaly_pump_coolant`. Preserve existing state. Match all 13 JavaScript processor scripts across the six workspaces and the OEE `has-kpi` switch (`timestamp` is not null).
+3. Recheck ownership, wiring and destinations. If a change is unsupported or a bundled import receipt differs, preserve the installation and reconcile with the owner. Use a separate fresh project for a new bundled installation.
+4. Repeat the matching launch preflights and start services without reimporting the appliance. Verify new rows on all 14 streams, both event paths, a new run anchor, acceptance and receipts. Compare only covered periods after migration.
 
 ## Reproduce an offline run
 
-Run one campaign at a time. Each output path must be new. Start small before allocating disk and CPU for a long run:
+Use new private output paths. Run one job at a time. From the example directory, validate recordings and replay the analytics checks without services:
 
 ```bash
+umask 077
 runs=$(mktemp -d)
+bun scripts/recording.ts fixtures/synthetic-v1.json fixture
+bun scripts/recording.ts fixtures/commissioning-v1.json live
+bun scripts/recording.ts fixtures/edge-v1.json live 2026-12-13T22:53:19.474Z 2026-12-13T22:53:29.474Z
+bun test ./scripts/analytics.test.ts
 bun scripts/campaign.ts --out "$runs/smoke" --minutes 10
 bun scripts/campaign.ts --out "$runs/pair" --pair
-for seed in 20261015 20261016 20261017; do
-  bun scripts/campaign.ts --out "$runs/day-$seed" --days 1 --seed "$seed"
-done
-bun scripts/campaign.ts --out "$runs/month" --days 30 --seed 20261015
 ```
 
-Compare `report.json`, daily balances and `serials.jsonl` by run. Check first pack, first scrap, open work, energy and the paired control versus leak. Estimate 90-day wall hours as `90 / daysPerWallHour` on the measured hardware. Budget storage from observed bytes per day. Sampled heap is not peak host memory. Accelerated runs do not exercise Edge, network delivery or dashboard retention.
+The ten-second Edge slice spans four protocols. Four bad S7 polls precede good press readings. Compare the paired campaign's control and leak using `report.json`, balances and `serials.jsonl`. For longer runs use `--days 1 --seed 20261015` instead of `--minutes 10`. Accelerated runs do not test live delivery. Keep private physical traces separate from operator evidence.
 
-For a private audit, compare `scheduled` with `early-insert` (tool replacement during the break), then `healthy` with `bearing` (wear and service). Keep the output private: it includes physical dimensions, intervention times and the later audit of escaped defects.
+For a private comparison of scheduled and early tool replacement, then healthy and worn bearings, run:
 
 ```bash
 for scenario in scheduled early-insert healthy bearing; do
@@ -267,14 +364,61 @@ for scenario in scheduled early-insert healthy bearing; do
 done
 ```
 
-Validate the [recording contract](./scripts/evidence.ts) and replay the supplied observations without starting services:
+### Export read-only evidence
+
+Use the example directory and dependencies from [startup](#start-a-fresh-project). Choose a completed UTC interval of at most 15 minutes inside one unambiguous `RUN_UUID`. Set `FROM_UTC` and `TO_UTC` as above, with at most millisecond precision.
+
+The [exporter](./scripts/evidence-bundle.ts) uses a fixed subset independent of dashboard filters. Both files include nine sensor series from OP10, the compressor and the chiller, plus station receipts, quality audits and power readings. Signals outside that subset, such as press oil temperature, are omitted by design. Their absence does not indicate a delivery failure.
+
+Choose **one** block. Both use `acme_reader` and one read-only, repeatable-read snapshot for the pair.
+
+**Bundled:** on the local Docker host, bundle dependencies including `zod`. Check the standalone entry point prints usage. Run it on this project's operations network without publishing PostgreSQL or mounting the checkout:
 
 ```bash
-bun scripts/recording.ts fixtures/synthetic-v1.json fixture
-bun scripts/recording.ts fixtures/commissioning-v1.json live
-bun scripts/recording.ts fixtures/edge-v1.json live 2026-12-13T22:53:19.474Z 2026-12-13T22:53:29.474Z
+umask 077
+evidence=$(mktemp -d) &&
+  bun build --target=bun scripts/evidence-bundle.ts --outfile "$evidence/export.js" &&
+  bun "$evidence/export.js" --help | grep -F -- '--pair DIR' &&
+  PGPASSWORD="${POSTGRES_READER_PASSWORD:?Set the reader password}" docker run --rm \
+    --network "${COMPOSE_PROJECT_NAME:?Set the original project}_operations" \
+    --user "$(id -u):$(id -g)" --mount "type=bind,src=$evidence,dst=/out" \
+    -e PGHOST=postgresql -e PGPORT=5432 -e PGPASSWORD \
+    --entrypoint bun oven/bun:1.4.3-alpine /out/export.js \
+    "$RUN_UUID" "$FROM_UTC" "$TO_UTC" --pair /out &&
+  rm "$evidence/export.js"
 ```
 
-The ten-second slice of `edge-v1.json` contains direct Edge broker readings from all four protocols. Four bad S7 polls precede good press readings. The consumer's `receivedAt` becomes `ingestedAt`. Valid polls retain the Edge timestamp in `observedAt`. Failed polls use `receivedAt` for both times and have no measured value. The original source clock is unknown (`sourceAt: null`).
+**Assigned appliance:** from the Compose host use its existing lab binding, not the Edge address:
 
-Use `bun scripts/catalog.ts "$RUN_UUID" "$UTC_START" live` with the actual run UUID and ISO UTC start. Keep live, accelerated and fixture clocks separate. Record revision, versions, seed, run ID, time range, digest and gaps. A recording validates only the observations it contains. Share reviewed, sanitized measurements and aggregates only. Keep raw exports, endpoints, credentials, serial traces, intervention labels and simulated true dimensions private.
+```bash
+umask 077
+evidence=$(mktemp -d) &&
+  PGHOST="${DETROIT_HOST:?Set the lab interface}" PGPORT="${DETROIT_POSTGRES_PORT:-15432}" \
+  PGPASSWORD="${POSTGRES_READER_PASSWORD:?Set the reader password}" \
+  bun scripts/evidence-bundle.ts "$RUN_UUID" "$FROM_UTC" "$TO_UTC" --pair "$evidence"
+```
+
+Require success and both files. Give the investigator only `$evidence/observations.json` first. Seal initial findings before revealing `$evidence/comparison.json`. It adds rolling OEE and qualified compressor pressure correlations that start and close within the window, not a proven cause. Check gap and truncation indicators. Lists retain the earliest 2,000 rows each. Narrow the window if needed. Keep revision, run, UTC bounds, units and digests with the evidence. Do not share credentials, raw journals, scenario labels or simulator truth.
+
+### Check held-out wear histories
+
+```bash
+bun scripts/wear.ts --out "$runs/wear"
+```
+
+In three paired offline OP20 simulations, the exported positive vibration trend missed all three wear cases. A 1 Hz RMS watch threshold of 2.8 mm/s detected all three, 447–451 seconds before scheduled service. Neither method alerted on the three healthy controls. The comparison used running `DET-A` at 10–28% spindle load. The trend publishes less often and needs at least 20 qualifying minute averages. These simulated ramps do not establish time to failure, a safety limit or remaining life.
+
+### Measure dashboard query latency
+
+Check the dashboard definitions first. The benchmark needs Bash, OpenSSL, GNU `timeout`, Docker and a local `postgres:16-alpine` image. It creates a disposable network-isolated database. Budget disk and time separately for the full run.
+
+```bash
+bun scripts/panels.ts --check >/dev/null
+bun scripts/benchmark.ts --check
+bash scripts/benchmark.sh --smoke > "$runs/smoke.jsonl"
+bash scripts/benchmark.sh > "$runs/benchmark.jsonl"
+```
+
+Smoke uses one synthetic hour and one warm pass. The full test loads 30 synthetic days and queries both the full range and last hour. Compare cold loads after a PostgreSQL restart with the 95th percentile of 20 warm passes per dashboard. The test retains the OS page cache. Timings sum sequential SQL client calls including transfer, excluding restart and browser rendering. Some dashboards exceeded the proposed two-second warm p95 target in dense 30-day replay. Use the last hour for the normal demo. Synthetic history cannot certify live latency or retention.
+
+For a separate optional test, follow [Redpanda downtime delivery and replay](./stream/README.md). Stop and resume the consumer, verify its committed offset and compare a fresh replay with SQL. A provider listing alone cannot establish compatibility. Keep the overlay and producer off for normal operation.

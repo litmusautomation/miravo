@@ -2,8 +2,7 @@ import { Database } from "bun:sqlite";
 import { closeSync, mkdirSync, openSync } from "node:fs";
 import { dirname, isAbsolute } from "node:path";
 import type { EventBus, MiravoEvents } from "@miravo/core";
-
-type Completion = MiravoEvents["flow:serial"];
+import { orderGate } from "./order-release.ts";
 
 function journalError(error: unknown): Error {
   const detail = error instanceof Error ? error.message : String(error);
@@ -16,6 +15,7 @@ export function openSerialJournal(
   path: string,
   bus: EventBus,
   onFailure: (error: Error) => void,
+  releasePath?: string,
 ): () => void {
   if (!isAbsolute(path))
     throw new Error("Set MIRAVO_SERIAL_JOURNAL to an absolute SQLite file path.");
@@ -53,33 +53,54 @@ export function openSerialJournal(
       version, recordedAt, simulationSeconds, flow, runId, serialId, serialSeq,
       station, disposition, lotId, lotSeq, productCode, productId, history
     ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
-    const append = (event: Completion) => {
-      try {
-        const step = event.history.at(-1);
-        if (!step) throw new Error("Missing completion history");
-        insert.run(
-          new Date().toISOString(),
-          step.handedOff ?? step.finished,
-          event.flow,
-          event.runId,
-          event.serialId,
-          event.serialSeq,
-          event.station,
-          event.disposition,
-          event.lotId,
-          event.lotSeq,
-          event.productCode,
-          event.productId,
-          JSON.stringify(event.history),
-        );
-      } catch (error) {
-        const failure = journalError(error);
-        onFailure(failure);
-        throw failure;
-      }
-    };
+    function guarded<T>(write: (event: T) => void) {
+      return (event: T) => {
+        try {
+          write(event);
+        } catch (error) {
+          const failure = journalError(error);
+          onFailure(failure);
+          throw failure;
+        }
+      };
+    }
+    const gate = releasePath === undefined ? undefined : orderGate(db, releasePath);
+    const append = guarded((event: MiravoEvents["flow:serial"]) => {
+      const step = event.history.at(-1);
+      if (!step) throw new Error("Missing completion history");
+      insert.run(
+        gate?.timestamp() ?? new Date().toISOString(),
+        step.handedOff ?? step.finished,
+        event.flow,
+        event.runId,
+        event.serialId,
+        event.serialSeq,
+        event.station,
+        event.disposition,
+        event.lotId,
+        event.lotSeq,
+        event.productCode,
+        event.productId,
+        JSON.stringify(event.history),
+      );
+    });
+    let unsubscribe: (() => void) | undefined;
+    if (gate) {
+      const request = guarded(gate.ensureRequest);
+      const check = guarded(gate.check);
+      const commit = guarded(gate.commit);
+      bus.on("flow:run", request);
+      bus.on("flow:lot", check);
+      bus.on("flow:admitted", commit);
+      unsubscribe = () => {
+        bus.off("flow:run", request);
+        bus.off("flow:lot", check);
+        bus.off("flow:admitted", commit);
+      };
+    }
     bus.on("flow:serial", append);
     return () => {
+      unsubscribe?.();
       bus.off("flow:serial", append);
       insert.finalize();
       db.close();

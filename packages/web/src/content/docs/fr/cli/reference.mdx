@@ -108,6 +108,8 @@ Gardez ce dossier privé. Miravo crée les dossiers manquants en mode `0700` et 
 
 Lisez `completions` par `runId` dans l'ordre de `sequence`. Chaque ligne contient `serialId`, `station`, `disposition` et l'historique JSON cumulé `history`. `recordedAt` est en UTC. `simulationSeconds` indique le transfert ou, pour un rebut, la fin du cycle. Un échec d'écriture suspend l'ordonnanceur et demande l'arrêt (code 4). Vérifiez l'espace disque, les droits et la dernière séquence enregistrée avant de redémarrer.
 
+La [démo de Detroit](/fr/docs/integrations/litmus-edge) définit aussi `MIRAVO_ORDER_RELEASE` avec le chemin absolu d'un fichier JSON distinct. Ce mode exige un seul template avec un unique flux sérialisé nommé `detroit` dont le planning ne contient que des lots DET-A ou DET-B. Miravo inscrit chaque demande dans `order_requests` et attend l'autorisation de lancer la première pièce du lot. Les pièces en cours peuvent terminer leur parcours. Une autorisation d'un run précédent ne vaut plus. Pour suivre le planning du template sans attendre d'autorisation, laissez cette variable non définie.
+
 Démarre une usine depuis un template intégré, un template local ou une liste séparée par des virgules. Avec `-t none`, l'usine démarre vide et ne sauvegarde ni ne restaure son état.
 
 ```bash tab="Template intégré"

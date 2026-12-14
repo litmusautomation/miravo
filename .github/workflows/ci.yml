@@ -71,7 +71,8 @@ jobs:
           POSTGRES_OWNER_PASSWORD=$(openssl rand -hex 20)
           POSTGRES_PASSWORD=$(openssl rand -hex 20)
           POSTGRES_READER_PASSWORD=$(openssl rand -hex 20)
-          export POSTGRES_OWNER_PASSWORD POSTGRES_PASSWORD POSTGRES_READER_PASSWORD
+          DETROIT_BUSINESS_PASSWORD=$(openssl rand -hex 20)
+          export POSTGRES_OWNER_PASSWORD POSTGRES_PASSWORD POSTGRES_READER_PASSWORD DETROIT_BUSINESS_PASSWORD
           compose() {
             docker compose -p "detroit-ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
               -f docker-compose.yml -f compose-appliance.yml -f - "$@" <<< '
@@ -83,7 +84,11 @@ jobs:
           }
           trap 'compose down -v' EXIT
           compose up -d --no-deps --wait --wait-timeout 90 postgresql
+          compose exec -T postgresql sh /detroit/upgrade.sh
           compose exec -T postgresql sh /detroit/schema.test.sh
+          compose exec -T postgresql psql -Xw -v ON_ERROR_STOP=1 -U detroit_owner -d acme \
+            -f /detroit/operations.test.sql -f /detroit/metrics.test.sql
+          sh business/postgres.test.sh
 
       - name: Lint
         run: bun run lint:ci

@@ -11,7 +11,7 @@ import {
 import { bootstrapAuth } from "./le-bootstrap.js";
 import { waitForLE } from "./le-readiness.js";
 import { importTemplate } from "./le-template.js";
-import { waitForEdgeHistory, waitForPlant } from "./observations.js";
+import { waitForEdgeHistory, waitForPlant, waitForPostgresHistory } from "./observations.js";
 import { log, retry } from "./retry.js";
 
 interface Config {
@@ -24,6 +24,7 @@ interface Config {
   tsdbUser: string;
   tsdbPassword: string;
   plantEventsPassword: string;
+  readerPassword: string;
 }
 
 const LICENSE_KEY_RE = /^\d{4}-\d{4}-\d{4}-\d{4}$/;
@@ -39,6 +40,7 @@ function loadConfig(): Config {
     tsdbUser: process.env["LE_TSDB_USER"] || "grafana",
     tsdbPassword: process.env["LE_TSDB_PASSWORD"] || "",
     plantEventsPassword: process.env["PLANT_EVENTS_PASSWORD"] || "",
+    readerPassword: process.env["POSTGRES_READER_PASSWORD"] || "",
   };
 }
 
@@ -70,6 +72,8 @@ async function main(): Promise<void> {
     throw new Error(
       "LE_TSDB_PASSWORD is required. Set it to the password Grafana uses to read the Edge's time-series database.",
     );
+  if (!config.readerPassword)
+    throw new Error("Set POSTGRES_READER_PASSWORD to the acme_reader password used by Grafana.");
   if (!config.plantEventsPassword)
     throw new Error(
       "PLANT_EVENTS_PASSWORD is required. Set it to the PostgreSQL password the Integration connectors write plant events with.",
@@ -113,6 +117,7 @@ async function main(): Promise<void> {
     client,
     apiToken,
     template,
+    identity,
     config.plantEventsPassword,
     project,
   );
@@ -120,8 +125,10 @@ async function main(): Promise<void> {
   await waitForPlant(template);
   const devicesStarted = await ensureDevicesRunning(client, apiToken, devices);
 
+  const activatedAt = Date.now();
   await ensureTsdbReader(client, apiToken, config.tsdbUser, config.tsdbPassword);
   await waitForEdgeHistory(config.tsdbUser, config.tsdbPassword);
+  await waitForPostgresHistory(config.readerPassword, activatedAt);
 
   try {
     await Bun.write("/data/.env", `EDGE_API_TOKEN=${apiToken}\n`);

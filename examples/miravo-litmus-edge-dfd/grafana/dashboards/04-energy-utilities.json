@@ -1,506 +1,348 @@
 {
-  "id": null,
   "uid": "acme-energy",
   "title": "Energy & Utilities",
-  "tags": ["acme"],
-  "editable": false,
-  "timezone": "browser",
-  "refresh": "10s",
+  "description": "AcmePrecision Detroit simulation. Find the loads behind the measured peak. Cost uses an assumed 0.12 USD/kWh; the site subtotal can be partial.",
+  "tags": ["acme", "detroit-simulation"],
+  "timezone": "utc",
   "schemaVersion": 39,
   "version": 1,
+  "editable": false,
+  "graphTooltip": 1,
+  "hideControls": false,
+  "refresh": "30s",
   "time": {
     "from": "now-1h",
     "to": "now"
   },
-  "graphTooltip": 1,
-  "style": "dark",
-  "liveNow": false,
-  "annotations": {
+  "timepicker": {
+    "refresh_intervals": ["30s", "1m", "5m", "15m"]
+  },
+  "templating": {
     "list": [
       {
-        "builtIn": 1,
-        "datasource": {
-          "type": "grafana",
-          "uid": "-- Grafana --"
-        },
-        "enable": true,
-        "hide": true,
-        "iconColor": "rgba(0, 211, 255, 1)",
-        "name": "Annotations & Alerts",
-        "type": "dashboard"
-      },
-      {
+        "name": "run",
+        "label": "Run",
+        "type": "query",
         "datasource": {
           "type": "grafana-postgresql-datasource",
           "uid": "plant-events"
         },
-        "enable": true,
-        "name": "Air incidents",
-        "iconColor": "red",
-        "target": {
-          "refId": "Anno",
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT started_at AS time, COALESCE(ended_at, now()) AS \"timeEnd\", summary AS text, 'air-incident' AS tags FROM correlations WHERE $__timeFilter(started_at)"
-        }
+        "definition": "SELECT label AS __text, id AS __value FROM (\n  SELECT 'Latest run at range end' AS label, '@latest' AS id, NULL::timestamptz AS started_at\n  UNION ALL\n  (SELECT left(run_id, 8) || ' · ' || to_char(started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') || ' UTC',\n          run_id, started_at FROM public.ops_runs WHERE run_id IS NOT NULL ORDER BY started_at DESC LIMIT 200)\n) AS runs ORDER BY started_at DESC NULLS FIRST",
+        "query": "SELECT label AS __text, id AS __value FROM (\n  SELECT 'Latest run at range end' AS label, '@latest' AS id, NULL::timestamptz AS started_at\n  UNION ALL\n  (SELECT left(run_id, 8) || ' · ' || to_char(started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') || ' UTC',\n          run_id, started_at FROM public.ops_runs WHERE run_id IS NOT NULL ORDER BY started_at DESC LIMIT 200)\n) AS runs ORDER BY started_at DESC NULLS FIRST",
+        "refresh": 1,
+        "options": [],
+        "current": {
+          "text": "Latest run at range end",
+          "value": "@latest",
+          "selected": true
+        },
+        "skipUrlSync": false
+      },
+      {
+        "name": "resolved_run",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "plant-events"
+        },
+        "definition": "SELECT coalesce((SELECT run_id FROM public.ops_runs WHERE started_at < least($__timeTo()::timestamptz, now())\n    AND (${run:sqlstring} = '@latest' OR run_id = ${run:sqlstring}) ORDER BY started_at DESC LIMIT 1), '@none') AS __value",
+        "query": "SELECT coalesce((SELECT run_id FROM public.ops_runs WHERE started_at < least($__timeTo()::timestamptz, now())\n    AND (${run:sqlstring} = '@latest' OR run_id = ${run:sqlstring}) ORDER BY started_at DESC LIMIT 1), '@none') AS __value",
+        "refresh": 2,
+        "hide": 2,
+        "options": [],
+        "current": {
+          "text": "No matching run",
+          "value": "@none",
+          "selected": true
+        },
+        "skipUrlSync": true
+      },
+      {
+        "name": "shift",
+        "label": "Detroit shift",
+        "type": "custom",
+        "query": "All,Day,Afternoon,Night",
+        "options": [
+          {
+            "text": "All",
+            "value": "All",
+            "selected": true
+          },
+          {
+            "text": "Day",
+            "value": "Day",
+            "selected": false
+          },
+          {
+            "text": "Afternoon",
+            "value": "Afternoon",
+            "selected": false
+          },
+          {
+            "text": "Night",
+            "value": "Night",
+            "selected": false
+          }
+        ],
+        "current": {
+          "text": "All",
+          "value": "All",
+          "selected": true
+        },
+        "skipUrlSync": false
+      },
+      {
+        "name": "asset",
+        "label": "Equipment",
+        "type": "custom",
+        "query": "All equipment : *,DET-L01-OP10 · Rough machining center : cnc-op10,DET-L01-OP20 · Finish machining center : cnc-op20,DET-L01-RB01 · Transfer robot : robot-transfer,DET-L01-OP40 · Assembly press : press-op40,DET-L01-CV01 · Inspection conveyor : conveyor-inspect,DET-L01-RB02 · Packing robot : robot-pack,DET-UTL-AC01 · Shop air compressor : compressor-001,DET-UTL-CH01 · Process chiller : chiller-001,DET-UTL-P01 · Coolant pump : pump-coolant,DET-UTL-VFD01 · Coolant pump drive : vfd-001,DET-UTL-G01 · Standby generator : genset-001",
+        "options": [
+          {
+            "text": "All equipment",
+            "value": "*",
+            "selected": true
+          },
+          {
+            "text": "DET-L01-OP10 · Rough machining center",
+            "value": "cnc-op10",
+            "selected": false
+          },
+          {
+            "text": "DET-L01-OP20 · Finish machining center",
+            "value": "cnc-op20",
+            "selected": false
+          },
+          {
+            "text": "DET-L01-RB01 · Transfer robot",
+            "value": "robot-transfer",
+            "selected": false
+          },
+          {
+            "text": "DET-L01-OP40 · Assembly press",
+            "value": "press-op40",
+            "selected": false
+          },
+          {
+            "text": "DET-L01-CV01 · Inspection conveyor",
+            "value": "conveyor-inspect",
+            "selected": false
+          },
+          {
+            "text": "DET-L01-RB02 · Packing robot",
+            "value": "robot-pack",
+            "selected": false
+          },
+          {
+            "text": "DET-UTL-AC01 · Shop air compressor",
+            "value": "compressor-001",
+            "selected": false
+          },
+          {
+            "text": "DET-UTL-CH01 · Process chiller",
+            "value": "chiller-001",
+            "selected": false
+          },
+          {
+            "text": "DET-UTL-P01 · Coolant pump",
+            "value": "pump-coolant",
+            "selected": false
+          },
+          {
+            "text": "DET-UTL-VFD01 · Coolant pump drive",
+            "value": "vfd-001",
+            "selected": false
+          },
+          {
+            "text": "DET-UTL-G01 · Standby generator",
+            "value": "genset-001",
+            "selected": false
+          }
+        ],
+        "current": {
+          "text": "All equipment",
+          "value": "*",
+          "selected": true
+        },
+        "skipUrlSync": false
+      },
+      {
+        "name": "serial",
+        "label": "Exact serial",
+        "type": "textbox",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": "",
+          "selected": true
+        },
+        "skipUrlSync": false
       }
     ]
   },
-  "templating": {
-    "list": []
-  },
   "links": [
     {
-      "title": "AcmePrecision dashboards",
-      "type": "dashboards",
-      "tags": ["acme"],
-      "asDropdown": false,
+      "title": "Floor",
+      "url": "/d/acme-overview/plant-overview?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}",
+      "type": "link",
       "includeVars": false,
-      "keepTime": true,
-      "icon": "external link",
+      "keepTime": false,
       "targetBlank": false,
-      "url": "",
-      "tooltip": ""
+      "icon": "dashboard"
+    },
+    {
+      "title": "Production",
+      "url": "/d/acme-line/line-1-oee-downtime?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}",
+      "type": "link",
+      "includeVars": false,
+      "keepTime": false,
+      "targetBlank": false,
+      "icon": "dashboard"
+    },
+    {
+      "title": "Maintenance",
+      "url": "/d/acme-condition/asset-condition-predictive?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}",
+      "type": "link",
+      "includeVars": false,
+      "keepTime": false,
+      "targetBlank": false,
+      "icon": "dashboard"
+    },
+    {
+      "title": "Quality",
+      "url": "/d/acme-quality/quality-genealogy?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}",
+      "type": "link",
+      "includeVars": false,
+      "keepTime": false,
+      "targetBlank": false,
+      "icon": "dashboard"
+    },
+    {
+      "title": "Incidents",
+      "url": "/d/acme-incidents/incident-evidence?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}",
+      "type": "link",
+      "includeVars": false,
+      "keepTime": false,
+      "targetBlank": false,
+      "icon": "dashboard"
+    },
+    {
+      "title": "Executive",
+      "url": "/d/acme-executive/shift-comparison?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}",
+      "type": "link",
+      "includeVars": false,
+      "keepTime": false,
+      "targetBlank": false,
+      "icon": "dashboard"
+    },
+    {
+      "title": "Edge operations",
+      "url": "/d/acme-edge/edge-operations?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}",
+      "type": "link",
+      "includeVars": false,
+      "keepTime": false,
+      "targetBlank": false,
+      "icon": "dashboard"
     }
   ],
   "panels": [
     {
-      "id": 33,
-      "type": "timeseries",
-      "title": "Plant kW by asset",
-      "description": "Litmus Edge Analytics: electrical demand per metered asset, stacked to plant total.",
-      "datasource": {
-        "type": "influxdb",
-        "uid": "le-tsdb"
-      },
+      "id": 1,
+      "type": "text",
+      "transparent": true,
       "gridPos": {
         "x": 0,
         "y": 0,
-        "w": 16,
-        "h": 9
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "influxdb",
-            "uid": "le-tsdb"
-          },
-          "rawQuery": true,
-          "resultFormat": "time_series",
-          "query": "SELECT mean(\"kw_cnc_op10\") AS \"CNC OP10\", mean(\"kw_cnc_op20\") AS \"CNC OP20\", mean(\"kw_robot_transfer\") AS \"Robot transfer\", mean(\"kw_press_op40\") AS \"Press OP40\", mean(\"kw_conveyor_inspect\") AS \"Inspection\", mean(\"kw_robot_pack\") AS \"Robot pack\", mean(\"kw_compressor_001\") AS \"Compressor\", mean(\"kw_chiller_001\") AS \"Chiller\", mean(\"kw_vfd_001\") AS \"Coolant VFD\" FROM \"kpi_energy\" WHERE $timeFilter GROUP BY time($__interval) fill(null)"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 1,
-            "fillOpacity": 60,
-            "showPoints": "never",
-            "spanNulls": true,
-            "lineInterpolation": "linear",
-            "stacking": {
-              "mode": "normal",
-              "group": "A"
-            }
-          },
-          "unit": "kwatt",
-          "color": {
-            "mode": "palette-classic"
-          },
-          "min": 0
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "transformations": [
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^.*\\.([^.]+)$",
-            "renamePattern": "$1"
-          }
-        }
-      ]
-    },
-    {
-      "id": 34,
-      "type": "stat",
-      "title": "kWh plant",
-      "description": "Energy consumed over the selected range: SPREAD of the cumulative kWh counter (max - min).",
-      "datasource": {
-        "type": "influxdb",
-        "uid": "le-tsdb"
-      },
-      "gridPos": {
-        "x": 16,
-        "y": 0,
-        "w": 8,
+        "w": 24,
         "h": 3
       },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "influxdb",
-            "uid": "le-tsdb"
-          },
-          "rawQuery": true,
-          "resultFormat": "time_series",
-          "query": "SELECT spread(\"kwh_plant\") FROM \"kpi_energy\" WHERE $timeFilter"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "kwatth",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "#5794F2",
-                "value": null
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          },
-          "decimals": 2
-        },
-        "overrides": []
-      },
       "options": {
-        "reduceOptions": {
-          "calcs": ["lastNotNull"],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "area",
-        "textMode": "value",
-        "justifyMode": "auto",
-        "orientation": "auto"
-      },
-      "transformations": [
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^.*\\.([^.]+)$",
-            "renamePattern": "$1"
-          }
-        }
-      ]
+        "mode": "markdown",
+        "content": "#### AcmePrecision Detroit / Energy\n\n**Simulation · Line 01** · UTC timestamps · Detroit shifts · Run ${resolved_run:text}"
+      }
     },
     {
-      "id": 35,
-      "type": "stat",
-      "title": "kWh production",
-      "description": "Energy consumed over the selected range: SPREAD of the cumulative kWh counter (max - min).",
-      "datasource": {
-        "type": "influxdb",
-        "uid": "le-tsdb"
-      },
+      "id": 2,
       "gridPos": {
-        "x": 16,
+        "x": 0,
         "y": 3,
-        "w": 8,
-        "h": 3
+        "w": 24,
+        "h": 5
       },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "influxdb",
-            "uid": "le-tsdb"
-          },
-          "rawQuery": true,
-          "resultFormat": "time_series",
-          "query": "SELECT spread(\"kwh_production\") FROM \"kpi_energy\" WHERE $timeFilter"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "kwatth",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "#5794F2",
-                "value": null
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          },
-          "decimals": 2
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": ["lastNotNull"],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "area",
-        "textMode": "value",
-        "justifyMode": "auto",
-        "orientation": "auto"
-      },
-      "transformations": [
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^.*\\.([^.]+)$",
-            "renamePattern": "$1"
-          }
-        }
-      ]
-    },
-    {
-      "id": 36,
+      "title": "Period energy and cost",
+      "description": "Line-wide energy from signed, valid same-run meter increments; resets and missing intervals are not bridged. Peak is the largest reported subtotal. Coverage reflects the SQL read model, not a whole-site utility bill. Intensity and cost are withheld if their denominator or coverage is unsupported.",
       "type": "stat",
-      "title": "kWh utilities",
-      "description": "Energy consumed over the selected range: SPREAD of the cumulative kWh counter (max - min).",
       "datasource": {
-        "type": "influxdb",
-        "uid": "le-tsdb"
+        "type": "grafana-postgresql-datasource",
+        "uid": "plant-events"
       },
-      "gridPos": {
-        "x": 16,
-        "y": 6,
-        "w": 8,
-        "h": 3
-      },
+      "links": [
+        {
+          "title": "Executive",
+          "url": "/d/acme-executive/shift-comparison?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}"
+        },
+        {
+          "title": "Edge operations",
+          "url": "/d/acme-edge/edge-operations?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}"
+        }
+      ],
+      "maxDataPoints": 241,
+      "interval": "1s",
       "targets": [
         {
           "refId": "A",
           "datasource": {
-            "type": "influxdb",
-            "uid": "le-tsdb"
+            "type": "grafana-postgresql-datasource",
+            "uid": "plant-events"
           },
+          "editorMode": "code",
+          "format": "table",
           "rawQuery": true,
-          "resultFormat": "time_series",
-          "query": "SELECT spread(\"kwh_utilities\") FROM \"kpi_energy\" WHERE $timeFilter"
+          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\nSELECT p.kwh AS \"Measured energy\", p.peak_kw AS \"Observed peak\",\n       CASE WHEN p.energy_coverage = 'complete' AND p.usd_per_good IS NOT NULL THEN p.kwh / nullif(p.good, 0) END AS \"Energy / good pack\",\n       p.usd_per_good AS \"Estimated cost / good pack\", p.energy_coverage AS \"Coverage\"\nFROM selected s CROSS JOIN LATERAL public.ops_period(s.run_id, s.lo, s.hi, s.shift) p"
         }
       ],
+      "options": {
+        "reduceOptions": {
+          "calcs": ["last"],
+          "fields": "/.*/",
+          "values": false
+        },
+        "orientation": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "auto",
+        "wideLayout": false
+      },
       "fieldConfig": {
         "defaults": {
-          "unit": "kwatth",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "#5794F2",
-                "value": null
-              }
-            ]
-          },
+          "noValue": "Unknown",
           "color": {
             "mode": "thresholds"
           },
-          "decimals": 2
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": ["lastNotNull"],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "area",
-        "textMode": "value",
-        "justifyMode": "auto",
-        "orientation": "auto"
-      },
-      "transformations": [
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^.*\\.([^.]+)$",
-            "renamePattern": "$1"
-          }
-        }
-      ]
-    },
-    {
-      "id": 37,
-      "type": "timeseries",
-      "title": "kWh per good part",
-      "description": "Litmus Edge Analytics: plant energy over the rolling window divided by good parts.",
-      "datasource": {
-        "type": "influxdb",
-        "uid": "le-tsdb"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 9,
-        "w": 8,
-        "h": 8
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "influxdb",
-            "uid": "le-tsdb"
-          },
-          "rawQuery": true,
-          "resultFormat": "time_series",
-          "query": "SELECT mean(\"kwh_per_good_part\") AS \"kWh/part\" FROM \"kpi_energy\" WHERE $timeFilter GROUP BY time($__interval) fill(null)"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 1,
-            "fillOpacity": 0,
-            "showPoints": "never",
-            "spanNulls": true,
-            "lineInterpolation": "linear",
-            "stacking": {
-              "mode": "none",
-              "group": "A"
-            }
-          },
-          "unit": "none",
-          "color": {
-            "mode": "palette-classic"
-          },
-          "min": 0
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "none"
-        }
-      },
-      "transformations": [
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^.*\\.([^.]+)$",
-            "renamePattern": "$1"
-          }
-        }
-      ]
-    },
-    {
-      "id": 38,
-      "type": "timeseries",
-      "title": "Shop air",
-      "description": "Raw LE DataHub compressor header pressure against compressor kW. Dashed line: 6.0 bar minimum; below it presses and robots stop.",
-      "datasource": {
-        "type": "influxdb",
-        "uid": "le-tsdb"
-      },
-      "gridPos": {
-        "x": 8,
-        "y": 9,
-        "w": 16,
-        "h": 8
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "influxdb",
-            "uid": "le-tsdb"
-          },
-          "rawQuery": true,
-          "resultFormat": "time_series",
-          "query": "SELECT mean(\"value\") FROM /^acme_detroit_compressor_001\\./ WHERE \"tag\" = 'header_pressure' AND $timeFilter GROUP BY time($__interval) fill(null)",
-          "alias": "Header pressure"
-        },
-        {
-          "refId": "B",
-          "datasource": {
-            "type": "influxdb",
-            "uid": "le-tsdb"
-          },
-          "rawQuery": true,
-          "resultFormat": "time_series",
-          "query": "SELECT mean(\"kw_compressor_001\") AS \"Compressor kW\" FROM \"kpi_energy\" WHERE $timeFilter GROUP BY time($__interval) fill(null)"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 1,
-            "fillOpacity": 0,
-            "showPoints": "never",
-            "spanNulls": true,
-            "thresholdsStyle": {
-              "mode": "line"
-            },
-            "stacking": {
-              "mode": "none",
-              "group": "A"
-            }
-          },
-          "unit": "bar",
-          "color": {
-            "mode": "palette-classic"
-          },
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "red",
+                "color": "#3fbcf0",
                 "value": null
-              },
-              {
-                "color": "green",
-                "value": 6.0
               }
             ]
-          }
+          },
+          "custom": {}
         },
         "overrides": [
           {
             "matcher": {
               "id": "byName",
-              "options": "Header pressure"
+              "options": "Measured energy"
             },
             "properties": [
               {
                 "id": "unit",
-                "value": "bar"
+                "value": "kwatth"
               },
               {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#5794F2"
-                }
-              },
-              {
-                "id": "custom.lineWidth",
+                "id": "decimals",
                 "value": 2
               }
             ]
@@ -508,7 +350,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Compressor kW"
+              "options": "Observed peak"
             },
             "properties": [
               {
@@ -516,184 +358,1211 @@
                 "value": "kwatt"
               },
               {
-                "id": "custom.axisPlacement",
-                "value": "right"
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Energy / good pack"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix: kWh/pc"
               },
               {
-                "id": "color",
+                "id": "decimals",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Estimated cost / good pack"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix: USD/pc"
+              },
+              {
+                "id": "decimals",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Coverage"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "running": {
+                        "text": "Running",
+                        "color": "#49a46e",
+                        "index": 0
+                      },
+                      "fresh": {
+                        "text": "Recent delivery",
+                        "color": "#49a46e",
+                        "index": 1
+                      },
+                      "recent": {
+                        "text": "Recent delivery",
+                        "color": "#49a46e",
+                        "index": 2
+                      },
+                      "stale": {
+                        "text": "Stale",
+                        "color": "#f0a646",
+                        "index": 3
+                      },
+                      "warming": {
+                        "text": "Warming up",
+                        "color": "#f0a646",
+                        "index": 4
+                      },
+                      "warming up": {
+                        "text": "Warming up",
+                        "color": "#f0a646",
+                        "index": 5
+                      },
+                      "partial": {
+                        "text": "Partial",
+                        "color": "#f0a646",
+                        "index": 6
+                      },
+                      "bad": {
+                        "text": "Bad quality",
+                        "color": "#fa676e",
+                        "index": 7
+                      },
+                      "missing": {
+                        "text": "Missing",
+                        "color": "#9a9fa3",
+                        "index": 8
+                      },
+                      "No run in range": {
+                        "text": "No run in range",
+                        "color": "#9a9fa3",
+                        "index": 9
+                      },
+                      "unknown": {
+                        "text": "Unknown",
+                        "color": "#9a9fa3",
+                        "index": 10
+                      },
+                      "down_unplanned": {
+                        "text": "Unplanned stop",
+                        "color": "#fa676e",
+                        "index": 11
+                      },
+                      "down_planned": {
+                        "text": "Planned stop",
+                        "color": "#3fbcf0",
+                        "index": 12
+                      },
+                      "starved": {
+                        "text": "Starved",
+                        "color": "#f0a646",
+                        "index": 13
+                      },
+                      "blocked": {
+                        "text": "Blocked",
+                        "color": "#f0a646",
+                        "index": 14
+                      },
+                      "idle": {
+                        "text": "Idle",
+                        "color": "#9a9fa3",
+                        "index": 15
+                      },
+                      "open": {
+                        "text": "Open",
+                        "color": "#f0a646",
+                        "index": 16
+                      },
+                      "closed": {
+                        "text": "Closed",
+                        "color": "#49a46e",
+                        "index": 17
+                      },
+                      "proposed": {
+                        "text": "Proposed",
+                        "color": "#f0a646",
+                        "index": 18
+                      },
+                      "complete": {
+                        "text": "Complete",
+                        "color": "#49a46e",
+                        "index": 19
+                      },
+                      "observed": {
+                        "text": "Observed",
+                        "color": "#49a46e",
+                        "index": 20
+                      },
+                      "receipt_seen": {
+                        "text": "Recent receipt",
+                        "color": "#49a46e",
+                        "index": 21
+                      },
+                      "estimated_power": {
+                        "text": "Current-based estimate",
+                        "color": "#f0a646",
+                        "index": 22
+                      },
+                      "awaiting order": {
+                        "text": "Awaiting order",
+                        "color": "#f0a646",
+                        "index": 23
+                      },
+                      "planned break": {
+                        "text": "Planned break",
+                        "color": "#3fbcf0",
+                        "index": 24
+                      },
+                      "above ideal rate": {
+                        "text": "Above ideal rate",
+                        "color": "#f0a646",
+                        "index": 25
+                      },
+                      "incomplete": {
+                        "text": "Incomplete",
+                        "color": "#f0a646",
+                        "index": 26
+                      },
+                      "interrupted": {
+                        "text": "Interrupted",
+                        "color": "#f0a646",
+                        "index": 27
+                      },
+                      "gap": {
+                        "text": "Evidence gap",
+                        "color": "#f0a646",
+                        "index": 28
+                      },
+                      "unresolved": {
+                        "text": "Unresolved",
+                        "color": "#f0a646",
+                        "index": 29
+                      },
+                      "good": {
+                        "text": "Good",
+                        "color": "#49a46e",
+                        "index": 30
+                      },
+                      "shipped": {
+                        "text": "Shipped",
+                        "color": "#49a46e",
+                        "index": 31
+                      },
+                      "scrap": {
+                        "text": "Scrap",
+                        "color": "#fa676e",
+                        "index": 32
+                      },
+                      "recheck": {
+                        "text": "Recheck",
+                        "color": "#f0a646",
+                        "index": 33
+                      },
+                      "reject": {
+                        "text": "Reject",
+                        "color": "#fa676e",
+                        "index": 34
+                      },
+                      "accept": {
+                        "text": "Accept",
+                        "color": "#49a46e",
+                        "index": 35
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
                 "value": {
-                  "mode": "fixed",
-                  "fixedColor": "orange"
+                  "type": "color-text"
                 }
-              },
-              {
-                "id": "custom.axisSoftMin",
-                "value": 0
               }
             ]
           }
         ]
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "none"
-        }
-      },
-      "transformations": [
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^.*\\.([^.]+)$",
-            "renamePattern": "$1"
-          }
-        }
-      ]
+      }
     },
     {
-      "id": 39,
-      "type": "timeseries",
-      "title": "Chiller supply",
-      "description": "Raw LE DataHub history: chiller supply temperature against its setpoint.",
-      "datasource": {
-        "type": "influxdb",
-        "uid": "le-tsdb"
-      },
+      "id": 3,
       "gridPos": {
         "x": 0,
-        "y": 17,
-        "w": 12,
-        "h": 8
+        "y": 8,
+        "w": 15,
+        "h": 11
       },
+      "title": "Reported demand by load",
+      "description": "Mean of reported kW per bucket; gaps are not zero demand. Compressor and conveyor kW are estimated from current (400 V, power factor 0.86, three phase). A missing drive is not counted as measured. Series are not stacked. Zoom to inspect gaps shorter than a bucket.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "plant-events"
+      },
+      "links": [
+        {
+          "title": "Edge operations",
+          "url": "/d/acme-edge/edge-operations?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}"
+        }
+      ],
+      "maxDataPoints": 241,
+      "interval": "1s",
       "targets": [
         {
           "refId": "A",
           "datasource": {
-            "type": "influxdb",
-            "uid": "le-tsdb"
+            "type": "grafana-postgresql-datasource",
+            "uid": "plant-events"
           },
+          "editorMode": "code",
+          "format": "time_series",
           "rawQuery": true,
-          "resultFormat": "time_series",
-          "query": "SELECT mean(\"value\") FROM /^acme_detroit_chiller_001\\./ WHERE \"tag\" =~ /^supply_(temp|target)/ AND $timeFilter GROUP BY time($__interval), \"tag\" fill(null)",
-          "alias": "$tag_tag"
+          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\n, bucket AS (\n  SELECT lo, hi, make_interval(secs => greatest(15, ceil(extract(epoch FROM hi - lo) / 240))) AS step\n  FROM selected\n), data AS (\n  SELECT date_bin(b.step, h.time, b.lo) AS time,\n    avg(h.kw_cnc_op10) FILTER (WHERE (s.asset = '*' OR s.asset = 'cnc-op10')) AS \"DET-L01-OP10\",\n    avg(h.kw_cnc_op20) FILTER (WHERE (s.asset = '*' OR s.asset = 'cnc-op20')) AS \"DET-L01-OP20\",\n    avg(h.kw_robot_transfer) FILTER (WHERE (s.asset = '*' OR s.asset = 'robot-transfer')) AS \"DET-L01-RB01\",\n    avg(h.kw_press_op40) FILTER (WHERE (s.asset = '*' OR s.asset = 'press-op40')) AS \"DET-L01-OP40\",\n    avg(h.kw_conveyor_inspect) FILTER (WHERE (s.asset = '*' OR s.asset = 'conveyor-inspect')) AS \"DET-L01-CV01\",\n    avg(h.kw_robot_pack) FILTER (WHERE (s.asset = '*' OR s.asset = 'robot-pack')) AS \"DET-L01-RB02\",\n    avg(h.kw_compressor_001) FILTER (WHERE (s.asset = '*' OR s.asset = 'compressor-001')) AS \"DET-UTL-AC01\",\n    avg(h.kw_chiller_001) FILTER (WHERE (s.asset = '*' OR s.asset = 'chiller-001')) AS \"DET-UTL-CH01\",\n    avg(h.kw_vfd_001) FILTER (WHERE (s.asset = '*' OR s.asset = 'vfd-001')) AS \"DET-UTL-VFD01\"\n  FROM selected s CROSS JOIN bucket b CROSS JOIN windows w\n  JOIN public.kpi_energy h ON h.time >= w.starts_at AND h.time < w.ends_at\n  \n  GROUP BY 1\n)\nSELECT t.time AS \"time\", d.\"DET-L01-OP10\", d.\"DET-L01-OP20\", d.\"DET-L01-RB01\", d.\"DET-L01-OP40\", d.\"DET-L01-CV01\", d.\"DET-L01-RB02\", d.\"DET-UTL-AC01\", d.\"DET-UTL-CH01\", d.\"DET-UTL-VFD01\"\nFROM bucket b CROSS JOIN LATERAL generate_series(b.lo, b.hi, b.step) AS t(time)\nLEFT JOIN data d USING (time)\nWHERE t.time < b.hi\nORDER BY t.time"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 1,
-            "fillOpacity": 0,
-            "showPoints": "never",
-            "spanNulls": true,
-            "lineInterpolation": "linear",
-            "stacking": {
-              "mode": "none",
-              "group": "A"
-            }
-          },
-          "unit": "celsius",
-          "color": {
-            "mode": "palette-classic"
-          }
-        },
-        "overrides": []
-      },
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "list",
           "placement": "bottom",
-          "showLegend": true
+          "calcs": []
         },
         "tooltip": {
           "mode": "multi",
           "sort": "none"
         }
       },
-      "transformations": [
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^.*\\.([^.]+)$",
-            "renamePattern": "$1"
+      "fieldConfig": {
+        "defaults": {
+          "unit": "kwatt",
+          "decimals": 1,
+          "noValue": "—",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#3fbcf0"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#3fbcf0",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "auto",
+            "pointSize": 4,
+            "spanNulls": false,
+            "insertNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "axisPlacement": "auto",
+            "scaleDistribution": {
+              "type": "linear"
+            }
           }
-        }
-      ]
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "DET-L01-OP10"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#3fbcf0"
+                }
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Edge operations",
+                    "url": "/d/acme-edge/edge-operations?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=cnc-op10&var-serial=${serial:percentencode}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "DET-L01-OP20"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#69cfbb"
+                }
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Edge operations",
+                    "url": "/d/acme-edge/edge-operations?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=cnc-op20&var-serial=${serial:percentencode}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "DET-L01-RB01"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#7c9eff"
+                }
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Edge operations",
+                    "url": "/d/acme-edge/edge-operations?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=robot-transfer&var-serial=${serial:percentencode}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "DET-L01-OP40"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e29b00"
+                }
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Edge operations",
+                    "url": "/d/acme-edge/edge-operations?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=press-op40&var-serial=${serial:percentencode}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "DET-L01-CV01"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#b7c688"
+                }
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Edge operations",
+                    "url": "/d/acme-edge/edge-operations?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=conveyor-inspect&var-serial=${serial:percentencode}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "DET-L01-RB02"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#d6a587"
+                }
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Edge operations",
+                    "url": "/d/acme-edge/edge-operations?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=robot-pack&var-serial=${serial:percentencode}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "DET-UTL-AC01"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#f0a646"
+                }
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Edge operations",
+                    "url": "/d/acme-edge/edge-operations?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=compressor-001&var-serial=${serial:percentencode}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "DET-UTL-CH01"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#6caec3"
+                }
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Edge operations",
+                    "url": "/d/acme-edge/edge-operations?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=chiller-001&var-serial=${serial:percentencode}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "DET-UTL-VFD01"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#d5d9df"
+                }
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Edge operations",
+                    "url": "/d/acme-edge/edge-operations?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=vfd-001&var-serial=${serial:percentencode}"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
     },
     {
-      "id": 40,
-      "type": "timeseries",
-      "title": "Compressor load",
-      "description": "Raw LE DataHub history: compressor discharge flow and motor current.",
-      "datasource": {
-        "type": "influxdb",
-        "uid": "le-tsdb"
-      },
+      "id": 4,
       "gridPos": {
-        "x": 12,
-        "y": 17,
-        "w": 12,
-        "h": 8
+        "x": 15,
+        "y": 8,
+        "w": 9,
+        "h": 11
       },
+      "title": "Loads at the reported peak",
+      "description": "One simultaneous Edge frame at the highest valid reported subtotal, before any equipment filter. Only reported loads are listed. Missing load values and coverage below complete prevent whole-site attribution.",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "plant-events"
+      },
+      "links": [],
+      "maxDataPoints": 241,
+      "interval": "1s",
       "targets": [
         {
           "refId": "A",
           "datasource": {
-            "type": "influxdb",
-            "uid": "le-tsdb"
+            "type": "grafana-postgresql-datasource",
+            "uid": "plant-events"
           },
+          "editorMode": "code",
+          "format": "table",
           "rawQuery": true,
-          "resultFormat": "time_series",
-          "query": "SELECT mean(\"value\") FROM /^acme_detroit_compressor_001\\./ WHERE \"tag\" =~ /^(discharge_flow|motor_current)/ AND $timeFilter GROUP BY time($__interval), \"tag\" fill(null)",
-          "alias": "$tag_tag"
+          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\n, distinct_frames AS (\n  SELECT DISTINCT h.time, h.kw_plant, h.kwh_plant, h.kw_cnc_op10, h.kw_cnc_op20, h.kw_robot_transfer, h.kw_press_op40, h.kw_conveyor_inspect, h.kw_robot_pack, h.kw_compressor_001, h.kw_chiller_001, h.kw_vfd_001\n  FROM windows w JOIN public.kpi_energy h ON h.time >= w.starts_at AND h.time < w.ends_at\n), frames AS (\n  SELECT *, count(*) OVER (PARTITION BY time) AS versions FROM distinct_frames\n), peak AS (\n  SELECT * FROM frames h\n  WHERE h.versions = 1 AND h.kw_plant >= 0 AND h.kwh_plant >= 0\n    AND h.kw_cnc_op10 >= 0\n    AND h.kw_cnc_op20 >= 0\n    AND h.kw_robot_transfer >= 0\n    AND h.kw_press_op40 >= 0\n    AND h.kw_conveyor_inspect >= 0\n    AND h.kw_robot_pack >= 0\n    AND h.kw_compressor_001 >= 0\n    AND h.kw_chiller_001 >= 0\n    AND (h.kw_vfd_001 IS NULL OR h.kw_vfd_001 >= 0)\n  ORDER BY kw_plant DESC, time LIMIT 1\n)\nSELECT k.tag AS \"Equipment\", k.name AS \"Load\", k.kw AS \"Demand\", p.time AS \"Observed\",\n       CASE WHEN k.kw IS NULL THEN 'missing' WHEN k.derived THEN 'estimated_power' ELSE 'Reported power' END AS \"Basis\"\nFROM peak p CROSS JOIN selected s CROSS JOIN LATERAL (VALUES\n  ('DET-L01-OP10', 'Rough machining center', 'cnc-op10', p.kw_cnc_op10, false),\n  ('DET-L01-OP20', 'Finish machining center', 'cnc-op20', p.kw_cnc_op20, false),\n  ('DET-L01-RB01', 'Transfer robot', 'robot-transfer', p.kw_robot_transfer, false),\n  ('DET-L01-OP40', 'Assembly press', 'press-op40', p.kw_press_op40, false),\n  ('DET-L01-CV01', 'Inspection conveyor', 'conveyor-inspect', p.kw_conveyor_inspect, true),\n  ('DET-L01-RB02', 'Packing robot', 'robot-pack', p.kw_robot_pack, false),\n  ('DET-UTL-AC01', 'Shop air compressor', 'compressor-001', p.kw_compressor_001, true),\n  ('DET-UTL-CH01', 'Process chiller', 'chiller-001', p.kw_chiller_001, false),\n  ('DET-UTL-VFD01', 'Coolant pump drive', 'vfd-001', p.kw_vfd_001, false)\n) k(tag, name, asset, kw, derived)\nWHERE s.asset IN ('*', k.asset)\nORDER BY k.kw DESC NULLS LAST, k.tag"
         }
       ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "enablePagination": true
+      },
       "fieldConfig": {
         "defaults": {
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 1,
-            "fillOpacity": 0,
-            "showPoints": "never",
-            "spanNulls": true,
-            "lineInterpolation": "linear",
-            "stacking": {
-              "mode": "none",
-              "group": "A"
-            }
-          },
-          "unit": "none",
+          "noValue": "—",
           "color": {
-            "mode": "palette-classic"
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#3fbcf0",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "minWidth": 105,
+            "align": "auto"
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Demand"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "kwatt"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Observed"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeAsIso"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Basis"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "running": {
+                        "text": "Running",
+                        "color": "#49a46e",
+                        "index": 0
+                      },
+                      "fresh": {
+                        "text": "Recent delivery",
+                        "color": "#49a46e",
+                        "index": 1
+                      },
+                      "recent": {
+                        "text": "Recent delivery",
+                        "color": "#49a46e",
+                        "index": 2
+                      },
+                      "stale": {
+                        "text": "Stale",
+                        "color": "#f0a646",
+                        "index": 3
+                      },
+                      "warming": {
+                        "text": "Warming up",
+                        "color": "#f0a646",
+                        "index": 4
+                      },
+                      "warming up": {
+                        "text": "Warming up",
+                        "color": "#f0a646",
+                        "index": 5
+                      },
+                      "partial": {
+                        "text": "Partial",
+                        "color": "#f0a646",
+                        "index": 6
+                      },
+                      "bad": {
+                        "text": "Bad quality",
+                        "color": "#fa676e",
+                        "index": 7
+                      },
+                      "missing": {
+                        "text": "Missing",
+                        "color": "#9a9fa3",
+                        "index": 8
+                      },
+                      "No run in range": {
+                        "text": "No run in range",
+                        "color": "#9a9fa3",
+                        "index": 9
+                      },
+                      "unknown": {
+                        "text": "Unknown",
+                        "color": "#9a9fa3",
+                        "index": 10
+                      },
+                      "down_unplanned": {
+                        "text": "Unplanned stop",
+                        "color": "#fa676e",
+                        "index": 11
+                      },
+                      "down_planned": {
+                        "text": "Planned stop",
+                        "color": "#3fbcf0",
+                        "index": 12
+                      },
+                      "starved": {
+                        "text": "Starved",
+                        "color": "#f0a646",
+                        "index": 13
+                      },
+                      "blocked": {
+                        "text": "Blocked",
+                        "color": "#f0a646",
+                        "index": 14
+                      },
+                      "idle": {
+                        "text": "Idle",
+                        "color": "#9a9fa3",
+                        "index": 15
+                      },
+                      "open": {
+                        "text": "Open",
+                        "color": "#f0a646",
+                        "index": 16
+                      },
+                      "closed": {
+                        "text": "Closed",
+                        "color": "#49a46e",
+                        "index": 17
+                      },
+                      "proposed": {
+                        "text": "Proposed",
+                        "color": "#f0a646",
+                        "index": 18
+                      },
+                      "complete": {
+                        "text": "Complete",
+                        "color": "#49a46e",
+                        "index": 19
+                      },
+                      "observed": {
+                        "text": "Observed",
+                        "color": "#49a46e",
+                        "index": 20
+                      },
+                      "receipt_seen": {
+                        "text": "Recent receipt",
+                        "color": "#49a46e",
+                        "index": 21
+                      },
+                      "estimated_power": {
+                        "text": "Current-based estimate",
+                        "color": "#f0a646",
+                        "index": 22
+                      },
+                      "awaiting order": {
+                        "text": "Awaiting order",
+                        "color": "#f0a646",
+                        "index": 23
+                      },
+                      "planned break": {
+                        "text": "Planned break",
+                        "color": "#3fbcf0",
+                        "index": 24
+                      },
+                      "above ideal rate": {
+                        "text": "Above ideal rate",
+                        "color": "#f0a646",
+                        "index": 25
+                      },
+                      "incomplete": {
+                        "text": "Incomplete",
+                        "color": "#f0a646",
+                        "index": 26
+                      },
+                      "interrupted": {
+                        "text": "Interrupted",
+                        "color": "#f0a646",
+                        "index": 27
+                      },
+                      "gap": {
+                        "text": "Evidence gap",
+                        "color": "#f0a646",
+                        "index": 28
+                      },
+                      "unresolved": {
+                        "text": "Unresolved",
+                        "color": "#f0a646",
+                        "index": 29
+                      },
+                      "good": {
+                        "text": "Good",
+                        "color": "#49a46e",
+                        "index": 30
+                      },
+                      "shipped": {
+                        "text": "Shipped",
+                        "color": "#49a46e",
+                        "index": 31
+                      },
+                      "scrap": {
+                        "text": "Scrap",
+                        "color": "#fa676e",
+                        "index": 32
+                      },
+                      "recheck": {
+                        "text": "Recheck",
+                        "color": "#f0a646",
+                        "index": 33
+                      },
+                      "reject": {
+                        "text": "Reject",
+                        "color": "#fa676e",
+                        "index": 34
+                      },
+                      "accept": {
+                        "text": "Accept",
+                        "color": "#49a46e",
+                        "index": 35
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 5,
+      "gridPos": {
+        "x": 0,
+        "y": 19,
+        "w": 12,
+        "h": 9
       },
+      "title": "AC01 shop-air header",
+      "description": "Bucket mean of pressure delivered through Modbus TCP → DeviceHub → SQL history. Check the incident evidence for station symptoms; pressure alone does not locate a leak. Zoom to inspect gaps shorter than a bucket.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "plant-events"
+      },
+      "links": [
+        {
+          "title": "Incidents",
+          "url": "/d/acme-incidents/incident-evidence?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}"
+        }
+      ],
+      "maxDataPoints": 241,
+      "interval": "1s",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "plant-events"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\n, bucket AS (\n  SELECT lo, hi, make_interval(secs => greatest(2, ceil(extract(epoch FROM hi - lo) / 240))) AS step\n  FROM selected\n), data AS (\n  SELECT date_bin(b.step, h.time, b.lo) AS time,\n    avg(CASE WHEN h.tag = 'header_pressure' THEN h.value END) AS \"Header pressure\"\n  FROM selected s CROSS JOIN bucket b CROSS JOIN windows w\n  JOIN public.sensor_history h ON h.time >= w.starts_at AND h.time < w.ends_at\n  WHERE s.asset IN ('*', 'compressor-001')\n      AND h.asset = 'compressor-001' AND h.tag IN ('header_pressure')\n  GROUP BY 1\n)\nSELECT t.time AS \"time\", d.\"Header pressure\"\nFROM bucket b CROSS JOIN LATERAL generate_series(b.lo, b.hi, b.step) AS t(time)\nLEFT JOIN data d USING (time)\nWHERE t.time < b.hi\nORDER BY t.time"
+        }
+      ],
       "options": {
         "legend": {
+          "showLegend": true,
           "displayMode": "list",
           "placement": "bottom",
-          "showLegend": true
+          "calcs": []
         },
         "tooltip": {
           "mode": "multi",
           "sort": "none"
         }
       },
-      "transformations": [
-        {
-          "id": "renameByRegex",
-          "options": {
-            "regex": "^.*\\.([^.]+)$",
-            "renamePattern": "$1"
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: bar",
+          "decimals": 2,
+          "noValue": "—",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#3fbcf0"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#3fbcf0",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "auto",
+            "pointSize": 4,
+            "spanNulls": false,
+            "insertNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "axisPlacement": "auto",
+            "scaleDistribution": {
+              "type": "linear"
+            }
           }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 6,
+      "gridPos": {
+        "x": 12,
+        "y": 19,
+        "w": 12,
+        "h": 9
+      },
+      "title": "CH01 cooling supply",
+      "description": "Mean S7 temperature and target within each time bucket; an unreported target is blank, not zero. Compare with asset heat and load to investigate cooling loss. Zoom to inspect gaps shorter than a bucket.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "plant-events"
+      },
+      "links": [
+        {
+          "title": "Maintenance",
+          "url": "/d/acme-condition/asset-condition-predictive?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${serial:percentencode}"
         }
-      ]
+      ],
+      "maxDataPoints": 241,
+      "interval": "1s",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "plant-events"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\n, bucket AS (\n  SELECT lo, hi, make_interval(secs => greatest(2, ceil(extract(epoch FROM hi - lo) / 240))) AS step\n  FROM selected\n), data AS (\n  SELECT date_bin(b.step, h.time, b.lo) AS time,\n    avg(CASE WHEN h.tag = 'supply_temp' THEN h.value END) AS \"Supply\",\n    avg(CASE WHEN h.tag = 'supply_target' THEN h.value END) AS \"Target\"\n  FROM selected s CROSS JOIN bucket b CROSS JOIN windows w\n  JOIN public.sensor_history h ON h.time >= w.starts_at AND h.time < w.ends_at\n  WHERE s.asset IN ('*', 'chiller-001')\n      AND h.asset = 'chiller-001' AND h.tag IN ('supply_temp', 'supply_target')\n  GROUP BY 1\n)\nSELECT t.time AS \"time\", d.\"Supply\", d.\"Target\"\nFROM bucket b CROSS JOIN LATERAL generate_series(b.lo, b.hi, b.step) AS t(time)\nLEFT JOIN data d USING (time)\nWHERE t.time < b.hi\nORDER BY t.time"
+        }
+      ],
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "decimals": 1,
+          "noValue": "—",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#3fbcf0"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#3fbcf0",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "auto",
+            "pointSize": 4,
+            "spanNulls": false,
+            "insertNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "axisPlacement": "auto",
+            "scaleDistribution": {
+              "type": "linear"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Target"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#a6aab0"
+                }
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [5, 5]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 7,
+      "gridPos": {
+        "x": 0,
+        "y": 28,
+        "w": 12,
+        "h": 9
+      },
+      "title": "AC01 discharge flow",
+      "description": "Mean observed compressor discharge flow in cubic feet per minute. Compare pressure and current before attributing elevated demand to an air leak. Zoom to inspect gaps shorter than a bucket.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "plant-events"
+      },
+      "links": [],
+      "maxDataPoints": 241,
+      "interval": "1s",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "plant-events"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\n, bucket AS (\n  SELECT lo, hi, make_interval(secs => greatest(2, ceil(extract(epoch FROM hi - lo) / 240))) AS step\n  FROM selected\n), data AS (\n  SELECT date_bin(b.step, h.time, b.lo) AS time,\n    avg(CASE WHEN h.tag = 'discharge_flow' THEN h.value END) AS \"Discharge flow\"\n  FROM selected s CROSS JOIN bucket b CROSS JOIN windows w\n  JOIN public.sensor_history h ON h.time >= w.starts_at AND h.time < w.ends_at\n  WHERE s.asset IN ('*', 'compressor-001')\n      AND h.asset = 'compressor-001' AND h.tag IN ('discharge_flow')\n  GROUP BY 1\n)\nSELECT t.time AS \"time\", d.\"Discharge flow\"\nFROM bucket b CROSS JOIN LATERAL generate_series(b.lo, b.hi, b.step) AS t(time)\nLEFT JOIN data d USING (time)\nWHERE t.time < b.hi\nORDER BY t.time"
+        }
+      ],
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: cfm",
+          "decimals": 1,
+          "noValue": "—",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#3fbcf0"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#3fbcf0",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "auto",
+            "pointSize": 4,
+            "spanNulls": false,
+            "insertNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "axisPlacement": "auto",
+            "scaleDistribution": {
+              "type": "linear"
+            }
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 8,
+      "gridPos": {
+        "x": 12,
+        "y": 28,
+        "w": 12,
+        "h": 9
+      },
+      "title": "AC01 motor current",
+      "description": "Mean Modbus TCP motor-current reading. Current is an input to Edge's compressor demand estimate and is not a direct power measurement. Zoom to inspect gaps shorter than a bucket.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "plant-events"
+      },
+      "links": [],
+      "maxDataPoints": 241,
+      "interval": "1s",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "plant-events"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\n, bucket AS (\n  SELECT lo, hi, make_interval(secs => greatest(2, ceil(extract(epoch FROM hi - lo) / 240))) AS step\n  FROM selected\n), data AS (\n  SELECT date_bin(b.step, h.time, b.lo) AS time,\n    avg(CASE WHEN h.tag = 'motor_current' THEN h.value END) AS \"Motor current\"\n  FROM selected s CROSS JOIN bucket b CROSS JOIN windows w\n  JOIN public.sensor_history h ON h.time >= w.starts_at AND h.time < w.ends_at\n  WHERE s.asset IN ('*', 'compressor-001')\n      AND h.asset = 'compressor-001' AND h.tag IN ('motor_current')\n  GROUP BY 1\n)\nSELECT t.time AS \"time\", d.\"Motor current\"\nFROM bucket b CROSS JOIN LATERAL generate_series(b.lo, b.hi, b.step) AS t(time)\nLEFT JOIN data d USING (time)\nWHERE t.time < b.hi\nORDER BY t.time"
+        }
+      ],
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "amp",
+          "decimals": 1,
+          "noValue": "—",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#3fbcf0"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#3fbcf0",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "auto",
+            "pointSize": 4,
+            "spanNulls": false,
+            "insertNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "axisPlacement": "auto",
+            "scaleDistribution": {
+              "type": "linear"
+            }
+          }
+        },
+        "overrides": []
+      }
     }
   ]
 }

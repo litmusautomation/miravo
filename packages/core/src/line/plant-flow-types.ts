@@ -229,6 +229,7 @@ export interface Stage {
 }
 
 export interface FlowEnv {
+  admit(flow: Flow, quantity: number): boolean;
   completed(event: SerialCompletion): void;
   readNumber(id: string, member: string): number | undefined;
   resetMembers(id: string, names: readonly string[], time: number): void;

@@ -85,6 +85,11 @@ if [ "$#" -eq 0 ]; then
   echo 'Missing command. Supply the Miravo start command.' >&2
   exit 1
 fi
+# M01 images silently ignore the release gate and share the same CLI version.
+if [ -n "${MIRAVO_ORDER_RELEASE:-}" ] && ! tr '\000' '\n' <"$MIRAVO_BIN" | grep -Fq MIRAVO_ORDER_RELEASE; then
+  echo 'Miravo lacks order release support. Rebuild the Detroit image from this checkout.' >&2
+  exit 1
+fi
 mkdir -p "$MIRAVO_HOME"
 exec 9<"$MIRAVO_HOME"
 if ! flock -n 9; then
