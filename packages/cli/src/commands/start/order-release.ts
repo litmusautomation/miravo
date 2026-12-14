@@ -24,6 +24,10 @@ function containsPath(parent: string, child: string): boolean {
   return !isAbsolute(path) && path !== ".." && !path.startsWith(`..${sep}`);
 }
 
+function sqlitePaths(path: string): string[] {
+  return [path, `${path}-journal`, `${path}-wal`, `${path}-shm`];
+}
+
 function storagePath(path: string): string {
   let parent = dirname(path);
   while (parent !== dirname(parent) && !lstatSync(parent, { throwIfNoEntry: false }))
@@ -46,8 +50,8 @@ export function orderTemplateGuard(release: string | undefined, journal: string 
   let orders: string[];
   let sqlite: string[];
   try {
-    orders = [release, `${release}.next`].map(storagePath);
-    sqlite = [journal, `${journal}-journal`, `${journal}-wal`, `${journal}-shm`].map(storagePath);
+    orders = [release, `${release}.next`, ...sqlitePaths(`${release}.lock`)].map(storagePath);
+    sqlite = sqlitePaths(journal).map(storagePath);
   } catch (cause) {
     throw new Error(
       "Cannot inspect MIRAVO_ORDER_RELEASE or MIRAVO_SERIAL_JOURNAL. Use regular files without links and accessible parent directories.",
@@ -58,7 +62,7 @@ export function orderTemplateGuard(release: string | undefined, journal: string 
     orders.some((order) => sqlite.some((db) => containsPath(order, db) || containsPath(db, order)))
   )
     throw new Error(
-      "Use distinct MIRAVO_ORDER_RELEASE and MIRAVO_SERIAL_JOURNAL paths, including .next and SQLite sidecars. Neither file can be a parent of the other.",
+      "Use distinct MIRAVO_ORDER_RELEASE and MIRAVO_SERIAL_JOURNAL paths, including .next, .lock and SQLite sidecars. Neither file can be a parent of the other.",
     );
   return validateOrderTemplate;
 }

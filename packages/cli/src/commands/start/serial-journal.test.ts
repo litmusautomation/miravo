@@ -52,8 +52,11 @@ test("release configuration rejects impossible file paths but waits for a usable
     expect(() => orderTemplateGuard(sidecar, path)).toThrow("distinct");
     expect(() => orderTemplateGuard(join(sidecar, "release.json"), path)).toThrow("distinct");
   }
-  expect(() => orderTemplateGuard(release, `${release}.next`)).toThrow("distinct");
-  expect(() => orderTemplateGuard(release, join(`${release}.next`, "db"))).toThrow("distinct");
+  for (const suffix of [".next", ".lock", ".lock-journal", ".lock-wal", ".lock-shm"]) {
+    const reserved = `${release}${suffix}`;
+    expect(() => orderTemplateGuard(release, reserved)).toThrow("distinct");
+    expect(() => orderTemplateGuard(release, join(reserved, "db"))).toThrow("distinct");
+  }
   const pending = join(home, "orders", "pending");
   for (const separator of new Set(["/", sep])) {
     for (const suffix of [".", "..", ""]) {
