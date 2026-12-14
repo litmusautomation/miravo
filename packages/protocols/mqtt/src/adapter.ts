@@ -360,7 +360,7 @@ class MQTTAdapter implements ProtocolAdapter {
       // No event bus: full projection on every tick (no-bus mode)
       this.#populateFromProjection(graph);
     } else if (!this.#coldStartSeeded) {
-      // First tick with bus: seed full projection for cold start
+      // Seed from the current graph on startup or retained-state reconnect.
       this.#populateFromProjection(graph);
       this.#coldStartSeeded = true;
     }
@@ -1498,6 +1498,12 @@ class MQTTAdapter implements ProtocolAdapter {
       this.#clientHandlers = handlers;
       this.#connected = true;
       this.#reconnectAttempts = 0;
+      if (this.#retain) {
+        this.#pendingSnapshot = null;
+        this.#pendingPublishes.clear();
+        this.#lastPublished.clear();
+        this.#coldStartSeeded = false;
+      }
     } catch (err) {
       // Clean up the failed reconnect client so its permanent close handler
       // cannot fire #scheduleReconnect a second time (double-timer leak).
