@@ -45,6 +45,8 @@ A new subscriber gets the last retained value for each matching topic right away
 
 Set `protocols.mqtt.payload: plain` to publish bare UTF-8 values such as `7999.6368005619`, `true` or `running`. Use the default `envelope` when your client needs timestamps, quality or units.
 
+With `protocols.mqtt.reconnect` configured and retention enabled, Miravo republishes current values after reconnecting to an external broker, even for unchanged tags. It does not replay samples missed during the outage.
+
 Set `protocols.mqtt.retain: false` to stop retaining new values. When you remove an asset with retain enabled, Miravo automatically clears its retained topics on the connected broker. If you run with `--mqtt-mode external`, the broker keeps retained messages after Miravo stops. [Clear old MQTT topics](/docs/troubleshooting#mqtt-topics-remain-after-you-stop) if they still appear in your client.
 
 ## Next steps

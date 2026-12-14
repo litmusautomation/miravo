@@ -45,6 +45,8 @@ Un nouvel abonné reçoit aussitôt la dernière valeur retenue de chaque topic 
 
 Définissez `protocols.mqtt.payload: plain` pour publier des valeurs brutes en UTF-8 comme `7999.6368005619`, `true` ou `running`. Gardez le format par défaut `envelope` si votre client a besoin des horodatages, de la qualité ou des unités.
 
+Si vous configurez `protocols.mqtt.reconnect` et activez la rétention, Miravo republie les valeurs courantes après la reconnexion au broker externe, même si elles n'ont pas changé. Les mesures manquées pendant la coupure restent absentes.
+
 Définissez `protocols.mqtt.retain: false` pour ne plus retenir les nouvelles valeurs. Si vous supprimez un équipement avec la rétention activée, Miravo efface automatiquement ses topics retenus sur le broker connecté. Avec `--mqtt-mode external`, le broker conserve les messages retenus après l'arrêt de Miravo. [Effacez les anciens topics MQTT](/fr/docs/troubleshooting#les-topics-mqtt-restent-après-larrêt) s'ils apparaissent toujours dans votre client.
 
 ## Étapes suivantes
