@@ -31,6 +31,7 @@ const queryKeys = {
   },
   floor: {
     state: () => ["floor", "state"] as const,
+    detroitPresenter: () => ["detroit-presenter"] as const,
   },
 } as const;
 

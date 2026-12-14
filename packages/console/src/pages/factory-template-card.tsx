@@ -1,6 +1,7 @@
 import type { CatalogTemplate, LoadedTemplate } from "@miravo/shared";
+import { ADMIN_USERNAME } from "@miravo/shared/admin";
 import { useQuery } from "@tanstack/react-query";
-import { BoxesIcon, EyeIcon, FactoryIcon, TriangleAlertIcon } from "lucide-react";
+import { BoxesIcon, EyeIcon, FactoryIcon, PresentationIcon, TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
@@ -16,7 +17,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { usePresenterStatus } from "@/floor/layouts/acme-detroit/use-presenter";
 import { floorHref, hasFloor } from "@/floor/layouts/registry";
+import { useAuth } from "@/hooks/use-auth";
 import { useEngineCommandMutation } from "@/hooks/use-engine-command-mutation";
 import { AdminRoutes, fetchJSON } from "@/lib/api";
 import {
@@ -98,6 +101,22 @@ function faultedModels(template: LoadedTemplate, assets: readonly AssetSummary[]
     if (owned.has(a.id) && assetHealth(a) !== "healthy") names.add(formatKebabCase(a.model));
   }
   return [...names];
+}
+
+function DetroitPresenterLink() {
+  const { username, isLoading } = useAuth();
+  const admin = !isLoading && username === ADMIN_USERNAME;
+  const status = usePresenterStatus(admin);
+  if (!admin || !status.isSuccess || !status.data.enabled || !status.data.runId) return null;
+  return (
+    <Link
+      to={`${floorHref("acme-detroit")}#presenter`}
+      className={buttonVariants({ variant: "outline", className: "max-lg:min-h-11" })}
+    >
+      <PresentationIcon data-icon="inline-start" aria-hidden />
+      Open Detroit presenter
+    </Link>
+  );
 }
 
 function FactoryTemplateCard({
@@ -188,6 +207,7 @@ function FactoryTemplateCard({
         </Link>
       ) : null}
 
+      {floor && template.templateId === "acme-detroit" && <DetroitPresenterLink />}
       <footer className="mt-auto flex items-center gap-2 border-t border-border/30 pt-3">
         <Button
           type="button"
