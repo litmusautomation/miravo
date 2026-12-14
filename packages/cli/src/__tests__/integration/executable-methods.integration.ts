@@ -1386,9 +1386,12 @@ describeIfTcp("executable methods integration", () => {
       stage = "verify restored admin command path";
       mqttClient = connect(`mqtt://127.0.0.1:${mqttPort}`, { reconnectPeriod: 0 });
       await waitForMQTTConnect(mqttClient);
-      await subscribeMQTT(mqttClient, [`${originalAssetPath}/#`]);
       const recorder = createMQTTRecorder(mqttClient);
       try {
+        await subscribeMQTT(mqttClient, [`${originalAssetPath}/#`]);
+        expect(
+          await waitForMQTTTopicValue(recorder, `${originalAssetPath}/fault_active`, true),
+        ).toBe(true);
         const resetResult = await postAdminCommand(
           {
             process: restartedRuntime.process,
