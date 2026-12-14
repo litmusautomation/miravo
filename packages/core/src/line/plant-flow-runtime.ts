@@ -32,6 +32,16 @@ function readSignal(runtime: SchedulerRuntime, id: string, member: string) {
   return sample?.quality === "good" ? sample.value : undefined;
 }
 
+function scheduledLot(flow: Flow, quantity: number) {
+  return {
+    runId: flow.runId,
+    flow: flow.name,
+    lotSeq: flow.nextSeq,
+    productCode: peekScheduled(flow).product.code,
+    quantity,
+  };
+}
+
 /** One lot's ledger per stage, with the units it still has in buffers and rooms. */
 export interface LotReport {
   readonly lot: string;
@@ -48,6 +58,7 @@ export interface LotReport {
 /** Plant flows: stages joined by `from`, lots moving FIFO through buffers, pools and holds. */
 export class PlantFlowRuntime {
   readonly #flows: Flow[] = [];
+  readonly #started = new WeakSet<Flow>();
   readonly #pendingInitial = new Map<string, MemberChanged[]>();
   #now = 0;
   constructor(
@@ -126,17 +137,15 @@ export class PlantFlowRuntime {
       admit: (flow, quantity) => {
         if (waitingRun === flow.runId && performance.now() < retryAt) return false;
         let admitted = true;
+        const lot = scheduledLot(flow, quantity);
         this.bus.emit("flow:lot", {
-          runId: flow.runId,
-          flow: flow.name,
-          lotSeq: flow.nextSeq,
-          productCode: peekScheduled(flow).product.code,
-          quantity,
+          ...lot,
           wait() {
             admitted = false;
           },
         });
-        if (!admitted) {
+        if (admitted) this.bus.emit("flow:admitted", lot);
+        else {
           waitingRun = flow.runId;
           retryAt = performance.now() + 250;
         }
@@ -211,6 +220,10 @@ export class PlantFlowRuntime {
     for (const flow of this.#flows) {
       const stations = stationsOf(flow);
       if (stations.some((s) => !this.runtime.hasAsset(s.id))) continue;
+      if (flow.config.serials && !this.#started.has(flow)) {
+        this.bus.emit("flow:run", scheduledLot(flow, flow.config.serials.pieces_per_lot));
+        this.#started.add(flow);
+      }
       const feeder = flow.config.power_available;
       const signal = feeder && readSignal(this.runtime, feeder.asset, feeder.member);
       const powered =
