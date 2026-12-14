@@ -213,6 +213,104 @@ test.each(["object", "JSON"])(
   },
 );
 
+test("fresh twin frames cannot renew frozen conveyor health or energy during an MQTT hold", () => {
+  const health = processor("health-score");
+  const energy = processor("energy-calc");
+  const conveyor = "conveyor-inspect";
+  const poll = (t: number, scheduled: number) => {
+    const m = {
+      ...running,
+      scheduled_time_s: String(scheduled),
+      time_off_shift_s: "0",
+      time_down_planned_s: "0",
+      vibration_bearing: 1,
+      head_pulley_temp: 45,
+      motor_current: 5,
+    };
+    const ms = t * 1000;
+    const score = health(ms, conveyor, m);
+    expect(power(energy, t, 0, 12, conveyor)).toEqual({});
+    return { score, demand: energy(ms, conveyor, m) };
+  };
+  expect(poll(0, 9)).toEqual({ score: {}, demand: {} });
+  expect(poll(1, 10)).toMatchObject({
+    score: { health_conveyor_inspect: 100 },
+    demand: { kw_conveyor_inspect: 2.98, meter_epoch_ms: start + 1000 },
+  });
+  for (let t = 2; t <= 61; t++) {
+    const ms = t * 1000;
+    const score = health(ms, "cnc-op10", {
+      ...running,
+      vibration_x: 1,
+      vibration_y: 1,
+      vibration_z: 1,
+      bearing_temp: 55,
+      tool_wear_pct: 30,
+    });
+    health(ms, press, { ...running, oil_temperature: 45, oil_level: 90 });
+    health(ms, air, { vibration: 1, discharge_temperature: 80, oil_pressure: 3 });
+    if (t % 10 === 1) {
+      expect(score).toMatchObject({
+        health_cnc_op10: 100,
+        health_press_op40: 100,
+        health_compressor_001: 100,
+      });
+      expect(score.health_conveyor_inspect).toBeUndefined();
+    }
+    expect(poll(t, 10)).toEqual({ score: {}, demand: {} });
+  }
+  expect(poll(62, 71).demand).toMatchObject({
+    kw_conveyor_inspect: 2.98,
+    meter_epoch_ms: start + 62000,
+    kwh_plant: 1e-6,
+  });
+  expect(poll(63, 71).demand).toEqual({});
+  for (let t = 64; t < 77; t++) {
+    const { score } = poll(t, t + 9);
+    if (t === 71) expect(score.health_conveyor_inspect).toBe(100);
+  }
+  expect(poll(77, 86).demand).toMatchObject({ meter_epoch_ms: start + 62000, kwh_plant: 0.312 });
+});
+
+test("the conveyor needs new clock progress after missing readings, counter reset and run rollover", () => {
+  const health = processor("health-score");
+  const poll = (t: number, scheduled: unknown, run = running) =>
+    health(t * 1000, "conveyor-inspect", {
+      ...run,
+      scheduled_time_s: scheduled,
+      vibration_bearing: 1,
+      head_pulley_temp: 45,
+    }).health_conveyor_inspect;
+  expect(poll(0, undefined)).toBeUndefined();
+  expect(poll(1, "9.5")).toBeUndefined();
+  expect(poll(2, "10")).toBe(100);
+  expect(poll(12, { value: 20, quality: "bad" })).toBeUndefined();
+  expect(poll(13, 21)).toBeUndefined();
+  expect(poll(14, 22)).toBe(100);
+  expect(poll(24, 0)).toBeUndefined();
+  expect(poll(25, 1)).toBe(100);
+  expect(poll(26, 50, next)).toBeUndefined();
+  expect(poll(27, 51, next)).toBe(100);
+});
+
+test.each(["time_down_planned_s", "time_off_shift_s"])(
+  "advancing %s keeps a stationary conveyor observable while scheduled time pauses",
+  (counter) => {
+    const health = processor("health-score");
+    const poll = (ms: number, seconds: number) =>
+      health(ms, "conveyor-inspect", {
+        ...running,
+        scheduled_time_s: 14400,
+        [counter]: seconds,
+        vibration_bearing: 0,
+        head_pulley_temp: 40,
+      });
+    expect(poll(0, 0)).toEqual({});
+    expect(poll(1000, 1).health_conveyor_inspect).toBe(100);
+    expect(poll(11000, 1)).toEqual({});
+  },
+);
+
 test("a frozen pump heartbeat stays frozen across a line restart", () => {
   const send = processor("health-score");
   const pump = { vibration_radial: 1, bearing_temperature: 50, elapsed_s: 100 };
