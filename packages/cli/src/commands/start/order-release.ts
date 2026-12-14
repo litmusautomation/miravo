@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
-import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
-import { isAbsolute, resolve } from "node:path";
+import { closeSync, constants, fstatSync, lstatSync, openSync, readSync } from "node:fs";
+import { isAbsolute, relative, sep } from "node:path";
 import type { MiravoEvents } from "@miravo/core";
 import type { MiravoTemplate } from "@miravo/shared";
 import { z } from "zod";
@@ -11,16 +11,35 @@ const products = new Map([
   ["DET-B", { revision: "B1", material: "4340" }],
 ]);
 
+function containsPath(parent: string, child: string): boolean {
+  const path = relative(parent, child);
+  return !isAbsolute(path) && path !== ".." && !path.startsWith(`..${sep}`);
+}
+
 export function orderTemplateGuard(release: string | undefined, journal: string | undefined) {
   if (release === undefined) return;
   if (
     !journal ||
     !isAbsolute(journal) ||
     !isAbsolute(release) ||
-    resolve(release) === resolve(journal)
+    containsPath(release, journal) ||
+    containsPath(journal, release)
   )
     throw new Error(
-      "Set MIRAVO_ORDER_RELEASE and MIRAVO_SERIAL_JOURNAL to distinct absolute file paths.",
+      "Set MIRAVO_ORDER_RELEASE and MIRAVO_SERIAL_JOURNAL to distinct absolute file paths. Neither file can be a parent of the other.",
+    );
+  let file: ReturnType<typeof lstatSync>;
+  try {
+    file = lstatSync(release, { throwIfNoEntry: false });
+  } catch (cause) {
+    throw new Error(
+      "Cannot inspect MIRAVO_ORDER_RELEASE. Check that all parent paths are accessible directories.",
+      { cause },
+    );
+  }
+  if (release.endsWith(sep) || (file && !file.isFile()))
+    throw new Error(
+      "Set MIRAVO_ORDER_RELEASE to a regular JSON file path, not a directory or link.",
     );
   return validateOrderTemplate;
 }

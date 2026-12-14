@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
-import { copyFile, mkdtemp, rm, stat } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import {
@@ -36,6 +36,25 @@ const detroitPath = resolve(
   import.meta.dir,
   "../../../../../examples/miravo-litmus-edge-dfd/miravo/acme-detroit/acme-detroit.miravo.yaml",
 );
+
+test("release configuration rejects impossible file paths but waits for a usable payload", async () => {
+  const release = join(home, "release.json");
+  expect(() => orderTemplateGuard(join(path, "release.json"), path)).toThrow(
+    "MIRAVO_ORDER_RELEASE",
+  );
+  expect(() => orderTemplateGuard(release, join(release, "serial.sqlite"))).toThrow(
+    "MIRAVO_ORDER_RELEASE",
+  );
+  const directory = join(home, "orders");
+  await mkdir(directory);
+  expect(() => orderTemplateGuard(directory, path)).toThrow("MIRAVO_ORDER_RELEASE");
+  expect(() => orderTemplateGuard(release, path)).not.toThrow();
+  await Bun.write(release, "{");
+  expect(() => orderTemplateGuard(release, path)).not.toThrow();
+  expect(() => orderTemplateGuard(join(release, "nested", "order.json"), path)).toThrow(
+    "MIRAVO_ORDER_RELEASE",
+  );
+});
 
 test("release mode requires a separate absolute path, a journal and one compatible serial schedule", async () => {
   const release = join(home, "release.json");
