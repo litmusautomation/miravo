@@ -116,14 +116,16 @@ export function buildCatalog(source: unknown, run: Run) {
       const path = `${assetPath}/${signal}`;
       if (reg.meta.asset !== asset || reg.meta.uns_path !== path)
         throw new Error(`Restore the register metadata for ${path}.`);
-      // Both MQTT subscriptions share the pump elapsed_s heartbeat on the one-second Detroit tick.
-      const heartbeatMs =
-        protocol === "mqtt"
-          ? 1000
-          : protocol === "opcua"
+      let heartbeatMs: number | null;
+      if (protocol === "mqtt") {
+        heartbeatMs = asset === "pump-coolant" && signal === "elapsed_s" ? 1000 : null;
+      } else {
+        heartbeatMs =
+          protocol === "opcua"
             ? (Dev.settings.PublishingInterval ?? 0) * (Dev.settings.MaxKeepAliveCount ?? 0)
-            : reg.settings?.pollingInterval;
-      if (!heartbeatMs) throw new Error(`Set the polling or keepalive interval for ${path}.`);
+            : (reg.settings?.pollingInterval ?? null);
+        if (!heartbeatMs) throw new Error(`Set the polling or keepalive interval for ${path}.`);
+      }
       signals.push({
         asset,
         signal,

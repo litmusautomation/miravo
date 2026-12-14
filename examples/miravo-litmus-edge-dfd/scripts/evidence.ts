@@ -73,7 +73,17 @@ export const recordingSchema = z
     observations: z.array(observationSchema),
     transitions: z.array(transitionSchema),
   })
-  .superRefine(({ catalog, observations }, ctx) => {
+  .superRefine(({ catalog, observations, transitions }, ctx) => {
+    const assets = new Set(catalog.signals.map(({ asset }) => asset));
+    for (const [index, transition] of transitions.entries()) {
+      if (!assets.has(transition.asset)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["transitions", index, "asset"],
+          message: "Add the transition asset to this run's catalog.",
+        });
+      }
+    }
     const signals = new Map(
       catalog.signals.map((entry) => [JSON.stringify([entry.asset, entry.signal]), entry]),
     );

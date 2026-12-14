@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { type Observation, type Recording, recordingSchema } from "./evidence.ts";
+import { type Observation, type Recording, recordingSchema, type Signal } from "./evidence.ts";
 
 interface Health {
   startedMs: number;
@@ -8,15 +8,22 @@ interface Health {
   read: { observedMs: number; good: boolean } | null;
 }
 
-/** Use one observer clock. Supply successful polls or device heartbeats, not last value changes. */
-export function observationQuality(health: Health, nowMs: number): Observation["quality"] {
+type Observer = Health &
+  (
+    | { protocol: "mqtt"; route: string; heartbeatRoute: string | null }
+    | { protocol?: Exclude<Signal["protocol"], "mqtt"> }
+  );
+
+/** Use one observer clock. For MQTT, supply the subscribed route and the topic of the health evidence. */
+export function observationQuality(health: Observer, nowMs: number): Observation["quality"] {
   const { startedMs, heartbeatMs, lastHeartbeatMs, read } = health;
-  const latest = Math.max(read?.observedMs ?? startedMs, lastHeartbeatMs ?? startedMs);
+  const times = [startedMs, nowMs];
+  if (read) times.push(read.observedMs);
+  if (lastHeartbeatMs !== null) times.push(lastHeartbeatMs);
   if (
     !Number.isSafeInteger(heartbeatMs) ||
     heartbeatMs <= 0 ||
-    !Number.isFinite(nowMs - latest) ||
-    nowMs < latest
+    times.some((time) => !Number.isFinite(time) || time > nowMs)
   ) {
     throw new Error(
       "Use a positive heartbeat interval and observation times through the current instant.",
@@ -25,6 +32,12 @@ export function observationQuality(health: Health, nowMs: number): Observation["
   const timeout = heartbeatMs * 3;
   if (!read) return nowMs - startedMs >= timeout ? "missing" : "warming";
   if (!read.good) return "bad";
+  const sameSubscription =
+    health.protocol !== "mqtt" || (health.route && health.route === health.heartbeatRoute);
+  const latest =
+    lastHeartbeatMs !== null && sameSubscription
+      ? Math.max(read.observedMs, lastHeartbeatMs)
+      : read.observedMs;
   return nowMs - latest >= timeout ? "stale" : "good";
 }
 
