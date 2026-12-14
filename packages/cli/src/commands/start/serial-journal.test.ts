@@ -2,7 +2,7 @@ import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { copyFile, mkdir, mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 import {
   ContentCatalog,
   createEngine,
@@ -45,6 +45,14 @@ test("release configuration rejects impossible file paths but waits for a usable
   expect(() => orderTemplateGuard(release, join(release, "serial.sqlite"))).toThrow(
     "MIRAVO_ORDER_RELEASE",
   );
+  const pending = join(home, "orders", "pending");
+  for (const separator of new Set(["/", sep])) {
+    for (const suffix of [".", "..", ""]) {
+      expect(() => orderTemplateGuard(`${pending}${separator}${suffix}`, path)).toThrow(
+        "MIRAVO_ORDER_RELEASE",
+      );
+    }
+  }
   const directory = join(home, "orders");
   await mkdir(directory);
   expect(() => orderTemplateGuard(directory, path)).toThrow("MIRAVO_ORDER_RELEASE");

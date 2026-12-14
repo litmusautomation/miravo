@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { closeSync, constants, fstatSync, lstatSync, openSync, readSync } from "node:fs";
-import { isAbsolute, relative, sep } from "node:path";
+import { basename, isAbsolute, relative, sep } from "node:path";
 import type { MiravoEvents } from "@miravo/core";
 import type { MiravoTemplate } from "@miravo/shared";
 import { z } from "zod";
@@ -28,6 +28,9 @@ export function orderTemplateGuard(release: string | undefined, journal: string 
     throw new Error(
       "Set MIRAVO_ORDER_RELEASE and MIRAVO_SERIAL_JOURNAL to distinct absolute file paths. Neither file can be a parent of the other.",
     );
+  const name = basename(release);
+  if (name === "." || name === ".." || release.endsWith("/") || release.endsWith(sep))
+    throw new Error("Set MIRAVO_ORDER_RELEASE to a JSON filename, not a directory path.");
   let file: ReturnType<typeof lstatSync>;
   try {
     file = lstatSync(release, { throwIfNoEntry: false });
@@ -37,7 +40,7 @@ export function orderTemplateGuard(release: string | undefined, journal: string 
       { cause },
     );
   }
-  if (release.endsWith(sep) || (file && !file.isFile()))
+  if (file && !file.isFile())
     throw new Error(
       "Set MIRAVO_ORDER_RELEASE to a regular JSON file path, not a directory or link.",
     );
