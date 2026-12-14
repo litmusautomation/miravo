@@ -393,11 +393,11 @@ test.each(["time_down_planned_s", "time_off_shift_s"])(
   },
 );
 
-test("a frozen pump heartbeat stays frozen across a line restart", () => {
+test("retained pump health stays unverified from startup through a line restart", () => {
   const send = processor("health-score");
   const pump = { vibration_radial: 1, bearing_temperature: 50, elapsed_s: 100 };
   send(0, press, running);
-  send(500, "pump-coolant", pump);
+  expect(send(500, "pump-coolant", pump)).toEqual({});
   send(1000, press, next);
   expect(send(1500, "pump-coolant", pump)).toEqual({});
   expect(send(2500, "pump-coolant", { ...pump, elapsed_s: 101 }).health_min).toBe(100);

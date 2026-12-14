@@ -4,6 +4,7 @@ import { energy } from "./views/energy.ts";
 import { edge, incidents } from "./views/evidence.ts";
 import { executive } from "./views/executive.ts";
 import { maintenance } from "./views/maintenance.ts";
+import { color } from "./views/model.ts";
 import { floor, production } from "./views/production.ts";
 import { quality } from "./views/quality.ts";
 
@@ -392,6 +393,18 @@ test("Edge headline distinguishes conflicting closure from open and closed repor
   });
   db.run("DELETE FROM windows");
   expect(summary.get()).toBeNull();
+});
+
+test("missing runs and unmatched shifts use the unknown color on the floor and in comparisons", () => {
+  for (const [view, title, field, label] of [
+    [floor, "Evidence at range end", "Coverage", "No run in range"],
+    [floor, "Evidence at range end", "Coverage", "No matching shift"],
+    [executive, "Same shift / previous day", "Evidence", "No match"],
+  ] as const) {
+    expect(trace(view, title, field).get("mappings")).toMatchObject([
+      { type: "value", options: { [label]: { text: label, color: color.unknown } } },
+    ]);
+  }
 });
 
 test("the floor explains the first unavailable OEE factor without hiding stale delivery", () => {

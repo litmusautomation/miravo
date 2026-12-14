@@ -7,7 +7,7 @@ const heartbeat = `function heartbeat(state, m) {
   var elapsed = num(m.elapsed_s), last = state.elapsed;
   if (!(elapsed >= 0)) return false;
   state.elapsed = elapsed;
-  return last === undefined || elapsed > last;
+  return last !== undefined && elapsed > last;
 }`;
 
 export function measurement(asset: string, signal: string) {

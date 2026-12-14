@@ -224,7 +224,7 @@ Use the authenticated Miravo console and a second tab with **Plant Overview**. T
 3. When Miravo offers **Review repair**, check the asset and reading. The operator who started the session has up to 60 seconds to approve the simulated repair. If the offer expires, end the drill without service.
 4. Check the recovery in both tabs. Look for pressure recovery, renewed production and a recorded incident closure. If one is absent, report that gap. Miravo waits for one good serial to pass the affected stations after the utility recovers. A buffered part alone cannot qualify. The session can expire while waiting for that evidence. Check Edge incident closure and business work orders separately.
 
-For a second session, select **MQTT outage**. On an existing Edge installation, first update `health-score`, `energy-calc`, `stop-tracker` and `oee-calc` from the matching template so cached conveyor readings cannot refresh the indicators.
+For a second session, select **MQTT outage**. On an existing Edge installation, first update `pump-vib`, `health-score`, `energy-calc`, `stop-tracker` and `oee-calc` from the matching template. At startup, Edge Analytics ignores retained readings until the device clock advances: `elapsed_s` for the pump and station time for the conveyor.
 
 1. Open **Edge operations**. Select **Last 1 hour**, **All** shifts and **All equipment**. Check that inspection (CV01) and the pump (P01) both show **Recent**.
 2. Choose **Pause MQTT** in Miravo. Watch the other stations continue. Wait for both MQTT rows to show **Stale**. Each route ages from its last applicable observation (30 or 45 seconds). Grafana refreshes every 30 seconds.
@@ -250,7 +250,7 @@ Check the destination equipment after a drill-down. Selecting an incident source
 | Asset Condition & Predictive | Compare vibration and temperature at similar loads. Follow a service request to incident evidence. |
 | Energy & Utilities | Read meter totals, coverage and cost per good pack from the same query. Find the simultaneous loads behind the peak. Check drive coverage, air pressure and cooling. |
 | Incident Evidence | Sequence pressure, station symptoms and closure. Check the candidate source in Edge Operations. |
-| Shift Comparison | Compare the final shift slice with the same elapsed offsets yesterday. Check planned time, recipe mix and releases. |
+| Shift Comparison | Compare the final shift slice with the same elapsed offsets yesterday. **No match** means this run lacks a comparable interval with the same planned time. Check recipe mix and releases. |
 | Edge Operations | Match the equipment tag, alias and protocol. Compare SQL age with source health and both MQTT proxies. |
 
 Check all six Analytics workspaces: `line1-oee`, `downtime-events`, `energy`, `condition-health`, `predictive` and `air-cascade`. For this SQL comparison, pin `RUN_UUID`. Choose a finished interval wholly inside that run and one civil shift. Set identical absolute bounds in Grafana and `FROM_UTC` and `TO_UTC` (UTC ISO instants ending in `Z`). Reset **Detroit shift** to **All**, **Equipment** to **All equipment** and **Exact serial** to empty. For other filters or ranges crossing shifts, use the panel's Query Inspector SQL. Stops split across shifts and incident drills can include related stations.

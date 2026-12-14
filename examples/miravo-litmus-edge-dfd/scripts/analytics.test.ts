@@ -62,6 +62,7 @@ test("anomalies reject malformed limits, delayed duplicates and expired observat
 test("health uses measured components only, excluding incomplete and expired assets from the minimum", () => {
   const send = processor("health-score");
   const pump = { vibration_radial: 7.1, bearing_temperature: 90, elapsed_s: 2 };
+  send(-1000, "pump-coolant", { ...pump, elapsed_s: 1 });
   expect(send(0, "pump-coolant", pump)).toMatchObject({
     health_min: 0,
     worst_asset: "pump-coolant",
@@ -81,10 +82,12 @@ test.each([
   ["pump-vib", "value", 1],
   ["health-score", "health_min", 100],
 ] as const)(
-  "%s requires advancing pump heartbeats before accepting more readings",
+  "%s rejects retained pump readings until the heartbeat advances at startup and after reset",
   (name, key, expected) => {
     const send = processor(name);
     const m = { vibration_radial: 1, bearing_temperature: 50, elapsed_s: 2 };
+    for (const ms of [-2000, -1000])
+      expect(send(ms, "pump-coolant", { ...m, elapsed_s: 1 })).toEqual({});
     expect(send(0, "pump-coolant", m)[key]).toBe(expected);
     for (let t = 1; t <= 10; t++) expect(send(t * 1000, "pump-coolant", m)).toEqual({});
     expect(send(11000, "pump-coolant", { ...m, elapsed_s: undefined })).toEqual({});

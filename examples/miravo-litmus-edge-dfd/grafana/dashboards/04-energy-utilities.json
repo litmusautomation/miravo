@@ -590,6 +590,11 @@
                         "text": "No matching shift",
                         "color": "#B2BECB",
                         "index": 39
+                      },
+                      "No match": {
+                        "text": "No match",
+                        "color": "#B2BECB",
+                        "index": 40
                       }
                     }
                   }
@@ -1322,6 +1327,11 @@
                         "text": "No matching shift",
                         "color": "#B2BECB",
                         "index": 39
+                      },
+                      "No match": {
+                        "text": "No match",
+                        "color": "#B2BECB",
+                        "index": 40
                       }
                     }
                   }
