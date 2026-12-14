@@ -53,6 +53,10 @@ export const DetroitPresenterStateSchema = z
     runId: z.uuid().nullable(),
     session: session.nullable(),
     mqtt: z.boolean(),
+    ownsSession: z
+      .boolean()
+      .describe("Whether the requesting operator owns this presenter session."),
+    serverTime: timestamp.describe("Server time at response in milliseconds since the Unix epoch."),
   })
   .openapi("DetroitPresenterState");
 

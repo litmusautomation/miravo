@@ -23,6 +23,9 @@ export function isDetroitRun(engine: Engine, runId: string) {
   const templates = engine.getLoadedTemplates();
   const [template] = templates;
   return (
+    engine.scheduler.isRunning() &&
+    !engine.scheduler.isPaused() &&
+    engine.getMetrics().core.state === "running" &&
     template?.templateName === "AcmePrecision Detroit" &&
     templates.length === 1 &&
     template.templateId === "acme-detroit" &&

@@ -2774,13 +2774,24 @@
           },
           "mqtt": {
             "type": "boolean"
+          },
+          "ownsSession": {
+            "type": "boolean",
+            "description": "Whether the requesting operator owns this presenter session."
+          },
+          "serverTime": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Server time at response in milliseconds since the Unix epoch."
           }
         },
         "required": [
           "enabled",
           "runId",
           "session",
-          "mqtt"
+          "mqtt",
+          "ownsSession",
+          "serverTime"
         ],
         "additionalProperties": false
       },

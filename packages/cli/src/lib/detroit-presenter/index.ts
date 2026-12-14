@@ -139,7 +139,9 @@ export class DetroitPresenter {
         "Clock moved backwards. Check the system time and reopen the presenter.",
       );
     if (c.runId !== this.options.runId || !this.plant.current())
-      throw new PresenterConflict("Refresh the Detroit run and check simulation speed is 1×.");
+      throw new PresenterConflict(
+        "Resume the current Detroit run at 1× and refresh the presenter.",
+      );
     const s = this.session;
     if (c.action === "start") {
       if (s && open(s))
@@ -268,7 +270,13 @@ export class DetroitPresenter {
       );
     }
     if (!this.plant.current() || now < s.startedAt)
-      return this.end(s, "interrupted", "Run, clock or template changed. Reopen the presenter.");
+      return this.end(
+        s,
+        "interrupted",
+        this.options.engine.scheduler.isPaused()
+          ? "Simulation paused. Resume production and start a new drill."
+          : "Run, speed, clock or template changed. Reopen the presenter.",
+      );
     s.pressureBar = this.plant.pressure();
     if (now >= s.expiresAt)
       return this.end(s, "expired", "Session expired. Recovery is not verified.");

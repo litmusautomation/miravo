@@ -34,6 +34,7 @@ async function plant(mqtt?: () => () => void, persist = false) {
       import.meta.dir,
       "../../../../../examples/miravo-litmus-edge-dfd/miravo/acme-detroit/acme-detroit.miravo.yaml",
     );
+    if (!persist) await engine.start();
     const result = await engine.execute({ type: "loadTemplate", templatePath });
     if (!result.success) throw new Error(result.error);
     if (persist) await engine.start();
@@ -59,7 +60,7 @@ async function plant(mqtt?: () => () => void, persist = false) {
   const manager = new DetroitPresenter(options);
   cleanup.push(async () => {
     manager.close();
-    if (persist) await engine.stop();
+    await engine.stop();
     await rm(home, { recursive: true, force: true });
   });
   function advance(seconds: number, simulate = true) {

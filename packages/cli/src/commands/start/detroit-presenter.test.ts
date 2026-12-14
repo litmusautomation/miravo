@@ -14,7 +14,14 @@ const source = resolve(
 const password = crypto.randomUUID();
 const basic = { authorization: `Basic ${btoa(`admin:${password}`)}` };
 const presenter = "/api/detroit/presenter";
-const disabled = { enabled: false, runId: null, session: null, mqtt: false };
+const disabled = {
+  enabled: false,
+  runId: null,
+  session: null,
+  mqtt: false,
+  ownsSession: false,
+  serverTime: expect.any(Number),
+};
 const start = (runId: string | null) => ({
   runId,
   requestId: crypto.randomUUID(),
@@ -100,8 +107,12 @@ async function login(url: string) {
   return { cookie };
 }
 
-async function state(api: string) {
-  return DetroitPresenterStateSchema.parse(await (await fetch(api, { headers: basic })).json());
+async function state(api: string, headers: Record<string, string> = basic) {
+  const sent = Date.now();
+  const result = DetroitPresenterStateSchema.parse(await (await fetch(api, { headers })).json());
+  expect(result.serverTime).toBeGreaterThanOrEqual(sent);
+  expect(result.serverTime).toBeLessThanOrEqual(Date.now());
+  return result;
 }
 
 async function metrics(url: string, headers: Record<string, string>) {
@@ -124,6 +135,8 @@ test("Detroit admin routes authenticate and bind strict commands to the initiati
       runId: expect.any(String),
       session: null,
       mqtt: true,
+      ownsSession: false,
+      serverTime: expect.any(Number),
     });
     using journal = new Database(join(home, "journal", "serial.sqlite"), { readonly: true });
     expect(journal.query("SELECT runId FROM order_requests WHERE flow='detroit'").all()).toEqual([
@@ -134,12 +147,16 @@ test("Detroit admin routes authenticate and bind strict commands to the initiati
     expect((await post(api, request, {})).status).toBe(401);
     const first = await login(url);
     expect((await post(api, { ...request, operator: "admin" }, first)).status).toBe(400);
+    const sent = Date.now();
     const result = DetroitPresenterStateSchema.parse(
       await (await post(api, request, first)).json(),
     );
+    expect(result.serverTime).toBeGreaterThanOrEqual(sent);
+    expect(result.serverTime).toBeLessThanOrEqual(Date.now());
     expect(result).toMatchObject({
       enabled: true,
       runId: initial.runId,
+      ownsSession: true,
       session: { phase: "normal", drill: "mqtt" },
     });
     expect(JSON.stringify(result)).not.toContain(first.cookie.split("=")[1] ?? "");
@@ -149,7 +166,11 @@ test("Detroit admin routes authenticate and bind strict commands to the initiati
       runId: initial.runId,
       requestId: crypto.randomUUID(),
     };
-    expect((await post(api, trigger, await login(url))).status).toBe(409);
+    const other = await login(url);
+    expect((await state(api, first)).ownsSession).toBe(true);
+    expect((await state(api, other)).ownsSession).toBe(false);
+    expect((await state(api)).ownsSession).toBe(false);
+    expect((await post(api, trigger, other)).status).toBe(409);
     const command = { ...trigger, requestId: crypto.randomUUID() };
     expect(await (await post(api, command, first)).json()).toMatchObject({
       session: { phase: "active" },
@@ -170,51 +191,88 @@ test("Detroit admin routes authenticate and bind strict commands to the initiati
   });
 }, 30_000);
 
-test("a publication hold leaves the engine and MQTT connected and releases on speed change without presenter polling", async () => {
-  const broker = new EmbeddedBroker();
-  await broker.start(0);
-  const env = { MIRAVO_MQTT_MODE: "external", MIRAVO_MQTT_URL: `mqtt://127.0.0.1:${broker.port}` };
-  try {
-    await boot(env, async (url) => {
-      const api = url + presenter;
-      const headers = await login(url);
-      const { runId } = await state(api);
-      const result = DetroitPresenterStateSchema.parse(
-        await (await post(api, start(runId), headers)).json(),
-      );
-      const trigger = {
-        action: "trigger",
-        runId,
-        requestId: crypto.randomUUID(),
-        sessionId: result.session?.sessionId,
-      };
-      expect((await post(api, trigger, headers)).status).toBe(200);
-      const held = await metrics(url, headers);
-      expect(held).toMatchObject({ connected: true, publishing: false });
-      const tickDeadline = performance.now() + 3000;
-      let later = held;
-      while (later.ticks < held.ticks + 2 && performance.now() < tickDeadline) {
-        await Bun.sleep(100);
-        later = await metrics(url, headers);
-      }
-      expect(later.ticks).toBeGreaterThanOrEqual(held.ticks + 2);
-      expect(later.messagesAttempted).toBe(held.messagesAttempted);
-      const speed = await post(`${url}/api/commands`, { type: "setSpeed", multiplier: 2 }, headers);
-      expect(await speed.json()).toMatchObject({ success: true });
-      const deadline = performance.now() + 3000;
-      let restored = later;
-      while (restored.messagesPublished <= held.messagesAttempted && performance.now() < deadline) {
-        await Bun.sleep(100);
-        restored = await metrics(url, headers);
-      }
-      expect(restored).toMatchObject({ connected: true, publishing: true });
-      expect(restored.messagesPublished).toBeGreaterThan(held.messagesAttempted);
-      expect(await state(api)).toEqual(disabled);
-    });
-  } finally {
-    await broker.stop();
-  }
+test("a paused Detroit run refuses unattended MQTT drills", async () => {
+  await boot({}, async (url) => {
+    const api = url + presenter;
+    const { runId } = await state(api);
+    const headers = await login(url);
+    const pause = await post(`${url}/api/commands`, { type: "pause" }, headers);
+    expect(await pause.json()).toMatchObject({ success: true });
+    const request = { ...start(runId), mode: "unattended" };
+    expect(await (await post(api, request, headers)).json()).toEqual(disabled);
+    const resume = await post(`${url}/api/commands`, { type: "resume" }, headers);
+    expect(await resume.json()).toMatchObject({ success: true });
+    expect(await state(api)).toMatchObject({ enabled: true, runId, session: null });
+  });
 }, 20_000);
+
+test.each(["setSpeed", "pause"])(
+  "a publication hold keeps MQTT connected and releases on %s without presenter polling",
+  async (type) => {
+    const broker = new EmbeddedBroker();
+    await broker.start(0);
+    const env = {
+      MIRAVO_MQTT_MODE: "external",
+      MIRAVO_MQTT_URL: `mqtt://127.0.0.1:${broker.port}`,
+    };
+    try {
+      await boot(env, async (url) => {
+        const api = url + presenter;
+        const headers = await login(url);
+        const { runId } = await state(api);
+        const result = DetroitPresenterStateSchema.parse(
+          await (await post(api, start(runId), headers)).json(),
+        );
+        const trigger = {
+          action: "trigger",
+          runId,
+          requestId: crypto.randomUUID(),
+          sessionId: result.session?.sessionId,
+        };
+        expect((await post(api, trigger, headers)).status).toBe(200);
+        const held = await metrics(url, headers);
+        expect(held).toMatchObject({ connected: true, publishing: false });
+        const tickDeadline = performance.now() + 3000;
+        let later = held;
+        while (later.ticks < held.ticks + 2 && performance.now() < tickDeadline) {
+          await Bun.sleep(100);
+          later = await metrics(url, headers);
+        }
+        expect(later.ticks).toBeGreaterThanOrEqual(held.ticks + 2);
+        expect(later.messagesAttempted).toBe(held.messagesAttempted);
+        const change = type === "pause" ? { type } : { type, multiplier: 2 };
+        const command = await post(`${url}/api/commands`, change, headers);
+        expect(await command.json()).toMatchObject({ success: true });
+        if (type === "pause") {
+          expect(await metrics(url, headers)).toMatchObject({ connected: true, publishing: true });
+          expect(await state(api)).toEqual(disabled);
+          const resume = await post(`${url}/api/commands`, { type: "resume" }, headers);
+          expect(await resume.json()).toMatchObject({ success: true });
+        }
+        const deadline = performance.now() + 3000;
+        let restored = later;
+        while (
+          restored.messagesPublished <= held.messagesAttempted &&
+          performance.now() < deadline
+        ) {
+          await Bun.sleep(100);
+          restored = await metrics(url, headers);
+        }
+        expect(restored).toMatchObject({ connected: true, publishing: true });
+        expect(restored.messagesPublished).toBeGreaterThan(held.messagesAttempted);
+        if (type === "pause") {
+          expect(await state(api)).toMatchObject({
+            enabled: true,
+            session: { phase: "interrupted" },
+          });
+        } else expect(await state(api)).toEqual(disabled);
+      });
+    } finally {
+      await broker.stop();
+    }
+  },
+  20_000,
+);
 
 test.each([
   ["explicit opt-in", { MIRAVO_DETROIT_PRESENTER: "1" }],

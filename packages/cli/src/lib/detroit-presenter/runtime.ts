@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { type Engine, resolveMiravoHome } from "@miravo/core";
+import { type Engine, type MiravoEvents, resolveMiravoHome } from "@miravo/core";
 import type { MQTTAdapter } from "@miravo/mqtt";
 import type { DetroitPresenterState } from "@miravo/shared";
 import { controlLog } from "../../logger.ts";
@@ -7,12 +7,16 @@ import { PresenterConflict } from "./conflict.ts";
 import { DetroitPresenter } from "./index.ts";
 import { isDetroitRun } from "./plant.ts";
 
-export const disabledPresenter: DetroitPresenterState = {
-  enabled: false,
-  runId: null,
-  session: null,
-  mqtt: false,
-};
+export function disabledPresenter(): DetroitPresenterState {
+  return {
+    enabled: false,
+    runId: null,
+    session: null,
+    mqtt: false,
+    ownsSession: false,
+    serverTime: Date.now(),
+  };
+}
 
 const sensors = new Set(["acme-detroit-conveyor-inspect", "acme-detroit-pump-coolant"]);
 
@@ -52,18 +56,23 @@ export function openDetroitPresenter(
     },
   });
   let closed = false;
-  const timer = setInterval(() => {
+  function tick() {
     try {
       manager.tick();
     } catch (error) {
       controlLog.error("Presenter failed. Check audit storage and restart Miravo.", error);
       close();
     }
-  }, 1000);
+  }
+  const timer = setInterval(tick, 1000);
+  function onStateChange({ to }: MiravoEvents["engine:state-changed"]) {
+    if (to === "paused") tick();
+  }
   function close() {
     if (closed) return;
     closed = true;
     clearInterval(timer);
+    engine.bus.off("engine:state-changed", onStateChange);
     engine.bus.off("asset:created", close);
     engine.bus.off("asset:removed", close);
     engine.bus.off("engine:reset", close);
@@ -73,19 +82,27 @@ export function openDetroitPresenter(
       controlLog.error("Presenter close failed. Inspect the simulation and audit storage.", error);
     }
   }
+  engine.bus.on("engine:state-changed", onStateChange);
   engine.bus.on("asset:created", close);
   engine.bus.on("asset:removed", close);
   engine.bus.on("engine:reset", close);
   return {
     close,
     state(operator: string, command?: unknown): DetroitPresenterState {
-      if (closed) return disabledPresenter;
+      if (closed) return disabledPresenter();
       if (!isDetroitRun(engine, runId)) {
         manager.tick();
-        return disabledPresenter;
+        return disabledPresenter();
       }
       const session = command === undefined ? manager.status() : manager.command(operator, command);
-      return { enabled: true, runId, session, mqtt: mqttAvailable() };
+      return {
+        enabled: true,
+        runId,
+        session,
+        mqtt: mqttAvailable(),
+        ownsSession: session?.operator === operator,
+        serverTime: Date.now(),
+      };
     },
   };
 }
