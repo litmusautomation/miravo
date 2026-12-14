@@ -17,6 +17,11 @@ function capture() {
       event_id: String(started_ms),
       status: "open",
       started_ms,
+      ended_ms: 0,
+      duration_s: null,
+      site: "Detroit",
+      area: "Production",
+      line: "Line-1",
       station: "press",
       category: "stop",
       reason: "air",
@@ -34,11 +39,18 @@ function capture() {
 set -eu
 cd "$FIXTURE"
 case "$*" in
-  *'topic consume '*' --pretty-print=false '*) ;;
+  *'topic consume '*' --pretty-print=false '*)
+    if [ -f quiet ]; then
+      while [ "$1" != redpanda ]; do shift; done
+      shift
+      [ "$1" = timeout ] && [ "$2" = -k ] && [ "$3" -gt 0 ] && [ $(( $3 + $4 )) -lt 75 ] || exit 1
+      exec timeout -k 1 0.1 sh -c 'echo $$ > member; while [ ! -f delivery ]; do /bin/sleep 0.01; done; touch advanced'
+    fi;;
   *'topic consume '*) exit 1;;
 esac
 case "$*" in
   *clock_timestamp*) echo "$CLOCK";;
+  *' -U acme_reader '*ops_runs*) echo "$RUN";;
   *downtime_events*) for query do :; done; echo "$query" > query; head -n "$ROWS" sql;;
   *'topic describe'*) echo "0 1 0 [1] 0 $HIGH";;
   *'group describe'*)
@@ -60,7 +72,8 @@ esac
 `,
   );
   for (const command of ["sleep", "docker"]) chmodSync(`${root}/${command}`, 0o700);
-  function run(step: string, high: number, commit = "4", sqlRows = 3) {
+  const bounds = { runId: "one", runStart: 50, runEnd: null };
+  function run(step: string, high: number, commit = "4", sqlRows = 3, scope: unknown = bounds) {
     const result = Bun.spawnSync(["sh", "stream/evidence.sh", step], {
       cwd: join(import.meta.dir, ".."),
       env: {
@@ -68,6 +81,7 @@ esac
         PATH: `${root}:${Bun.env.PATH}`,
         STREAM_EVIDENCE: `${root}/capture`,
         FIXTURE: root,
+        RUN: JSON.stringify(scope),
         HIGH: String(high),
         COMMIT: commit,
         ROWS: String(sqlRows),
@@ -77,8 +91,19 @@ esac
     return result.exitCode === 0 ? result.stdout.toString().trim() : `failed: ${result.stderr}`;
   }
   expect(run("begin", 0)).toBe("");
-  return { root, run };
+  return { root, run, bounds };
 }
+
+test("limits the group read inside the broker before the transport deadline", async () => {
+  const { root, run } = capture();
+  writeFileSync(`${root}/quiet`, "");
+  expect(run("pause", 0)).toContain("timed out");
+  const member = Number(readFileSync(`${root}/member`, "utf8"));
+  expect(() => process.kill(member, 0)).toThrow();
+  writeFileSync(`${root}/delivery`, "");
+  await Bun.sleep(40);
+  expect(await Bun.file(`${root}/advanced`).exists()).toBe(false);
+});
 
 test("requires the first commit and actual growth after the consumer exits", () => {
   const { run } = capture();
@@ -98,11 +123,20 @@ for (const failure of ["interrupted", "fail", "3"]) {
   });
 }
 
+test("rejects unresolved, reassigned and interrupted runs even with matching transitions", () => {
+  const { run, bounds } = capture();
+  expect(run("pause", 2, "2")).toContain("Consumer stopped");
+  for (const change of [{ runId: null }, { runId: "two" }, { runEnd: 350 }]) {
+    expect(run("verify", 4, "4", 3, { ...bounds, ...change })).toMatch(/^failed: .*run/s);
+  }
+});
+
 test("SQL retry keeps the committed prefix and UTC bounds despite ongoing delivery", () => {
-  const { root, run } = capture();
+  const { root, run, bounds } = capture();
   expect(run("pause", 2, "2")).toContain("Consumer stopped");
   expect(run("verify", 4, "4", 2)).toContain("SQL mismatch");
   expect(JSON.parse(run("verify", 5))).toEqual({
+    ...bounds,
     from: 100,
     to: 400,
     stopped: 2,
@@ -126,7 +160,11 @@ test("SQL includes late low IDs, closes crossing the start and duplicates stradd
   using db = new Database(":memory:");
   db.run(`CREATE TABLE downtime_events(id, event_id, status, started_ms, ended_ms, station, category, reason);
     INSERT INTO downtime_events VALUES (8,'before','open',99,null,'','',''),(9,'after','open',400,null,'','',''),
-      (1,'late','closed',30,100,'','',''),(10,'duplicate','open',100,null,'','',''),(2,'duplicate','open',99,null,'','','');`);
+      (1,'late','closed',30,100,'','',''),(10,'duplicate','open',100,null,'','',''),(2,'duplicate','open',99,null,'','','');
+    ALTER TABLE downtime_events ADD COLUMN duration_s;
+    ALTER TABLE downtime_events ADD COLUMN site;
+    ALTER TABLE downtime_events ADD COLUMN area;
+    ALTER TABLE downtime_events ADD COLUMN line;`);
   const ids = db
     .query(query)
     .values()
