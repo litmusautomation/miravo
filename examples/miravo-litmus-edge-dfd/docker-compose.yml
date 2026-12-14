@@ -259,6 +259,16 @@ services:
     <<: *service
     build: ./business
     pull_policy: build
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        if ! grep -Eq '^[^ ]+ /journal [^ ]+ ro,' /proc/mounts ||
+          [ -e /journal/detroit-owner ] || [ -L /journal/serial.sqlite ] || [ ! -s /journal/serial.sqlite ]; then
+          echo 'Expected the read-only journal subpath. Run ./preflight.sh before starting Detroit.' >&2
+          exit 1
+        fi
+        exec bun main.ts
     read_only: true
     tmpfs:
       - /tmp:size=16m

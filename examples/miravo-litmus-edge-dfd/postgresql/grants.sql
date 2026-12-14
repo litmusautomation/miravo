@@ -27,6 +27,13 @@ WITH required(relation, kind, columns) AS (
          ('ops_service', 'reader'), ('ops_business_audit', 'reader'), ('ops_runs', 'reader')
 )
 SELECT pg_get_userbyid(datdba) = 'detroit_owner'
+  AND (SELECT bool_and(
+         (has_function_privilege('acme_reader', routine, 'EXECUTE') = readable) IS TRUE
+         AND NOT has_function_privilege('acme', routine, 'EXECUTE')
+         AND NOT has_function_privilege('detroit_business', routine, 'EXECUTE'))
+       FROM (SELECT to_regprocedure('public.' || name || '(text,timestamptz,timestamptz)') AS routine,
+                    name <> 'ops_event_window' AS readable
+             FROM unnest(ARRAY['ops_downtime','ops_incidents','ops_line_loss','ops_event_window']) AS name) AS reporting)
   AND (SELECT bool_and(c.relkind::text = r.kind AND r.columns <@ ARRAY(
          SELECT a.attname || ' ' || format_type(a.atttypid, a.atttypmod)
          FROM pg_attribute a

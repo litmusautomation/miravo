@@ -35,6 +35,11 @@ reject grants 'GRANT UPDATE ON business_orders TO detroit_business'
 reject grants 'GRANT SELECT ON business_receipts TO acme_reader'
 reject grants 'GRANT INSERT ON business_requests TO acme'
 reject grants 'REVOKE SELECT ON ops_orders FROM acme_reader'
+for routine in ops_downtime ops_incidents ops_line_loss; do
+  reject grants "REVOKE EXECUTE ON FUNCTION $routine(text,timestamptz,timestamptz) FROM acme_reader"
+done
+reject grants 'GRANT EXECUTE ON FUNCTION ops_line_loss(text,timestamptz,timestamptz) TO PUBLIC'
+reject grants 'GRANT EXECUTE ON FUNCTION ops_event_window(text,timestamptz,timestamptz) TO acme_reader'
 reject grants 'REVOKE UPDATE ON business_cursor FROM detroit_business'
 reject grants 'GRANT INSERT (summary) ON correlation_events TO detroit_business'
 reject grants 'GRANT SELECT ON history_energy TO detroit_business'

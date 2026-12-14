@@ -74,6 +74,7 @@ test("bundled projects can coexist without sharing state, DNS or listeners", () 
 
 test("bundled import waits for healthy inputs and requires license consent", () => {
   const { services } = render("det01", { DETROIT_HOST: "192.0.2.10" });
+  expect(services.miravo?.environment?.DETROIT_PROJECT).toBe("det01");
   expect(services.postgresql?.environment?.DETROIT_HOST).toBeFalsy();
   expect(services["litmus-edge"]?.environment?.ACCEPT_EULA).toBe("N");
   const setup = services["le-setup"];
@@ -270,6 +271,24 @@ test("business reads only the journal and publishes orders without plant or Edge
   }
 });
 
+test("preflight refuses an old client, daemon or API override before probing volumes", () => {
+  for (const [api, override] of [
+    ["1.44 1.51", ""],
+    ["1.51 1.43", ""],
+    ["1.51 1.51", "1.44"],
+  ] as const) {
+    const result = Bun.spawnSync(
+      ["sh", "-c", 'docker() { [ "$1" = version ] && echo "$API"; }; . ./preflight.sh'],
+      {
+        cwd: import.meta.dir,
+        env: { PATH: Bun.env.PATH, API: api, DOCKER_API_VERSION: override },
+      },
+    );
+    expect(result.exitCode).not.toBe(0);
+    expect(result.stderr.toString()).toContain("Docker API");
+  }
+});
+
 test("appliance mode refuses an implicit host interface", () => {
   const result = config("det01", history, true);
   expect(result.exitCode).not.toBe(0);
@@ -313,44 +332,28 @@ test("appliance mode publishes only five lab endpoints and needs no local Edge o
 test("fresh project identities persist across restarts and bind all exported owners without moving resources", async () => {
   const ids = new Set<string>();
   for (const project of ["det01-a", "det01-b"]) {
-    const home = await mkdtemp(join(tmpdir(), "detroit-home-"));
-    try {
-      const { services } = render(project);
-      const start = () =>
-        Bun.spawnSync(["sh", "miravo/entrypoint.sh", "true"], {
-          cwd: import.meta.dir,
-          env: {
-            PATH: Bun.env.PATH,
-            DETROIT_PROJECT: services.miravo?.environment?.DETROIT_PROJECT,
-            MIRAVO_HOME: home,
-          },
-        });
-      expect(start().exitCode).toBe(0);
-      const id = (await Bun.file(join(home, "miravo-id")).text()).trim();
-      expect(start().exitCode).toBe(0);
-      expect((await Bun.file(join(home, "miravo-id")).text()).trim()).toBe(id);
-      const baked = source.devicehub.Devs[0]?.Dev.meta_tags.miravo.split(":")[0] ?? "";
-      const bound = bindDetroitIdentity(source, id);
-      expect(id).not.toBe(baked);
-      const expected: typeof source = JSON.parse(JSON.stringify(source).replaceAll(baked, id));
-      for (const twin of [...expected.dtwin.models, ...expected.dtwin.instances]) {
-        for (const attr of twin.dynamicAttributes) {
-          attr.unit = attr.unit === "%" ? "pct" : attr.unit.replaceAll("/", "Per");
-        }
+    await using plant = await plantFixture(project);
+    const { home, bootstrap, start } = plant;
+    expect(start("true").exitCode).toBe(0);
+    const id = (await Bun.file(join(home, "miravo-id")).text()).trim();
+    expect(start("true").exitCode).toBe(0);
+    expect((await Bun.file(join(home, "miravo-id")).text()).trim()).toBe(id);
+    const baked = source.devicehub.Devs[0]?.Dev.meta_tags.miravo.split(":")[0] ?? "";
+    const bound = bindDetroitIdentity(source, id);
+    expect(id).not.toBe(baked);
+    const expected: typeof source = JSON.parse(JSON.stringify(source).replaceAll(baked, id));
+    for (const twin of [...expected.dtwin.models, ...expected.dtwin.instances]) {
+      for (const attr of twin.dynamicAttributes) {
+        attr.unit = attr.unit === "%" ? "pct" : attr.unit.replaceAll("/", "Per");
       }
-      expect(bound).toEqual(expected);
-      ids.add(id);
-      const bootstrap = join(home, "bootstrap");
-      await Bun.write(join(home, "detroit-owner"), `${project}:bundled:${id}`);
-      await Bun.write(join(bootstrap, "detroit-owner"), `${project}:bundled:${id}`);
-      expect(await loadPlantIdentity(project, home, bootstrap)).toBe(id);
-      await Bun.write(join(bootstrap, "detroit-owner"), `other:bundled:${id}`);
-      await expect(loadPlantIdentity(project, home, bootstrap)).rejects.toThrow(
-        "ownership mismatch",
-      );
-    } finally {
-      await rm(home, { recursive: true, force: true });
     }
+    expect(bound).toEqual(expected);
+    ids.add(id);
+    await Bun.write(join(home, "detroit-owner"), `${project}:bundled:${id}`);
+    await Bun.write(join(bootstrap, "detroit-owner"), `${project}:bundled:${id}`);
+    expect(await loadPlantIdentity(project, home, bootstrap)).toBe(id);
+    await Bun.write(join(bootstrap, "detroit-owner"), `other:bundled:${id}`);
+    await expect(loadPlantIdentity(project, home, bootstrap)).rejects.toThrow("ownership mismatch");
   }
   expect(ids.size).toBe(2);
 });
@@ -376,13 +379,13 @@ test("mixed, missing and wrongly assigned export markers fail before import", ()
   }
 });
 
-async function plantFixture() {
+async function plantFixture(project = "det01") {
   const root = await mkdtemp(join(tmpdir(), "detroit-plant-"));
   const home = join(root, "home");
   const bootstrap = join(root, "bootstrap");
   const options = {
     cwd: import.meta.dir,
-    env: { PATH: Bun.env.PATH, DETROIT_PROJECT: "det01", MIRAVO_HOME: home },
+    env: { PATH: Bun.env.PATH, DETROIT_PROJECT: project, MIRAVO_HOME: home },
   };
   const command = ["sh", "miravo/entrypoint.sh"];
   return {
