@@ -589,11 +589,14 @@ export async function buildApplyPlan(
       if (existing.length === 1 && existing[0] && Array.isArray(bindings)) {
         const attrs = await dt.listDynamicAttributes(existing[0].ID, operationOptions);
         if (!bindingsMatch(bindings, attrs)) {
+          const guidance = desired.template
+            ? "For mixed protocols, declare protocol_scope on each asset before the first import of a shared model."
+            : "Use a separate model name for incompatible bindings.";
           entries.push({
             action: "blocked",
             resourceType: "model",
             name: dtName,
-            blockReason: `DT model "${dtName}" has different or unverifiable bindings. Review dependent instances, clean up the shared model and re-apply the full template.`,
+            blockReason: `DT model "${dtName}" has different or unverifiable bindings. Check the existing bindings and retry with the original protocol. ${guidance}`,
           });
           continue;
         }
@@ -610,7 +613,7 @@ export async function buildApplyPlan(
         const detail = model.omittedBindings?.length
           ? `(twin omits variables unavailable on some routes: ${model.omittedBindings.join(", ")})`
           : existing.length === 1
-            ? "(exists; cleanup and re-apply to change schema)"
+            ? "(existing model unchanged)"
             : undefined;
         entries.push({
           action: existing.length === 1 ? "noop" : "create",
@@ -1220,9 +1223,8 @@ export async function executePlan(
     if (!model) throw new Error(`Desired model "${entry.name}" not found`);
 
     // LE ImportModel always creates a new model entity — it does not upsert.
-    // Existing models are no-op; schema changes require cleanup and re-apply.
     if (entry.action === "noop") {
-      log(`✓ NOOP DT model ${entry.name} (exists; cleanup and re-apply to change schema)`);
+      log(`✓ NOOP DT model ${entry.name} ${entry.detail ?? ""}`);
       emitProgress("model", entry.name, entry.action, "success");
       return;
     }

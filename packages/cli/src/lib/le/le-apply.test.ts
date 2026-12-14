@@ -1223,7 +1223,7 @@ describe("executePlan model idempotency", () => {
 
     const { plan, snapshot } = await buildApplyPlan(hub, dt, desired, opts);
     expect(plan.entries[0]?.action).toBe("noop");
-    expect(plan.entries[0]?.detail).toContain("cleanup and re-apply");
+    expect(plan.entries[0]?.detail).toContain("existing model unchanged");
 
     const result = await executePlan(hub, dt, plan, desired, opts, snapshot);
 
