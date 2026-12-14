@@ -21,10 +21,14 @@ export function power(
   skip = "",
 ) {
   let first: Fields | undefined;
+  if (t === 0 && skip !== "conveyor-inspect") {
+    send(-1000, "conveyor-inspect", { run_id: "first", scheduled_time_s: 0 });
+  }
   for (const asset of ["vfd-001", "compressor-001", "chiller-001", ...stations]) {
     if (asset === skip) continue;
     const row = send(t * 1000, asset, {
       run_id: "first",
+      scheduled_time_s: t + 1,
       state_label: "running",
       power_draw: 10,
       motor_current: 0,

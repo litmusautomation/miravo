@@ -1,3 +1,5 @@
+import { conveyorClock } from "./analytics-condition";
+
 const frames = (version: number) => `
 function restart() {
   st.samples = [];
@@ -28,13 +30,21 @@ function put(key, x, digits) {
 }
 `;
 
-export const energy = `${frames(3)}
+export const energy = `${frames(4)}
+${conveyorClock}
 var required = line.concat(["chiller_001", "compressor_001"]);
 function observe(name, ts, m, gap) {
   var kw = num(m.power_draw);
   if (name === "vfd_001") kw = num(m.output_power);
   if (name === "compressor_001" || name === "conveyor_inspect") kw = num(m.motor_current) * Math.sqrt(3) * 400 * 0.86 / 1000;
-  var prev = st.data[name], a = { t: ts, kw: kw };
+  var prev = st.data[name];
+  if (name === "conveyor_inspect") {
+    var tick = conveyorTick(m);
+    if (prev && ts - prev.t >= MAX_AGE) gap = true;
+    if (tick === "repeat" && prev && !gap && kw >= 0) return;
+    if (tick !== "advanced") kw = NaN;
+  }
+  var a = { t: ts, kw: kw };
   if (name === "robot_pack") {
     a.good = num(m.good_count);
     if (!(a.good >= 0) || (prev && a.good < prev.good)) st.samples = [];
@@ -58,7 +68,7 @@ function publish() {
     if (line.indexOf(name) >= 0) { prod += a.kw; p += a.kwh; }
     else { util += a.kw; u += a.kwh; }
   }
-  st.previous = { version: 3, full: full, epoch: st.previous ? st.previous.epoch : Math.floor(st.now) };
+  st.previous = { version: 4, full: full, epoch: st.previous ? st.previous.epoch : Math.floor(st.now) };
   var good = st.data.robot_pack.good;
   var first = full && typeof good === "number" && good >= 0 && baseline({ t: st.now, kwh: p + u, good: good });
   if (st.now - (st.lastEmit || 0) < 15000) return;
