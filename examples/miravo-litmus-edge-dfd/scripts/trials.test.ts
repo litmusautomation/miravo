@@ -3,7 +3,7 @@ import { mkdtemp, readdir, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { recordingSchema } from "./evidence.ts";
-import { type Case, trials } from "./trials.ts";
+import { type Case, type TrialEvidence, trials } from "./trials.ts";
 import { bearingEnd, compareBearing } from "./trials-bearing.ts";
 import { check } from "./trials-checks.ts";
 import { MissingMeasurement, type Run, run } from "./trials-run.ts";
@@ -94,8 +94,13 @@ async function rehearse(id: Case, seed: string) {
     const {
       results: [entry],
     } = await Bun.file(join(out, "private", "manifest.json")).json();
-    const { recording } = await Bun.file(join(out, "operator", entry.file)).json();
+    const raw = await Bun.file(join(out, "operator", entry.file)).text();
+    const { recording, parts }: TrialEvidence = JSON.parse(raw);
+    const summary = await Bun.file(join(out, "readable", entry.summary)).text();
     return {
+      raw,
+      summary,
+      parts,
       verified,
       subject,
       baseline,
@@ -125,6 +130,56 @@ test("air loss can stop the robots without a press trip; recovery waits for both
     Math.max(checks.clearedAt, checks.restoredAt),
   );
   expect(checks.resumedAt).toBe(pack?.history.at(-1)?.handedOff);
+}, 15000);
+
+test.each(["01", "normal", "ambiguous"] as const)(
+  "%s needs continuous pressure and pack evidence in both arms",
+  async (id) => {
+    const { subject, baseline, recording, verified } = await rehearse(id, "20261008");
+    expect(verified).toBe(true);
+    const row = subject.samples[299];
+    if (!row) throw new Error("Missing pressure sample.");
+    row.readings.pressure = null;
+    expect(() => check(id, subject, baseline, recording)).toThrow("missing pressure at second 300");
+    row.readings.pressure = 7;
+    baseline.samples[399]?.bad.push("packed");
+    expect(() => check(id, subject, baseline, recording)).toThrow("bad packed at second 400");
+  },
+  15000,
+);
+
+test.each([
+  ["05", 380],
+  ["10", 884],
+] as const)(
+  "%s cannot certify cooling through a control flow gap",
+  async (id, second) => {
+    const { subject, baseline, recording, checks } = await rehearse(id, "20261008");
+    expect(checks).toMatchObject({
+      verified: false,
+      unavailable: [`control: bad flow at second ${second}`],
+    });
+    const row = subject.samples[299];
+    if (!row) throw new Error("Missing cooling sample.");
+    row.readings.sump = Infinity;
+    expect(() => check(id, subject, baseline, recording)).toThrow("missing sump at second 300");
+  },
+  15000,
+);
+
+test("generator pickup requires numeric production and unmet load observations", async () => {
+  const { subject, baseline, recording, checks, verified } = await rehearse("09", "20261008");
+  expect(verified).toBe(true);
+  expect(checks.utilities).toBe(264);
+  const row = subject.samples[263];
+  if (!row) throw new Error("Missing generator pickup.");
+  row.readings.production = null;
+  row.readings.unserved = 0.005;
+  expect(() => check("09", subject, baseline, recording)).toThrow(
+    "missing production at second 264",
+  );
+  row.readings.unserved = null;
+  expect(() => check("09", subject, baseline, recording)).toThrow(MissingMeasurement);
 }, 15000);
 
 test("an uncontrolled bearing recurrence invalidates the first continuous pair after sensor gaps", async () => {
@@ -185,6 +240,14 @@ test("an uncontrolled bearing recurrence invalidates the first continuous pair a
   });
 }, 15000);
 
+test("private serial evidence replays setup and escape checks without disclosing dimensions", async () => {
+  const { subject, baseline, recording, raw, summary, verified } = await rehearse("07", "20261008");
+  expect(verified).toBe(true);
+  expect(check("06", subject, baseline, recording)).toMatchObject({ verified: true });
+  expect(check("07", subject, baseline, recording)).toMatchObject({ verified: true });
+  for (const text of [raw, summary]) expect(text).not.toContain("trueDimension");
+}, 60000);
+
 test("missing discharge leaves the comparison unverified and preserves both recordings", async () => {
   const {
     verified,
@@ -202,14 +265,15 @@ test("missing discharge leaves the comparison unverified and preserves both reco
 }, 15000);
 
 test("stagger coolant beyond recharge during the same planned machining check and restart", async () => {
-  const { verified, subject, baseline, stagger, checks, recording } = await rehearse(
-    "08",
-    "20261008",
-  );
+  const { verified, subject, baseline, stagger, checks, recording, raw, parts, summary } =
+    await rehearse("08", "20261008");
   if (!stagger) throw new Error("Missing staggered run");
   expect(checks.peak.peakKw).toBeGreaterThan(checks.base.peakKw + 10);
   expect(checks.delayed.peakKw).toBeLessThan(checks.peak.peakKw);
-  expect(verified).toBe(true);
+  expect(checks.peak.driveKwSeconds).toBeCloseTo(441.492, 3);
+  expect(checks.base.driveKwSeconds).toBeCloseTo(444.315, 3);
+  expect(checks.failedCriteria).toEqual(["driveEnergyAboveBaseline"]);
+  expect(verified).toBe(false);
   expect(stagger.seed).toBe(subject.seed);
   expect(baseline.seed).toBe(subject.seed);
   for (const r of [subject, stagger]) {
@@ -226,7 +290,9 @@ test("stagger coolant beyond recharge during the same planned machining check an
     if (r === stagger) expect(pulse[0]?.second).toBeGreaterThan(checks.delayed.unloaded);
   }
   const samples = stagger.samples.slice(265, checks.endSecond);
-  expect(samples.length).toBeGreaterThanOrEqual(225);
+  expect(checks.endSecond).toBe(checks.holdAt + 299);
+  expect(checks.settledAt).toBeGreaterThanOrEqual(490);
+  expect(checks.settledAt).toBeLessThanOrEqual(checks.endSecond);
   for (const [r, summary] of [
     [subject, checks.peak],
     [baseline, checks.base],
@@ -245,6 +311,19 @@ test("stagger coolant beyond recharge during the same planned machining check an
         .every((s) => s.readings.state === "down_planned" && s.readings.cut === hold.readings.cut),
     ).toBe(true);
     expect(r.samples.at(-1)?.readings.cut).toBeGreaterThan(Number(hold.readings.cut));
+    const fresh = r.completions.find(
+      (e) =>
+        e.station === "robot-pack" &&
+        e.disposition === "good" &&
+        Number(e.history[0]?.started) >= checks.endSecond,
+    );
+    expect(checks.restarts).toContainEqual({
+      mode: r.mode,
+      release: checks.endSecond,
+      serial: fresh?.serialSeq,
+      started: fresh?.history[0]?.started,
+      packedAt: fresh?.history.at(-1)?.handedOff,
+    });
     expect(summary.packed).toBeGreaterThan(0);
     const packs = r.completions.filter((e) => {
       const at = e.history.at(-1)?.handedOff;
@@ -259,7 +338,7 @@ test("stagger coolant beyond recharge during the same planned machining check an
     expect(summary.packed).toBe(packs.length);
     if (r !== subject) expect(summary.packed).toBe(checks.peak.packed);
     expect(
-      r.samples.slice(checks.endSecond - 2, checks.endSecond).map((s) => s.readings.airFlow),
+      r.samples.slice(checks.settledAt - 2, checks.settledAt).map((s) => s.readings.airFlow),
     ).toEqual([0, 0]);
   }
   expect(checks.delayed.kwh).toBeCloseTo(
@@ -276,6 +355,23 @@ test("stagger coolant beyond recharge during the same planned machining check an
   expect(checks.simultaneous).toBe(true);
   expect(checks.boostGridDeltaKw).toBeGreaterThan(10);
   const release = checks.holdAt + 300 - 1;
+  const seconds = (at: string) => (Date.parse(at) - Date.parse(recording.catalog.startedAt)) / 1000;
+  const cut = parts.find((p) => p.station === "cnc-op10" && seconds(p.started) >= release);
+  const pack = parts.find((p) => p.station === "robot-pack" && p.serial === cut?.serial);
+  if (!cut || !pack) throw new Error("Missing roughing or packing receipt after restart.");
+  expect(pack.disposition).toBe("good");
+  expect(seconds(pack.at)).toBeGreaterThan(seconds(cut.at));
+  expect(seconds(recording.observations.at(-1)?.observedAt ?? "")).toBeGreaterThanOrEqual(
+    seconds(pack.at),
+  );
+  expect(summary).toContain(pack.serial);
+  for (const text of [raw, summary]) {
+    expect(text).not.toContain(baseline.runId);
+    expect(text).not.toContain(stagger.runId);
+    expect(text).not.toMatch(
+      /trueDimension|baseline|stagger|recharge|scenario|command|intervention|seed/i,
+    );
+  }
   const partial = baseline.completions.filter((e) => Number(e.history[0]?.started) < release);
   expect(
     partial.some(
@@ -284,7 +380,38 @@ test("stagger coolant beyond recharge during the same planned machining check an
   ).toBe(true);
   expect(
     check("08", subject, { ...baseline, completions: partial }, recording, stagger),
-  ).toMatchObject({ verified: false });
+  ).toMatchObject({
+    verified: false,
+    failedCriteria: expect.arrayContaining(["holdAndRestart"]),
+    restarts: [expect.anything(), null, expect.anything()],
+  });
+  for (const [key, from] of [
+    ["airFlow", 265],
+    ["airFlow", 287],
+    ["flow", 265],
+  ] as const) {
+    for (const factor of [0.9, 1.1]) {
+      const changed = structuredClone(stagger);
+      for (const sample of changed.samples.slice(from, release))
+        sample.readings[key] = Number(sample.readings[key]) * factor;
+      expect(check("08", subject, baseline, recording, changed)).toMatchObject({
+        verified: false,
+        workMatched: false,
+      });
+    }
+  }
+  const tail = stagger.samples[release - 1];
+  if (!tail) throw new Error("Missing last inspection sample.");
+  tail.readings.grid = 99;
+  expect(check("08", subject, baseline, recording, stagger)).toMatchObject({
+    verified: false,
+    failedCriteria: expect.arrayContaining(["lowerStaggeredPeak"]),
+    delayed: { peakKw: 99 },
+  });
+  tail.readings.grid = null;
+  expect(() => check("08", subject, baseline, recording, stagger)).toThrow(
+    `missing grid at second ${release}`,
+  );
   stagger.samples.length = checks.endSecond - 1;
   expect(() => check("08", subject, baseline, recording, stagger)).toThrow(MissingMeasurement);
 }, 15000);

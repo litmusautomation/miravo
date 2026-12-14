@@ -241,6 +241,7 @@ export async function run(seed: number, mode: Mode, seconds: number, options?: B
     shifts,
     options,
     spindleStage,
+    spindleEndStage: spindleStage && runtime.getAsset(source)?.lifecycleStage,
     steps,
     events,
     recovery,

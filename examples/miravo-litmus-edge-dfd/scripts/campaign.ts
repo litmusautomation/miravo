@@ -19,6 +19,8 @@ export interface BootOptions {
 export async function boot(seed?: number, options: BootOptions = {}) {
   const template = await loadTemplate(path);
   if (options.spindleHours !== undefined) {
+    if (!Number.isFinite(options.spindleHours) || options.spindleHours < 0)
+      throw new Error("Set spindleHours to a finite, nonnegative age in hours.");
     const spindle = template.areas
       .flatMap((area) => area.lines)
       .flatMap((line) => line.assets)

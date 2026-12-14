@@ -7,8 +7,7 @@ import { buildCatalog } from "./catalog.ts";
 import { type Recording, recordingSchema } from "./evidence.ts";
 import { bearingEnd, bearingOptions } from "./trials-bearing.ts";
 import { check } from "./trials-checks.ts";
-import { demandEnd } from "./trials-demand.ts";
-import { operatorJSON, summarize } from "./trials-evidence.ts";
+import { iso, operatorJSON, serialReceipts, summarize } from "./trials-evidence.ts";
 import { channels, keys, MissingMeasurement, type Run, run } from "./trials-run.ts";
 
 const cases = [
@@ -29,9 +28,8 @@ export type Case = (typeof cases)[number]["id"];
 
 const usage =
   "Use bun scripts/trials.ts --out NEW_DIR --seed UINT32 [--case 01..10|normal|ambiguous] [--shuffle].";
-const iso = (t: number) => new Date(Date.parse(start) + t * 1000).toISOString();
 const hash = (text: string) => new Bun.CryptoHasher("sha256").update(text).digest("hex");
-function window(id: Case, r: Run, baseline: Run, stagger?: Run) {
+function window(id: Case, r: Run) {
   switch (id) {
     case "04":
     case "06":
@@ -44,8 +42,7 @@ function window(id: Case, r: Run, baseline: Run, stagger?: Run) {
       return [1, r.seconds + 1] as const;
     }
     case "08":
-      if (!stagger) throw new Error("Run the staggered comparison.");
-      return [230, demandEnd(r, baseline, stagger) + 1] as const;
+      return [230, r.seconds + 1] as const;
     case "05":
       return [180, 1151] as const;
     case "10":
@@ -96,30 +93,9 @@ function bundle(id: Case, r: Run, source: unknown, [from, to]: readonly [number,
       );
     }
   }
-  const parts = [];
-  if (id === "04" || id === "06" || id === "07")
-    for (const e of r.completions) {
-      const step = e.history.at(-1);
-      const t = step?.handedOff ?? step?.finished;
-      if (t === undefined || t < from || t >= to) continue;
-      const gauge = step?.inspection;
-      parts.push({
-        at: iso(t),
-        station: e.station,
-        serial: e.serialId,
-        lot: e.lotId,
-        product: e.productCode,
-        disposition: e.disposition,
-        inspection: gauge && {
-          unit: gauge.unit,
-          lower: gauge.lower,
-          upper: gauge.upper,
-          readings: gauge.readings
-            .filter((m) => m.time >= from && m.time < to)
-            .map((m) => ({ at: iso(m.time), measured: m.measured })),
-        },
-      });
-    }
+  const parts = ["04", "06", "07", "08"].includes(id)
+    ? serialReceipts(r.completions, from, to)
+    : [];
   return {
     version: 1,
     from: iso(from),
@@ -137,6 +113,10 @@ async function save(path: string, data: unknown) {
   const text = typeof data === "string" ? data : JSON.stringify(data);
   await writeFile(path, text, { flag: "wx", mode: 0o400 });
   return hash(text);
+}
+function privateTrace(run: Run) {
+  const completions = run.completions.map((e) => ({ ...e, trueDimensionMm: e.trueDimensionMm }));
+  return { ...run, completions };
 }
 export async function trials(args: string[]) {
   const { values } = parseArgs({
@@ -180,15 +160,15 @@ export async function trials(args: string[]) {
     const key = crypto.randomUUID();
     const file = `${key}.json`;
     const summary = `${key}.txt`;
-    const evidence = bundle(id, subject, source, window(id, subject, baseline, stagger));
+    const evidence = bundle(id, subject, source, window(id, subject));
     const sha256 = await save(join(operator, file), operatorJSON(evidence));
     const summarySha256 = await save(join(readable, summary), summarize(evidence, sha256));
     const physical = await save(join(priv, `${id}.json`), {
       version: 1,
       start,
-      baseline,
-      subject,
-      stagger,
+      baseline: privateTrace(baseline),
+      subject: privateTrace(subject),
+      stagger: stagger && privateTrace(stagger),
     });
     let checks: ReturnType<typeof check> | { verified: false; unavailable: string[] };
     try {

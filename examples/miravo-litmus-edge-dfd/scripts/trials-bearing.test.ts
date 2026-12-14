@@ -2,6 +2,7 @@ import { beforeAll, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { boot } from "./campaign.ts";
 import { trials } from "./trials.ts";
 import { compareBearing } from "./trials-bearing.ts";
 import type { Run } from "./trials-run.ts";
@@ -56,6 +57,23 @@ test("case 03 warns only on injected wear, then recovers on the first complete p
   expect(recheck.matched?.delta.load).toBeCloseTo(0.021159, 5);
   expect(recheck.matched?.delta.temperature).toBeCloseTo(1.01562, 5);
   expect(recheck.matched?.delta.vibration).toBeCloseTo(0.508153, 5);
+});
+
+test.each([-1, NaN, Infinity])(
+  "reject invalid spindle age %f before starting",
+  async (spindleHours) => {
+    await expect(boot(1, { spindleHours })).rejects.toThrow("spindleHours");
+  },
+);
+
+test("a lifecycle stage change in either arm invalidates the matched comparison", () => {
+  const aged = { spindleEndStage: "advanced_wear" };
+  for (const result of [
+    compareBearing({ ...subject, ...aged }, baseline),
+    compareBearing(subject, { ...baseline, ...aged }),
+  ]) {
+    expect(result).toMatchObject({ verified: false, isolated: false });
+  }
 });
 
 test("a successful recheck cannot excuse a control warning or an incomplete onset", () => {

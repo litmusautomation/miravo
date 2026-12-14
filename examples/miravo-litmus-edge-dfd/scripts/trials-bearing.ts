@@ -160,7 +160,9 @@ export function compareBearing(r: Run, c: Run) {
     c.mode === "healthy" &&
     [r, c].every(
       (run) =>
-        run.options?.isolateFaults && run.options.spindleHours === bearingOptions.spindleHours,
+        run.options?.isolateFaults &&
+        run.options.spindleHours === bearingOptions.spindleHours &&
+        run.spindleStage === run.spindleEndStage,
     ) &&
     r.spindleStage === c.spindleStage &&
     (r.spindleStage === "early_wear" || r.spindleStage === "degraded") &&
@@ -201,6 +203,6 @@ export function compareBearing(r: Run, c: Run) {
     reference,
     after,
     healthy,
-    limit: `Both spindles must start at ${bearingOptions.spindleHours} h (maximum healthy 60 h plus early wear 14 h). Control means no injection, not a new spindle. Disable rate-only faults, not conditional trips or sensor gaps. Require >9 mm/s after 250 s and before 380 s at 60–70% load in the subject only. Timed expiry, not approved service. Only initial recovery gaps permit a fresh comparison: first continuous ${comparisonSeconds} s pair through ${bearingEnd} s. Require at least ${minSupport} shared samples per arm, weighting each 1 percentage-point load bin by its smaller count. Both raw and weighted differences must be below 2 percentage points, 2 °C and 2 mm/s.`,
+    limit: `Both spindles must start at ${bearingOptions.spindleHours} h (maximum healthy 60 h plus early wear 14 h) and finish in the same lifecycle stage. Control means no injection, not a new spindle. Disable rate-only faults, not conditional trips or sensor gaps. Require >9 mm/s after 250 s and before 380 s at 60–70% load in the subject only. Timed expiry, not approved service. Only initial recovery gaps permit a fresh comparison: first continuous ${comparisonSeconds} s pair through ${bearingEnd} s. Require at least ${minSupport} shared samples per arm, weighting each 1 percentage-point load bin by its smaller count. Both raw and weighted differences must be below 2 percentage points, 2 °C and 2 mm/s.`,
   };
 }

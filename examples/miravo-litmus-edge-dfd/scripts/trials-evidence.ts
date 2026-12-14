@@ -1,5 +1,36 @@
+import { start } from "./campaign-trace.ts";
 import type { Observation, Signal } from "./evidence.ts";
 import type { TrialEvidence } from "./trials.ts";
+import type { Run } from "./trials-run.ts";
+
+export const iso = (t: number) => new Date(Date.parse(start) + t * 1000).toISOString();
+
+export function serialReceipts(completions: Run["completions"], from: number, to: number) {
+  const parts = [];
+  for (const e of completions) {
+    const step = e.history.at(-1);
+    if (!step) continue;
+    const t = step.handedOff ?? step.finished;
+    if (t < from || t >= to) continue;
+    const gauge = step.inspection;
+    parts.push({
+      at: iso(t),
+      started: iso(step.started),
+      station: e.station,
+      serial: e.serialId,
+      lot: e.lotId,
+      product: e.productCode,
+      disposition: e.disposition,
+      inspection: gauge && {
+        unit: gauge.unit,
+        lower: gauge.lower,
+        upper: gauge.upper,
+        readings: gauge.readings.map((m) => ({ at: iso(m.time), measured: m.measured })),
+      },
+    });
+  }
+  return parts;
+}
 
 const key = ({ asset, signal }: Signal | Observation) => `${asset}.${signal}`;
 const clock = (iso: string) => iso.slice(11, 19);
@@ -172,7 +203,7 @@ function receipts(parts: TrialEvidence["parts"], firstLine: number) {
   if (!parts.length) return [];
   const lines = [
     "",
-    `Serial receipts L${firstLine}..${firstLine + parts.length - 1}. Counts within window only; packing is not shipment or an independent gauge.`,
+    `Serial receipts L${firstLine}..${firstLine + parts.length - 1}. Receipts within window only; starts and earlier attempts may precede it. Packing is not shipment or an independent gauge.`,
   ];
   const indexed = parts.map((part, i) => ({ ...part, line: firstLine + i }));
   for (const [lot, events] of Map.groupBy(indexed, (p) => `${p.lot} ${p.product}`)) {
@@ -188,12 +219,13 @@ function receipts(parts: TrialEvidence["parts"], firstLine: number) {
       `${lot} inspected=${inspected.length} rechecked=${rechecked.length} scrap=${scrap.length} packed=${packed.size} (scrap at inspection only)`,
     );
     const packs = [...packed.values()];
-    for (const p of new Set([packs[0], packs.at(-1)])) {
+    for (const p of packs.length <= 10 ? packs : [packs[0], packs.at(-1)]) {
       if (!p) continue;
+      const cut = events.find((i) => i.station === "cnc-op10" && i.serial === p.serial);
       const gauge = inspected.find((i) => i.serial === p.serial);
       const last = gauge?.readings.at(-1);
       lines.push(
-        `Pack L${p.line} ${p.serial}@${p.at.slice(11, 23)} inspection=${last && gauge ? `${rounded(last.measured)} ${gauge.unit} L${gauge.line}` : "-"}`,
+        `Pack L${p.line} ${p.serial}@${p.at.slice(11, 23)} roughing start=${cut ? `${cut.started.slice(11, 23)} L${cut.line}` : "-"} inspection=${last && gauge ? `${rounded(last.measured)} ${gauge.unit} L${gauge.line}` : "-"}`,
       );
     }
     if (!inspected.length) continue;
