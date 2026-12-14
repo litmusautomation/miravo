@@ -179,6 +179,29 @@ BEGIN
     END IF;
 END $$;
 RESET ROLE;
+SAVEPOINT staggered;
+UPDATE history_line1_oee SET observed_ms = observed_ms + frame * 100
+FROM generate_series(0, 7) AS frames(frame)
+WHERE time = '2024-11-03 11:00:01Z'::timestamptz + frame * interval '15 seconds';
+SET LOCAL ROLE acme_reader;
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT FROM ops_period('next', '2024-11-03 11:00Z', '2024-11-03 11:02Z', 'Day')
+                   WHERE availability = 1 AND performance = 0 AND state = 'observed') THEN
+        RAISE EXCEPTION 'Staggered CNC startup with continuous 15.1s frames and readiness at +76.5s rejected';
+    END IF;
+END $$;
+RESET ROLE;
+UPDATE history_line1_oee SET observed_ms = observed_ms + 1000 WHERE time >= '2024-11-03 11:01:01Z';
+SET LOCAL ROLE acme_reader;
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT FROM ops_period('next', '2024-11-03 11:00Z', '2024-11-03 11:02Z', 'Day')
+                   WHERE availability IS NULL AND state = 'unknown') THEN
+        RAISE EXCEPTION 'Legacy startup skew exceeding one poll was accepted';
+    END IF;
+END $$;
+ROLLBACK TO staggered;
 DELETE FROM history_line1_oee WHERE time = '2024-11-03 11:00:31Z';
 INSERT INTO history_energy (observed_ms, kwh_plant, kw_plant, kw_vfd_001, kw_press_op40,
                             kw_cnc_op10, kw_cnc_op20, kw_robot_transfer, kw_robot_pack,

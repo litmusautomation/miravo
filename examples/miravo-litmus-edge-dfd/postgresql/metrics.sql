@@ -141,12 +141,13 @@ LANGUAGE sql STABLE STRICT SECURITY DEFINER SET search_path = pg_catalog AS $$
         SELECT *, min(t) FILTER (WHERE present) OVER (PARTITION BY a) AS first_value_at,
                lag(t) OVER (PARTITION BY a ORDER BY t) AS prev FROM samples
     ), legacy_start AS (
-        -- M01 emitted timestamped frames every 15s but required strictly more than 60s of planned time.
+        -- M01 emitted on any station, but CNC planned time had to exceed 60s. Its first poll can lag by 1s.
         SELECT first_value_at FROM readiness
         WHERE startup AND t <= first_value_at AND first_value_at - a <= interval '90 seconds'
         GROUP BY a, first_value_at
-        HAVING min(t) - a <= interval '15 seconds' AND count(*) >= 5
-           AND max(prev) - min(t) <= interval '60 seconds' AND first_value_at - min(t) > interval '60 seconds'
+        HAVING min(t) - a <= interval '15 seconds' AND count(*) IN (5, 6)
+           AND first_value_at - min(t) > interval '60 seconds'
+           AND max(prev) - min(t) <= CASE WHEN count(*) = 6 THEN interval '61 seconds' ELSE interval '60 seconds' END
            AND bool_and(prev IS NULL OR (t - prev >= interval '15 seconds' AND t - prev < interval '30 seconds'))
     ), line_frames AS (
         SELECT * FROM readiness WHERE NOT startup OR t >= coalesce(first_value_at, a + interval '75 seconds')
