@@ -132,8 +132,7 @@ class MQTTAdapter implements ProtocolAdapter {
   #reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   /** Number of consecutive failed reconnect attempts (reset on success). */
   #reconnectAttempts = 0;
-  /** True while #doReconnect is actively creating/waiting on a fresh client. */
-  #reconnectInFlight = false;
+  #reconnectInFlight: symbol | null = null;
   /** Parsed reconnect policy; null means reconnect is disabled. */
   #reconnectConfig: ReconnectConfig | null = null;
   /** Broker credentials; null means anonymous. */
@@ -153,6 +152,8 @@ class MQTTAdapter implements ProtocolAdapter {
   #pendingPublishes: Map<string, Readonly<UNSValue>> = new Map();
   /** True once the first full projection has been seeded into #pendingPublishes. */
   #coldStartSeeded = false;
+  #retainedTopics = new Map<string, symbol | null>();
+  #pendingDeletes = new Set<string>();
   /** Maps assetId → set of projected topic paths for cleanup on removal. */
   #assetTopics: Map<string, Set<string>> = new Map();
   /** Bus handler ref for tick:complete cleanup. */
@@ -288,7 +289,7 @@ class MQTTAdapter implements ProtocolAdapter {
       this.#brokerUrl = brokerUrl;
       this.#reconnectConfig = publishMode === "external" ? (mqttConfig.reconnect ?? null) : null;
       this.#reconnectAttempts = 0;
-      this.#reconnectInFlight = false;
+      this.#reconnectInFlight = null;
       this.#credentials = publishMode === "external" ? (credentials ?? null) : null;
       this.#factoryName = mqttConfig.factoryName;
       this.#rbeEnabled = mqttConfig.rbe?.enabled ?? false;
@@ -365,6 +366,10 @@ class MQTTAdapter implements ProtocolAdapter {
       this.#coldStartSeeded = true;
     }
 
+    await this.#drain(graph);
+  }
+
+  async #drain(graph: AssetGraphSnapshot): Promise<void> {
     if (this.#pendingPublishes.size === 0) {
       return;
     }
@@ -508,6 +513,9 @@ class MQTTAdapter implements ProtocolAdapter {
 
       try {
         this.#publish(client, topicPath, value);
+        if (this.#retain && (this.#reconnectConfig || this.#assetRemovedHandler)) {
+          this.#retainedTopics.set(topicPath, null);
+        }
         this.#messagesAttempted++;
         if (this.#rbeEnabled) {
           this.#lastPublished.set(topicPath, { value: value.value, quality: value.quality });
@@ -787,6 +795,7 @@ class MQTTAdapter implements ProtocolAdapter {
     }
     const projected = this.#flattenGraph(graph);
     for (const [topic, value] of projected) {
+      this.#pendingDeletes.delete(topic);
       this.#pendingPublishes.set(topic, value);
     }
 
@@ -800,6 +809,7 @@ class MQTTAdapter implements ProtocolAdapter {
     // in no-bus mode #instanceTopics is never consumed and would leak).
     if (isDeltaDriven) {
       for (const [, node] of graph.assets) {
+        if (!isInMqttScope(node)) continue;
         const pathPrefix = node.browsePath.join("/");
         let topics = this.#assetTopics.get(node.id);
         if (!topics) {
@@ -820,6 +830,7 @@ class MQTTAdapter implements ProtocolAdapter {
   #handleTickComplete(graph: AssetGraphSnapshot, delta: AssetGraphDelta): void {
     if (this.#stopped || !this.#projection) return;
 
+    this.#lastGraph = graph;
     for (const mc of delta.memberChanged) {
       this.#upsertFromDelta(graph, mc);
     }
@@ -837,6 +848,7 @@ class MQTTAdapter implements ProtocolAdapter {
     );
     if (!result) return;
 
+    this.#pendingDeletes.delete(result.topic);
     this.#pendingPublishes.set(result.topic, result.unsValue);
 
     let topics = this.#assetTopics.get(mc.assetId);
@@ -849,6 +861,11 @@ class MQTTAdapter implements ProtocolAdapter {
 
   /** Handles dynamic asset removal: clears pending publishes and RBE state. */
   #handleAssetRemoved(event: { readonly id: string }): void {
+    if (this.#lastGraph?.assets.has(event.id)) {
+      const assets = new Map(this.#lastGraph.assets);
+      assets.delete(event.id);
+      this.#lastGraph = { ...this.#lastGraph, assets };
+    }
     const topics = this.#assetTopics.get(event.id);
     if (topics) {
       for (const topic of topics) {
@@ -1088,7 +1105,7 @@ class MQTTAdapter implements ProtocolAdapter {
    */
   #publish(client: MqttClient, topic: string, value: UNSValue): void {
     client.publish(topic, this.#encodePayload(value), { qos: 0, retain: this.#retain }, (error) => {
-      if (this.#stopped) return;
+      if (this.#stopped || this.#client !== client) return;
       if (error) {
         this.#errorsCount++;
         this.#emitEngineError(
@@ -1151,14 +1168,15 @@ class MQTTAdapter implements ProtocolAdapter {
     }
 
     const client = this.#client;
-    if (!client?.connected) {
-      return;
-    }
+    if (!client?.connected || !this.#retainedTopics.has(topic)) return;
 
+    const deletion = Symbol();
+    this.#retainedTopics.set(topic, deletion);
+    const qos = this.#reconnectConfig ? 1 : 0;
     try {
       this.#messagesAttempted++;
-      client.publish(topic, payload, { qos: 0, retain: true }, (error) => {
-        if (this.#stopped) return;
+      client.publish(topic, payload, { qos, retain: true }, (error) => {
+        if (this.#stopped || this.#client !== client) return;
         if (error) {
           this.#errorsCount++;
           this.#emitEngineError(
@@ -1170,6 +1188,7 @@ class MQTTAdapter implements ProtocolAdapter {
             "mqtt:tombstone",
           );
         } else {
+          if (this.#retainedTopics.get(topic) === deletion) this.#retainedTopics.delete(topic);
           this.#messagesPublished++;
         }
       });
@@ -1348,7 +1367,7 @@ class MQTTAdapter implements ProtocolAdapter {
     this.#brokerUrl = null;
     this.#reconnectConfig = null;
     this.#reconnectAttempts = 0;
-    this.#reconnectInFlight = false;
+    this.#reconnectInFlight = null;
     this.#credentials = null;
     this.#factoryName = "default";
     this.#disconnectedSkips = 0;
@@ -1362,6 +1381,8 @@ class MQTTAdapter implements ProtocolAdapter {
     this.#pendingPublishes = new Map();
     this.#coldStartSeeded = false;
     this.#assetTopics = new Map();
+    this.#retainedTopics.clear();
+    this.#pendingDeletes.clear();
     this.#lastGraph = null;
     this.#tickCompleteHandler = null;
     this.#assetRemovedHandler = null;
@@ -1458,7 +1479,8 @@ class MQTTAdapter implements ProtocolAdapter {
     )
       return;
 
-    this.#reconnectInFlight = true;
+    const attempt = Symbol();
+    this.#reconnectInFlight = attempt;
     this.#reconnectAttempts++;
     const brokerUrl = this.#brokerUrl;
 
@@ -1470,6 +1492,7 @@ class MQTTAdapter implements ProtocolAdapter {
     if (oldClient && oldHandlers) {
       this.#unregisterClientHandlers(oldClient, oldHandlers);
       await this.#forceEndClient(oldClient, 2_000);
+      if (this.#reconnectInFlight !== attempt) return;
     }
 
     let client: MqttClient | null = null;
@@ -1485,27 +1508,28 @@ class MQTTAdapter implements ProtocolAdapter {
         ),
       );
       handlers = this.#registerClientHandlers(client);
-
-      await this.#waitForInitialConnection(client, this.#dependencies.connectTimeoutMs);
-
-      if (this.#stopped) {
-        const stoppedClient = client;
-        this.#unregisterClientHandlers(stoppedClient, handlers);
-        await this.#forceEndClient(stoppedClient, 2_000);
-        return;
-      }
-
       this.#client = client;
       this.#clientHandlers = handlers;
+      await this.#waitForInitialConnection(client, this.#dependencies.connectTimeoutMs);
+      if (this.#reconnectInFlight !== attempt) return;
+      if (!client.connected) throw new Error("MQTT client closed during reconnect.");
       this.#connected = true;
       this.#reconnectAttempts = 0;
-      if (this.#retain) {
-        this.#pendingSnapshot = null;
+      if (this.#retain && this.#lastGraph) {
         this.#pendingPublishes.clear();
         this.#lastPublished.clear();
-        this.#coldStartSeeded = false;
+        this.#assetTopics.clear();
+        this.#pendingDeletes = new Set(this.#retainedTopics.keys());
+        this.#populateFromProjection(this.#lastGraph);
+        this.#coldStartSeeded = true;
+        this.#cursor = 0;
+        await this.#restoreRetained(client, this.#lastGraph);
       }
     } catch (err) {
+      if (this.#reconnectInFlight !== attempt) return;
+      this.#connected = false;
+      this.#client = null;
+      this.#clientHandlers = null;
       // Clean up the failed reconnect client so its permanent close handler
       // cannot fire #scheduleReconnect a second time (double-timer leak).
       if (client && handlers) {
@@ -1513,6 +1537,7 @@ class MQTTAdapter implements ProtocolAdapter {
       }
       if (client) {
         await this.#forceEndClient(client, 2_000);
+        if (this.#reconnectInFlight !== attempt) return;
       }
 
       this.#errorsCount++;
@@ -1525,11 +1550,32 @@ class MQTTAdapter implements ProtocolAdapter {
         "mqtt:reconnect",
       );
     } finally {
-      this.#reconnectInFlight = false;
+      if (this.#reconnectInFlight === attempt) {
+        this.#reconnectInFlight = null;
+        if (!this.#client?.connected) this.#scheduleReconnect();
+      }
     }
+  }
 
-    if (!this.#stopped && !this.#connected) {
-      this.#scheduleReconnect();
+  async #restoreRetained(client: MqttClient, graph: AssetGraphSnapshot): Promise<void> {
+    const batchSize = this.#publishBatchSize ?? this.#dependencies.publishBatchSize;
+    while (this.#client === client && client.connected) {
+      await this.#drain(graph);
+      if (this.#client !== client || !client.connected) return;
+      if (!this.#pendingPublishes.size && !this.#pendingDeletes.size) return;
+      const stream = this.#dependencies.getStream(client);
+      if (!stream || this.#isBackpressured(stream) || this.#pendingPublishes.size) {
+        await Bun.sleep(50);
+        continue;
+      }
+      let sent = 0;
+      for (const topic of this.#pendingDeletes) {
+        this.#pendingDeletes.delete(topic);
+        this.#publishRetainedTombstone(topic);
+        if (++sent === batchSize) break;
+      }
+      if (!this.#pendingDeletes.size) return;
+      await this.#dependencies.yieldToEventLoop();
     }
   }
 
