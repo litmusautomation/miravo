@@ -15,7 +15,8 @@ WITH transitions AS (
     SELECT stream, site, event_id, started_ms,
            min(id) FILTER (WHERE status = 'open') AS open_id,
            min(id) FILTER (WHERE status = 'closed') AS close_id,
-           min(ended_ms) FILTER (WHERE status = 'closed') AS ended_ms,
+           max(ended_ms) FILTER (WHERE status = 'closed'
+               AND ended_ms BETWEEN started_ms AND 253402300799999) AS latest_end_ms,
            count(DISTINCT ended_ms) FILTER (WHERE status = 'closed') > 1
              OR bool_or(status = 'closed' AND (ended_ms IS NULL OR ended_ms < started_ms
                                               OR ended_ms > 253402300799999)) AS invalid_close
@@ -25,25 +26,26 @@ WITH transitions AS (
 )
 SELECT stream, site, event_id, open_id, close_id, invalid_close,
        to_timestamp(started_ms / 1000.0) AS started_at,
-       CASE WHEN NOT invalid_close THEN to_timestamp(ended_ms / 1000.0) END AS ended_at
+       CASE WHEN NOT invalid_close THEN to_timestamp(latest_end_ms / 1000.0) END AS ended_at,
+       to_timestamp(latest_end_ms / 1000.0) AS overlap_end
 FROM occurrences;
 
 CREATE OR REPLACE VIEW public.downtime AS
 SELECT d.event_id, d.status, d.site, d.area, d.line, d.station, d.category, d.reason,
-       e.started_at, e.ended_at,
+       e.started_at, e.overlap_end AS ended_at,
        extract(epoch FROM e.ended_at - e.started_at)::double precision AS duration_s
 FROM public.ops_occurrences e
 JOIN public.downtime_events d ON d.id = coalesce(e.close_id, e.open_id)
-WHERE e.stream = 'stop';
+WHERE e.stream = 'stop' AND (NOT e.invalid_close OR e.overlap_end IS NOT NULL);
 
 CREATE OR REPLACE VIEW public.correlations AS
 SELECT c.event_id, c.status, c.site, c.root_asset, c.root_signal, c.root_value,
-       c.affected_assets, c.summary, e.started_at, e.ended_at,
+       c.affected_assets, c.summary, e.started_at, e.overlap_end AS ended_at,
        extract(epoch FROM e.ended_at - e.started_at)::double precision AS duration_s,
        CASE WHEN e.ended_at IS NOT NULL THEN c.lost_parts END AS lost_parts
 FROM public.ops_occurrences e
 JOIN public.correlation_events c ON c.id = coalesce(e.close_id, e.open_id)
-WHERE e.stream = 'incident';
+WHERE e.stream = 'incident' AND (NOT e.invalid_close OR e.overlap_end IS NOT NULL);
 
 -- Equal anchors make assignment ambiguous. Keep the boundary but do not
 -- assign its observations to either run. Pre-order events remain in M01.
@@ -76,7 +78,7 @@ RETURNS TABLE (
                 THEN s.close_id END,
            CASE WHEN s.invalid_close THEN 'unknown'
                 WHEN confirmed AND s.ended_at < hi THEN 'closed'
-                WHEN run_end < p_to THEN 'unknown'
+                WHEN s.open_id IS NULL OR run_end < p_to THEN 'unknown'
                 ELSE 'open' END,
            s.started_at, CASE WHEN confirmed AND s.ended_at < hi THEN s.ended_at END,
            lo, CASE WHEN confirmed THEN least(s.ended_at, hi) END,
@@ -85,7 +87,7 @@ RETURNS TABLE (
                 WHEN NOT confirmed THEN 'unconfirmed duration'
                 WHEN s.open_id IS NULL THEN 'missing open' END
     FROM scoped s
-    WHERE lo < hi AND (NOT confirmed OR s.ended_at > lo)
+    WHERE lo < hi AND (s.overlap_end IS NULL OR s.overlap_end > lo)
 $$;
 
 CREATE OR REPLACE FUNCTION public.ops_downtime(p_run text, p_from timestamptz, p_to timestamptz)

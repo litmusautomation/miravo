@@ -54,8 +54,17 @@ FROM (VALUES ('Detroit', 'down_unplanned', 'overlap', 15, 37),
              ('Detroit', 'down_unplanned', 'repeat', 60, 65),
              ('Detroit', 'down_unplanned', 'conflict', 70, 73),
              ('Detroit', 'down_unplanned', 'conflict', 70, 77),
+             ('Other', 'down_unplanned', 'conflict', 70, 81),
+             ('Other', 'down_unplanned', 'conflict', 70, 85),
              ('Detroit', 'down_unplanned', 'ambiguous', 121, 125))
     t(site, category, event_id, start_s, end_s);
+
+INSERT INTO correlation_events
+    (site, root_asset, root_signal, event_id, status, started_ms, ended_ms,
+     root_value, affected_assets, summary, lost_parts)
+SELECT site, 'compressor', 'header_pressure', event_id, status, started_ms, ended_ms,
+       4.1, station, 'reported recovery', 2
+FROM downtime_events WHERE event_id IN ('restart', 'conflict');
 
 SET LOCAL ROLE acme_reader;
 DO $$
@@ -96,6 +105,33 @@ BEGIN
        OR EXISTS (SELECT FROM ops_downtime('tie-a', t, t + interval '1 hour'))
        OR EXISTS (SELECT FROM ops_downtime('one', a, a)) THEN
         RAISE EXCEPTION 'Unsupported or empty range returned evidence';
+    END IF;
+    IF NOT EXISTS (SELECT FROM ops_downtime('two', t + interval '74 seconds', t + interval '76 seconds')
+                   WHERE event_id = 'conflict' AND status = 'unknown' AND duration_s IS NULL)
+       OR NOT EXISTS (SELECT FROM ops_incidents('two', t + interval '74 seconds', t + interval '76 seconds')
+                      WHERE event_id = 'conflict' AND status = 'unknown' AND duration_s IS NULL
+                        AND estimated_lost_parts IS NULL) THEN
+        RAISE EXCEPTION 'Disputed overlap must remain visible without a measured duration or estimate';
+    END IF;
+    IF EXISTS (SELECT FROM ops_downtime('two', t + interval '80 seconds', t + interval '90 seconds'))
+       OR EXISTS (SELECT FROM ops_incidents('two', t + interval '77 seconds', t + interval '90 seconds')) THEN
+        RAISE EXCEPTION 'Disputed event survived its latest plausible close';
+    END IF;
+    IF (SELECT count(*) FROM (
+            SELECT site, ended_at FROM downtime WHERE event_id = 'conflict' AND duration_s IS NULL
+            UNION ALL
+            SELECT site, ended_at FROM correlations WHERE event_id = 'conflict'
+                AND duration_s IS NULL AND lost_parts IS NULL
+        ) legacy WHERE ended_at = t + CASE site WHEN 'Detroit' THEN interval '77 seconds'
+                                                WHEN 'Other' THEN interval '85 seconds' END) <> 4 THEN
+        RAISE EXCEPTION 'Legacy projections must bound disputed closes independently per site';
+    END IF;
+    IF NOT EXISTS (SELECT FROM ops_downtime('one', t + interval '55 seconds', t + interval '59 seconds')
+                   WHERE event_id = 'restart' AND status = 'unknown' AND duration_s IS NULL)
+       OR NOT EXISTS (SELECT FROM ops_incidents('one', t + interval '55 seconds', t + interval '59 seconds')
+                      WHERE event_id = 'restart' AND status = 'unknown' AND root_value IS NULL
+                        AND duration_s IS NULL AND estimated_lost_parts IS NULL) THEN
+        RAISE EXCEPTION 'Cross-run close without an open cannot establish pre-restart state';
     END IF;
     IF has_table_privilege('acme_reader', 'downtime_events', 'SELECT')
        OR has_table_privilege('acme_reader', 'correlation_events', 'SELECT')
