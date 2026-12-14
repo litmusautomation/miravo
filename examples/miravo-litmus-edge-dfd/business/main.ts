@@ -10,11 +10,7 @@ function required(key: string) {
   return value;
 }
 
-async function record(tx: SQL, row: Completion, cutover: string | undefined) {
-  const legacy =
-    cutover &&
-    row.recordedAt < cutover &&
-    new Date(row.recordedAt).toISOString() === row.recordedAt;
+async function record(tx: SQL, row: Completion, legacy: boolean) {
   if (row.version !== 1 || row.flow !== "detroit") {
     if (legacy) return;
     throw new Error(`Unsupported completion ${row.sequence}. Restore the Detroit v1 journal.`);
@@ -71,10 +67,17 @@ async function propose(tx: SQL) {
 async function cycle(sql: SQL, db: Database) {
   return sql.begin(async (tx) => {
     const [cursor] =
-      await tx`SELECT request_seq,completion_seq,clock_timestamp()::text AS polled_at FROM business_cursor FOR UPDATE`;
+      await tx`SELECT request_seq,completion_seq,clock_timestamp()::text AS polled_at,
+        (SELECT min(source_seq) FROM business_receipts) AS first_receipt FROM business_cursor FOR UPDATE`;
     let request = Number(cursor.request_seq);
     let completion = Number(cursor.completion_seq);
-    const { requests, completions, caughtUp, cutover, drained } = snapshot(db, request, completion);
+    const { requests, completions, caughtUp, legacyThrough, drained } = snapshot(
+      db,
+      request,
+      completion,
+      Number(cursor.first_receipt ?? Infinity),
+    );
+    let registeredThrough = request;
     let pending: ReturnType<typeof releaseFor> | undefined;
     let shortage: string | undefined;
     for (const row of requests) {
@@ -88,6 +91,7 @@ async function cycle(sql: SQL, db: Database) {
  ) SELECT 1 FROM registered UNION ALL SELECT 1 FROM business_requests
  WHERE request_seq=${row.sequence} AND order_id=${orderId} AND product=${productCode} AND quantity=${quantity} AND planned_at=${plannedAt}`;
       if (!match) throw new Error("Order cursor mismatch. Restore the matching journal volume.");
+      registeredThrough = row.sequence;
       if (row.sequence !== request) {
         const inserted =
           await tx`INSERT INTO business_orders(request_seq,run_id,order_id,lot_seq,product,revision,material,quantity,planned_at)
@@ -120,10 +124,10 @@ async function cycle(sql: SQL, db: Database) {
           )
         )
           break;
-        await record(tx, row, cutover);
+        await record(tx, row, row.sequence <= legacyThrough);
         completion = row.sequence;
       }
-      await propose(tx);
+      if (registeredThrough === requests.at(-1)?.sequence) await propose(tx);
     }
     if (drained && !shortage)
       await tx`UPDATE business_cursor SET request_seq=${request},completion_seq=${completion},receipts_through=${cursor.polled_at}`;

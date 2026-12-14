@@ -77,7 +77,7 @@ test("inspection retains both measured attempts, never hidden dimensions or a se
 
 test("journal replay bounds both streams and waits for order context before consuming parts", () => {
   using db = new Database(":memory:");
-  db.exec(`CREATE TABLE order_requests(sequence INTEGER PRIMARY KEY, requestedAt TEXT DEFAULT '2025-01-01T00:00:00.000Z');
+  db.exec(`CREATE TABLE order_requests(sequence INTEGER PRIMARY KEY, runId TEXT DEFAULT 'modern', requestedAt TEXT DEFAULT '2025-01-01T00:00:00.000Z');
  INSERT INTO order_requests(sequence) WITH RECURSIVE n(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM n WHERE x<33) SELECT x FROM n;
  CREATE TABLE completions(sequence INTEGER PRIMARY KEY,version,flow,runId,lotSeq,productCode,serialId,serialSeq,station,disposition,recordedAt,history);
  INSERT INTO completions(sequence) WITH RECURSIVE n(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM n WHERE x<129) SELECT x FROM n;`);
@@ -100,7 +100,12 @@ test("journal replay bounds both streams and waits for order context before cons
   expect(() => snapshot(db, 33, 127)).toThrow("Missing completion sequence 128");
   expect(() => snapshot(db, 33, 128)).toThrow("Missing completion cursor");
   db.exec(`UPDATE completions SET recordedAt='2024-01-01T00:00:00.000Z' WHERE sequence=129`);
+  expect(() => snapshot(db, 33, 127, 3)).toThrow("Missing completion sequence 128");
+  expect(() => snapshot(db, 33, 2)).toThrow("Missing completion sequence 128");
+  db.exec(`UPDATE completions SET recordedAt='2024-01-01T00:00:00.000Z'`);
   expect(snapshot(db, 33, 127).completions.at(-1)?.sequence).toBe(129);
+  db.exec("UPDATE completions SET runId='modern' WHERE sequence=127");
+  expect(() => snapshot(db, 33, 126)).toThrow("Missing completion sequence 128");
   db.exec("DELETE FROM order_requests WHERE sequence=32");
   expect(() => snapshot(db, 31, 127)).toThrow("Missing order sequence 32");
 });

@@ -303,11 +303,22 @@ docker start "$worker" >/dev/null
 missing_request() { docker logs "$worker" 2>&1 | grep -q 'Missing accepted order at completion 18'; }
 wait_for missing_request
 [ "$(psql -c 'SELECT completion_seq,receipts_through FROM business_cursor')" = "17|$covered" ]
+docker stop -t 1 "$worker" >/dev/null
+failures=$(docker logs "$worker" 2>&1 | grep -c 'Missing accepted order at completion 18')
+fixture <<'JS'
+import {Database} from 'bun:sqlite';
+new Database('/journal/plant.sqlite').exec(`UPDATE completions SET recordedAt='2024-12-31T23:59:59.000Z' WHERE sequence=18`);
+JS
+docker start "$worker" >/dev/null
+backdated() { [ "$(docker logs "$worker" 2>&1 | grep -c 'Missing accepted order at completion 18')" -gt "$failures" ]; }
+wait_for backdated
+[ "$(psql -c 'SELECT completion_seq,receipts_through FROM business_cursor')" = "17|$covered" ]
 fixture <<'JS'
 import {Database} from 'bun:sqlite';
 const db=new Database('/journal/plant.sqlite');
 const {runId}=db.query('SELECT runId FROM completions WHERE sequence=18').get();
 db.transaction(()=>{
+ db.exec(`UPDATE completions SET recordedAt='2025-01-09T00:01:00.000Z' WHERE sequence=18`);
  db.run(`INSERT INTO order_requests VALUES(10,?,'detroit',1,'DET-B',2,'2025-01-09T00:00:00.000Z',?,'2025-01-09T00:00:01.000Z')`,[runId,`DET-${runId}-1`]);
  db.exec(`INSERT INTO order_requests VALUES
  (11,'d42518ad-e62e-43c6-b3ed-387a36ef946c','detroit',1,'DET-B',2,'2025-01-10T00:00:00.000Z',NULL,NULL),
@@ -324,4 +335,26 @@ SQL
 before_tie() { [ "$(psql -c "SELECT count(*) FROM ops_service WHERE occurred_at='2025-01-09 23:59:59.999+00' AND run_id='c59f9f2b-c3c0-4275-961b-64a7cd3a8681'")" = 1 ]; }
 wait_for before_tie
 [ "$(psql -c "SELECT count(*) FROM ops_service WHERE occurred_at>='2025-01-10 00:00:00+00'")" = 0 ]
+docker stop -t 1 "$worker" >/dev/null
+fixture <<'JS'
+import {Database} from 'bun:sqlite';
+const db=new Database('/journal/plant.sqlite');
+const a='79da5843-209d-4696-84af-d87aa5d51aca';
+db.run(`INSERT INTO order_requests VALUES
+ (13,?,'detroit',1,'DET-B',3,'2025-01-11T00:00:00.000Z',?,'2025-01-11T00:00:01.000Z'),
+ (14,?,'detroit',2,'DET-A',3,'2025-01-12T00:00:00.000Z',?,'2025-01-12T00:00:01.000Z'),
+ (15,'d646aa28-994e-4228-88fd-8e9d6d2d60a0','detroit',1,'DET-B',3,'2025-01-13T00:00:00.000Z',NULL,NULL)`,[a,`DET-${a}-1`,a,`DET-${a}-2`]);
+JS
+psql <<'SQL'
+INSERT INTO correlation_events(event_id,status,site,root_asset,root_signal,root_value,affected_assets,summary,started_ms)
+VALUES('successor','open','Detroit','compressor-001','pressure',5,'press-op40','Successor incident',1736726401000);
+SQL
+docker start "$worker" >/dev/null
+blocked_lot() { [ "$(psql -c 'SELECT request_seq FROM business_cursor')" = 13 ]; }
+wait_for blocked_lot
+[ "$(psql -c "SELECT count(*) FROM ops_service WHERE reason='Successor incident'")" = 0 ]
+psql -c "UPDATE business_stock SET opening=opening+3 WHERE material='4140'"
+recovered() { [ "$(psql -c 'SELECT request_seq FROM business_cursor')" = 15 ]; }
+wait_for recovered
+[ "$(psql -c "SELECT count(*),min(run_id) FROM ops_service WHERE reason='Successor incident'")" = '1|d646aa28-994e-4228-88fd-8e9d6d2d60a0' ]
 echo 'Business restart, replay, stock, gaps, service, audits, containment and permissions passed.'

@@ -149,7 +149,12 @@ export async function publish(release: string, poll: () => Promise<Poll>) {
   }
 }
 
-export function snapshot(db: Database, request: number, completion: number) {
+export function snapshot(
+  db: Database,
+  request: number,
+  completion: number,
+  firstReceipt = Infinity,
+) {
   return db.transaction(() => {
     const requests = db
       .query<Request, [number]>(
@@ -184,10 +189,20 @@ export function snapshot(db: Database, request: number, completion: number) {
         "SELECT requestedAt FROM order_requests ORDER BY sequence LIMIT 1",
       )
       .get();
+    const knownRun = db.query("SELECT 1 FROM order_requests WHERE runId = ? LIMIT 1");
     let previous = completion;
+    let legacyThrough = completion;
     for (const row of completions) {
-      const legacy = first && row.recordedAt < first.requestedAt;
-      if (!legacy && row.sequence !== previous + 1) {
+      if (
+        legacyThrough === previous &&
+        row.sequence < firstReceipt &&
+        first &&
+        row.recordedAt < first.requestedAt &&
+        new Date(row.recordedAt).toISOString() === row.recordedAt &&
+        !knownRun.get(row.runId)
+      ) {
+        legacyThrough = row.sequence;
+      } else if (row.sequence !== previous + 1) {
         throw new Error(
           `Missing completion sequence ${previous + 1} through ${row.sequence - 1}. Restore the missing journal rows to resume replay.`,
         );
@@ -198,7 +213,7 @@ export function snapshot(db: Database, request: number, completion: number) {
     return {
       requests: requests.slice(0, 32),
       completions,
-      cutover: first?.requestedAt,
+      legacyThrough,
       caughtUp,
       drained: caughtUp && requests.length > 0 && completions.length < 128,
     };
