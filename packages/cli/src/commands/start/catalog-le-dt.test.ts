@@ -246,6 +246,29 @@ describe("catalog LE DT export", () => {
     expect(childAttrNames(exported, "controls").sort()).toEqual(["reset", "speed_setpoint"]);
   });
 
+  test("omits unpublished folders without shifting surviving controls or dropping metadata", () => {
+    const control = {
+      kind: "variable",
+      dataType: "Float",
+      access: "readwrite",
+      unit: null,
+      euRange: null,
+      default: null,
+    } as const;
+    const schema = {
+      ...modelSchema,
+      members: { ...modelSchema.members, pressure: control, speed: control },
+    };
+    const exported = parseExport(buildLeDtJsonFromSchema(schema, undefined, new Set(["speed"])));
+    expect(folderNames(exported)).toEqual(["metadata", "controls"]);
+    expect(childAttrNames(exported, "metadata")).toEqual(["serial"]);
+    expect(childAttrNames(exported, "controls")).toEqual(["speed"]);
+    expect(exported.hierarchyNodes.find((n) => n.name === "controls")).toMatchObject({
+      position: 2,
+    });
+    expect(exported.hierarchyNodes.find((n) => n.name === "speed")).toMatchObject({ position: 1 });
+  });
+
   test("adds env slot placeholders when template is provided", () => {
     const exported = parseExport(buildLeDtJsonFromSchema(modelSchema, namespacedTemplate));
     const staticValues = new Map(exported.staticAttributes.map((attr) => [attr.key, attr.value]));
