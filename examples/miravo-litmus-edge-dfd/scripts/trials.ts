@@ -5,7 +5,8 @@ import { loadTemplate } from "../../../packages/core/src/config-loader.ts";
 import { start } from "./campaign-trace.ts";
 import { buildCatalog } from "./catalog.ts";
 import { type Recording, recordingSchema } from "./evidence.ts";
-import { bearingEnd, check } from "./trials-checks.ts";
+import { bearingEnd, bearingOptions } from "./trials-bearing.ts";
+import { check } from "./trials-checks.ts";
 import { demandEnd } from "./trials-demand.ts";
 import {
   type Case,
@@ -163,8 +164,10 @@ export async function trials(args: string[]) {
             ? 2200
             : 720;
     const caseSeed = (seed + cases.indexOf(id)) >>> 0;
-    const baseline = await run(caseSeed, mode === "scheduled" ? "early" : "control", seconds);
-    const subject = await run(caseSeed, mode, seconds);
+    const options = mode === "bearing" ? bearingOptions : undefined;
+    const control = mode === "scheduled" ? "early" : mode === "bearing" ? "healthy" : "control";
+    const baseline = await run(caseSeed, control, seconds, options);
+    const subject = await run(caseSeed, mode, seconds, options);
     const stagger = id === "08" ? await run(caseSeed, "stagger", seconds) : undefined;
     const file = `${crypto.randomUUID()}.json`;
     const evidence = bundle(id, subject, source, window(id, subject, baseline, stagger));

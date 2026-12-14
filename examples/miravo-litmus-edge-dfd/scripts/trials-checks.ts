@@ -1,14 +1,7 @@
 import type { Recording } from "./evidence.ts";
+import { compareBearing } from "./trials-bearing.ts";
 import { compareDemand } from "./trials-demand.ts";
-import {
-  type Case,
-  type Channel,
-  demandStart,
-  gap,
-  MissingMeasurement,
-  type Run,
-  value,
-} from "./trials-run.ts";
+import { type Case, demandStart, MissingMeasurement, type Run, value } from "./trials-run.ts";
 
 function first(r: Run, after: number, match: (s: Run["samples"][number]) => boolean) {
   return r.samples.find((s) => s.second > after && match(s))?.second ?? null;
@@ -20,79 +13,6 @@ function resumed(r: Run, t: number) {
   return first(r, t, (s) => Number(s.readings.packed) > packed(r, t));
 }
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
-function probes(r: Run, t: number, unavailable: string[]) {
-  const sample = r.samples[t - 1];
-  if (sample?.second !== t) {
-    unavailable.push(`${r.mode}: missing sample at second ${t}`);
-    return;
-  }
-  const missing = (["load", "vibration", "temperature"] as const).filter(
-    (key) => !Number.isFinite(sample.readings[key]) || sample.bad.includes(key),
-  );
-  for (const key of missing) unavailable.push(gap(r, t, key));
-  return missing.length ? undefined : sample;
-}
-function cutting(r: Run, a: number, b: number, unavailable: string[]) {
-  const rows: Run["samples"] = [];
-  for (let t = a + 1; t <= b; t++) {
-    const sample = probes(r, t, unavailable);
-    const load = sample?.readings.load;
-    if (sample && typeof load === "number" && load >= 60 && load < 70) rows.push(sample);
-  }
-  if (!rows.length) {
-    unavailable.push(`${r.mode}: no 60–70% load samples at seconds ${a + 1}–${b}`);
-    return null;
-  }
-  function avg(key: Channel) {
-    return mean(rows.map((s) => value(r, s.second, key)));
-  }
-  return {
-    n: rows.length,
-    vibration: avg("vibration"),
-    temperature: avg("temperature"),
-    load: avg("load"),
-  };
-}
-const initialEnd = 2200;
-const comparisonSeconds = 600;
-export const bearingEnd = initialEnd + 2 * comparisonSeconds;
-function recheckWindow(r: Run, c: Run, unavailable: string[]) {
-  let continuous = 0;
-  for (let t = initialEnd + 1; t <= bearingEnd; t++) {
-    const subject = probes(r, t, unavailable);
-    const control = probes(c, t, unavailable);
-    continuous = subject && control ? continuous + 1 : 0;
-    if (continuous === comparisonSeconds) return recoveryWindow(r, c, t, unavailable);
-  }
-  return { status: "inconclusive", through: bearingEnd, continuous };
-}
-function recoveryWindow(r: Run, c: Run, through: number, unavailable: string[]) {
-  const start = through - comparisonSeconds;
-  const prior = unavailable.length;
-  const after = cutting(r, start, through, unavailable);
-  const healthy = cutting(c, start, through, unavailable);
-  const wearIn = [r, c]
-    .filter((run) => {
-      const events = run.events.filter(
-        (e) => e.assetId === "cnc-op10" && e.fault === "bearing_wear",
-      );
-      return (
-        events.findLast((e) => e.second <= start)?.type === "fault:triggered" ||
-        events.some((e) => e.second > start && e.second <= through && e.type === "fault:triggered")
-      );
-    })
-    .map((run) => run.mode);
-  const gaps = unavailable.length - prior;
-  const matched = after && healthy && Math.abs(after.load - healthy.load) < 2;
-  const status =
-    wearIn.length || gaps || !matched
-      ? "inconclusive"
-      : Math.abs(after.temperature - healthy.temperature) < 2 &&
-          Math.abs(after.vibration - healthy.vibration) < 2
-        ? "recovered"
-        : "not recovered";
-  return { from: start + 1, through, gaps, wearIn, status, after, healthy };
-}
 function quality(r: Run, a: number, b: number) {
   const rows = r.completions.filter(
     (e) => e.station === "conveyor-inspect" && e.serialSeq >= a && e.serialSeq <= b,
@@ -244,49 +164,8 @@ export function check(id: Case, r: Run, c: Run, recording: Recording, stagger?: 
         limit: "Observation omission only; no broker, retained-message or reconnect test.",
       };
     }
-    case "03": {
-      const unavailable: string[] = [];
-      const peak = cutting(r, 290, 325, unavailable),
-        base = cutting(c, 290, 325, unavailable),
-        late = cutting(r, 340, 380, unavailable),
-        reference = cutting(c, 340, 380, unavailable);
-      const { after, healthy, ...initial } = recoveryWindow(r, c, initialEnd, unavailable);
-      const recheck = initial.gaps ? recheckWindow(r, c, unavailable) : undefined;
-      const warningAt = first(
-        r,
-        250,
-        (s) =>
-          s.second < 380 &&
-          Number(s.readings.load) >= 60 &&
-          Number(s.readings.load) < 70 &&
-          Number(s.readings.vibration) > 9,
-      );
-      return {
-        verified: Boolean(
-          !unavailable.length &&
-            peak &&
-            base &&
-            late &&
-            reference &&
-            warningAt &&
-            peak.vibration > 2 * base.vibration &&
-            late.temperature - reference.temperature > peak.temperature - base.temperature &&
-            late.temperature - reference.temperature > 10 &&
-            initial.status === "recovered",
-        ),
-        initial,
-        recheck,
-        unavailable,
-        warningAt,
-        peak,
-        base,
-        late,
-        reference,
-        after,
-        healthy,
-        limit: `Local 9 mm/s warning before 380 s. Timed fault expiry, not approved service. Gaps block verification. Report the first additional ${comparisonSeconds} s pair with continuous probes through ${bearingEnd} s separately. Compare complete 60–70% load rows only; unmatched load or wear in either run is inconclusive.`,
-      };
-    }
+    case "03":
+      return compareBearing(r, c);
     case "04": {
       const fresh = quality(r, 1, 80),
         worn = quality(r, 321, 400),
