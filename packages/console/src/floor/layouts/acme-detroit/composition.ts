@@ -22,8 +22,7 @@ export function detroitStatus(feed: FloorFeed, ids: DetroitIds, id: string): Ass
     faults,
     quality: faults.length ? feed.qualityFaults(id) : [],
     generator: id === ids.generator,
-    member: (name) =>
-      name === "availability_state" ? feed.text(id, name) : feed.num(id, name, Number.NaN),
+    member: (name) => feed.value(id, name),
   });
 }
 

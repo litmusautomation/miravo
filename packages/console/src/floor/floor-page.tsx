@@ -82,7 +82,7 @@ function FloorPage() {
       />
     );
   }
-  return <TemplateFloor template={template} entry={use(loadFloor(templateId))} />;
+  return <TemplateFloor key={templateId} template={template} entry={use(loadFloor(templateId))} />;
 }
 
 function TemplateFloor({

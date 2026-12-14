@@ -26,6 +26,7 @@ const stations = [
   ["inspect", "belt-conveyor", "Inspection conveyor"],
   ["pack", "industrial-robot", "Packing arm"],
 ] as const;
+export const trayCapacities = [10, 10, 5, 5, 5] as const;
 const services = [
   ["compressor", "air-compressor", "Shop air compressor"],
   ["chiller", "industrial-chiller", "Process chiller"],
@@ -54,7 +55,9 @@ export function resolveDetroit({ template, assets, line }: ResolveInput): Resolu
     line.stations.length !== stations.length ||
     stations.some(([role], i) => line.stations[i]?.id !== ids[role]) ||
     line.buffers.length !== stations.length - 1 ||
-    line.buffers.some((b, i) => b.after !== line.stations[i]?.id)
+    line.buffers.some(
+      (b, i) => b.after !== line.stations[i]?.id || b.capacity !== trayCapacities[i],
+    )
   )
     return { status: "mismatch" };
   return { status: "ready", ids };

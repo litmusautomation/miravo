@@ -1,6 +1,6 @@
 import { WASH_TRAY_TOP } from "@/floor/geometry/wash";
 import { iso, lineOnTop, translateAlong } from "@/floor/kit/iso";
-import { type BeltGeom, type BeltState, beltOf, PITCH } from "./belts";
+import { type BeltGeom, type BeltState, beltOf, EYE_AT, PITCH, rejectOffset } from "./belts";
 import { $, $$, fade, make, nums, setAttr } from "./dom";
 import { PRESSED_H } from "./press-cell";
 import type { FloorScene } from "./scene";
@@ -19,7 +19,6 @@ export function readBeltGeoms(svg: SVGSVGElement): BeltGeom[] {
 
 const HOOD: ReadonlyMap<string, readonly [number, number]> = new Map([["wash", [-152, -106]]]);
 const EXIT = -108;
-const EYE_AT = 129;
 
 interface Pooled {
   readonly back: SVGGElement;
@@ -141,7 +140,7 @@ export function createBeltsRender(scene: FloorScene, belts: readonly BeltState[]
           let dz = 0;
           if (it?.push) {
             const u = Math.max(0, (it.push - 0.3) / 0.7);
-            dy = Math.min(1, u * 1.6) * 24;
+            dy = rejectOffset(it.push);
             dz = u > 0.62 ? -(((u - 0.62) / 0.38) ** 2) * 16 : 0;
           }
           const tr = it ? translateAlong(P, [it.x, dy, dz]) : "";

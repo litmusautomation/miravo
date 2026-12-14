@@ -50,6 +50,9 @@ export class FakeFeed implements FloorFeed {
   qualityList = new Map<string, readonly string[]>();
   bufferList: readonly BufferReading[] = [];
   readonly texts = new Map<string, string>();
+  value(assetId: string, member: string) {
+    return this.members.get(`${assetId}/${member}`) ?? this.text(assetId, member);
+  }
   num(assetId: string, member: string, fallback = 0): number {
     return this.members.get(`${assetId}/${member}`) ?? fallback;
   }
