@@ -495,8 +495,9 @@ class MQTTAdapter implements ProtocolAdapter {
       const idx = (startIdx + i) % total;
       processed = i + 1;
       const topicPath = topicKeys[idx];
-      const value = topicValues[idx];
-      if (!topicPath || !value) continue;
+      if (!topicPath) continue;
+      const value = this.#tickCompleteHandler ? snapshot.get(topicPath) : topicValues[idx];
+      if (!value) continue;
 
       // RBE: skip values that haven't changed beyond the deadband
       if (this.#rbeEnabled && !this.#hasChanged(topicPath, value)) {
@@ -611,7 +612,7 @@ class MQTTAdapter implements ProtocolAdapter {
       if (!topicPath) {
         continue;
       }
-      const value = topicValues[idx];
+      const value = this.#tickCompleteHandler ? snapshot.get(topicPath) : topicValues[idx];
       if (!value) {
         continue;
       }
