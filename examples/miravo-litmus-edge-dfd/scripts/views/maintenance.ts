@@ -1,10 +1,10 @@
-import { cellValue, color, units, viewLink } from "./model.ts";
+import { color, units, viewLink } from "./model.ts";
 import { dashboard, field, panel, status, tone } from "./panels.ts";
 import { scoped, sensors, trend } from "./sql.ts";
 
 const service =
-  scoped(`SELECT r.occurred_at AS "Recorded", e.tag AS "Equipment", r.status AS "Request status",
-       r.reason AS "Measured trigger", r.request_id AS "Request ID", r.asset AS "Asset ID"
+  scoped(`SELECT e.tag AS "Equipment", r.status AS "Request status", r.reason AS "Measured trigger",
+       r.occurred_at AS "Recorded", r.request_id AS "Request ID", r.asset AS "Asset ID"
 FROM selected s JOIN public.ops_service r ON r.run_id = s.run_id
 LEFT JOIN equipment e ON e.asset = r.asset
 WHERE (s.asset = '*' OR r.asset = s.asset)
@@ -42,8 +42,8 @@ const vibrationBands = trend({
 });
 
 const stations = [
-  field("DET-L01-OP10", { color: tone(color.measure) }),
-  field("DET-L01-OP20", { color: tone(color.compare) }),
+  field("DET-L01-OP10", { displayName: "OP10", color: tone(color.measure) }),
+  field("DET-L01-OP20", { displayName: "OP20", color: tone(color.compare) }),
 ];
 
 export const maintenance = dashboard(
@@ -51,8 +51,8 @@ export const maintenance = dashboard(
   "Check wear against load and review service requests. Remaining life is withheld until a forecast passes held-out tests.",
   [
     panel("timeseries", {
-      width: 14,
-      height: 10,
+      width: 12,
+      height: 8,
       title: "Spindle vibration trend",
       sql: machiningTrend("vibration_rms"),
       unit: units.vibration,
@@ -75,8 +75,8 @@ export const maintenance = dashboard(
       links: ["energy", "routes"],
     }),
     panel("timeseries", {
-      width: 10,
-      height: 10,
+      width: 12,
+      height: 8,
       title: "Tool wear trend",
       sql: machiningTrend("tool_wear_pct"),
       unit: "percent",
@@ -86,53 +86,10 @@ export const maintenance = dashboard(
         "Bucket mean of observed wear percentage. A reset is a change in the signal, not proof of approved service. Compare with measured dimensions for that lot.",
       links: ["quality"],
     }),
-    panel("table", {
-      width: 24,
-      height: 8,
-      title: "Service request register",
-      sql: service,
-      description:
-        "Newest 150 recorded work requests from measured Edge evidence. Proposed is a request for review. Service is not assumed unless an action and result are recorded.",
-      fields: [
-        field("Recorded", { unit: units.instant }),
-        status("Request status"),
-        field("Asset ID", { links: [viewLink("incidents", { asset: cellValue })] }),
-      ],
-      links: ["incidents"],
-    }),
-    panel("timeseries", {
-      width: 15,
-      title: "OP10 vibration against Edge bands",
-      sql: vibrationBands,
-      unit: units.vibration,
-      decimals: 2,
-      description:
-        "Bucket means for the measured signal and rolling statistical bands, plus the highest flagged point per bucket. The bands mark deviations; they are not engineering limits or a life forecast.",
-      fields: [
-        field("Moving baseline", { color: tone(color.plan) }),
-        field("Upper band", { color: tone(color.warn) }),
-        field("Lower band", { color: tone(color.warn) }),
-        field("Highest flagged sample", {
-          color: tone(color.bad),
-          "custom.lineWidth": 0,
-          "custom.showPoints": "always",
-          "custom.pointSize": 6,
-        }),
-      ],
-      links: ["routes"],
-    }),
-    panel("timeseries", {
-      width: 9,
-      title: "OP10 bearing temperature",
-      unit: units.temp,
-      decimals: 1,
-      sql: sensors("cnc-op10", [{ tag: "bearing_temp", label: "Bearing temperature" }]),
-      description:
-        "Means of DeviceHub bearing temperature observations. Check whether heat follows vibration and compare at similar load. A lack of readings does not imply cooling.",
-    }),
     panel("timeseries", {
       width: 12,
-      title: "Machining load for comparison",
+      height: 8,
+      title: "Machining load",
       unit: units.kw,
       decimals: 1,
       fields: stations,
@@ -145,10 +102,52 @@ export const maintenance = dashboard(
         ],
       }),
       description:
-        "Mean reported electrical demand for each machining center. Compare wear or vibration only across similar load, recipe and operating state. Load alone does not establish a comparable cut.",
+        "Mean reported demand. Compare vibration and wear at similar loads, recipes and operating states. Load alone cannot identify a comparable cut.",
     }),
     panel("timeseries", {
       width: 12,
+      height: 8,
+      title: "OP10 vibration bands",
+      sql: vibrationBands,
+      unit: units.vibration,
+      decimals: 2,
+      description:
+        "Bucket means for the measured signal and rolling statistical bands, plus the highest flagged point per bucket. The bands mark deviations; they are not engineering limits or a life forecast.",
+      fields: [
+        field("Vibration RMS", { displayName: "RMS" }),
+        field("Moving baseline", { displayName: "Baseline", color: tone(color.plan) }),
+        ...["Upper", "Lower"].map((displayName) =>
+          field(`${displayName} band`, {
+            displayName,
+            color: tone(color.warn),
+            "custom.fillOpacity": 0,
+            "custom.lineStyle": { fill: "dash", dash: [5, 5] },
+          }),
+        ),
+        field("Highest flagged sample", {
+          displayName: "Flagged max",
+          color: tone(color.bad),
+          "custom.lineWidth": 0,
+          "custom.showPoints": "always",
+          "custom.pointSize": 6,
+        }),
+      ],
+      links: ["routes"],
+    }),
+    panel("timeseries", {
+      width: 12,
+      height: 7,
+      title: "OP10 bearing temperature",
+      unit: units.temp,
+      decimals: 1,
+      sql: sensors("cnc-op10", [{ tag: "bearing_temp", label: "Bearing temperature" }]),
+      description:
+        "Means of DeviceHub bearing temperature observations. Check whether heat follows vibration and compare at similar load. A lack of readings does not imply cooling.",
+    }),
+
+    panel("timeseries", {
+      width: 12,
+      height: 7,
       title: "OP10 vibration axes",
       unit: units.vibration,
       decimals: 2,
@@ -163,6 +162,26 @@ export const maintenance = dashboard(
       ],
       description:
         "Separate means of DeviceHub observations per axis, in mm/s. They are independent of the Edge rolling bands; missing axes are not reconstructed.",
+    }),
+    panel("table", {
+      width: 24,
+      height: 6,
+      title: "Service request register",
+      sql: service,
+      description:
+        "Latest 150 requests from Edge observations. A proposal does not confirm service. Select equipment for incident evidence. Inspect data for request IDs.",
+      fields: [
+        field("Recorded", { unit: "time:YYYY-MM-DD HH:mm:ss", "custom.width": 175 }),
+        status("Request status", 145),
+        field("Equipment", {
+          "custom.width": 145,
+          links: [viewLink("incidents", { asset: `\${__data.fields["Asset ID"]:percentencode}` })],
+        }),
+        field("Measured trigger", { "custom.wrapText": true }),
+        field("Asset ID", { "custom.hidden": true }),
+        field("Request ID", { "custom.hidden": true }),
+      ],
+      links: ["incidents"],
     }),
   ],
 );
