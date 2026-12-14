@@ -325,6 +325,82 @@ test("an exact serial clicked from the packing station still shows its inspectio
   }
 });
 
+test("audit recording reveals an escape without backdating sibling shipments or replacing the gauge", () => {
+  const check = result(runCheckedIn("--check"));
+  using db = new Database(":memory:");
+  db.run(`ATTACH ':memory:' AS public`);
+  db.exec(`CREATE TABLE public.ops_orders AS SELECT 'run' run_id, 'order' order_id, 7 lot_seq, 'DET-A' product, 'A1' revision;
+    CREATE TABLE public.ops_quality_audits AS SELECT 'run' run_id, 'order' order_id, 'A' serial_id, 'audit' audit_id,
+      40.03 measured_mm, 39.98 lower_mm, 40.02 upper_mm, 1 inspected_at, 2 measured_at, 4 recorded_at, 1 escaped;
+    CREATE TABLE public.ops_parts(run_id,order_id,serial_id,station,occurred_at,history);
+    INSERT INTO public.ops_parts VALUES
+      ('run','order','A','conveyor-inspect',1,'[{"inspection":{"readings":[{"decision":"accept"}]}}]'),
+      ('run','order','B','cnc-op10',2,NULL), ('run','order','B','robot-pack',6,NULL),
+      ('run','order','C','robot-pack',3,NULL), ('run','other','D','cnc-op10',3,NULL),
+      ('other','order','E','cnc-op10',3,NULL);
+    CREATE TABLE public.ops_business_audit(run_id,action_id,occurred_at,cause,state);
+    INSERT INTO public.ops_business_audit VALUES ('run','A:conveyor-inspect',1,'completion:1','conveyor-inspect'),
+      ('run','B:cnc-op10',2,'completion:2','cnc-op10'), ('run','B:robot-pack',6,'completion:4','shipped'),
+      ('run','C:robot-pack',3,'completion:3','unresolved');`);
+  function replay(title: string) {
+    const sql = panelSql(check, "acme-quality", title);
+    return db.query(`WITH selected(run_id,asset,serial) AS (VALUES ('run','robot-pack','A')),
+      windows(starts_at,ends_at) AS (VALUES (3,?1))
+      ${sql.slice(sql.indexOf(", audits AS")).replaceAll("-> -1", "-> '$[#-1]'")}`);
+  }
+  const audits = replay("Later audits / original gauge");
+  const lot = replay("Proposed containment / lot review");
+  expect(audits.all(4)).toEqual([]);
+  expect(lot.all(4)).toEqual([]);
+  expect(audits.all(6)).toEqual([
+    expect.objectContaining({ Audit: "Escape", Serial: "A", Lot: 7, "Original gauge": "accept" }),
+  ]);
+  expect(lot.values(6)).toEqual([
+    ["Unsent candidate", "A", 7, 1, "order"],
+    ["Unsent candidate", "B", 7, 2, "order"],
+    ["Unresolved", "C", 7, 3, "order"],
+  ]);
+  expect(lot.values(7)[1]).toEqual(["Trace-back", "B", 7, 6, "order"]);
+});
+
+test("MQTT coverage uses the individual health observations even when conveyor power is absent", () => {
+  const check = result(runCheckedIn("--check"));
+  using db = new Database(":memory:");
+  for (const [tag, expected] of [
+    ["CV01", 1],
+    ["P01", 0],
+  ] as const) {
+    const sql = panelSql(check, "acme-edge", `MQTT / ${tag} delivery coverage`);
+    expect(sql).toContain("JOIN public.kpi_asset_health");
+    const projection = /SELECT date_bin[^\n]+\n([\s\S]+?)\n {2}FROM selected/.exec(sql)?.[1];
+    if (!projection) throw new Error(`Missing ${tag} coverage measure.`);
+    const coverage =
+      db.query(`WITH h(health_conveyor_inspect,health_pump_coolant) AS (VALUES (0,NULL)),
+      s(asset) AS (VALUES ('*')) SELECT ${projection} FROM h CROSS JOIN s`);
+    expect(coverage.values()).toEqual([[expected]]);
+  }
+});
+
+test("the executive opportunity range stays unknown without qualified matches and independent of releases", () => {
+  const sql = panelSql(
+    result(runCheckedIn("--check")),
+    "acme-executive",
+    "Last shift slice / estimated lost opportunity",
+  );
+  const projection =
+    /\nSELECT ([\s\S]+?)\nFROM selected s CROSS JOIN LATERAL public\.ops_loss_estimate\(s\.run_id, s\.lo, s\.hi, s\.shift\) m$/.exec(
+      sql,
+    )?.[1];
+  if (!projection) throw new Error("Missing the shift-scoped line loss estimate.");
+  using db = new Database(":memory:");
+  const estimates = db.query(`WITH m(low,estimate,high,matched_windows,basis) AS (VALUES
+    (NULL,NULL,NULL,1,'insufficient'), (2,3.5,5,2,'same recipe')) SELECT ${projection} FROM m ORDER BY matched_windows`);
+  expect(estimates.values()).toEqual([
+    [null, null, null, 1, "insufficient"],
+    [2, 3.5, 5, 2, "same recipe"],
+  ]);
+});
+
 test("the run register does not reveal restarts at or after the replay cutoff", () => {
   const sql = panelSql(result(runCheckedIn("--check")), "acme-overview", "Runs in range");
   const expression = /SELECT r\.started_at AS "Run started",\s*([^,]+) AS "Run ended"/.exec(
