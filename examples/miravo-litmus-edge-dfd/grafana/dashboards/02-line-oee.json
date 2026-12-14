@@ -168,6 +168,7 @@
       {
         "name": "serial",
         "label": "Exact serial",
+        "hide": 2,
         "type": "textbox",
         "query": "",
         "current": {
@@ -253,20 +254,20 @@
         "x": 0,
         "y": 0,
         "w": 24,
-        "h": 3
+        "h": 2
       },
       "options": {
         "mode": "markdown",
-        "content": "#### AcmePrecision Detroit / Production\n\n**Simulation · Line 01** · UTC timestamps · Detroit shifts · Run ${resolved_run:text}"
+        "content": "**Detroit 01 / Production** · Simulation · UTC  \nRun ${resolved_run:text}"
       }
     },
     {
       "id": 2,
       "gridPos": {
         "x": 0,
-        "y": 3,
+        "y": 2,
         "w": 12,
-        "h": 4
+        "h": 3
       },
       "title": "Period score and time",
       "description": "Overall equipment effectiveness (OEE) is the product of availability, performance and quality. Planned minutes exclude physical breaks; overlapping unplanned stops count once. A dash means unknown.",
@@ -314,7 +315,7 @@
         "wideLayout": false,
         "text": {
           "titleSize": 14,
-          "valueSize": 22
+          "valueSize": 21
         }
       },
       "fieldConfig": {
@@ -353,7 +354,7 @@
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "#49a46e"
+                  "fixedColor": "#61cc99"
                 }
               }
             ]
@@ -411,9 +412,9 @@
       "id": 3,
       "gridPos": {
         "x": 12,
-        "y": 3,
+        "y": 2,
         "w": 12,
-        "h": 4
+        "h": 3
       },
       "title": "OEE factors",
       "description": "Availability is planned time less unioned line loss divided by planned time. Performance is ideal time for total output divided by run time. Quality is good / total. A dash means unknown.",
@@ -452,7 +453,7 @@
         "wideLayout": false,
         "text": {
           "titleSize": 14,
-          "valueSize": 22
+          "valueSize": 21
         }
       },
       "fieldConfig": {
@@ -515,7 +516,7 @@
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "#69cfbb"
+                  "fixedColor": "#b8a2ff"
                 }
               }
             ]
@@ -527,7 +528,7 @@
       "id": 4,
       "gridPos": {
         "x": 0,
-        "y": 7,
+        "y": 5,
         "w": 16,
         "h": 10
       },
@@ -594,17 +595,17 @@
               "options": {
                 "running": {
                   "text": "Running",
-                  "color": "#49a46e",
+                  "color": "#61cc99",
                   "index": 0
                 },
                 "fresh": {
-                  "text": "Recent delivery",
-                  "color": "#49a46e",
+                  "text": "Recent",
+                  "color": "#61cc99",
                   "index": 1
                 },
                 "recent": {
-                  "text": "Recent delivery",
-                  "color": "#49a46e",
+                  "text": "Recent",
+                  "color": "#61cc99",
                   "index": 2
                 },
                 "stale": {
@@ -634,17 +635,17 @@
                 },
                 "missing": {
                   "text": "Missing",
-                  "color": "#9a9fa3",
+                  "color": "#b0b8c4",
                   "index": 8
                 },
                 "No run in range": {
                   "text": "No run in range",
-                  "color": "#9a9fa3",
+                  "color": "#b0b8c4",
                   "index": 9
                 },
                 "unknown": {
                   "text": "Unknown",
-                  "color": "#9a9fa3",
+                  "color": "#b0b8c4",
                   "index": 10
                 },
                 "down_unplanned": {
@@ -669,7 +670,7 @@
                 },
                 "idle": {
                   "text": "Idle",
-                  "color": "#9a9fa3",
+                  "color": "#b0b8c4",
                   "index": 15
                 },
                 "open": {
@@ -679,7 +680,7 @@
                 },
                 "closed": {
                   "text": "Closed",
-                  "color": "#49a46e",
+                  "color": "#61cc99",
                   "index": 17
                 },
                 "proposed": {
@@ -689,17 +690,17 @@
                 },
                 "complete": {
                   "text": "Complete",
-                  "color": "#49a46e",
+                  "color": "#61cc99",
                   "index": 19
                 },
                 "observed": {
                   "text": "Observed",
-                  "color": "#49a46e",
+                  "color": "#61cc99",
                   "index": 20
                 },
                 "receipt_seen": {
-                  "text": "Recent receipt",
-                  "color": "#49a46e",
+                  "text": "Part seen",
+                  "color": "#61cc99",
                   "index": 21
                 },
                 "estimated_power": {
@@ -722,55 +723,70 @@
                   "color": "#f0a646",
                   "index": 25
                 },
+                "availability_gap": {
+                  "text": "Avail. gap",
+                  "color": "#f0a646",
+                  "index": 26
+                },
+                "performance_gap": {
+                  "text": "Perf. gap",
+                  "color": "#f0a646",
+                  "index": 27
+                },
+                "quality_gap": {
+                  "text": "Quality gap",
+                  "color": "#f0a646",
+                  "index": 28
+                },
                 "incomplete": {
                   "text": "Incomplete",
                   "color": "#f0a646",
-                  "index": 26
+                  "index": 29
                 },
                 "interrupted": {
                   "text": "Interrupted",
                   "color": "#f0a646",
-                  "index": 27
+                  "index": 30
                 },
                 "gap": {
                   "text": "Evidence gap",
                   "color": "#f0a646",
-                  "index": 28
+                  "index": 31
                 },
                 "unresolved": {
                   "text": "Unresolved",
                   "color": "#f0a646",
-                  "index": 29
+                  "index": 32
                 },
                 "good": {
                   "text": "Good",
-                  "color": "#49a46e",
-                  "index": 30
+                  "color": "#61cc99",
+                  "index": 33
                 },
                 "shipped": {
                   "text": "Shipped",
-                  "color": "#49a46e",
-                  "index": 31
+                  "color": "#61cc99",
+                  "index": 34
                 },
                 "scrap": {
                   "text": "Scrap",
                   "color": "#fa676e",
-                  "index": 32
+                  "index": 35
                 },
                 "recheck": {
                   "text": "Recheck",
                   "color": "#f0a646",
-                  "index": 33
+                  "index": 36
                 },
                 "reject": {
                   "text": "Reject",
                   "color": "#fa676e",
-                  "index": 34
+                  "index": 37
                 },
                 "accept": {
                   "text": "Accept",
-                  "color": "#49a46e",
-                  "index": 35
+                  "color": "#61cc99",
+                  "index": 38
                 }
               }
             }
@@ -788,7 +804,7 @@
       "id": 5,
       "gridPos": {
         "x": 16,
-        "y": 7,
+        "y": 5,
         "w": 8,
         "h": 10
       },
@@ -872,9 +888,9 @@
       "id": 6,
       "gridPos": {
         "x": 0,
-        "y": 17,
+        "y": 15,
         "w": 24,
-        "h": 9
+        "h": 8
       },
       "title": "Stop register",
       "description": "Newest 200 intersections with selected Detroit shifts. Start is inclusive, end exclusive. An open or contradictory transition may not have a verified duration.",
@@ -980,17 +996,17 @@
                     "options": {
                       "running": {
                         "text": "Running",
-                        "color": "#49a46e",
+                        "color": "#61cc99",
                         "index": 0
                       },
                       "fresh": {
-                        "text": "Recent delivery",
-                        "color": "#49a46e",
+                        "text": "Recent",
+                        "color": "#61cc99",
                         "index": 1
                       },
                       "recent": {
-                        "text": "Recent delivery",
-                        "color": "#49a46e",
+                        "text": "Recent",
+                        "color": "#61cc99",
                         "index": 2
                       },
                       "stale": {
@@ -1020,17 +1036,17 @@
                       },
                       "missing": {
                         "text": "Missing",
-                        "color": "#9a9fa3",
+                        "color": "#b0b8c4",
                         "index": 8
                       },
                       "No run in range": {
                         "text": "No run in range",
-                        "color": "#9a9fa3",
+                        "color": "#b0b8c4",
                         "index": 9
                       },
                       "unknown": {
                         "text": "Unknown",
-                        "color": "#9a9fa3",
+                        "color": "#b0b8c4",
                         "index": 10
                       },
                       "down_unplanned": {
@@ -1055,7 +1071,7 @@
                       },
                       "idle": {
                         "text": "Idle",
-                        "color": "#9a9fa3",
+                        "color": "#b0b8c4",
                         "index": 15
                       },
                       "open": {
@@ -1065,7 +1081,7 @@
                       },
                       "closed": {
                         "text": "Closed",
-                        "color": "#49a46e",
+                        "color": "#61cc99",
                         "index": 17
                       },
                       "proposed": {
@@ -1075,17 +1091,17 @@
                       },
                       "complete": {
                         "text": "Complete",
-                        "color": "#49a46e",
+                        "color": "#61cc99",
                         "index": 19
                       },
                       "observed": {
                         "text": "Observed",
-                        "color": "#49a46e",
+                        "color": "#61cc99",
                         "index": 20
                       },
                       "receipt_seen": {
-                        "text": "Recent receipt",
-                        "color": "#49a46e",
+                        "text": "Part seen",
+                        "color": "#61cc99",
                         "index": 21
                       },
                       "estimated_power": {
@@ -1108,55 +1124,70 @@
                         "color": "#f0a646",
                         "index": 25
                       },
+                      "availability_gap": {
+                        "text": "Avail. gap",
+                        "color": "#f0a646",
+                        "index": 26
+                      },
+                      "performance_gap": {
+                        "text": "Perf. gap",
+                        "color": "#f0a646",
+                        "index": 27
+                      },
+                      "quality_gap": {
+                        "text": "Quality gap",
+                        "color": "#f0a646",
+                        "index": 28
+                      },
                       "incomplete": {
                         "text": "Incomplete",
                         "color": "#f0a646",
-                        "index": 26
+                        "index": 29
                       },
                       "interrupted": {
                         "text": "Interrupted",
                         "color": "#f0a646",
-                        "index": 27
+                        "index": 30
                       },
                       "gap": {
                         "text": "Evidence gap",
                         "color": "#f0a646",
-                        "index": 28
+                        "index": 31
                       },
                       "unresolved": {
                         "text": "Unresolved",
                         "color": "#f0a646",
-                        "index": 29
+                        "index": 32
                       },
                       "good": {
                         "text": "Good",
-                        "color": "#49a46e",
-                        "index": 30
+                        "color": "#61cc99",
+                        "index": 33
                       },
                       "shipped": {
                         "text": "Shipped",
-                        "color": "#49a46e",
-                        "index": 31
+                        "color": "#61cc99",
+                        "index": 34
                       },
                       "scrap": {
                         "text": "Scrap",
                         "color": "#fa676e",
-                        "index": 32
+                        "index": 35
                       },
                       "recheck": {
                         "text": "Recheck",
                         "color": "#f0a646",
-                        "index": 33
+                        "index": 36
                       },
                       "reject": {
                         "text": "Reject",
                         "color": "#fa676e",
-                        "index": 34
+                        "index": 37
                       },
                       "accept": {
                         "text": "Accept",
-                        "color": "#49a46e",
-                        "index": 35
+                        "color": "#61cc99",
+                        "index": 38
                       }
                     }
                   }
@@ -1184,17 +1215,17 @@
                     "options": {
                       "running": {
                         "text": "Running",
-                        "color": "#49a46e",
+                        "color": "#61cc99",
                         "index": 0
                       },
                       "fresh": {
-                        "text": "Recent delivery",
-                        "color": "#49a46e",
+                        "text": "Recent",
+                        "color": "#61cc99",
                         "index": 1
                       },
                       "recent": {
-                        "text": "Recent delivery",
-                        "color": "#49a46e",
+                        "text": "Recent",
+                        "color": "#61cc99",
                         "index": 2
                       },
                       "stale": {
@@ -1224,17 +1255,17 @@
                       },
                       "missing": {
                         "text": "Missing",
-                        "color": "#9a9fa3",
+                        "color": "#b0b8c4",
                         "index": 8
                       },
                       "No run in range": {
                         "text": "No run in range",
-                        "color": "#9a9fa3",
+                        "color": "#b0b8c4",
                         "index": 9
                       },
                       "unknown": {
                         "text": "Unknown",
-                        "color": "#9a9fa3",
+                        "color": "#b0b8c4",
                         "index": 10
                       },
                       "down_unplanned": {
@@ -1259,7 +1290,7 @@
                       },
                       "idle": {
                         "text": "Idle",
-                        "color": "#9a9fa3",
+                        "color": "#b0b8c4",
                         "index": 15
                       },
                       "open": {
@@ -1269,7 +1300,7 @@
                       },
                       "closed": {
                         "text": "Closed",
-                        "color": "#49a46e",
+                        "color": "#61cc99",
                         "index": 17
                       },
                       "proposed": {
@@ -1279,17 +1310,17 @@
                       },
                       "complete": {
                         "text": "Complete",
-                        "color": "#49a46e",
+                        "color": "#61cc99",
                         "index": 19
                       },
                       "observed": {
                         "text": "Observed",
-                        "color": "#49a46e",
+                        "color": "#61cc99",
                         "index": 20
                       },
                       "receipt_seen": {
-                        "text": "Recent receipt",
-                        "color": "#49a46e",
+                        "text": "Part seen",
+                        "color": "#61cc99",
                         "index": 21
                       },
                       "estimated_power": {
@@ -1312,55 +1343,70 @@
                         "color": "#f0a646",
                         "index": 25
                       },
+                      "availability_gap": {
+                        "text": "Avail. gap",
+                        "color": "#f0a646",
+                        "index": 26
+                      },
+                      "performance_gap": {
+                        "text": "Perf. gap",
+                        "color": "#f0a646",
+                        "index": 27
+                      },
+                      "quality_gap": {
+                        "text": "Quality gap",
+                        "color": "#f0a646",
+                        "index": 28
+                      },
                       "incomplete": {
                         "text": "Incomplete",
                         "color": "#f0a646",
-                        "index": 26
+                        "index": 29
                       },
                       "interrupted": {
                         "text": "Interrupted",
                         "color": "#f0a646",
-                        "index": 27
+                        "index": 30
                       },
                       "gap": {
                         "text": "Evidence gap",
                         "color": "#f0a646",
-                        "index": 28
+                        "index": 31
                       },
                       "unresolved": {
                         "text": "Unresolved",
                         "color": "#f0a646",
-                        "index": 29
+                        "index": 32
                       },
                       "good": {
                         "text": "Good",
-                        "color": "#49a46e",
-                        "index": 30
+                        "color": "#61cc99",
+                        "index": 33
                       },
                       "shipped": {
                         "text": "Shipped",
-                        "color": "#49a46e",
-                        "index": 31
+                        "color": "#61cc99",
+                        "index": 34
                       },
                       "scrap": {
                         "text": "Scrap",
                         "color": "#fa676e",
-                        "index": 32
+                        "index": 35
                       },
                       "recheck": {
                         "text": "Recheck",
                         "color": "#f0a646",
-                        "index": 33
+                        "index": 36
                       },
                       "reject": {
                         "text": "Reject",
                         "color": "#fa676e",
-                        "index": 34
+                        "index": 37
                       },
                       "accept": {
                         "text": "Accept",
-                        "color": "#49a46e",
-                        "index": 35
+                        "color": "#61cc99",
+                        "index": 38
                       }
                     }
                   }
@@ -1398,9 +1444,9 @@
       "id": 7,
       "gridPos": {
         "x": 0,
-        "y": 26,
+        "y": 23,
         "w": 10,
-        "h": 4
+        "h": 3
       },
       "title": "Recorded material and dispositions",
       "description": "Line-wide verified first-station receipts and terminal dispositions in the selected period. They need not balance in this window: work can cross its boundaries.",
@@ -1448,7 +1494,7 @@
         "wideLayout": false,
         "text": {
           "titleSize": 14,
-          "valueSize": 22
+          "valueSize": 21
         }
       },
       "fieldConfig": {
@@ -1477,9 +1523,9 @@
       "id": 8,
       "gridPos": {
         "x": 10,
-        "y": 26,
+        "y": 23,
         "w": 14,
-        "h": 9
+        "h": 8
       },
       "title": "Edge rolling OEE and factors",
       "description": "Means of 60-minute rolling Edge samples. Individual points can include production before the selected period. Missing bins remain gaps. Zoom to inspect gaps shorter than a bucket.",
@@ -1538,7 +1584,7 @@
             "drawStyle": "line",
             "lineInterpolation": "linear",
             "lineWidth": 2,
-            "fillOpacity": 10,
+            "fillOpacity": 6,
             "showPoints": "auto",
             "pointSize": 4,
             "spanNulls": false,
@@ -1594,7 +1640,7 @@
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "#69cfbb"
+                  "fixedColor": "#b8a2ff"
                 }
               }
             ]
@@ -1609,8 +1655,12 @@
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "#49a46e"
+                  "fixedColor": "#61cc99"
                 }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 3
               }
             ]
           }

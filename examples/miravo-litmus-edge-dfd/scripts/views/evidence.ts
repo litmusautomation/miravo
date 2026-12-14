@@ -12,10 +12,10 @@ FROM incidents HAVING EXISTS (SELECT FROM windows)`);
 
 const incidentEvidence = scoped(`${incidentWindow}
 SELECT i.status AS "At range end", coalesce(e.tag, i.root_asset) AS "Candidate source",
-       i.started_at AS "First observation", string_agg(a.tag, ', ' ORDER BY a.position) AS "Affected equipment",
+       i.summary AS "Edge report", i.started_at AS "First observation", string_agg(a.tag, ', ' ORDER BY a.position) AS "Affected equipment",
        i.ended_at AS "Closure observed", i.root_signal AS "Observed signal",
        CASE WHEN i.root_signal = 'header_pressure' THEN i.root_value END AS "Header pressure",
-       i.uncertainty AS "Evidence limit", i.summary AS "Edge report", i.event_id AS "Incident ID", i.root_asset AS "Asset ID"
+       i.uncertainty AS "Evidence limit", i.event_id AS "Incident ID", i.root_asset AS "Asset ID"
 FROM incidents i
 LEFT JOIN equipment e ON e.asset = i.root_asset
 LEFT JOIN equipment a ON a.asset = ANY(i.affected_ids)
@@ -68,7 +68,7 @@ const coolantEvidence = trend({
   ],
 });
 
-const instant = (name: string) => field(name, { unit: units.instant, "custom.width": 215 });
+const instant = (name: string) => field(name, { unit: units.instant, "custom.width": 176 });
 const elapsed = (name: string) => field(name, { unit: units.seconds, "custom.width": 160 });
 const rootLink = field("Asset ID", {
   "custom.width": 165,
@@ -83,7 +83,7 @@ export const incidents = dashboard(
     panel("stat", {
       width: 24,
       height: 4,
-      title: "Edge reports · check delivery if empty",
+      title: "Edge reports · check gaps",
       readout: true,
       decimals: 0,
       sql: incidentSummary,
@@ -125,11 +125,12 @@ export const incidents = dashboard(
           links: [viewLink("routes", { asset: assetCell })],
         }),
         instant("First observation"),
-        field("Affected equipment", { "custom.width": 210, "custom.wrapText": true }),
+        field("Affected equipment", { "custom.width": 170, "custom.wrapText": true }),
         instant("Closure observed"),
         field("Observed signal", { "custom.width": 170 }),
         field("Header pressure", { unit: units.bar, decimals: 2, "custom.width": 150 }),
-        ...["Evidence limit", "Edge report", "Incident ID"].map((name) =>
+        field("Edge report", { "custom.width": 365, "custom.wrapText": true }),
+        ...["Evidence limit", "Incident ID"].map((name) =>
           field(name, { "custom.width": 320, "custom.wrapText": true }),
         ),
         rootLink,
@@ -167,7 +168,7 @@ export const edge = dashboard(
     panel("stat", {
       width: 24,
       height: 4,
-      title: "SQL delivery by device · last selected shift",
+      title: "Device delivery · shift end",
       readout: true,
       decimals: 0,
       nullText: "Unknown",
@@ -176,8 +177,24 @@ export const edge = dashboard(
         "Device counts as of the last selected shift slice. Stale means at least three missed expected reporting intervals. Counts describe observations, not physical line state or driver connection.",
       fields: [
         field("Recent", { color: tone(color.measure) }),
-        field("Stale", { color: tone(color.warn) }),
-        field("Bad", { color: tone(color.bad) }),
+        field("Stale", {
+          thresholds: {
+            mode: "absolute",
+            steps: [
+              { color: color.plan, value: null },
+              { color: color.warn, value: 1 },
+            ],
+          },
+        }),
+        field("Bad", {
+          thresholds: {
+            mode: "absolute",
+            steps: [
+              { color: color.plan, value: null },
+              { color: color.bad, value: 1 },
+            ],
+          },
+        }),
         field("Missing or unknown", { color: tone(color.unknown) }),
       ],
     }),
@@ -193,8 +210,8 @@ export const edge = dashboard(
           "custom.width": 140,
           links: [viewLink("routes", { asset: assetCell })],
         }),
-        status("SQL delivery", 145),
-        field("Age (s)", { decimals: 1, "custom.width": 85 }),
+        status("SQL delivery", 116),
+        field("Age (s)", { decimals: 1, "custom.width": 72 }),
         status("Source health", 135),
         field("Driver", { "custom.width": 110 }),
         field("Name", { "custom.width": 220 }),

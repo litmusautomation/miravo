@@ -168,6 +168,7 @@
       {
         "name": "serial",
         "label": "Exact serial",
+        "hide": 0,
         "type": "textbox",
         "query": "",
         "current": {
@@ -253,282 +254,20 @@
         "x": 0,
         "y": 0,
         "w": 24,
-        "h": 3
+        "h": 2
       },
       "options": {
         "mode": "markdown",
-        "content": "#### AcmePrecision Detroit / Quality\n\n**Simulation · Line 01** · UTC timestamps · Detroit shifts · Run ${resolved_run:text}"
+        "content": "**Detroit 01 / Quality** · Simulation · UTC  \nRun ${resolved_run:text}"
       }
     },
     {
       "id": 2,
       "gridPos": {
         "x": 0,
-        "y": 3,
-        "w": 14,
-        "h": 8
-      },
-      "title": "Later audits / original gauge",
-      "description": "Latest 150 audits recorded in the selected shifts, even after production ends. Select the original run to see later audits. An escape is a later measurement outside the recipe limits. The original final gauge decision stays unchanged. Select an escaped serial to review its lot.",
-      "type": "table",
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "plant-events"
-      },
-      "links": [],
-      "maxDataPoints": 241,
-      "interval": "1s",
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "plant-events"
-          },
-          "editorMode": "code",
-          "format": "table",
-          "rawQuery": true,
-          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n), audit_windows AS MATERIALIZED (\n  SELECT greatest(s.from_at, civil.start_at) AS starts_at, least(s.to_at, civil.end_at) AS ends_at\n  FROM selected s CROSS JOIN LATERAL generate_series(\n    date_trunc('day', s.from_at AT TIME ZONE 'America/Detroit') - interval '1 day',\n    s.to_at AT TIME ZONE 'America/Detroit', interval '1 day') days(day_at)\n  CROSS JOIN (VALUES ('Day', 6), ('Afternoon', 14), ('Night', 22)) shifts(name, hour_at)\n  CROSS JOIN LATERAL (SELECT (day_at + hour_at * interval '1 hour') AT TIME ZONE 'America/Detroit' AS start_at,\n    (day_at + (hour_at + 8) * interval '1 hour') AT TIME ZONE 'America/Detroit' AS end_at) civil\n  WHERE s.shift IN ('All', shifts.name) AND civil.start_at < s.to_at AND civil.end_at > s.from_at\n), audits AS (\n  SELECT a.*, s.serial AS selected_serial, o.lot_seq, o.product, o.revision, (SELECT max(ends_at) FROM audit_windows) AS cutoff\n  FROM selected s JOIN public.ops_quality_audits a ON a.run_id = s.run_id\n  JOIN public.ops_orders o ON o.run_id = a.run_id AND o.order_id = a.order_id\n  WHERE (s.serial <> '' OR s.asset IN ('*', 'conveyor-inspect', 'cnc-op10'))\n    AND EXISTS (SELECT 1 FROM audit_windows w WHERE a.recorded_at >= w.starts_at AND a.recorded_at < w.ends_at)\n)\nSELECT CASE WHEN a.escaped THEN 'Escape' ELSE 'Confirmed' END AS \"Audit\", a.serial_id AS \"Serial\",\n       a.lot_seq AS \"Lot\", a.recorded_at AS \"Recorded\", a.measured_mm AS \"Audit mm\",\n       p.history-> -1->'inspection'->'readings'-> -1->>'decision' AS \"Original gauge\",\n       a.lower_mm AS \"Lower limit\", a.upper_mm AS \"Upper limit\", a.inspected_at AS \"Inspected\",\n       a.measured_at AS \"Remeasured\", a.product AS \"Recipe\", a.revision AS \"Rev\", a.order_id AS \"Order ID\",\n       a.audit_id AS \"Audit ID\"\nFROM audits a JOIN public.ops_parts p ON p.run_id = a.run_id AND p.order_id = a.order_id\n  AND p.serial_id = a.serial_id AND p.station = 'conveyor-inspect' AND p.occurred_at = a.inspected_at\nWHERE a.selected_serial = '' OR a.serial_id = a.selected_serial\nORDER BY a.recorded_at DESC, a.audit_id LIMIT 150"
-        }
-      ],
-      "options": {
-        "showHeader": true,
-        "cellHeight": "sm",
-        "enablePagination": true
-      },
-      "fieldConfig": {
-        "defaults": {
-          "noValue": "—",
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "#3fbcf0",
-                "value": null
-              }
-            ]
-          },
-          "custom": {
-            "minWidth": 105,
-            "align": "auto"
-          }
-        },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Serial"
-            },
-            "properties": [
-              {
-                "id": "links",
-                "value": [
-                  {
-                    "title": "Quality",
-                    "url": "/d/acme-quality/quality-genealogy?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${__value.raw:percentencode}"
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Audit mm"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "lengthmm"
-              },
-              {
-                "id": "decimals",
-                "value": 4
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Lower limit"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "lengthmm"
-              },
-              {
-                "id": "decimals",
-                "value": 4
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Upper limit"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "lengthmm"
-              },
-              {
-                "id": "decimals",
-                "value": 4
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Recorded"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "dateTimeAsIso"
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Inspected"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "dateTimeAsIso"
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Remeasured"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "dateTimeAsIso"
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "id": 3,
-      "gridPos": {
-        "x": 14,
-        "y": 3,
-        "w": 10,
-        "h": 8
-      },
-      "title": "Proposed containment / lot review",
-      "description": "Escaped serials and siblings with receipts before the last selected shift slice ends, including earlier receipts. Selecting a sibling keeps its affected lot in view. Trace-back means already shipped. Unsent candidates need physical verification. Gaps are unresolved. This proposal does not prove stock on hand or a hold.",
-      "type": "table",
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "plant-events"
-      },
-      "links": [],
-      "maxDataPoints": 241,
-      "interval": "1s",
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "plant-events"
-          },
-          "editorMode": "code",
-          "format": "table",
-          "rawQuery": true,
-          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n), audit_windows AS MATERIALIZED (\n  SELECT greatest(s.from_at, civil.start_at) AS starts_at, least(s.to_at, civil.end_at) AS ends_at\n  FROM selected s CROSS JOIN LATERAL generate_series(\n    date_trunc('day', s.from_at AT TIME ZONE 'America/Detroit') - interval '1 day',\n    s.to_at AT TIME ZONE 'America/Detroit', interval '1 day') days(day_at)\n  CROSS JOIN (VALUES ('Day', 6), ('Afternoon', 14), ('Night', 22)) shifts(name, hour_at)\n  CROSS JOIN LATERAL (SELECT (day_at + hour_at * interval '1 hour') AT TIME ZONE 'America/Detroit' AS start_at,\n    (day_at + (hour_at + 8) * interval '1 hour') AT TIME ZONE 'America/Detroit' AS end_at) civil\n  WHERE s.shift IN ('All', shifts.name) AND civil.start_at < s.to_at AND civil.end_at > s.from_at\n), audits AS (\n  SELECT a.*, s.serial AS selected_serial, o.lot_seq, o.product, o.revision, (SELECT max(ends_at) FROM audit_windows) AS cutoff\n  FROM selected s JOIN public.ops_quality_audits a ON a.run_id = s.run_id\n  JOIN public.ops_orders o ON o.run_id = a.run_id AND o.order_id = a.order_id\n  WHERE (s.serial <> '' OR s.asset IN ('*', 'conveyor-inspect', 'cnc-op10'))\n    AND EXISTS (SELECT 1 FROM audit_windows w WHERE a.recorded_at >= w.starts_at AND a.recorded_at < w.ends_at)\n), lots AS (\n  SELECT DISTINCT a.run_id, a.order_id, a.lot_seq, a.cutoff FROM audits a\n  WHERE a.escaped AND (a.selected_serial = '' OR EXISTS (\n    SELECT 1 FROM public.ops_parts member\n    WHERE member.run_id = a.run_id AND member.order_id = a.order_id\n      AND member.serial_id = a.selected_serial AND member.occurred_at < a.cutoff\n  ))\n)\nSELECT CASE WHEN count(b.state) < count(*) OR count(*) FILTER (WHERE b.state = 'unresolved') > 0 THEN 'Unresolved'\n            WHEN count(*) FILTER (WHERE b.state = 'scrapped') > 0 THEN 'Scrapped'\n            WHEN count(*) FILTER (WHERE b.state = 'shipped') > 0 THEN 'Trace-back'\n            ELSE 'Unsent candidate' END AS \"Review scope\",\n       p.serial_id AS \"Serial\", l.lot_seq AS \"Lot\", max(p.occurred_at) AS \"Last receipt\", l.order_id AS \"Order ID\"\nFROM lots l JOIN public.ops_parts p ON p.run_id = l.run_id AND p.order_id = l.order_id AND p.occurred_at < l.cutoff\nLEFT JOIN public.ops_business_audit b ON b.run_id = p.run_id AND b.action_id = p.serial_id || ':' || p.station\n  AND b.occurred_at = p.occurred_at AND b.cause LIKE 'completion:%'\nGROUP BY l.order_id, l.lot_seq, p.serial_id\nORDER BY l.lot_seq DESC, p.serial_id"
-        }
-      ],
-      "options": {
-        "showHeader": true,
-        "cellHeight": "sm",
-        "enablePagination": true
-      },
-      "fieldConfig": {
-        "defaults": {
-          "noValue": "—",
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "#3fbcf0",
-                "value": null
-              }
-            ]
-          },
-          "custom": {
-            "minWidth": 105,
-            "align": "auto"
-          }
-        },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Review scope"
-            },
-            "properties": [
-              {
-                "id": "custom.width",
-                "value": 155
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Serial"
-            },
-            "properties": [
-              {
-                "id": "links",
-                "value": [
-                  {
-                    "title": "Quality",
-                    "url": "/d/acme-quality/quality-genealogy?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${__value.raw:percentencode}"
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Last receipt"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "dateTimeAsIso"
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "id": 4,
-      "gridPos": {
-        "x": 0,
-        "y": 11,
+        "y": 2,
         "w": 24,
-        "h": 10
+        "h": 8
       },
       "title": "Diameter drift against recipe tolerance",
       "description": "Measured diameter minus the midpoint of its recorded recipe limits, in mm. Original attempts, including rechecks, are plotted at receipt time for the latest 240 inspections. Tolerances are engineering limits, not statistical control limits.",
@@ -610,6 +349,10 @@
             },
             "properties": [
               {
+                "id": "displayName",
+                "value": "DET-A"
+              },
+              {
                 "id": "color",
                 "value": {
                   "mode": "fixed",
@@ -625,10 +368,14 @@
             },
             "properties": [
               {
+                "id": "displayName",
+                "value": "DET-B"
+              },
+              {
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "#69cfbb"
+                  "fixedColor": "#b8a2ff"
                 }
               }
             ]
@@ -675,15 +422,15 @@
       }
     },
     {
-      "id": 5,
+      "id": 3,
       "gridPos": {
         "x": 0,
-        "y": 21,
+        "y": 10,
         "w": 24,
-        "h": 9
+        "h": 8
       },
       "title": "Inspection attempts and tool wear",
-      "description": "One row per measured attempt in the latest 240 in-range inspection receipts. Click the serial to filter the whole route; the lot and recipe identify its production cohort. Wear is the recorded OP10 value, not a tool serial or a service forecast.",
+      "description": "Each attempt in the latest 240 inspections. Select a serial number to trace the full serial within this run. Wear is the OP10 reading. Inspect data for limits, material, revision and order ID.",
       "type": "table",
       "datasource": {
         "type": "grafana-postgresql-datasource",
@@ -707,7 +454,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\n, inspected AS MATERIALIZED (\n  SELECT p.*, o.product, o.revision, o.material, o.lot_seq\n  FROM selected s JOIN public.ops_parts p ON p.run_id = s.run_id\n  JOIN public.ops_orders o ON o.run_id = p.run_id AND o.order_id = p.order_id\n  WHERE p.station = 'conveyor-inspect'\n    AND (s.serial <> '' AND p.serial_id = s.serial OR s.serial = '' AND s.asset IN ('*', 'conveyor-inspect', 'cnc-op10'))\n    AND p.occurred_at >= s.lo AND p.occurred_at < s.hi\n    AND EXISTS (SELECT FROM windows w WHERE p.occurred_at >= w.starts_at AND p.occurred_at < w.ends_at)\n  ORDER BY p.occurred_at DESC, p.serial_id LIMIT 240\n), measured AS (\n  SELECT p.*, entry.inspection, reading.attempt, reading.measured, reading.decision,\n         (entry.inspection->>'lower')::double precision AS lower_mm,\n         (entry.inspection->>'upper')::double precision AS upper_mm,\n         tool.wear_pct\n  FROM inspected p\n  CROSS JOIN LATERAL jsonb_to_record(p.history-> -1) AS entry(inspection jsonb)\n  CROSS JOIN LATERAL jsonb_to_recordset(entry.inspection->'readings') AS reading(attempt int, measured double precision, decision text)\n  LEFT JOIN LATERAL (\n    SELECT (step->'machining'->>'wearPct')::double precision AS wear_pct\n    FROM jsonb_array_elements(p.history) step WHERE step->>'station' = 'cnc-op10' LIMIT 1\n  ) tool ON true\n  WHERE entry.inspection->>'unit' = 'mm'\n)\nSELECT decision AS \"Gauge decision\", measured AS \"Diameter\", serial_id AS \"Serial\",\n       occurred_at AS \"Inspection recorded\", attempt AS \"Attempt\", product AS \"Recipe\", revision AS \"Rev\",\n       lot_seq AS \"Lot\", material AS \"Material\", lower_mm AS \"Lower limit\", upper_mm AS \"Upper limit\",\n       wear_pct AS \"OP10 tool wear\", order_id AS \"Order ID\"\nFROM measured ORDER BY occurred_at DESC, serial_id, attempt"
+          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\n, inspected AS MATERIALIZED (\n  SELECT p.*, o.product, o.revision, o.material, o.lot_seq\n  FROM selected s JOIN public.ops_parts p ON p.run_id = s.run_id\n  JOIN public.ops_orders o ON o.run_id = p.run_id AND o.order_id = p.order_id\n  WHERE p.station = 'conveyor-inspect'\n    AND (s.serial <> '' AND p.serial_id = s.serial OR s.serial = '' AND s.asset IN ('*', 'conveyor-inspect', 'cnc-op10'))\n    AND p.occurred_at >= s.lo AND p.occurred_at < s.hi\n    AND EXISTS (SELECT FROM windows w WHERE p.occurred_at >= w.starts_at AND p.occurred_at < w.ends_at)\n  ORDER BY p.occurred_at DESC, p.serial_id LIMIT 240\n), measured AS (\n  SELECT p.*, entry.inspection, reading.attempt, reading.measured, reading.decision,\n         (entry.inspection->>'lower')::double precision AS lower_mm,\n         (entry.inspection->>'upper')::double precision AS upper_mm,\n         tool.wear_pct\n  FROM inspected p\n  CROSS JOIN LATERAL jsonb_to_record(p.history-> -1) AS entry(inspection jsonb)\n  CROSS JOIN LATERAL jsonb_to_recordset(entry.inspection->'readings') AS reading(attempt int, measured double precision, decision text)\n  LEFT JOIN LATERAL (\n    SELECT (step->'machining'->>'wearPct')::double precision AS wear_pct\n    FROM jsonb_array_elements(p.history) step WHERE step->>'station' = 'cnc-op10' LIMIT 1\n  ) tool ON true\n  WHERE entry.inspection->>'unit' = 'mm'\n)\nSELECT decision AS \"Gauge decision\", serial_id AS \"Serial\", measured AS \"Diameter\",\n       wear_pct AS \"OP10 tool wear\", attempt AS \"Attempt\", product AS \"Recipe\", lot_seq AS \"Lot\",\n       occurred_at AS \"Inspection recorded\", revision AS \"Rev\", material AS \"Material\",\n       lower_mm AS \"Lower limit\", upper_mm AS \"Upper limit\", order_id AS \"Order ID\"\nFROM measured ORDER BY occurred_at DESC, serial_id, attempt"
         }
       ],
       "options": {
@@ -743,8 +490,16 @@
             },
             "properties": [
               {
+                "id": "displayName",
+                "value": "Recorded"
+              },
+              {
                 "id": "unit",
-                "value": "dateTimeAsIso"
+                "value": "time:YYYY-MM-DD HH:mm:ss"
+              },
+              {
+                "id": "custom.width",
+                "value": 175
               }
             ]
           },
@@ -762,6 +517,36 @@
                     "url": "/d/acme-quality/quality-genealogy?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${__value.raw:percentencode}"
                   }
                 ]
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "regex",
+                    "options": {
+                      "pattern": "^.+:([0-9]+)$",
+                      "result": {
+                        "text": "#$1"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.width",
+                "value": 98
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Lot"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 65
               }
             ]
           },
@@ -778,38 +563,10 @@
               {
                 "id": "decimals",
                 "value": 4
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Lower limit"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "lengthmm"
               },
               {
-                "id": "decimals",
-                "value": 4
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Upper limit"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "lengthmm"
-              },
-              {
-                "id": "decimals",
-                "value": 4
+                "id": "custom.width",
+                "value": 115
               }
             ]
           },
@@ -827,17 +584,17 @@
                     "options": {
                       "running": {
                         "text": "Running",
-                        "color": "#49a46e",
+                        "color": "#61cc99",
                         "index": 0
                       },
                       "fresh": {
-                        "text": "Recent delivery",
-                        "color": "#49a46e",
+                        "text": "Recent",
+                        "color": "#61cc99",
                         "index": 1
                       },
                       "recent": {
-                        "text": "Recent delivery",
-                        "color": "#49a46e",
+                        "text": "Recent",
+                        "color": "#61cc99",
                         "index": 2
                       },
                       "stale": {
@@ -867,17 +624,17 @@
                       },
                       "missing": {
                         "text": "Missing",
-                        "color": "#9a9fa3",
+                        "color": "#b0b8c4",
                         "index": 8
                       },
                       "No run in range": {
                         "text": "No run in range",
-                        "color": "#9a9fa3",
+                        "color": "#b0b8c4",
                         "index": 9
                       },
                       "unknown": {
                         "text": "Unknown",
-                        "color": "#9a9fa3",
+                        "color": "#b0b8c4",
                         "index": 10
                       },
                       "down_unplanned": {
@@ -902,7 +659,7 @@
                       },
                       "idle": {
                         "text": "Idle",
-                        "color": "#9a9fa3",
+                        "color": "#b0b8c4",
                         "index": 15
                       },
                       "open": {
@@ -912,7 +669,7 @@
                       },
                       "closed": {
                         "text": "Closed",
-                        "color": "#49a46e",
+                        "color": "#61cc99",
                         "index": 17
                       },
                       "proposed": {
@@ -922,17 +679,17 @@
                       },
                       "complete": {
                         "text": "Complete",
-                        "color": "#49a46e",
+                        "color": "#61cc99",
                         "index": 19
                       },
                       "observed": {
                         "text": "Observed",
-                        "color": "#49a46e",
+                        "color": "#61cc99",
                         "index": 20
                       },
                       "receipt_seen": {
-                        "text": "Recent receipt",
-                        "color": "#49a46e",
+                        "text": "Part seen",
+                        "color": "#61cc99",
                         "index": 21
                       },
                       "estimated_power": {
@@ -955,55 +712,70 @@
                         "color": "#f0a646",
                         "index": 25
                       },
+                      "availability_gap": {
+                        "text": "Avail. gap",
+                        "color": "#f0a646",
+                        "index": 26
+                      },
+                      "performance_gap": {
+                        "text": "Perf. gap",
+                        "color": "#f0a646",
+                        "index": 27
+                      },
+                      "quality_gap": {
+                        "text": "Quality gap",
+                        "color": "#f0a646",
+                        "index": 28
+                      },
                       "incomplete": {
                         "text": "Incomplete",
                         "color": "#f0a646",
-                        "index": 26
+                        "index": 29
                       },
                       "interrupted": {
                         "text": "Interrupted",
                         "color": "#f0a646",
-                        "index": 27
+                        "index": 30
                       },
                       "gap": {
                         "text": "Evidence gap",
                         "color": "#f0a646",
-                        "index": 28
+                        "index": 31
                       },
                       "unresolved": {
                         "text": "Unresolved",
                         "color": "#f0a646",
-                        "index": 29
+                        "index": 32
                       },
                       "good": {
                         "text": "Good",
-                        "color": "#49a46e",
-                        "index": 30
+                        "color": "#61cc99",
+                        "index": 33
                       },
                       "shipped": {
                         "text": "Shipped",
-                        "color": "#49a46e",
-                        "index": 31
+                        "color": "#61cc99",
+                        "index": 34
                       },
                       "scrap": {
                         "text": "Scrap",
                         "color": "#fa676e",
-                        "index": 32
+                        "index": 35
                       },
                       "recheck": {
                         "text": "Recheck",
                         "color": "#f0a646",
-                        "index": 33
+                        "index": 36
                       },
                       "reject": {
                         "text": "Reject",
                         "color": "#fa676e",
-                        "index": 34
+                        "index": 37
                       },
                       "accept": {
                         "text": "Accept",
-                        "color": "#49a46e",
-                        "index": 35
+                        "color": "#61cc99",
+                        "index": 38
                       }
                     }
                   }
@@ -1014,6 +786,22 @@
                 "value": {
                   "type": "color-text"
                 }
+              },
+              {
+                "id": "custom.width",
+                "value": 145
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Attempt"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 90
               }
             ]
           },
@@ -1024,12 +812,737 @@
             },
             "properties": [
               {
+                "id": "displayName",
+                "value": "OP10 wear"
+              },
+              {
                 "id": "unit",
                 "value": "percent"
               },
               {
                 "id": "decimals",
                 "value": 1
+              },
+              {
+                "id": "custom.width",
+                "value": 120
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Rev"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Material"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Lower limit"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Upper limit"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Order ID"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 4,
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 24,
+        "h": 6
+      },
+      "title": "Later audits / original gauge",
+      "description": "Latest 150 audits recorded in the selected shifts. Select the original run even after production ends. An escape is a later measurement outside recipe limits. Select its serial to review the lot. Inspect data for inspection and remeasurement times, recipe and IDs.",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "plant-events"
+      },
+      "links": [],
+      "maxDataPoints": 241,
+      "interval": "1s",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "plant-events"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n), audit_windows AS MATERIALIZED (\n  SELECT greatest(s.from_at, civil.start_at) AS starts_at, least(s.to_at, civil.end_at) AS ends_at\n  FROM selected s CROSS JOIN LATERAL generate_series(\n    date_trunc('day', s.from_at AT TIME ZONE 'America/Detroit') - interval '1 day',\n    s.to_at AT TIME ZONE 'America/Detroit', interval '1 day') days(day_at)\n  CROSS JOIN (VALUES ('Day', 6), ('Afternoon', 14), ('Night', 22)) shifts(name, hour_at)\n  CROSS JOIN LATERAL (SELECT (day_at + hour_at * interval '1 hour') AT TIME ZONE 'America/Detroit' AS start_at,\n    (day_at + (hour_at + 8) * interval '1 hour') AT TIME ZONE 'America/Detroit' AS end_at) civil\n  WHERE s.shift IN ('All', shifts.name) AND civil.start_at < s.to_at AND civil.end_at > s.from_at\n), audits AS (\n  SELECT a.*, s.serial AS selected_serial, o.lot_seq, o.product, o.revision, (SELECT max(ends_at) FROM audit_windows) AS cutoff\n  FROM selected s JOIN public.ops_quality_audits a ON a.run_id = s.run_id\n  JOIN public.ops_orders o ON o.run_id = a.run_id AND o.order_id = a.order_id\n  WHERE (s.serial <> '' OR s.asset IN ('*', 'conveyor-inspect', 'cnc-op10'))\n    AND EXISTS (SELECT 1 FROM audit_windows w WHERE a.recorded_at >= w.starts_at AND a.recorded_at < w.ends_at)\n)\nSELECT CASE WHEN a.escaped THEN 'Escape' ELSE 'Confirmed' END AS \"Audit\", a.serial_id AS \"Serial\",\n       a.lot_seq AS \"Lot\", p.history-> -1->'inspection'->'readings'-> -1->>'decision' AS \"Original gauge\",\n       a.measured_mm AS \"Audit mm\", a.lower_mm AS \"Lower limit\", a.upper_mm AS \"Upper limit\",\n       a.recorded_at AS \"Recorded\", a.inspected_at AS \"Inspected\",\n       a.measured_at AS \"Remeasured\", a.product AS \"Recipe\", a.revision AS \"Rev\", a.order_id AS \"Order ID\",\n       a.audit_id AS \"Audit ID\"\nFROM audits a JOIN public.ops_parts p ON p.run_id = a.run_id AND p.order_id = a.order_id\n  AND p.serial_id = a.serial_id AND p.station = 'conveyor-inspect' AND p.occurred_at = a.inspected_at\nWHERE a.selected_serial = '' OR a.serial_id = a.selected_serial\nORDER BY a.recorded_at DESC, a.audit_id LIMIT 150"
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "enablePagination": true
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "—",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#3fbcf0",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "minWidth": 105,
+            "align": "auto"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Audit"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "Escape": {
+                        "text": "Escape",
+                        "color": "#fa676e"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Serial"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Quality",
+                    "url": "/d/acme-quality/quality-genealogy?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${__value.raw:percentencode}"
+                  }
+                ]
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "regex",
+                    "options": {
+                      "pattern": "^.+:([0-9]+)$",
+                      "result": {
+                        "text": "#$1"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.width",
+                "value": 98
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Lot"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 65
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Recorded"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Recorded"
+              },
+              {
+                "id": "unit",
+                "value": "time:YYYY-MM-DD HH:mm:ss"
+              },
+              {
+                "id": "custom.width",
+                "value": 175
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Audit mm"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "lengthmm"
+              },
+              {
+                "id": "decimals",
+                "value": 4
+              },
+              {
+                "id": "custom.width",
+                "value": 115
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Original gauge"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "running": {
+                        "text": "Running",
+                        "color": "#61cc99",
+                        "index": 0
+                      },
+                      "fresh": {
+                        "text": "Recent",
+                        "color": "#61cc99",
+                        "index": 1
+                      },
+                      "recent": {
+                        "text": "Recent",
+                        "color": "#61cc99",
+                        "index": 2
+                      },
+                      "stale": {
+                        "text": "Stale",
+                        "color": "#f0a646",
+                        "index": 3
+                      },
+                      "warming": {
+                        "text": "Warming up",
+                        "color": "#f0a646",
+                        "index": 4
+                      },
+                      "warming up": {
+                        "text": "Warming up",
+                        "color": "#f0a646",
+                        "index": 5
+                      },
+                      "partial": {
+                        "text": "Partial",
+                        "color": "#f0a646",
+                        "index": 6
+                      },
+                      "bad": {
+                        "text": "Bad quality",
+                        "color": "#fa676e",
+                        "index": 7
+                      },
+                      "missing": {
+                        "text": "Missing",
+                        "color": "#b0b8c4",
+                        "index": 8
+                      },
+                      "No run in range": {
+                        "text": "No run in range",
+                        "color": "#b0b8c4",
+                        "index": 9
+                      },
+                      "unknown": {
+                        "text": "Unknown",
+                        "color": "#b0b8c4",
+                        "index": 10
+                      },
+                      "down_unplanned": {
+                        "text": "Unplanned stop",
+                        "color": "#fa676e",
+                        "index": 11
+                      },
+                      "down_planned": {
+                        "text": "Planned stop",
+                        "color": "#3fbcf0",
+                        "index": 12
+                      },
+                      "starved": {
+                        "text": "Starved",
+                        "color": "#f0a646",
+                        "index": 13
+                      },
+                      "blocked": {
+                        "text": "Blocked",
+                        "color": "#f0a646",
+                        "index": 14
+                      },
+                      "idle": {
+                        "text": "Idle",
+                        "color": "#b0b8c4",
+                        "index": 15
+                      },
+                      "open": {
+                        "text": "Open",
+                        "color": "#f0a646",
+                        "index": 16
+                      },
+                      "closed": {
+                        "text": "Closed",
+                        "color": "#61cc99",
+                        "index": 17
+                      },
+                      "proposed": {
+                        "text": "Proposed",
+                        "color": "#f0a646",
+                        "index": 18
+                      },
+                      "complete": {
+                        "text": "Complete",
+                        "color": "#61cc99",
+                        "index": 19
+                      },
+                      "observed": {
+                        "text": "Observed",
+                        "color": "#61cc99",
+                        "index": 20
+                      },
+                      "receipt_seen": {
+                        "text": "Part seen",
+                        "color": "#61cc99",
+                        "index": 21
+                      },
+                      "estimated_power": {
+                        "text": "Current-based estimate",
+                        "color": "#f0a646",
+                        "index": 22
+                      },
+                      "awaiting order": {
+                        "text": "Awaiting order",
+                        "color": "#f0a646",
+                        "index": 23
+                      },
+                      "planned break": {
+                        "text": "Planned break",
+                        "color": "#3fbcf0",
+                        "index": 24
+                      },
+                      "above ideal rate": {
+                        "text": "Above ideal rate",
+                        "color": "#f0a646",
+                        "index": 25
+                      },
+                      "availability_gap": {
+                        "text": "Avail. gap",
+                        "color": "#f0a646",
+                        "index": 26
+                      },
+                      "performance_gap": {
+                        "text": "Perf. gap",
+                        "color": "#f0a646",
+                        "index": 27
+                      },
+                      "quality_gap": {
+                        "text": "Quality gap",
+                        "color": "#f0a646",
+                        "index": 28
+                      },
+                      "incomplete": {
+                        "text": "Incomplete",
+                        "color": "#f0a646",
+                        "index": 29
+                      },
+                      "interrupted": {
+                        "text": "Interrupted",
+                        "color": "#f0a646",
+                        "index": 30
+                      },
+                      "gap": {
+                        "text": "Evidence gap",
+                        "color": "#f0a646",
+                        "index": 31
+                      },
+                      "unresolved": {
+                        "text": "Unresolved",
+                        "color": "#f0a646",
+                        "index": 32
+                      },
+                      "good": {
+                        "text": "Good",
+                        "color": "#61cc99",
+                        "index": 33
+                      },
+                      "shipped": {
+                        "text": "Shipped",
+                        "color": "#61cc99",
+                        "index": 34
+                      },
+                      "scrap": {
+                        "text": "Scrap",
+                        "color": "#fa676e",
+                        "index": 35
+                      },
+                      "recheck": {
+                        "text": "Recheck",
+                        "color": "#f0a646",
+                        "index": 36
+                      },
+                      "reject": {
+                        "text": "Reject",
+                        "color": "#fa676e",
+                        "index": 37
+                      },
+                      "accept": {
+                        "text": "Accept",
+                        "color": "#61cc99",
+                        "index": 38
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "custom.width",
+                "value": 140
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Lower limit"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "lengthmm"
+              },
+              {
+                "id": "decimals",
+                "value": 4
+              },
+              {
+                "id": "custom.width",
+                "value": 115
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Upper limit"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "lengthmm"
+              },
+              {
+                "id": "decimals",
+                "value": 4
+              },
+              {
+                "id": "custom.width",
+                "value": 115
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Inspected"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Remeasured"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Recipe"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Rev"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Order ID"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Audit ID"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 5,
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 24,
+        "h": 6
+      },
+      "title": "Proposed containment / lot review",
+      "description": "Escaped serials and siblings with receipts before the last selected shift slice ends. Selecting a sibling keeps its lot in view. Trace-back means shipped. Verify unsent stock physically. Gaps remain unresolved. No hold is implied.",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "plant-events"
+      },
+      "links": [],
+      "maxDataPoints": 241,
+      "interval": "1s",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "plant-events"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n), audit_windows AS MATERIALIZED (\n  SELECT greatest(s.from_at, civil.start_at) AS starts_at, least(s.to_at, civil.end_at) AS ends_at\n  FROM selected s CROSS JOIN LATERAL generate_series(\n    date_trunc('day', s.from_at AT TIME ZONE 'America/Detroit') - interval '1 day',\n    s.to_at AT TIME ZONE 'America/Detroit', interval '1 day') days(day_at)\n  CROSS JOIN (VALUES ('Day', 6), ('Afternoon', 14), ('Night', 22)) shifts(name, hour_at)\n  CROSS JOIN LATERAL (SELECT (day_at + hour_at * interval '1 hour') AT TIME ZONE 'America/Detroit' AS start_at,\n    (day_at + (hour_at + 8) * interval '1 hour') AT TIME ZONE 'America/Detroit' AS end_at) civil\n  WHERE s.shift IN ('All', shifts.name) AND civil.start_at < s.to_at AND civil.end_at > s.from_at\n), audits AS (\n  SELECT a.*, s.serial AS selected_serial, o.lot_seq, o.product, o.revision, (SELECT max(ends_at) FROM audit_windows) AS cutoff\n  FROM selected s JOIN public.ops_quality_audits a ON a.run_id = s.run_id\n  JOIN public.ops_orders o ON o.run_id = a.run_id AND o.order_id = a.order_id\n  WHERE (s.serial <> '' OR s.asset IN ('*', 'conveyor-inspect', 'cnc-op10'))\n    AND EXISTS (SELECT 1 FROM audit_windows w WHERE a.recorded_at >= w.starts_at AND a.recorded_at < w.ends_at)\n), lots AS (\n  SELECT DISTINCT a.run_id, a.order_id, a.lot_seq, a.cutoff FROM audits a\n  WHERE a.escaped AND (a.selected_serial = '' OR EXISTS (\n    SELECT 1 FROM public.ops_parts member\n    WHERE member.run_id = a.run_id AND member.order_id = a.order_id\n      AND member.serial_id = a.selected_serial AND member.occurred_at < a.cutoff\n  ))\n)\nSELECT CASE WHEN count(b.state) < count(*) OR count(*) FILTER (WHERE b.state = 'unresolved') > 0 THEN 'Unresolved'\n            WHEN count(*) FILTER (WHERE b.state = 'scrapped') > 0 THEN 'Scrapped'\n            WHEN count(*) FILTER (WHERE b.state = 'shipped') > 0 THEN 'Trace-back'\n            ELSE 'Unsent candidate' END AS \"Review scope\",\n       p.serial_id AS \"Serial\", l.lot_seq AS \"Lot\", max(p.occurred_at) AS \"Last receipt\", l.order_id AS \"Order ID\"\nFROM lots l JOIN public.ops_parts p ON p.run_id = l.run_id AND p.order_id = l.order_id AND p.occurred_at < l.cutoff\nLEFT JOIN public.ops_business_audit b ON b.run_id = p.run_id AND b.action_id = p.serial_id || ':' || p.station\n  AND b.occurred_at = p.occurred_at AND b.cause LIKE 'completion:%'\nGROUP BY l.order_id, l.lot_seq, p.serial_id\nORDER BY l.lot_seq DESC, p.serial_id"
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "enablePagination": true
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "—",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#3fbcf0",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "minWidth": 105,
+            "align": "auto"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Review scope"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 165
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Serial"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Quality",
+                    "url": "/d/acme-quality/quality-genealogy?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${__value.raw:percentencode}"
+                  }
+                ]
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "regex",
+                    "options": {
+                      "pattern": "^.+:([0-9]+)$",
+                      "result": {
+                        "text": "#$1"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.width",
+                "value": 98
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Lot"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 65
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Last receipt"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "time:YYYY-MM-DD HH:mm:ss"
+              },
+              {
+                "id": "custom.width",
+                "value": 175
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Order ID"
+            },
+            "properties": [
+              {
+                "id": "custom.wrapText",
+                "value": true
               }
             ]
           }
@@ -1042,7 +1555,7 @@
         "x": 0,
         "y": 30,
         "w": 24,
-        "h": 9
+        "h": 8
       },
       "title": "Serial route and disposition history",
       "description": "Newest 200 station receipts in the window. An exact serial shows all its in-range station records even when equipment is selected. Later station results are separate observations. A good station result alone does not prove a shipment.",
@@ -1073,7 +1586,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\nSELECT p.occurred_at AS \"Receipt recorded\", p.serial_id AS \"Serial\",\n       e.tag AS \"Station\", p.disposition AS \"Recorded result\", o.product AS \"Recipe\", o.revision AS \"Rev\",\n       o.lot_seq AS \"Lot\", o.order_id AS \"Order ID\", p.station AS \"Asset ID\"\nFROM selected s JOIN public.ops_parts p ON p.run_id = s.run_id\nJOIN public.ops_orders o ON o.run_id = p.run_id AND o.order_id = p.order_id\nJOIN equipment e ON e.asset = p.station\nWHERE (s.serial <> '' AND p.serial_id = s.serial OR s.serial = '' AND s.asset IN ('*', p.station))\n  AND p.occurred_at >= s.lo AND p.occurred_at < s.hi\n  AND EXISTS (SELECT FROM windows w WHERE p.occurred_at >= w.starts_at AND p.occurred_at < w.ends_at)\nORDER BY p.occurred_at DESC, p.serial_id, e.position DESC LIMIT 200"
+          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, r.started_at AS run_start, r.ended_at AS run_end, i.*,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\nSELECT p.serial_id AS \"Serial\", e.tag AS \"Station\", p.disposition AS \"Recorded result\",\n       p.occurred_at AS \"Receipt recorded\", o.product AS \"Recipe\", o.revision AS \"Rev\",\n       o.lot_seq AS \"Lot\", o.order_id AS \"Order ID\", p.station AS \"Asset ID\"\nFROM selected s JOIN public.ops_parts p ON p.run_id = s.run_id\nJOIN public.ops_orders o ON o.run_id = p.run_id AND o.order_id = p.order_id\nJOIN equipment e ON e.asset = p.station\nWHERE (s.serial <> '' AND p.serial_id = s.serial OR s.serial = '' AND s.asset IN ('*', p.station))\n  AND p.occurred_at >= s.lo AND p.occurred_at < s.hi\n  AND EXISTS (SELECT FROM windows w WHERE p.occurred_at >= w.starts_at AND p.occurred_at < w.ends_at)\nORDER BY p.occurred_at DESC, p.serial_id, e.position DESC LIMIT 200"
         }
       ],
       "options": {
@@ -1109,8 +1622,16 @@
             },
             "properties": [
               {
+                "id": "displayName",
+                "value": "Recorded"
+              },
+              {
                 "id": "unit",
-                "value": "dateTimeAsIso"
+                "value": "time:YYYY-MM-DD HH:mm:ss"
+              },
+              {
+                "id": "custom.width",
+                "value": 175
               }
             ]
           },
@@ -1128,6 +1649,36 @@
                     "url": "/d/acme-quality/quality-genealogy?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${asset:percentencode}&var-serial=${__value.raw:percentencode}"
                   }
                 ]
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "regex",
+                    "options": {
+                      "pattern": "^.+:([0-9]+)$",
+                      "result": {
+                        "text": "#$1"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.width",
+                "value": 98
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Lot"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 65
               }
             ]
           },
@@ -1145,17 +1696,17 @@
                     "options": {
                       "running": {
                         "text": "Running",
-                        "color": "#49a46e",
+                        "color": "#61cc99",
                         "index": 0
                       },
                       "fresh": {
-                        "text": "Recent delivery",
-                        "color": "#49a46e",
+                        "text": "Recent",
+                        "color": "#61cc99",
                         "index": 1
                       },
                       "recent": {
-                        "text": "Recent delivery",
-                        "color": "#49a46e",
+                        "text": "Recent",
+                        "color": "#61cc99",
                         "index": 2
                       },
                       "stale": {
@@ -1185,17 +1736,17 @@
                       },
                       "missing": {
                         "text": "Missing",
-                        "color": "#9a9fa3",
+                        "color": "#b0b8c4",
                         "index": 8
                       },
                       "No run in range": {
                         "text": "No run in range",
-                        "color": "#9a9fa3",
+                        "color": "#b0b8c4",
                         "index": 9
                       },
                       "unknown": {
                         "text": "Unknown",
-                        "color": "#9a9fa3",
+                        "color": "#b0b8c4",
                         "index": 10
                       },
                       "down_unplanned": {
@@ -1220,7 +1771,7 @@
                       },
                       "idle": {
                         "text": "Idle",
-                        "color": "#9a9fa3",
+                        "color": "#b0b8c4",
                         "index": 15
                       },
                       "open": {
@@ -1230,7 +1781,7 @@
                       },
                       "closed": {
                         "text": "Closed",
-                        "color": "#49a46e",
+                        "color": "#61cc99",
                         "index": 17
                       },
                       "proposed": {
@@ -1240,17 +1791,17 @@
                       },
                       "complete": {
                         "text": "Complete",
-                        "color": "#49a46e",
+                        "color": "#61cc99",
                         "index": 19
                       },
                       "observed": {
                         "text": "Observed",
-                        "color": "#49a46e",
+                        "color": "#61cc99",
                         "index": 20
                       },
                       "receipt_seen": {
-                        "text": "Recent receipt",
-                        "color": "#49a46e",
+                        "text": "Part seen",
+                        "color": "#61cc99",
                         "index": 21
                       },
                       "estimated_power": {
@@ -1273,55 +1824,70 @@
                         "color": "#f0a646",
                         "index": 25
                       },
+                      "availability_gap": {
+                        "text": "Avail. gap",
+                        "color": "#f0a646",
+                        "index": 26
+                      },
+                      "performance_gap": {
+                        "text": "Perf. gap",
+                        "color": "#f0a646",
+                        "index": 27
+                      },
+                      "quality_gap": {
+                        "text": "Quality gap",
+                        "color": "#f0a646",
+                        "index": 28
+                      },
                       "incomplete": {
                         "text": "Incomplete",
                         "color": "#f0a646",
-                        "index": 26
+                        "index": 29
                       },
                       "interrupted": {
                         "text": "Interrupted",
                         "color": "#f0a646",
-                        "index": 27
+                        "index": 30
                       },
                       "gap": {
                         "text": "Evidence gap",
                         "color": "#f0a646",
-                        "index": 28
+                        "index": 31
                       },
                       "unresolved": {
                         "text": "Unresolved",
                         "color": "#f0a646",
-                        "index": 29
+                        "index": 32
                       },
                       "good": {
                         "text": "Good",
-                        "color": "#49a46e",
-                        "index": 30
+                        "color": "#61cc99",
+                        "index": 33
                       },
                       "shipped": {
                         "text": "Shipped",
-                        "color": "#49a46e",
-                        "index": 31
+                        "color": "#61cc99",
+                        "index": 34
                       },
                       "scrap": {
                         "text": "Scrap",
                         "color": "#fa676e",
-                        "index": 32
+                        "index": 35
                       },
                       "recheck": {
                         "text": "Recheck",
                         "color": "#f0a646",
-                        "index": 33
+                        "index": 36
                       },
                       "reject": {
                         "text": "Reject",
                         "color": "#fa676e",
-                        "index": 34
+                        "index": 37
                       },
                       "accept": {
                         "text": "Accept",
-                        "color": "#49a46e",
-                        "index": 35
+                        "color": "#61cc99",
+                        "index": 38
                       }
                     }
                   }
@@ -1332,6 +1898,51 @@
                 "value": {
                   "type": "color-text"
                 }
+              },
+              {
+                "id": "custom.width",
+                "value": 150
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Rev"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 70
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Station"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Edge operations",
+                    "url": "/d/acme-edge/edge-operations?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${__data.fields[\"Asset ID\"]:percentencode}&var-serial=${serial:percentencode}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Order ID"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
               }
             ]
           },
@@ -1342,13 +1953,8 @@
             },
             "properties": [
               {
-                "id": "links",
-                "value": [
-                  {
-                    "title": "Edge operations",
-                    "url": "/d/acme-edge/edge-operations?from=${__from}&to=${__to}&var-run=${resolved_run:percentencode}&var-shift=${shift:percentencode}&var-asset=${__value.raw:percentencode}&var-serial=${serial:percentencode}"
-                  }
-                ]
+                "id": "custom.hidden",
+                "value": true
               }
             ]
           }

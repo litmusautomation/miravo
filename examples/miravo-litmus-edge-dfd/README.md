@@ -217,11 +217,13 @@ An identical retry returns `replay: true`. A conflicting reference or serial mea
 
 ### Verify dashboards and event delivery
 
-Start with the last hour. Under **Runs in range**, select a run ID to pin it instead of following **Latest run at range end**. Choose **Detroit shift**, **Equipment** and optionally **Exact serial**. From **Plant Overview**, follow dashboard links such as **Production** or **Maintenance** to keep the resolved run and time range. Panel links also carry this context. A drill can change a filter. Check the destination equipment and serial. Selecting an incident source can also show overlapping stops at affected stations. Clear the serial and restore **All equipment** before switching investigations. Line totals stay line-wide.
+For a presentation, open the Grafana home URL with `/?kiosk` to focus on the line. Press **Esc** for filters and navigation. The overview separates the selected period from Litmus Edge’s rolling 60-minute values. A missing period OEE can coexist with a rolling sample. **Avail. gap** means the period lacks verified availability. Check **Production** for the stop history and **Edge operations** for delivery gaps before diagnosing downtime.
+
+Start with the last hour. Under **Runs in range**, select a run ID to pin it instead of following **Latest run at range end**. Choose **Detroit shift** and **Equipment**. For a single part, open **Quality** and set **Exact serial** there. From **Plant Overview**, follow dashboard links such as **Production** or **Maintenance** to keep the resolved run and time range. Panel links also carry this context. A drill can change a filter. Check the destination equipment and serial. Selecting an incident source can also show overlapping stops at affected stations. Clear the serial on **Quality** and restore **All equipment** before switching investigations. Line totals stay line-wide.
 
 | Dashboard | What to check next |
 | --- | --- |
-| Plant Overview | Compare releases with good packs. Follow a station to its delivery path or an open incident to its source. |
+| Plant Overview | Compare good packs and scrap with starts. Released counts whole orders. Check the first missing OEE factor under Coverage, then compare the rolling Edge trend with shop air. Follow a station to its delivery path or an open incident to its source. |
 | Line-1 OEE & Downtime | Compare period factors with rolling values. Select a stop's asset ID to investigate its reason. |
 | Quality & Genealogy | Follow measured attempts, engineering limits, tool wear, lot and disposition by serial. |
 | Asset Condition & Predictive | Compare vibration and temperature at similar loads. Follow a service request to incident evidence. |

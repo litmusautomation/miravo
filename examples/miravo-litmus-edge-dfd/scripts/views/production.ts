@@ -98,12 +98,16 @@ const oeeFields = [
   field("Availability", { color: tone(color.measure) }),
   field("Performance", { color: tone(color.accent) }),
   field("Quality", { color: tone(color.compare) }),
-  field("OEE", { color: tone(color.good) }),
+  field("OEE", { color: tone(color.good), "custom.lineWidth": 3 }),
 ];
 
 const floorCoverage =
-  scoped(`SELECT extract(epoch FROM ${shiftEnd} - p.last_seen)::double precision AS "Age (s)",
-       CASE WHEN s.run_id IS NULL THEN 'No run in range' ELSE p.state END AS "Coverage"
+  scoped(`SELECT extract(epoch FROM ${shiftEnd} - p.last_seen)::double precision AS "Age (s)", p.oee AS "OEE",
+       CASE WHEN s.run_id IS NULL THEN 'No run in range'
+            WHEN p.state = 'unknown' AND p.availability IS NULL THEN 'availability_gap'
+            WHEN p.state = 'unknown' AND p.performance IS NULL THEN 'performance_gap'
+            WHEN p.state = 'unknown' AND p.quality IS NULL THEN 'quality_gap'
+            WHEN p.state = 'unknown' THEN 'incomplete' ELSE p.state END AS "Coverage"
 FROM input i LEFT JOIN selected s ON true
 LEFT JOIN LATERAL public.ops_period(s.run_id, s.lo, s.hi, s.shift) p ON true`);
 const time = (name: string) => field(name, { unit: units.instant });
@@ -114,33 +118,76 @@ export const floor = dashboard(
   "Check good output, then separate physical constraints from missing observations.",
   [
     panel("stat", {
-      width: 14,
-      title: "Line 01 / period output",
-      sql: period(`p.good AS "Good packs", p.target_parts AS "Released qty", p.oee AS "OEE"`),
-      readout: true,
+      width: 7,
+      title: "Output · selected period",
+      sql: period(`p.good AS "Good packs", p.scrap AS "Scrap"`),
+      readout: "large",
       description:
-        "Line totals for the selected run, range and shift. Good packs include carry-in from earlier orders. Released qty counts full orders newly accepted in this period, not a time-based target or remaining work. Overall equipment effectiveness (OEE) is availability × performance × quality. A dash means unknown.",
+        "Line totals for the selected run, range and shift. Good packs include carry-in from earlier orders.",
       fields: [
         field("Good packs", { unit: units.parts, decimals: 0, color: tone(color.good) }),
-        field("Released qty", { unit: units.parts, decimals: 0, color: tone(color.plan) }),
-        field("OEE", { unit: units.percent, decimals: 1 }),
+        field("Scrap", { unit: units.parts, decimals: 0, color: tone(color.plan) }),
       ],
-      links: ["production", "quality"],
+      links: ["quality"],
     }),
     panel("stat", {
-      width: 10,
+      width: 8,
+      title: "Orders · selected period",
+      sql: period(`p.target_parts AS "Released", p.started AS "Started"`),
+      description:
+        "Released counts all parts in orders accepted during the window. Started counts first-station receipts, including earlier orders. Neither is a production target.",
+      readout: "large",
+      fields: [
+        field("Released", { unit: units.parts, decimals: 0, color: tone(color.plan) }),
+        field("Started", { unit: units.parts, decimals: 0, color: tone(color.measure) }),
+      ],
+      links: ["executive"],
+    }),
+    panel("stat", {
+      width: 9,
       title: "Evidence at range end",
       sql: floorCoverage,
-      readout: true,
-      statFields: "/^(Age \\(s\\)|Coverage)$/",
+      readout: "compact",
+      statFields: "/^(Age \\(s\\)|OEE|Coverage)$/",
       description:
-        "Age and coverage at the end of the last selected shift slice. Age is seconds since the newest line observation. One recent observation does not establish coverage for every device. See Edge operations for route-level evidence.",
-      fields: [field("Age (s)", { decimals: 0 }), status("Coverage")],
+        "Overall equipment effectiveness (OEE) is availability × performance × quality over the selected period. N/A means at least one factor is unavailable. A gap names the first missing factor. Age and coverage at the end of the last selected shift slice. Age is seconds since the newest line observation. One recent observation does not establish coverage for every device. See Edge operations for route-level evidence.",
+      fields: [
+        field("Age (s)", { decimals: 0 }),
+        field("OEE", { unit: units.percent, decimals: 1, noValue: "N/A" }),
+        status("Coverage"),
+      ],
       links: ["routes"],
     }),
+    panel("timeseries", {
+      width: 13,
+      title: "Litmus Edge · rolling OEE (60m)",
+      unit: units.percent,
+      decimals: 1,
+      sql: rollingOee,
+      fields: oeeFields,
+      description:
+        "Bucket means of Edge's rolling 60-minute OEE and factors, shown as reported. A rolling sample can include time before the selected range; gaps show no numeric samples. Not a period total.",
+      links: ["production"],
+    }),
+    panel("timeseries", {
+      width: 11,
+      title: "Shop air · compressor AC01",
+      unit: units.bar,
+      decimals: 2,
+      sql: trend({
+        view: "sensor_history",
+        cadence: 2,
+        where: "h.asset = 'compressor-001' AND h.tag = 'header_pressure'",
+        fields: [{ column: "h.value", label: "Header pressure" }],
+      }),
+      fields: [field("Header pressure", { color: tone(color.measure), "custom.axisSoftMin": 0 })],
+      description:
+        "Line-wide context for every station. Mean Modbus header pressure per bucket via Litmus Edge. Compare pressure loss with station symptoms in Incidents before attributing a cause.",
+      links: ["incidents", "energy"],
+    }),
     panel("table", {
-      width: 16,
-      height: 9,
+      width: 24,
+      height: 8,
       title: "Line 01 / station evidence",
       sql: stationEvidence,
       description:
@@ -150,9 +197,9 @@ export const floor = dashboard(
           "custom.width": 70,
           links: [viewLink("routes", { asset: `\${__data.fields["Asset ID"]:percentencode}` })],
         }),
-        status("State", 136),
-        status("Delivery", 122),
-        field("Equipment", { "custom.width": 290 }),
+        status("State", 140),
+        status("Delivery", 100),
+
         field("Age (s)", { decimals: 1, "custom.width": 88 }),
         field("Last receipt", { unit: units.instant, "custom.width": 177 }),
         field("Asset ID", { "custom.hidden": true }),
@@ -160,8 +207,8 @@ export const floor = dashboard(
       links: ["production", "routes"],
     }),
     panel("table", {
-      width: 8,
-      height: 9,
+      width: 12,
+      height: 5,
       title: "Open incident evidence",
       sql: activeIncidents,
       description:
@@ -188,19 +235,9 @@ export const floor = dashboard(
       ],
       links: ["incidents"],
     }),
-    panel("timeseries", {
-      width: 14,
-      title: "Edge rolling effectiveness",
-      unit: units.percent,
-      decimals: 1,
-      sql: rollingOee,
-      fields: oeeFields,
-      description:
-        "Bucket means of Edge's rolling 60-minute OEE and factors, shown as reported. A rolling sample can include time before the selected range; gaps show no numeric samples. Not a period total.",
-      links: ["production"],
-    }),
     panel("table", {
-      width: 10,
+      width: 12,
+      height: 5,
       title: "Runs in range",
       sql: runRegister,
       description:

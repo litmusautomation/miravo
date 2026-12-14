@@ -184,3 +184,47 @@ test("timeline emits null at every gap and at the very last confirmed stop end",
     [5, null],
   ]);
 });
+
+test("Edge headline distinguishes conflicting closure from open and closed reports", () => {
+  const sql = query(incidents, "Edge reports · check gaps");
+  const projection = sql
+    .slice(sql.lastIndexOf("\nSELECT "))
+    .replaceAll("SELECT FROM", "SELECT 1 FROM")
+    .replace("= ANY(i.affected_ids)", "= i.affected_ids");
+  using db = new Database(":memory:");
+  db.exec(`CREATE TABLE windows(id); INSERT INTO windows VALUES (1);
+    CREATE TABLE equipment(asset); INSERT INTO equipment VALUES ('robot');
+    CREATE TABLE incidents(status,affected_ids); INSERT INTO incidents VALUES ('unknown','robot');`);
+  const summary = db.query(projection);
+  const conflict = summary.get();
+  db.run("UPDATE incidents SET status='closed'");
+  expect(summary.get()).not.toEqual(conflict);
+  expect(conflict).toEqual({
+    Recorded: 1,
+    "Confirmed open": 0,
+    "Unknown status": 1,
+    "Affected assets": 1,
+  });
+  db.run("INSERT INTO incidents VALUES ('open','robot'), ('unknown','robot')");
+  expect(summary.get()).toEqual({
+    Recorded: 3,
+    "Confirmed open": 1,
+    "Unknown status": 1,
+    "Affected assets": 1,
+  });
+  db.run("DELETE FROM windows");
+  expect(summary.get()).toBeNull();
+});
+
+test("the floor explains the first unavailable OEE factor without hiding stale delivery", () => {
+  const sql = query(floor, "Evidence at range end");
+  const coverage = sql.slice(sql.lastIndexOf("CASE WHEN s.run_id"), sql.lastIndexOf(" END AS") + 4);
+  using db = new Database(":memory:");
+  const label = db.query(`SELECT ${coverage} FROM (SELECT 'run' AS run_id) s,
+    (SELECT ? AS state, ? AS availability, ? AS performance, ? AS quality) p`);
+  expect(label.values("unknown", null, null, 1)).toEqual([["availability_gap"]]);
+  expect(label.values("unknown", 1, null, null)).toEqual([["performance_gap"]]);
+  expect(label.values("unknown", 1, 0.9, null)).toEqual([["quality_gap"]]);
+  expect(label.values("stale", null, null, null)).toEqual([["stale"]]);
+  expect(label.values("observed", 1, 0.9, 1)).toEqual([["observed"]]);
+});

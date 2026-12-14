@@ -72,13 +72,13 @@ export function viewLink(page: Page, select: Partial<Bindings> = {}) {
 export const cellValue = `\${__value.raw:percentencode}`;
 
 export const color = {
-  good: "#49a46e",
+  good: "#61cc99",
   warn: "#f0a646",
   bad: "#fa676e",
-  unknown: "#9a9fa3",
+  unknown: "#b0b8c4",
   measure: "#3fbcf0",
   plan: "#a6aab0",
-  compare: "#69cfbb",
+  compare: "#b8a2ff",
   accent: "#e29b00",
 };
 
@@ -102,8 +102,8 @@ export const units = {
 
 export const states = {
   running: ["Running", color.good],
-  fresh: ["Recent delivery", color.good],
-  recent: ["Recent delivery", color.good],
+  fresh: ["Recent", color.good],
+  recent: ["Recent", color.good],
   stale: ["Stale", color.warn],
   warming: ["Warming up", color.warn],
   "warming up": ["Warming up", color.warn],
@@ -122,11 +122,14 @@ export const states = {
   proposed: ["Proposed", color.warn],
   complete: ["Complete", color.good],
   observed: ["Observed", color.good],
-  receipt_seen: ["Recent receipt", color.good],
+  receipt_seen: ["Part seen", color.good],
   estimated_power: ["Current-based estimate", color.warn],
   "awaiting order": ["Awaiting order", color.warn],
   "planned break": ["Planned break", color.measure],
   "above ideal rate": ["Above ideal rate", color.warn],
+  availability_gap: ["Avail. gap", color.warn],
+  performance_gap: ["Perf. gap", color.warn],
+  quality_gap: ["Quality gap", color.warn],
   incomplete: ["Incomplete", color.warn],
   interrupted: ["Interrupted", color.warn],
   gap: ["Evidence gap", color.warn],
@@ -148,7 +151,7 @@ export function runOptions() {
 ) AS runs ORDER BY started_at DESC NULLS FIRST`;
 }
 
-export function variables() {
+export function variables(page: Page) {
   const option = (text: string, value: string, selected = false) => ({ text, value, selected });
   const currentRun = option("Latest run at range end", defaults.run, true);
   const currentShift = option("All", defaults.shift, true);
@@ -205,6 +208,7 @@ export function variables() {
     {
       name: "serial",
       label: "Exact serial",
+      hide: page === "quality" ? 0 : 2,
       type: "textbox",
       query: defaults.serial,
       current: option("", defaults.serial, true),

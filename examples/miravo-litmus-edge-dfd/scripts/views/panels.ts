@@ -23,7 +23,7 @@ interface PanelSpec {
   readonly nullText?: string;
   readonly points?: boolean;
   readonly statFields?: string;
-  readonly readout?: boolean;
+  readonly readout?: true | "large" | "compact";
   readonly transformations?: readonly { id: string; options: Record<string, unknown> }[];
 }
 
@@ -66,7 +66,7 @@ export function panel(type: PanelType, spec: PanelSpec) {
         drawStyle: "line",
         lineInterpolation: "linear",
         lineWidth: points ? 0 : 2,
-        fillOpacity: points ? 0 : 10,
+        fillOpacity: points ? 0 : 6,
         showPoints: points ? "always" : "auto",
         pointSize: 4,
         spanNulls: false,
@@ -91,7 +91,14 @@ export function panel(type: PanelType, spec: PanelSpec) {
           textMode: "value_and_name",
           justifyMode: "auto",
           wideLayout: false,
-          ...(spec.readout ? { text: { titleSize: 14, valueSize: 22 } } : {}),
+          ...(spec.readout
+            ? {
+                text: {
+                  titleSize: 14,
+                  valueSize: spec.readout === "compact" ? 18 : spec.readout === "large" ? 26 : 21,
+                },
+              }
+            : {}),
         };
       case "table":
         return { showHeader: true, cellHeight: "sm", enablePagination: true };
@@ -119,7 +126,7 @@ export function panel(type: PanelType, spec: PanelSpec) {
   })();
   return {
     width: spec.width,
-    height: spec.height ?? (type === "stat" ? 4 : 9),
+    height: spec.height ?? (type === "stat" ? 3 : 8),
     panel: {
       title,
       description:
@@ -162,7 +169,7 @@ export function panel(type: PanelType, spec: PanelSpec) {
 export function dashboard(page: Page, lead: string, panels: ReturnType<typeof panel>[]) {
   const [file, uid, title, section] = pages[page];
   let x = 0;
-  const headerHeight = 3;
+  const headerHeight = 2;
   let y = headerHeight;
   let rowHeight = 0;
   const positioned = panels.map(({ width, height, panel: item }, index) => {
@@ -192,7 +199,7 @@ export function dashboard(page: Page, lead: string, panels: ReturnType<typeof pa
       refresh: "30s",
       time: { from: "now-1h", to: "now" },
       timepicker: { refresh_intervals: ["30s", "1m", "5m", "15m"] },
-      templating: { list: variables() },
+      templating: { list: variables(page) },
       links: (Object.keys(pages) as Page[])
         .filter((target) => target !== page)
         .map((target) => ({
@@ -211,7 +218,7 @@ export function dashboard(page: Page, lead: string, panels: ReturnType<typeof pa
           gridPos: { x: 0, y: 0, w: 24, h: headerHeight },
           options: {
             mode: "markdown",
-            content: `#### AcmePrecision Detroit / ${section}\n\n**Simulation · Line 01** · UTC timestamps · Detroit shifts · Run \${resolved_run:text}`,
+            content: `**Detroit 01 / ${section}** · Simulation · UTC  \nRun \${resolved_run:text}`,
           },
         },
         ...positioned,
