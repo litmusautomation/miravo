@@ -1,88 +1,12 @@
 import { Database } from "bun:sqlite";
 import { afterEach, expect, test } from "bun:test";
-import { copyFile, mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { ContentCatalog, createEngine } from "@miravo/core";
-import { withEnvVar } from "../../commands/cli-test-setup.ts";
-import {
-  buildRuntimeTemplateBundleMap,
-  createRuntimeTemplateLoader,
-} from "../../commands/start/template-loader.ts";
+import { copyFile } from "node:fs/promises";
+import { join } from "node:path";
 import { DetroitPresenter } from "./index.ts";
+import { air, cleanup, disposePlant, plant, start, warmPlant } from "./presenter-fixture.ts";
 import { openDetroitPresenter } from "./runtime.ts";
 
-const cleanup: (() => void | Promise<void>)[] = [];
-afterEach(async () => {
-  for (const dispose of cleanup.splice(0)) await dispose();
-});
-const air = "acme-detroit-compressor-001";
-const start = { action: "start", mode: "free", drill: "air" };
-async function warmPlant(persist = false) {
-  const home = await mkdtemp(join(tmpdir(), "miravo-presenter-"));
-  const boot = async () => {
-    const engine = createEngine({
-      factoryName: "presenter",
-      seed: 20261015,
-      tickIntervalMs: 1000,
-      persistence: { enabled: persist, stateDir: home },
-    });
-    const catalog = new ContentCatalog({ cwd: import.meta.dir, miravoHome: home });
-    engine.setTemplateLoader(
-      createRuntimeTemplateLoader(await buildRuntimeTemplateBundleMap(catalog)),
-    );
-    const templatePath = resolve(
-      import.meta.dir,
-      "../../../../../examples/miravo-litmus-edge-dfd/miravo/acme-detroit/acme-detroit.miravo.yaml",
-    );
-    if (!persist) await engine.start();
-    const result = await engine.execute({ type: "loadTemplate", templatePath });
-    if (!result.success) throw new Error(result.error);
-    if (persist) await engine.start();
-    return engine;
-  };
-  const engine = await boot();
-  for (let i = 0; i < 250; i++) engine.scheduler.tick();
-  const runId = String(engine.graph.getNode("acme-detroit-cnc-op10")?.members.get("run_id")?.value);
-  cleanup.push(async () => {
-    await engine.stop();
-    await rm(home, { recursive: true, force: true });
-  });
-  return { engine, boot, runId, home };
-}
-
-async function plant(mqtt?: () => () => void, persist = false) {
-  const { engine, boot, runId, home } = await warmPlant(persist);
-  let time = Date.now();
-  let elapsed = 0;
-  function move(wallMs: number, elapsedMs: number) {
-    time += wallMs;
-    elapsed += elapsedMs;
-  }
-  const options = {
-    engine,
-    runId,
-    path: join(home, "presenter.db"),
-    now: () => time,
-    monotonic: () => elapsed,
-    ...(mqtt && { mqtt }),
-  };
-  const manager = new DetroitPresenter(options);
-  cleanup.unshift(() => manager.close());
-  function advance(seconds: number, simulate = true) {
-    for (let i = 0; i < seconds; i++) {
-      move(1000, 1000);
-      if (simulate) {
-        engine.scheduler.tick();
-        manager.tick();
-      }
-    }
-  }
-  function send(data: object, operator = "sam") {
-    return manager.command(operator, { runId, requestId: crypto.randomUUID(), ...data });
-  }
-  return { options, manager, send, advance, engine, boot, move };
-}
+afterEach(disposePlant);
 
 test("air service needs measured loss, then pressure and new good output before verification", async () => {
   const { send, advance, manager, engine } = await plant();
@@ -114,9 +38,7 @@ test("air service needs measured loss, then pressure and new good output before 
 
 async function activeDrill() {
   const { engine, runId, home } = await warmPlant();
-  const presenter = await withEnvVar("MIRAVO_HOME", home, () =>
-    openDetroitPresenter(engine, runId, () => null),
-  );
+  const presenter = openDetroitPresenter(engine, runId, () => null, join(home, "presenter.db"));
   if (!presenter) throw new Error("Expected the Detroit presenter to be enabled");
   cleanup.unshift(presenter.close);
   const send = (data: object) =>
@@ -145,6 +67,16 @@ test.each([
     });
   },
 );
+
+test("an unrelated asset interrupts the drill only until the original run is eligible again", async () => {
+  const { engine, presenter, send } = await activeDrill();
+  engine.runtime.spawn("centrifugal-pump", 1, { assetName: "extra" });
+  expect(engine.graph.getNode(air)?.activeFaults.size).toBe(0);
+  expect(presenter.state("sam").enabled).toBe(false);
+  engine.runtime.remove("extra");
+  expect(presenter.state("sam").session?.phase).toBe("interrupted");
+  expect(send(start)?.phase).toBe("normal");
+});
 
 test("accelerated output cannot verify a repair after speed returns to 1×", async () => {
   const { engine, presenter, sessionId, send } = await activeDrill();
@@ -261,7 +193,10 @@ function failWrites(options: ConstructorParameters<typeof DetroitPresenter>[0], 
       `CREATE TRIGGER fail_audit BEFORE ${condition} BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END`,
     );
   }
-  return new DetroitPresenter(options);
+  const subject = new DetroitPresenter(options);
+  const send = (command: object) =>
+    subject.command("sam", { runId: options.runId, requestId: crypto.randomUUID(), ...command });
+  return { subject, send };
 }
 
 test.each(["air", "mqtt", "approval"])(
@@ -275,12 +210,10 @@ test.each(["air", "mqtt", "approval"])(
       };
     });
     manager.close();
-    const subject = failWrites(
+    const { subject, send } = failWrites(
       options,
       `INSERT ON presenter_audit WHEN json_extract(NEW.snapshot,'$.phase')='${step === "approval" ? "recovering" : "active"}'`,
     );
-    const send = (command: object) =>
-      subject.command("sam", { runId: options.runId, requestId: crypto.randomUUID(), ...command });
     try {
       const { sessionId } = send({ ...start, drill: step === "mqtt" ? "mqtt" : "air" });
       if (step === "approval") {
@@ -305,15 +238,59 @@ test.each(["air", "mqtt", "approval"])(
   },
 );
 
+test.each([
+  "NEW.event='requested' AND json_extract(NEW.command,'$.action')='cancel'",
+  "json_extract(NEW.snapshot,'$.phase')='cancelled'",
+])("the owner can release a hold even if recording fails at %s", async (condition) => {
+  let held = false;
+  const { options, manager } = await plant(() => {
+    held = true;
+    return () => {
+      held = false;
+    };
+  });
+  manager.close();
+  const { subject, send } = failWrites(options, `INSERT ON presenter_audit WHEN ${condition}`);
+  cleanup.unshift(() => subject.close());
+  const { sessionId } = send({ ...start, drill: "mqtt" });
+  send({ action: "trigger", sessionId });
+  expect(held).toBe(true);
+  expect(() => send({ action: "cancel", sessionId })).toThrow("audit unavailable");
+  expect(held).toBe(false);
+});
+
+test.each(["proposed", "verified"])(
+  "a failed %s write cannot expose the transition on the next read",
+  async (service) => {
+    const { options, manager, engine } = await plant();
+    manager.close();
+    const { subject, send } = failWrites(
+      options,
+      `INSERT ON presenter_audit WHEN json_extract(NEW.snapshot,'$.service')='${service}'`,
+    );
+    cleanup.unshift(() => subject.close());
+    const { sessionId } = send(start);
+    send({ action: "trigger", sessionId });
+    for (let i = 0; i < 35; i++) engine.scheduler.tick();
+    if (service === "verified") {
+      const proposalId = subject.status()?.proposalId;
+      send({ action: "approve", asset: "compressor-001", sessionId, proposalId });
+      for (let i = 0; i < 45; i++) engine.scheduler.tick();
+      expect(subject.status()?.phase).toBe("recovering");
+      for (let i = 0; i < 200; i++) engine.scheduler.tick();
+    }
+    expect(() => subject.status()).toThrow("audit unavailable");
+    expect(() => subject.status()).toThrow("audit unavailable");
+  },
+);
+
 test("applied approval with failed audit finalization stays pending, never rejected or replayed after restart", async () => {
   const { options, manager, engine } = await plant();
   manager.close();
-  const subject = failWrites(
+  const { subject, send } = failWrites(
     options,
     "UPDATE OF event ON presenter_audit WHEN NEW.event='recovering'",
   );
-  const send = (command: object) =>
-    subject.command("sam", { runId: options.runId, requestId: crypto.randomUUID(), ...command });
   const path = `${options.path}.checkpoint`;
   const requestId = crypto.randomUUID();
   try {
@@ -331,6 +308,12 @@ test("applied approval with failed audit finalization stays pending, never rejec
     expect(applied.service).toBe("acknowledged");
     expect(applied.reason).toContain("pending");
     expect(engine.graph.getNode(air)?.activeFaults.size).toBe(0);
+    for (let i = 0; i < 225; i++) {
+      engine.scheduler.tick();
+      subject.tick();
+    }
+    expect(subject.status()).toMatchObject({ phase: "recovering", service: "acknowledged" });
+    send({ action: "cancel", sessionId });
     await copyFile(options.path, path);
   } finally {
     subject.close();
@@ -444,8 +427,14 @@ test("monotonic time bounds evidence and session when wall time stalls", async (
 
 test("unattended air trigger and release never authorize service", async () => {
   const { send, manager, advance } = await plant();
-  send({ ...start, mode: "unattended" });
-  advance(45);
+  const { sessionId } = send({ ...start, mode: "unattended" });
+  expect(() => send({ action: "trigger", sessionId })).toThrow("unattended");
+  advance(9);
+  expect(manager.status()?.phase).toBe("normal");
+  advance(1);
+  expect(manager.status()?.phase).toBe("active");
+  expect(() => send({ action: "restore", sessionId })).toThrow("unattended");
+  advance(35);
   expect(manager.status()).toMatchObject({ phase: "active", service: null, proposalId: null });
   expect(manager.status()?.pressureBar).toBeLessThan(6);
   advance(55);

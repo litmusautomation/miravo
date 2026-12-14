@@ -19,35 +19,37 @@ function id(name: string) {
   return `acme-detroit-${name}`;
 }
 
-export function isDetroitRun(engine: Engine, runId: string) {
-  const templates = engine.getLoadedTemplates();
-  const [template] = templates;
+export function hasDetroitRun(engine: Engine, runId: string) {
+  const template = engine.getLoadedTemplates().find((item) => item.templateId === "acme-detroit");
   return (
-    engine.scheduler.isRunning() &&
-    !engine.scheduler.isPaused() &&
-    engine.getMetrics().core.state === "running" &&
     template?.templateName === "AcmePrecision Detroit" &&
-    templates.length === 1 &&
-    template.templateId === "acme-detroit" &&
     template.assetIds.length === 11 &&
-    engine.graph.size === 11 &&
     template.assetIds.every(
       (asset) => engine.graph.getNode(asset)?.templateId === template.templateId,
     ) &&
     engine.graph.getNode(id("compressor-001"))?.assetType === "air-compressor" &&
     engine.graph.getNode(id("chiller-001"))?.assetType === "industrial-chiller" &&
     engine.getLines().some((line) => line.line === "detroit") &&
-    stations.every(
-      (name) => engine.graph.getNode(id(name))?.members.get("run_id")?.value === runId,
-    ) &&
-    engine.getTimeMultiplier() === 1
+    stations.every((name) => engine.graph.getNode(id(name))?.members.get("run_id")?.value === runId)
+  );
+}
+
+export function isDetroitRun(engine: Engine, runId: string) {
+  return (
+    engine.scheduler.isRunning() &&
+    !engine.scheduler.isPaused() &&
+    engine.getMetrics().core.state === "running" &&
+    engine.getTimeMultiplier() === 1 &&
+    engine.graph.size === 11 &&
+    engine.getLoadedTemplates().length === 1 &&
+    hasDetroitRun(engine, runId)
   );
 }
 
 export class DetroitPlant {
   private lastTick: number;
   private release: (() => void) | null = null;
-  private healthySince: number | null = null;
+  private healthyWindow: { drill: Drill; since: number } | null = null;
   packedSerial: string | null = null;
   constructor(
     private readonly engine: Engine,
@@ -64,17 +66,31 @@ export class DetroitPlant {
   }
   private sample = () => {
     this.lastTick = this.now();
+    if (this.healthyWindow && !this.healthy(this.healthyWindow.drill)) this.resetRecovery();
   };
   private pack = (event: MiravoEvents["flow:serial"]) => {
+    const window = this.healthyWindow;
     if (
-      this.healthySince === null ||
+      !window ||
       event.runId !== this.runId ||
       event.station !== id("robot-pack") ||
       event.disposition !== "good"
     )
       return;
-    const handoff = event.history.find((step) => step.station === id("press-op40"))?.handedOff;
-    if (handoff && handoff > this.healthySince) this.packedSerial = event.serialId;
+    const affected =
+      window.drill === "air"
+        ? ["robot-transfer", "press-op40", "robot-pack"]
+        : ["cnc-op10", "cnc-op20"];
+    for (const station of affected) {
+      const step = event.history.find((entry) => entry.station === id(station));
+      if (
+        step?.disposition !== "good" ||
+        step.started < window.since ||
+        step.finished <= step.started
+      )
+        return;
+    }
+    this.packedSerial = event.serialId;
   };
   private read(asset: string, name: string) {
     const node = this.engine.graph.getNode(id(asset));
@@ -126,19 +142,26 @@ export class DetroitPlant {
         (this.pressure() ?? 0) >= 6.5 &&
         !this.engine.graph.getNode(id("press-op40"))?.activeFaults.has("air_pressure_loss")
       );
-    return drill === "cooling" && this.read("chiller-001", "cooling_permit") === 1;
+    return (
+      drill === "cooling" &&
+      this.read("chiller-001", "cooling_permit") === 1 &&
+      this.read("chiller-001", "flow_proven") === 1 &&
+      (this.read("chiller-001", "cooling_service_pu") ?? 0) > 0 &&
+      (this.read("pump-coolant", "flow_rate") ?? 0) > 0
+    );
+  }
+  private resetRecovery() {
+    this.healthyWindow = null;
+    this.packedSerial = null;
   }
   recovered(drill: Drill) {
-    if (!this.healthy(drill)) {
-      this.healthySince = null;
-      this.packedSerial = null;
-    } else this.healthySince ??= this.engine.scheduler.getSimulationTime();
+    if (!this.healthy(drill)) this.resetRecovery();
+    else this.healthyWindow ??= { drill, since: this.engine.scheduler.getSimulationTime() };
     return this.packedSerial !== null;
   }
   trigger(drill: Drill) {
     this.ready(drill);
-    this.healthySince = null;
-    this.packedSerial = null;
+    this.resetRecovery();
     if (drill === "mqtt" && this.mqtt) {
       this.release = this.mqtt();
       return;

@@ -71,27 +71,20 @@ export class DetroitPresenter {
       throw error;
     }
   }
-  private save(s: PresenterSession, reason: string) {
-    s.reason = reason;
-    this.audit.record(this.now(), s);
+  private save(s: PresenterSession, next: PresenterSession) {
+    this.audit.record(this.now(), next);
+    Object.assign(s, next);
   }
   private effect(s: PresenterSession, next: PresenterSession, apply: () => void) {
     this.audit.effect(this.now(), next, apply);
     Object.assign(s, next);
   }
-  private end(
-    s: PresenterSession,
-    phase: "cancelled" | "expired" | "interrupted",
-    reason: string,
-    commanded = false,
-  ) {
+  private end(s: PresenterSession, phase: "cancelled" | "expired" | "interrupted", reason: string) {
     const next: PresenterSession = { ...s, phase, reason };
     if (next.service === "proposed" || next.service === "acknowledged") next.service = "cancelled";
     if (this.plant.owned()) next.restoredAt = this.now();
-    if (commanded) return this.effect(s, next, () => this.plant.restore());
     this.plant.restore();
-    Object.assign(s, next);
-    this.audit.record(this.now(), s);
+    this.save(s, next);
   }
   private trigger(s: PresenterSession) {
     if (s.phase !== "normal")
@@ -117,7 +110,6 @@ export class DetroitPresenter {
         s,
         "interrupted",
         "Drill removed before any utility loss was observed. Recovery cannot be verified.",
-        true,
       );
     const next: PresenterSession = {
       ...s,
@@ -131,7 +123,10 @@ export class DetroitPresenter {
         : approved
           ? "Approved simulated leak repair applied. Waiting for pressure and good output."
           : "Drill removed. Waiting for healthy utility readings and good output.";
-    this.effect(s, next, () => this.plant.restore());
+    if (s.mode === "unattended") {
+      this.plant.restore();
+      this.save(s, next);
+    } else this.effect(s, next, () => this.plant.restore());
   }
   private apply(operator: string, c: PresenterCommand) {
     if (this.rollback)
@@ -170,21 +165,22 @@ export class DetroitPresenter {
         service: null,
         pressureBar: this.plant.pressure(),
         baselineBar: this.plant.pressure(),
-        reason: "",
+        reason: "Observe normal production and fresh readings before triggering the drill.",
       };
-      this.save(next, "Observe normal production and fresh readings before triggering the drill.");
+      this.audit.record(startedAt, next);
       this.session = next;
       return next;
     }
     if (!s || !open(s) || s.sessionId !== c.sessionId || s.operator !== operator)
       throw new PresenterConflict("Use the current session and its original operator.");
+    if (s.mode === "unattended" && c.action !== "cancel")
+      throw new PresenterConflict("Only cancellation is available during an unattended drill.");
     switch (c.action) {
       case "cancel":
         this.end(
           s,
           "cancelled",
           "Session cancelled. Check utility and output recovery independently.",
-          true,
         );
         break;
       case "trigger":
@@ -196,7 +192,6 @@ export class DetroitPresenter {
       case "approve":
         if (
           s.drill !== "air" ||
-          s.mode === "unattended" ||
           s.service !== "proposed" ||
           s.proposalId !== c.proposalId ||
           s.approvalExpiresAt === null ||
@@ -219,20 +214,35 @@ export class DetroitPresenter {
       .regex(/^\S(?:.*\S)?$/)
       .parse(operator);
     const c = DetroitPresenterCommandSchema.parse(input);
-    this.tick();
-    if (!this.audit.settled && c.action !== "cancel")
-      throw new PresenterConflict(
-        "Audit update pending. Check storage before sending another action.",
-      );
+    try {
+      this.tick();
+      if (!this.audit.settled && c.action !== "cancel")
+        throw new PresenterConflict(
+          "Audit update pending. Check storage before sending another action.",
+        );
+      this.audit.request(this.now(), operator, c);
+    } catch (error) {
+      const s = this.session;
+      if (
+        !(error instanceof PresenterConflict) &&
+        !this.busy &&
+        !this.closed &&
+        c.action === "cancel" &&
+        s &&
+        open(s) &&
+        s.runId === c.runId &&
+        s.sessionId === c.sessionId &&
+        s.operator === operator
+      )
+        this.plant.restore();
+      throw error;
+    }
     this.busy = true;
     try {
-      this.audit.request(this.now(), operator, c);
-      try {
-        return this.view(this.apply(operator, c));
-      } catch (error) {
-        this.audit.rejected(this.now(), operator, c);
-        throw error;
-      }
+      return this.view(this.apply(operator, c));
+    } catch (error) {
+      if (error instanceof PresenterConflict) this.audit.rejected(this.now(), operator, c);
+      throw error;
     } finally {
       this.busy = false;
     }
@@ -280,7 +290,12 @@ export class DetroitPresenter {
     s.pressureBar = this.plant.pressure();
     if (now >= s.expiresAt)
       return this.end(s, "expired", "Session expired. Recovery is not verified.");
-    if (s.phase === "normal" && s.mode === "unattended" && now >= s.startedAt + 10_000) {
+    if (
+      s.phase === "normal" &&
+      this.audit.settled &&
+      s.mode === "unattended" &&
+      now >= s.startedAt + 10_000
+    ) {
       try {
         this.trigger(s);
       } catch {
@@ -304,44 +319,59 @@ export class DetroitPresenter {
           "interrupted",
           "Fault ended outside this session. Check current equipment state.",
         );
-      if (!this.disrupted && this.plant.disrupted(s.drill)) {
-        this.disrupted = true;
-        if (s.drill === "cooling" || s.mode === "unattended")
-          this.save(
-            s,
+      const releaseDue =
+        s.mode === "unattended" && s.triggeredAt !== null && now >= s.triggeredAt + 90_000;
+      if (!this.audit.settled) {
+        if (releaseDue)
+          this.end(s, "interrupted", "Drill released with an unresolved audit. Check storage.");
+        return;
+      }
+      if (
+        !this.disrupted &&
+        this.plant.disrupted(s.drill) &&
+        (s.drill === "cooling" || s.mode === "unattended")
+      ) {
+        this.save(s, {
+          ...s,
+          reason:
             s.drill === "cooling"
               ? "Chiller permit lost. Check supply temperature and flow."
               : "Header pressure below 6 bar. Check downstream stations.",
-          );
+        });
+        this.disrupted = true;
       }
-      if (s.mode === "unattended" && s.triggeredAt !== null && now >= s.triggeredAt + 90_000)
-        return this.restore(s);
+      if (releaseDue) return this.restore(s);
       if (s.drill === "air" && s.mode !== "unattended") {
         if (s.service === null && s.pressureBar !== null && s.pressureBar < 6) {
-          s.proposalId = crypto.randomUUID();
-          s.approvalExpiresAt = Math.min(now + 60_000, s.expiresAt);
-          s.service = "proposed";
-          this.save(
-            s,
-            "Header pressure below 6 bar. Review evidence before approving simulated compressor leak repair.",
-          );
+          this.save(s, {
+            ...s,
+            proposalId: crypto.randomUUID(),
+            approvalExpiresAt: Math.min(now + 60_000, s.expiresAt),
+            service: "proposed",
+            reason:
+              "Header pressure below 6 bar. Review evidence before approving simulated compressor leak repair.",
+          });
+          this.disrupted = true;
         } else if (
           s.service === "proposed" &&
           s.approvalExpiresAt !== null &&
           (now >= s.approvalExpiresAt || s.pressureBar === null || s.pressureBar >= 6)
         ) {
-          s.service = "cancelled";
-          this.save(s, "Approval expired or evidence changed. End the drill without service.");
+          this.save(s, {
+            ...s,
+            service: "cancelled",
+            reason: "Approval expired or evidence changed. End the drill without service.",
+          });
         }
       }
     }
-    if (s.phase === "recovering" && this.plant.recovered(s.drill)) {
-      s.phase = "complete";
-      if (s.service === "acknowledged") s.service = "verified";
-      this.save(
-        s,
-        `Utility restored and good part ${this.plant.packedSerial} packed after press handoff. Verify Edge separately.`,
-      );
+    if (s.phase === "recovering" && this.audit.settled && this.plant.recovered(s.drill)) {
+      this.save(s, {
+        ...s,
+        phase: "complete",
+        service: s.service === "acknowledged" ? "verified" : s.service,
+        reason: `Utility restored. Good part ${this.plant.packedSerial} processed after recovery and packed. Verify Edge separately.`,
+      });
     }
   }
   close() {

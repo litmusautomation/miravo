@@ -38,6 +38,22 @@ function storagePath(path: string): string {
   return join(realpathSync(parent), relative(parent, path));
 }
 
+function orderPaths(release: string) {
+  return [release, `${release}.next`, ...sqlitePaths(`${release}.lock`)];
+}
+
+function overlaps(a: string[], b: string[]) {
+  return a.some((x) => b.some((y) => containsPath(x, y) || containsPath(y, x)));
+}
+
+export function guardPresenterStorage(audit: string, journal: string, release?: string) {
+  const others = [...sqlitePaths(journal), ...(release ? orderPaths(release) : [])];
+  if (overlaps(sqlitePaths(audit).map(storagePath), others.map(storagePath)))
+    throw new Error(
+      `Keep presenter audit ${audit} separate from MIRAVO_SERIAL_JOURNAL ${journal}${release ? ` and MIRAVO_ORDER_RELEASE ${release}` : ""}, including SQLite sidecars.`,
+    );
+}
+
 export function orderTemplateGuard(release: string | undefined, journal: string | undefined) {
   if (release === undefined) return;
   if (!journal || !isAbsolute(journal) || !isAbsolute(release))
@@ -50,7 +66,7 @@ export function orderTemplateGuard(release: string | undefined, journal: string 
   let orders: string[];
   let sqlite: string[];
   try {
-    orders = [release, `${release}.next`, ...sqlitePaths(`${release}.lock`)].map(storagePath);
+    orders = orderPaths(release).map(storagePath);
     sqlite = sqlitePaths(journal).map(storagePath);
   } catch (cause) {
     throw new Error(
@@ -58,9 +74,7 @@ export function orderTemplateGuard(release: string | undefined, journal: string 
       { cause },
     );
   }
-  if (
-    orders.some((order) => sqlite.some((db) => containsPath(order, db) || containsPath(db, order)))
-  )
+  if (overlaps(orders, sqlite))
     throw new Error(
       "Use distinct MIRAVO_ORDER_RELEASE and MIRAVO_SERIAL_JOURNAL paths, including .next, .lock and SQLite sidecars. Neither file can be a parent of the other.",
     );
