@@ -17,9 +17,13 @@ export function resolveInputPorts(
     let sum: number | undefined;
     for (const binding of node.inputBindings?.[name] ?? []) {
       const source = nodes.get(binding.asset);
-      const value =
-        source?.previousProcessValues.get(binding.member) ??
-        source?.members.get(binding.member)?.value;
+      if (!source) continue;
+      let value = source.previousProcessValues.get(binding.member);
+      if (value === undefined) {
+        const sample = source.members.get(binding.member);
+        if (sample?.quality !== "good") continue;
+        value = sample.value;
+      }
       if (typeof value === "number" && Number.isFinite(value)) sum = (sum ?? 0) + value;
     }
     ports.set(name, sum ?? definition.default);

@@ -62,11 +62,15 @@ describe("LifecycleEngine", () => {
     for (let i = 0; i < 10; i++) engine.advanceLifecycle(asset, model, 1 / 3600, bus);
     expect(asset.operatingHours).toBe(0);
     asset.previousProcessValues.set("running", true);
-    asset.members.set("running", { value: false, timestamp: 10, quality: "good" });
+    asset.members.set("running", { value: false, timestamp: 10, quality: "bad" });
     for (let i = 0; i < 10; i++) engine.advanceLifecycle(asset, model, 1 / 3600, bus);
     expect(asset.operatingHours).toBeCloseTo(10 / 3600, 12);
     asset.previousProcessValues.set("running", false);
     for (let i = 0; i < 10; i++) engine.advanceLifecycle(asset, model, 1 / 3600, bus);
+    expect(asset.operatingHours).toBeCloseTo(10 / 3600, 12);
+    asset.previousProcessValues.delete("running");
+    asset.members.set("running", { value: true, timestamp: 30, quality: "bad" });
+    engine.advanceLifecycle(asset, model, 1, bus);
     expect(asset.operatingHours).toBeCloseTo(10 / 3600, 12);
   });
 

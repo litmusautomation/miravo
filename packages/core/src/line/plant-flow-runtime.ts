@@ -139,9 +139,11 @@ export class PlantFlowRuntime {
         return !!active && names.some((name) => active.has(name));
       },
       isOn(id, member) {
-        const value = runtime.getAssets().get(id)?.members.get(member)?.value;
+        const sample = runtime.getAssets().get(id)?.members.get(member);
+        if (sample?.quality !== "good") return true;
+        const { value } = sample;
         if (typeof value === "boolean") return value;
-        return typeof value !== "number" || Number.isNaN(value) || value > 0.5;
+        return typeof value !== "number" || !Number.isFinite(value) || value > 0.5;
       },
     };
   }

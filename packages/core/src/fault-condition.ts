@@ -50,7 +50,7 @@ export function parseCondition(condition: string): ParsedConditionClause[] | und
 
 /**
  * Evaluate a condition against process values (before observation effects).
- * Falls back to observed members if the process value is not available.
+ * Only good observations can stand in for missing process values.
  */
 export function evaluateConditionFromProcessValues(
   condition: string,
@@ -61,15 +61,13 @@ export function evaluateConditionFromProcessValues(
   if (!parsedClauses) return false;
 
   return parsedClauses.every((clause) => {
-    const processVal = processValues.get(clause.memberName);
-    if (processVal !== undefined && typeof processVal === "number") {
-      if (clause.operator === "<") return processVal < clause.threshold;
-      return processVal > clause.threshold;
+    let value = processValues.get(clause.memberName);
+    if (value === undefined) {
+      const sample = members.get(clause.memberName);
+      if (sample?.quality !== "good") return false;
+      value = sample.value;
     }
-
-    const member = members.get(clause.memberName);
-    if (!member || typeof member.value !== "number") return false;
-    if (clause.operator === "<") return member.value < clause.threshold;
-    return member.value > clause.threshold;
+    if (typeof value !== "number" || !Number.isFinite(value)) return false;
+    return clause.operator === "<" ? value < clause.threshold : value > clause.threshold;
   });
 }
