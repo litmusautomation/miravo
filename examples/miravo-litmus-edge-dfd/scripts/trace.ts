@@ -63,6 +63,7 @@ export async function trace(scenario: "healthy" | "bearing" | "scheduled" | "ear
       inserts.push({ second: time(), reason: "break" });
     }
     const previous = time();
+    const priorWear = members?.get("tool_wear_pct")?.value;
     tick();
     if (time() !== previous + 1)
       throw new Error("Run the Detroit comparison at one second per tick.");
@@ -82,8 +83,7 @@ export async function trace(scenario: "healthy" | "bearing" | "scheduled" | "ear
       });
     if (members?.get("stop_reason")?.value === "changeover") {
       const wear = read("tool_wear_pct");
-      const prior = setup.at(-1);
-      if (prior && prior.wear > 1 && wear < 0.1)
+      if (typeof priorWear === "number" && priorWear > 1 && wear < 0.1)
         inserts.push({ second: time(), reason: "changeover" });
       const state = members.get("state_label")?.value;
       if (typeof state !== "string") throw new Error("Restore the CNC state label during setup.");

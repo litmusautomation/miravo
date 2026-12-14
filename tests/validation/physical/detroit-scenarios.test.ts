@@ -130,8 +130,9 @@ test("04: an earlier insert change during break prevents the late DET-A drift an
   expect(early.privateRecord.seed).toBe(run.privateRecord.seed);
   expect(quality(early, 1, 80)).toEqual(fresh);
   expect(early.privateRecord.inserts[0]).toEqual({ second: 14500, reason: "break" });
-  const reset = run.observations.setup[1];
-  if (!reset) throw new Error("Observe the insert reset on the first full setup tick.");
+  const reset = run.observations.setup[0];
+  if (!reset) throw new Error("Observe the insert reset when changeover begins.");
+  expect(reset.wear).toBe(0);
   expect(run.privateRecord.inserts[0]).toEqual({
     second: reset.second,
     reason: "changeover",
@@ -164,7 +165,11 @@ test("06: the last A drains through planned setup before the first conforming B"
       throw new Error("Trace both orders through packing.");
     expect(lastA).toMatchObject({ productCode: "DET-A", lotId: "DETA-000001" });
     expect(firstB).toMatchObject({ serialSeq: 401, productCode: "DET-B", lotId: "DETB-000002" });
-    expect(setup[0]?.second).toBe(Math.ceil(boundary));
+    const change = Math.ceil(boundary);
+    expect(setup[0]?.second).toBe(change);
+    expect(setup[0]?.wear).toBe(0);
+    expect(lastA?.history[0]?.machining?.wearPct).toBeGreaterThan(1);
+    expect(privateRecord.inserts.at(-1)).toEqual({ second: change, reason: "changeover" });
     expect(setup.every((s) => s.state === "down_planned")).toBe(true);
     expect(cut.started - boundary).toBeCloseTo(900, 5);
     expect(drained).toBeGreaterThan(boundary);
