@@ -18,7 +18,7 @@
  *   --assets <a,b>     limit faults / fly / overflow / shots to these asset ids
  *   --out <dir>        where shots and joint sheets go (default ./floor-shots)
  */
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Browser } from "./browser.mjs";
@@ -84,8 +84,10 @@ async function command(page, body) {
   try {
     reply = await sendCommand(page, body);
   } catch (error) {
-    if (body.type === "pause" && (await engineState(page)) === "paused")
-      await command(page, { type: "resume" });
+    if (body.type === "pause") {
+      await page.waitForSelector("body");
+      if ((await engineState(page)) === "paused") await command(page, { type: "resume" });
+    }
     throw error;
   }
   if (reply.status >= 400 || !reply.body?.success)
@@ -333,4 +335,5 @@ async function main() {
   if (failed) process.exitCode = 1;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) await main();
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href)
+  await main();
