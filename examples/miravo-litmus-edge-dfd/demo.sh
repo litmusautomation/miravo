@@ -30,6 +30,7 @@ if [ -f .env ]; then
 fi
 case $project in ''|[-_]*|*[!a-z0-9_-]*) fail "Choose a lowercase Compose project name." ;; esac
 case $image in ''|-*|*[!A-Za-z0-9_./:@-]*) fail "Set LE_IMAGE to a local Litmus Edge image." ;; esac
+export COMPOSE_PROJECT_NAME="$project" LE_IMAGE="$image"
 docker info >/dev/null || fail "Start Docker and try again."
 docker image inspect "$image" >/dev/null 2>&1 ||
   fail "Load the authorized Litmus Edge 4.4.2 archive with docker load -i <archive>. If its name differs from $image, set LE_IMAGE."
@@ -60,10 +61,30 @@ if [ ! -f .env ]; then
   trap - EXIT
 fi
 
-echo "Checking Docker and starting Detroit. First setup can take several minutes."
-./preflight.sh
-docker compose up -d --no-recreate
-docker compose wait le-setup || fail "Setup failed. Check docker compose logs --tail=30 le-setup in $(pwd) before retrying."
-printf 'Grafana      http://%s/?kiosk\nMiravo       http://%s/\nLitmus Edge  https://%s/\n' \
-  "$(docker compose port grafana 3000)" "$(docker compose port miravo 8080)" "$(docker compose port litmus-edge 443)"
+running=$(docker compose ps --status running --services | LC_ALL=C sort)
+completed=$(docker compose ps --all --format '{{.Service}} {{.State}} {{.ExitCode}}')
+if [ "$running" != "$(printf '%s\n' business grafana litmus-edge miravo mqtt postgresql)" ] ||
+   ! printf '%s\n' "$completed" | grep -qx 'le-setup exited 0'; then
+  echo "Checking Docker and starting Detroit. First setup can take several minutes."
+  ./preflight.sh
+  docker compose up -d --no-recreate
+  echo "Waiting for Litmus Edge and all 14 data streams..."
+  setup=$(docker compose ps --all --quiet le-setup)
+  [ "$(docker wait "$setup")" = 0 ] ||
+    fail "Setup failed. Check docker compose logs --tail=30 le-setup in $(pwd) before retrying."
+fi
+
+echo "Checking the Litmus Edge connection in Miravo..."
+attempt=0
+until docker compose exec -T miravo miravo le target test "Litmus Edge Demo" --json >/dev/null 2>&1; do
+  attempt=$((attempt + 1))
+  [ "$attempt" -lt 20 ] || fail "Miravo could not connect to Litmus Edge. Check docker compose logs miravo in $(pwd)."
+  sleep 2
+done
+grafana=$(docker compose port grafana 3000)
+miravo=$(docker compose port miravo 8080)
+edge=$(docker compose port litmus-edge 443)
+echo "Grafana      http://$grafana/?kiosk"
+echo "Miravo       http://$miravo/"
+echo "Litmus Edge  https://$edge/"
 echo "Grafana opens without login. For admin passwords run $launcher credentials"
