@@ -270,7 +270,7 @@
         "h": 9
       },
       "title": "Spindle vibration trend",
-      "description": "Mean Edge RMS vibration per bucket. The dashed line is an illustrative OP20 watch threshold (2.8 mm/s), not a safety limit. Compare similar loads. Offline qualification f9be052: before scheduled service, zero positive trends qualified on three simulated wear histories; the threshold alerted on all three. Neither method alerted on the three paired healthy controls. No lifetime prediction or live performance guarantee. Zoom to inspect gaps shorter than a bucket.",
+      "description": "Mean Edge RMS vibration per bucket. The dashed line is an illustrative OP20 watch threshold (2.8 mm/s), not a safety limit. Compare similar loads. Offline qualification f9be052: before scheduled service, zero positive trends qualified on three simulated wear histories; the threshold alerted on all three. Neither method alerted on the three paired healthy controls. No lifetime prediction or live performance guarantee. Lines connect recorded values across missing samples.",
       "type": "timeseries",
       "datasource": {
         "type": "grafana-postgresql-datasource",
@@ -339,7 +339,7 @@
             "gradientMode": "opacity",
             "showPoints": "auto",
             "pointSize": 4,
-            "spanNulls": false,
+            "spanNulls": true,
             "insertNulls": false,
             "stacking": {
               "mode": "none",
@@ -432,7 +432,7 @@
         "h": 9
       },
       "title": "Tool wear trend",
-      "description": "Bucket mean of observed wear percentage. A reset is a change in the signal, not proof of approved service. Compare with measured dimensions for that lot. Zoom to inspect gaps shorter than a bucket.",
+      "description": "Bucket mean of observed wear percentage. A reset is a change in the signal, not proof of approved service. Compare with measured dimensions for that lot. Lines connect recorded values across missing samples.",
       "type": "timeseries",
       "datasource": {
         "type": "grafana-postgresql-datasource",
@@ -497,7 +497,7 @@
             "gradientMode": "opacity",
             "showPoints": "auto",
             "pointSize": 4,
-            "spanNulls": false,
+            "spanNulls": true,
             "insertNulls": false,
             "stacking": {
               "mode": "none",
@@ -560,7 +560,7 @@
         "h": 8
       },
       "title": "Machining load",
-      "description": "Mean reported demand. Compare vibration and wear at similar loads, recipes and operating states. Load alone cannot identify a comparable cut. Zoom to inspect gaps shorter than a bucket.",
+      "description": "Mean reported demand. Compare vibration and wear at similar loads, recipes and operating states. Load alone cannot identify a comparable cut. Lines connect recorded values across missing samples.",
       "type": "timeseries",
       "datasource": {
         "type": "grafana-postgresql-datasource",
@@ -620,7 +620,7 @@
             "gradientMode": "opacity",
             "showPoints": "auto",
             "pointSize": 4,
-            "spanNulls": false,
+            "spanNulls": true,
             "insertNulls": false,
             "stacking": {
               "mode": "none",
@@ -683,7 +683,7 @@
         "h": 8
       },
       "title": "OP10 vibration bands",
-      "description": "Bucket means for the measured signal and rolling statistical bands, plus the highest flagged point per bucket. The bands mark deviations; they are not engineering limits or a life forecast. Zoom to inspect gaps shorter than a bucket.",
+      "description": "Bucket means for the measured signal and rolling statistical bands, plus the highest flagged point per bucket. The bands mark deviations; they are not engineering limits or a life forecast. Lines connect recorded values across missing samples.",
       "type": "timeseries",
       "datasource": {
         "type": "grafana-postgresql-datasource",
@@ -748,7 +748,7 @@
             "gradientMode": "opacity",
             "showPoints": "auto",
             "pointSize": 4,
-            "spanNulls": false,
+            "spanNulls": true,
             "insertNulls": false,
             "stacking": {
               "mode": "none",
@@ -903,7 +903,7 @@
         "h": 7
       },
       "title": "OP10 bearing temperature",
-      "description": "Means of DeviceHub bearing temperature observations. Check whether heat follows vibration and compare at similar load. A lack of readings does not imply cooling. Zoom to inspect gaps shorter than a bucket.",
+      "description": "Means of DeviceHub bearing temperature observations. Check whether heat follows vibration and compare at similar load. A lack of readings does not imply cooling. Lines connect recorded values across missing samples.",
       "type": "timeseries",
       "datasource": {
         "type": "grafana-postgresql-datasource",
@@ -963,7 +963,7 @@
             "gradientMode": "opacity",
             "showPoints": "auto",
             "pointSize": 4,
-            "spanNulls": false,
+            "spanNulls": true,
             "insertNulls": false,
             "stacking": {
               "mode": "none",
@@ -1003,7 +1003,7 @@
         "h": 7
       },
       "title": "OP10 vibration axes",
-      "description": "Separate means of DeviceHub observations per axis, in mm/s. They are independent of the Edge rolling bands; missing axes are not reconstructed. Zoom to inspect gaps shorter than a bucket.",
+      "description": "Separate means of DeviceHub observations per axis, in mm/s. They are independent of the Edge rolling bands; missing axes are not reconstructed. Lines connect recorded values across missing samples.",
       "type": "timeseries",
       "datasource": {
         "type": "grafana-postgresql-datasource",
@@ -1063,7 +1063,7 @@
             "gradientMode": "opacity",
             "showPoints": "auto",
             "pointSize": 4,
-            "spanNulls": false,
+            "spanNulls": true,
             "insertNulls": false,
             "stacking": {
               "mode": "none",

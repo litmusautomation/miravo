@@ -91,7 +91,7 @@ export function panel(type: PanelType, spec: PanelSpec) {
         gradientMode: "opacity",
         showPoints: points ? "always" : "auto",
         pointSize: 4,
-        spanNulls: false,
+        spanNulls: true,
         insertNulls: false,
         stacking: { mode: "none", group: "A" },
         axisPlacement: "auto",
@@ -156,7 +156,7 @@ export function panel(type: PanelType, spec: PanelSpec) {
       title,
       description:
         series && !points
-          ? `${description} Zoom to inspect gaps shorter than a bucket.`
+          ? `${description} Lines connect recorded values across missing samples.`
           : description,
       type,
       datasource,

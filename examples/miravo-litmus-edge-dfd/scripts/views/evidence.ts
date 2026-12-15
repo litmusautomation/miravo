@@ -114,11 +114,11 @@ export const incidents = dashboard(
       decimals: 2,
       sql: sensors(
         "compressor-001",
-        [{ tag: "header_pressure", label: "Header pressure · gaps mean no samples" }],
+        [{ tag: "header_pressure", label: "Header pressure" }],
         ["cnc-op10", "cnc-op20", "robot-transfer", "press-op40", "conveyor-inspect", "robot-pack"],
       ),
       fields: [
-        field("Header pressure · gaps mean no samples", {
+        field("Header pressure", {
           links: [viewLink("energy", { asset: "compressor-001" })],
           "custom.axisSoftMin": 0,
           "custom.fillOpacity": 45,
@@ -126,7 +126,7 @@ export const incidents = dashboard(
         }),
       ],
       description:
-        "Mean Modbus TCP header pressure per time bucket. Look for a decline before station symptoms and recovery before output. Unobserved samples are gaps.",
+        "Mean Modbus TCP header pressure per time bucket. Look for a decline before station symptoms and recovery before output.",
       links: ["energy"],
     }),
     panel("state-timeline", {

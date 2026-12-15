@@ -330,7 +330,7 @@
             "gradientMode": "opacity",
             "showPoints": "always",
             "pointSize": 4,
-            "spanNulls": false,
+            "spanNulls": true,
             "insertNulls": false,
             "stacking": {
               "mode": "none",

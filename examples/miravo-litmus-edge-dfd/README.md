@@ -318,7 +318,7 @@ The physical calendar starts Monday at 06:00, fixed UTC−04:00. Breaks last 15 
 
 ### Diagnose missing or delayed data
 
-Grafana refreshes every 30 seconds. Edge normally reports health every 10 seconds, energy and rolling OEE every 15 seconds, and predictive readings every 30 seconds when eligible. Allow for polling, publication, connector delivery and refresh. SQL can show **Warming up** for the first 75 seconds. A late import can leave the full run incomplete. Select a later covered window instead of filling the gap.
+Grafana refreshes every 30 seconds. Line charts use **Connect null values → Always**. A line can cross missing samples. Check **Edge Operations** for delivery gaps. State timelines keep unknown intervals blank. Edge normally reports health every 10 seconds, energy and rolling OEE every 15 seconds, and predictive readings every 30 seconds when eligible. Allow for polling, publication, connector delivery and refresh. SQL can show **Warming up** for the first 75 seconds. A late import can leave the full run incomplete. Select a later covered window instead of filling the gap.
 
 [Edge Analytics](./scripts/analytics.ts) ignores inputs three seconds old or more, or over one second ahead. Check clock skew before diagnosing a missing route.
 

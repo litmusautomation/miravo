@@ -1554,7 +1554,7 @@
         "h": 8
       },
       "title": "Edge rolling OEE and factors",
-      "description": "Means of Edge samples over rolling windows of up to 60 minutes. Individual points can include production before the selected period. Missing bins remain gaps. Zoom to inspect gaps shorter than a bucket.",
+      "description": "Means of Edge samples over rolling windows of up to 60 minutes. Individual points can include production before the selected period. Missing bins remain gaps. Lines connect recorded values across missing samples.",
       "type": "timeseries",
       "datasource": {
         "type": "grafana-postgresql-datasource",
@@ -1614,7 +1614,7 @@
             "gradientMode": "opacity",
             "showPoints": "auto",
             "pointSize": 4,
-            "spanNulls": false,
+            "spanNulls": true,
             "insertNulls": false,
             "stacking": {
               "mode": "none",

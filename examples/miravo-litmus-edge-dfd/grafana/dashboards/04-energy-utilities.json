@@ -652,7 +652,7 @@
         "h": 10
       },
       "title": "Reported demand by load",
-      "description": "Mean of reported kW per bucket; gaps are not zero demand. Compressor and conveyor kW are estimated from current (400 V, power factor 0.86, three phase). A missing drive is not counted as measured. Series are not stacked. Zoom to inspect gaps shorter than a bucket.",
+      "description": "Mean of reported kW per bucket; gaps are not zero demand. Compressor and conveyor kW are estimated from current (400 V, power factor 0.86, three phase). A missing drive is not counted as measured. Series are not stacked. Lines connect recorded values across missing samples.",
       "type": "timeseries",
       "datasource": {
         "type": "grafana-postgresql-datasource",
@@ -717,7 +717,7 @@
             "gradientMode": "opacity",
             "showPoints": "auto",
             "pointSize": 4,
-            "spanNulls": false,
+            "spanNulls": true,
             "insertNulls": false,
             "stacking": {
               "mode": "none",
@@ -1361,7 +1361,7 @@
         "h": 7
       },
       "title": "AC01 shop-air header",
-      "description": "Bucket mean of pressure delivered through Modbus TCP → DeviceHub → SQL history. Check the incident evidence for station symptoms; pressure alone does not locate a leak. Zoom to inspect gaps shorter than a bucket.",
+      "description": "Bucket mean of pressure delivered through Modbus TCP → DeviceHub → SQL history. Check the incident evidence for station symptoms; pressure alone does not locate a leak. Lines connect recorded values across missing samples.",
       "type": "timeseries",
       "datasource": {
         "type": "grafana-postgresql-datasource",
@@ -1426,7 +1426,7 @@
             "gradientMode": "opacity",
             "showPoints": "auto",
             "pointSize": 4,
-            "spanNulls": false,
+            "spanNulls": true,
             "insertNulls": false,
             "stacking": {
               "mode": "none",
@@ -1450,7 +1450,7 @@
         "h": 7
       },
       "title": "CH01 cooling supply",
-      "description": "Mean S7 temperature and target within each time bucket; an unreported target is blank, not zero. Compare with asset heat and load to investigate cooling loss. Zoom to inspect gaps shorter than a bucket.",
+      "description": "Mean S7 temperature and target within each time bucket; an unreported target is blank, not zero. Compare with asset heat and load to investigate cooling loss. Lines connect recorded values across missing samples.",
       "type": "timeseries",
       "datasource": {
         "type": "grafana-postgresql-datasource",
@@ -1515,7 +1515,7 @@
             "gradientMode": "opacity",
             "showPoints": "auto",
             "pointSize": 4,
-            "spanNulls": false,
+            "spanNulls": true,
             "insertNulls": false,
             "stacking": {
               "mode": "none",
@@ -1562,7 +1562,7 @@
         "h": 7
       },
       "title": "AC01 discharge flow",
-      "description": "Mean observed compressor discharge flow in cubic feet per minute. Compare pressure and current before attributing elevated demand to an air leak. Zoom to inspect gaps shorter than a bucket.",
+      "description": "Mean observed compressor discharge flow in cubic feet per minute. Compare pressure and current before attributing elevated demand to an air leak. Lines connect recorded values across missing samples.",
       "type": "timeseries",
       "datasource": {
         "type": "grafana-postgresql-datasource",
@@ -1622,7 +1622,7 @@
             "gradientMode": "opacity",
             "showPoints": "auto",
             "pointSize": 4,
-            "spanNulls": false,
+            "spanNulls": true,
             "insertNulls": false,
             "stacking": {
               "mode": "none",
@@ -1662,7 +1662,7 @@
         "h": 7
       },
       "title": "AC01 motor current",
-      "description": "Mean Modbus TCP motor-current reading. Current is an input to Edge's compressor demand estimate and is not a direct power measurement. Zoom to inspect gaps shorter than a bucket.",
+      "description": "Mean Modbus TCP motor-current reading. Current is an input to Edge's compressor demand estimate and is not a direct power measurement. Lines connect recorded values across missing samples.",
       "type": "timeseries",
       "datasource": {
         "type": "grafana-postgresql-datasource",
@@ -1722,7 +1722,7 @@
             "gradientMode": "opacity",
             "showPoints": "auto",
             "pointSize": 4,
-            "spanNulls": false,
+            "spanNulls": true,
             "insertNulls": false,
             "stacking": {
               "mode": "none",

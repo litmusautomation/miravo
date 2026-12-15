@@ -235,7 +235,7 @@ export const floor = dashboard(
       sql: rollingOee,
       fields: oeeFields,
       description:
-        "Bucket means of rolling Edge OEE and factors. The window grows to 60 minutes and can restart after a minute of consistent observations following an uncertain stop. A rolling sample can include time before the selected range; gaps show no numeric samples. Not a period total.",
+        "Bucket means of rolling Edge OEE and factors. The window grows to 60 minutes and can restart after a minute of consistent observations following an uncertain stop. A rolling sample can include time before the selected range. Not a period total.",
       links: ["production"],
     }),
     panel("timeseries", {
