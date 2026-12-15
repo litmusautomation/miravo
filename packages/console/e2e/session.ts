@@ -21,6 +21,7 @@ function cliEnv(timeoutMs: number): NodeJS.ProcessEnv {
   return env;
 }
 
+const CLEANUP_MS = 5_000;
 const open = new Set<string>();
 let closesOnSignal = false;
 
@@ -84,7 +85,12 @@ export class Session {
       const child = execFile(
         cli,
         [...this.launchFlags(), ...args],
-        { env: cliEnv(timeoutMs), timeout: timeoutMs + 5_000, maxBuffer: 64 * 1024 * 1024 },
+        {
+          env: cliEnv(timeoutMs),
+          timeout: timeoutMs,
+          killSignal: "SIGKILL",
+          maxBuffer: 64 * 1024 * 1024,
+        },
         (error, stdout, stderr) => {
           const line = stdout
             .trim()
@@ -92,6 +98,8 @@ export class Session {
             .reverse()
             .find((text) => text.startsWith("{"));
           const reply = line ? (JSON.parse(line) as Reply) : undefined;
+          if (error?.killed)
+            return reject(new Error(`agent-browser ${args[0]} timed out after ${timeoutMs}ms`));
           if (reply?.success) return resolve(reply.data ?? {});
           reject(
             new Error(reply?.error ?? (stderr.trim() || error?.message || "agent-browser failed")),
@@ -109,6 +117,6 @@ export class Session {
 
   async close(): Promise<void> {
     open.delete(this.name);
-    await this.run(["close"], 10_000).catch(() => undefined);
+    await this.run(["close"], CLEANUP_MS).catch(() => undefined);
   }
 }
