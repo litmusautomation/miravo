@@ -21,20 +21,27 @@ const matcher = (value: Pattern, exact?: boolean): Matcher =>
 
 export const chainText = (chain: Chain) => JSON.stringify(chain).slice(0, 160);
 
+const EXPIRED = new Error("deadline reached");
+
 async function until<T>(
   timeoutMs: number,
   what: string,
-  attempt: (remainingMs: number) => Promise<{ done: boolean; value?: T; note?: string }>,
+  attempt: (left: () => number) => Promise<{ done: boolean; value?: T; note?: string }>,
 ): Promise<T> {
   const deadline = Date.now() + timeoutMs;
+  const left = () => {
+    const ms = deadline - Date.now();
+    if (ms <= 0) throw EXPIRED;
+    return ms;
+  };
   let note = "";
   while (Date.now() < deadline) {
     try {
-      const result = await attempt(deadline - Date.now());
+      const result = await attempt(left);
       if (result.done && Date.now() <= deadline) return result.value as T;
       note = result.done ? "the check finished after the deadline" : (result.note ?? note);
     } catch (error) {
-      note = (error as Error).message;
+      if (error !== EXPIRED) note = (error as Error).message;
     }
     await Bun.sleep(Math.max(0, Math.min(POLL_MS, deadline - Date.now())));
   }
@@ -154,15 +161,15 @@ export class Locator {
     };
   }
   async textContent(): Promise<string> {
-    return until(ACTION_TIMEOUT, `element ${chainText(this.chain)}`, async (budgetMs) => {
-      const state = await this.state(budgetMs);
+    return until(ACTION_TIMEOUT, `element ${chainText(this.chain)}`, async (left) => {
+      const state = await this.state(left());
       if (state.count === 1) return { done: true, value: state.text[0] as string };
       return { done: false, note: `${state.count} elements` };
     });
   }
   async innerText(): Promise<string> {
-    return until(ACTION_TIMEOUT, `element ${chainText(this.chain)}`, async (budgetMs) => {
-      const state = await this.state(budgetMs);
+    return until(ACTION_TIMEOUT, `element ${chainText(this.chain)}`, async (left) => {
+      const state = await this.state(left());
       return state.count === 1 ? { done: true, value: state.inner[0] as string } : { done: false };
     });
   }
@@ -170,12 +177,12 @@ export class Locator {
     return (await this.single()).value;
   }
   async getAttribute(name: string): Promise<string | null> {
-    return until(ACTION_TIMEOUT, `element ${chainText(this.chain)}`, async (budgetMs) => {
-      const state = await this.state(budgetMs);
+    return until(ACTION_TIMEOUT, `element ${chainText(this.chain)}`, async (left) => {
+      const state = await this.state(left());
       if (state.count !== 1) return { done: false, note: `${state.count} elements` };
       return {
         done: true,
-        value: await this.page.call<string | null>("attr", [this.chain, name], budgetMs),
+        value: await this.page.call<string | null>("attr", [this.chain, name], left()),
       };
     });
   }
@@ -205,8 +212,8 @@ export class Locator {
     await until(
       options.timeout ?? ACTION_TIMEOUT,
       `${chainText(this.chain)} to be ${wanted}`,
-      async (budgetMs) => {
-        const state = await this.state(budgetMs);
+      async (left) => {
+        const state = await this.state(left());
         const visible = state.count === 1 && state.visible[0] === true;
         const ok =
           wanted === "visible"
@@ -361,8 +368,8 @@ export class Page {
   }
 
   async waitForFunction(fn: () => unknown, timeoutMs = 10_000): Promise<void> {
-    await until(timeoutMs, "function to return a truthy value", async () => ({
-      done: Boolean(await this.evaluate(fn)),
+    await until(timeoutMs, "function to return a truthy value", async (left) => ({
+      done: Boolean(await this.script(`(${fn})(null)`, left())),
     }));
   }
 
@@ -444,6 +451,20 @@ export class Page {
   }
   getByTitle(text: Pattern, options?: { exact?: boolean }): Locator {
     return new Locator(this, []).getByTitle(text, options);
+  }
+
+  async diagnostics(): Promise<string> {
+    const part = async (title: string, args: string[]) =>
+      `--- ${title}\n${await this.session.run(args, 10_000).then(
+        (data) => JSON.stringify(data, null, 2),
+        (error: Error) => `unavailable: ${error.message}`,
+      )}\n`;
+    return (
+      (await part("url", ["get", "url"])) +
+      (await part("snapshot", ["snapshot"])) +
+      (await part("console", ["console"])) +
+      (await part("errors", ["errors"]))
+    );
   }
 
   async close(): Promise<void> {

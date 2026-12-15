@@ -77,6 +77,7 @@ async function runSpec(
         ...process.env,
         ...env,
         TMPDIR: join(work, "tmp"),
+        E2E_ARTIFACT_DIR: reportDir,
         E2E_STACK: anonymousSpecs.has(spec) ? "anonymous" : "admin",
       },
       stdout: "pipe",
