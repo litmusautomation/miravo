@@ -15,6 +15,12 @@ interface Owned {
 }
 
 const running = new Set<Owned>();
+const starting = new Set<Promise<unknown>>();
+let halted = false;
+
+function assertNotHalted(): void {
+  if (halted) throw new Error("Stack startup cancelled.");
+}
 
 interface Server {
   readonly name: string;
@@ -37,6 +43,7 @@ async function waitFor(
 ): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
+    assertNotHalted();
     const dead = servers.find((s) => s.proc.exitCode !== null);
     if (dead)
       throw new Error(`${dead.name} exited with ${dead.proc.exitCode}\n${dead.log.join("")}`);
@@ -68,7 +75,13 @@ function spawn(name: string, cmd: string[], cwd: string, env: Record<string, str
   return { name, proc, log };
 }
 
-export async function startStack(options: {
+export function startStack(options: StackOptions): Promise<Stack> {
+  const started = launchStack(options).finally(() => starting.delete(started));
+  starting.add(started);
+  return started;
+}
+
+interface StackOptions {
   anonymous: boolean;
   ports: {
     admin: [number, number];
@@ -77,10 +90,18 @@ export async function startStack(options: {
     mqtt: [number, number];
     modbus: [number, number];
   };
-}): Promise<Stack> {
+}
+
+async function launchStack(options: StackOptions): Promise<Stack> {
   const { ports } = options;
   const admin = await pick(...ports.admin);
   const consolePort = await pick(...ports.console);
+  const [opcuaPort, mqttPort, modbusPort] = [
+    await pick(...ports.opcua),
+    await pick(...ports.mqtt),
+    await pick(...ports.modbus),
+  ];
+  assertNotHalted();
   const home = join(tmpdir(), `miravo-e2e-${admin}`);
   const adminUrl = `http://127.0.0.1:${admin}`;
   const consoleUrl = `http://localhost:${consolePort}`;
@@ -97,11 +118,11 @@ export async function startStack(options: {
         "--admin-port",
         String(admin),
         "--opcua-port",
-        String(await pick(...ports.opcua)),
+        String(opcuaPort),
         "--mqtt-port",
-        String(await pick(...ports.mqtt)),
+        String(mqttPort),
         "--modbus-port",
-        String(await pick(...ports.modbus)),
+        String(modbusPort),
         ...(options.anonymous ? ["--no-auth"] : []),
         "--fresh",
         "--seed",
@@ -137,8 +158,10 @@ export async function startStack(options: {
   };
 }
 
-export function stopAllStacks(): Promise<unknown> {
-  return Promise.all([...running].map(stopServers));
+export async function haltStacks(): Promise<void> {
+  halted = true;
+  await Promise.allSettled([...starting]);
+  await Promise.all([...running].map(stopServers));
 }
 
 async function stopServers(owned: Owned): Promise<void> {
@@ -147,5 +170,6 @@ async function stopServers(owned: Owned): Promise<void> {
   for (const s of servers) s.proc.kill("SIGTERM");
   await Promise.race([Promise.all(servers.map((s) => s.proc.exited)), Bun.sleep(5_000)]);
   for (const s of servers) if (s.proc.exitCode === null) s.proc.kill("SIGKILL");
+  await Promise.all(servers.map((s) => s.proc.exited));
   rmSync(home, { recursive: true, force: true });
 }

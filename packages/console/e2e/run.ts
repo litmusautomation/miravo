@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Page } from "./page";
-import { startStack, stopAllStacks } from "./stack";
+import { haltStacks, startStack } from "./stack";
 
 const anonymousSpecs = new Set(["anonymous", "factory-lifecycle", "factory-edge"]);
 const mutatingSpecs = new Set([
@@ -92,20 +92,30 @@ async function runSpec(
   return { spec, code, output: out + err };
 }
 
-async function cleanup(): Promise<void> {
-  await stopAllStacks();
-  rmSync(work, { recursive: true, force: true });
+async function terminateChildren(): Promise<void> {
+  const running = [...children];
+  for (const child of running) child.kill("SIGTERM");
+  await Promise.race([Promise.all(running.map((c) => c.exited)), Bun.sleep(15_000)]);
+  for (const child of running) if (child.exitCode === null) child.kill("SIGKILL");
+  await Promise.all(running.map((c) => c.exited));
+}
+
+let cleaning: Promise<void> | undefined;
+function cleanup(): Promise<void> {
+  cleaning ??= (async () => {
+    cancelled = true;
+    await terminateChildren();
+    await haltStacks();
+    rmSync(work, { recursive: true, force: true });
+  })();
+  return cleaning;
 }
 
 function cancelOnSignal(): void {
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
     process.on(signal, () => {
       if (cancelled) return;
-      cancelled = true;
-      for (const child of children) child.kill("SIGTERM");
-      void Promise.race([Promise.all([...children].map((c) => c.exited)), Bun.sleep(15_000)])
-        .then(cleanup)
-        .finally(() => process.exit(130));
+      void cleanup().finally(() => process.exit(130));
     });
   }
 }
@@ -126,8 +136,10 @@ async function main(): Promise<number> {
     );
   work = mkdtempSync(join(tmpdir(), "miravo-e2e-run-"));
   mkdirSync(join(work, "tmp"));
-  const reportDir = process.env.E2E_REPORT_DIR ?? join(consoleRoot, "e2e-report");
-  mkdirSync(reportDir, { recursive: true });
+  const reportParent = process.env.E2E_REPORT_DIR ?? join(consoleRoot, "e2e-report");
+  mkdirSync(reportParent, { recursive: true });
+  const reportDir = mkdtempSync(join(reportParent, "run-"));
+  console.log(`JUnit reports: ${reportDir}`);
   cancelOnSignal();
   try {
     const admin = await startStack({
