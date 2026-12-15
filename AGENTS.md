@@ -67,5 +67,5 @@ See [`packages/console/DESIGN.md`](./packages/console/DESIGN.md) — identity ru
 ## Working Rules
 
 - **Typecheck:** use `--force`. The incremental `tsc -b` cache hides real errors.
-- **Browser/UI checks:** use agent-browser (`bunx agent-browser skills get core`; `bun run e2e:install` once). Console end-to-end specs live in `packages/console/e2e`.
+- **Browser/UI checks:** use agent-browser (`bunx agent-browser skills get core`; `bun run --cwd packages/console e2e:install` once). Console end-to-end specs live in `packages/console/e2e`.
 - **Machine load:** keep it low. Don't run full integration suites in parallel with other heavy jobs (evals, builds, other test runs).
