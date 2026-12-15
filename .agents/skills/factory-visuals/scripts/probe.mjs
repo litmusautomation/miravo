@@ -67,8 +67,8 @@ function seconds(opts, fallback) {
 
 const sample = (page, fn, arg) => page.evaluate(fn, arg, arg.seconds * 1000 + EVAL_MARGIN_MS);
 
-async function command(page, body) {
-  const reply = await page.evaluate(
+async function sendCommand(page, body) {
+  return page.evaluate(
     (b) =>
       fetch("/api/commands", {
         method: "POST",
@@ -77,6 +77,17 @@ async function command(page, body) {
       }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => null) })),
     body,
   );
+}
+
+async function command(page, body) {
+  let reply;
+  try {
+    reply = await sendCommand(page, body);
+  } catch (error) {
+    if (body.type === "pause" && (await engineState(page)) === "paused")
+      await command(page, { type: "resume" });
+    throw error;
+  }
   if (reply.status >= 400 || !reply.body?.success)
     throw new Error(
       `Engine command '${body.type}' failed (HTTP ${reply.status}): ${reply.body?.message ?? "no JSON reply"}`,
@@ -101,7 +112,7 @@ async function withSpeed(page, speed, previous, run) {
   }
 }
 
-async function freeze(page, seconds, opts) {
+export async function freeze(page, seconds, opts) {
   const scene = ".floor-scene .floor-svg";
   let removeStill;
   let paused = false;
@@ -322,4 +333,4 @@ async function main() {
   if (failed) process.exitCode = 1;
 }
 
-await main();
+if (import.meta.url === pathToFileURL(process.argv[1]).href) await main();

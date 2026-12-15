@@ -233,11 +233,11 @@ function poll<T>(
           for (;;) {
             let failure: unknown;
             try {
-              const matcher = bunExpect(await fn()) as unknown as Record<
-                string,
-                (...a: unknown[]) => void
-              > & { not: Record<string, (...a: unknown[]) => void> };
-              (negate ? matcher.not : matcher)[name]?.(...args);
+              const matcher = bunExpect(await fn());
+              const target = negate ? matcher.not : matcher;
+              const check = Reflect.get(target, name);
+              if (typeof check !== "function") throw new Error(`Unknown poll matcher: ${name}`);
+              await Reflect.apply(check, target, args);
               return;
             } catch (error) {
               failure = error;
