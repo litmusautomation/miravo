@@ -453,9 +453,11 @@ export class Page {
     return new Locator(this, []).getByTitle(text, options);
   }
 
+  /** What the page shows, collected within 5 s in total so a stalled browser cannot hold up teardown. */
   async diagnostics(): Promise<string> {
+    const deadline = Date.now() + 5_000;
     const part = async (title: string, args: string[]) =>
-      `--- ${title}\n${await this.session.run(args, 10_000).then(
+      `--- ${title}\n${await this.session.run(args, Math.max(250, deadline - Date.now())).then(
         (data) => JSON.stringify(data, null, 2),
         (error: Error) => `unavailable: ${error.message}`,
       )}\n`;

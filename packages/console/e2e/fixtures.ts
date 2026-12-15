@@ -32,7 +32,6 @@ let use: Use = {
 };
 let currentGateway: Gateway | undefined;
 let current: Page | undefined;
-let testName = "";
 const extras: Page[] = [];
 
 export function newPage(options: Partial<Use> = {}): Page {
@@ -56,11 +55,11 @@ export function onRelease(cleanup: () => void): void {
   releases.add(cleanup);
 }
 
-async function saveDiagnostics(error: unknown): Promise<void> {
+async function saveDiagnostics(error: unknown, label: string): Promise<void> {
   const dir = process.env.E2E_ARTIFACT_DIR;
   if (!dir || !current) return;
   const spec = basename(process.argv.find((arg) => arg.endsWith(".spec.ts")) ?? "spec");
-  const file = `${`${spec}-${testName}`.replace(/[^a-z0-9]+/gi, "-").slice(0, 100)}-${Date.now()}.txt`;
+  const file = `${`${spec}-${label}`.replace(/[^a-z0-9]+/gi, "-").slice(0, 100)}-${Date.now()}.txt`;
   const report = `${error instanceof Error ? error.message : String(error)}\n${await current.diagnostics()}`;
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, file), report);
@@ -115,11 +114,10 @@ function test(name: string, body: Body, timeoutMs = TIMEOUT_MS) {
   return bunTest(
     name,
     async () => {
-      testName = name;
       try {
         await body(fixtures());
       } catch (error) {
-        await saveDiagnostics(error).catch(() => undefined);
+        await saveDiagnostics(error, name).catch(() => undefined);
         throw error;
       } finally {
         await release();
@@ -135,7 +133,7 @@ test.beforeEach = (body: Body) =>
     try {
       await body(fixtures());
     } catch (error) {
-      await saveDiagnostics(error).catch(() => undefined);
+      await saveDiagnostics(error, "beforeEach").catch(() => undefined);
       await release();
       throw error;
     }
