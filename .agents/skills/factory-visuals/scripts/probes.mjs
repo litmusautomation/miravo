@@ -1,5 +1,5 @@
 /**
- * Page-side floor probes. Each runs inside the floor page through Playwright's `page.evaluate`,
+ * Page-side floor probes. Each runs inside the floor page through agent-browser's `eval`,
  * so it must be self-contained: no imports, no closures over this module. Each returns
  * `{ problems: string[], ...data }`; an empty `problems` is a pass.
  *

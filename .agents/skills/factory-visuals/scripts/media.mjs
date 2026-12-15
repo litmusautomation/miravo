@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 /**
- * Showcase stills for the public site. Drives Chromium through the console's Playwright install
- * against a dev UI and writes, per floor, into `packages/web/public/floors/`:
+ * Showcase stills for the public site. Drives Chrome through the agent-browser CLI against a dev UI and writes, per floor, into `packages/web/public/floors/`:
  *
  *   <id>.webp  the floor page at 1440 × 900, 2x, sidebar hidden (header, floor, inspector)
  *
@@ -12,13 +11,11 @@
  * counters read like a running plant and no natural fault chip is on screen. Check every shot.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { Browser } from "./browser.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
-const require = createRequire(join(ROOT, "packages/console/package.json"));
-const { chromium } = require("@playwright/test");
 
 const BASE = process.env.BASE ?? "http://localhost:5173";
 const OUT = join(ROOT, "packages/web/public/floors");
@@ -35,7 +32,7 @@ const IDS = process.argv.slice(2).length
     ];
 mkdirSync(OUT, { recursive: true });
 
-/** Re-encode a PNG screenshot as WebP in the page (Chromium's encoder; no image tooling needed). */
+/** Re-encode a PNG screenshot as WebP in the page (Chrome's encoder; no image tooling needed). */
 const toWebp = async (page, png) =>
   Buffer.from(
     await page.evaluate(async (src) => {
@@ -52,31 +49,24 @@ const toWebp = async (page, png) =>
       for (let i = 0; i < buf.length; i += 0x8000)
         s += String.fromCharCode(...buf.subarray(i, i + 0x8000));
       return btoa(s);
-    }, png.toString("base64")),
+    }, png),
     "base64",
   );
 
-const browser = await chromium.launch();
 for (const id of IDS) {
-  const ctx = await browser.newContext({
-    viewport: { width: 1440, height: 900 },
-    deviceScaleFactor: 2,
-    colorScheme: "dark",
-  });
-  const page = await ctx.newPage();
-  await page.goto(`${BASE}/floor/${id}`);
-  await page.addStyleTag({ content: '[data-slot="sidebar"]{display:none!important}' });
-  const floor = page.getByRole("region", { name: "Factory floor" });
-  await floor.waitFor();
-  await page.mouse.move(1439, 899);
-  await page.waitForTimeout(4000);
-  const shell = await page.locator('[data-slot="sidebar-inset"]').boundingBox();
-  writeFileSync(
-    join(OUT, `${id}.webp`),
-    await toWebp(page, await page.screenshot({ clip: shell })),
-  );
-
-  console.log(id);
-  await ctx.close();
+  const page = new Browser({ width: 1440, height: 900, scale: 2, dark: true });
+  try {
+    await page.goto(`${BASE}/floor/${id}`);
+    await page.addStyle('[data-slot="sidebar"]{display:none!important}');
+    await page.waitForSelector('[aria-label="Factory floor"]');
+    await page.mouseMove(1439, 899);
+    await page.sleep(4000);
+    writeFileSync(
+      join(OUT, `${id}.webp`),
+      await toWebp(page, await page.screenshotBase64('[data-slot="sidebar-inset"]')),
+    );
+    console.log(id);
+  } finally {
+    await page.close();
+  }
 }
-await browser.close();
