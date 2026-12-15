@@ -2,15 +2,15 @@ import { expect } from "./expect";
 import { test } from "./fixtures";
 
 const ROUTES = [
-  "/",
-  "/catalog",
-  "/models",
-  "/events",
-  "/control",
-  "/tags",
-  "/integrations",
-  "/asset/smart-factory-pump-001",
-];
+  ["/", "heading", { level: 1 }],
+  ["/catalog", "heading", { name: "Template Catalog", level: 1 }],
+  ["/models", "heading", { name: "Asset Model Library", level: 1 }],
+  ["/events", "heading", { name: "Event Log", level: 1 }],
+  ["/control", "heading", { name: "Mission Control", level: 1 }],
+  ["/tags", "heading", { name: "Tag Explorer", level: 1 }],
+  ["/integrations", "heading", { name: "Integrations", level: 1 }],
+  ["/asset/smart-factory-pump-001", "button", { name: "Assets", exact: true }],
+] as const;
 
 interface Violation {
   readonly id: string;
@@ -20,16 +20,15 @@ interface Violation {
 }
 
 test.describe("accessibility", () => {
-  for (const route of ROUTES) {
+  for (const [route, role, ready] of ROUTES) {
     test(`${route} page has no accessibility violations`, async ({ page }) => {
       await page.goto(route);
-      await expect(page).toHaveURL(route, { timeout: 15_000 });
+      await page.getByRole(role, ready).waitFor({ timeout: 30_000 });
       await page.session.run(["wait", "--load", "networkidle"], 30_000);
-      if (route.startsWith("/asset/")) {
-        await page.getByRole("heading", { level: 1 }).waitFor({ timeout: 30_000 });
-      }
+      await expect(page).toHaveURL(route, { timeout: 15_000 });
 
       const results = await page.session.run(["a11y", "--json"], 60_000);
+      expect(new URL(await page.url()).pathname).toBe(route);
       expect(Array.isArray(results.violations)).toBe(true);
       const allViolations = results.violations as Violation[];
 
