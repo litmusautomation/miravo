@@ -141,6 +141,7 @@ Detail and flows: `docs/wiki/diagrams/11-litmus-edge-apply.md`. User docs: https
 - Credentials: `--target` > `--le-hostname` + `LITMUS_EDGE_API_TOKEN` > `LITMUS_EDGE_*` env > first saved target; tokens are never flag values (`le target add|update --api-token-stdin` or a hidden TTY prompt). Targets live in `~/.miravo/integrations/targets.json` (0600, tokens masked on read); audit trail in `operations.jsonl` (append-only, bounded). Console routes resolve credentials server-side.
 - LE aliases replace `-` with `_`; markers and UNS paths keep the full asset ID.
 - Supported LE range: v4.0.10 and later, tested through 4.4.2 (connection probe warns below the minimum).
+- Bundled Detroit setup on 4.4.2 verifies the PostgreSQL provider UUID, MQTT string history (`value_str`) and fresh samples on all 14 SQL streams before publishing the target.
 - `--exposed-port <protocol=port>` overrides the endpoint port written to LE devices when container ports are remapped; Console sends it as `exposedPorts` and remembers it on the target.
 
 ## Content catalog

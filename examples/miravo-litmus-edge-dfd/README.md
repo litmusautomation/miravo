@@ -23,32 +23,55 @@ Run the remaining commands here in the same shell. Export distinct generated pas
 - `MIRAVO_ADMIN_PASSWORD` and `GF_SECURITY_ADMIN_PASSWORD` for the two web apps.
 - `POSTGRES_OWNER_PASSWORD` for `detroit_owner`, `POSTGRES_PASSWORD` for the Edge writer `acme`, `DETROIT_BUSINESS_PASSWORD` for `detroit_business` and `POSTGRES_READER_PASSWORD` for `acme_reader`.
 
+For a new project, generate the passwords once in Bash with OpenSSL. The file is private and stays outside the checkout. Save its path in your password manager. Source the same file when reopening the project.
+
+```bash
+settings=$(mktemp "$HOME/.miravo-detroit.XXXXXX") && (
+  set -e
+  for key in MIRAVO_ADMIN_PASSWORD GF_SECURITY_ADMIN_PASSWORD POSTGRES_OWNER_PASSWORD \
+    POSTGRES_PASSWORD DETROIT_BUSINESS_PASSWORD POSTGRES_READER_PASSWORD \
+    LE_ADMIN_PASSWORD LE_TSDB_PASSWORD; do
+    secret=$(openssl rand -hex 12)
+    printf 'export %s=Dt7@%s\n' "$key" "$secret"
+  done > "$settings"
+) && source "$settings" && printf 'Saved settings in %s\n' "$settings"
+```
+
 Save the project name, mode, revision, image versions, ports and passwords for restarts. Keep the lab isolated. Grafana allows anonymous viewing and Mosquitto accepts anonymous clients. Never publish rendered configurations, upload files or bootstrap volumes.
 
 ### Start the bundled Edge
 
 Obtain the authorized Linux image from [Litmus Central](https://portal.litmus.io/downloads). Load it with `docker load -i "$LE_ARCHIVE"`. Compose expects `litmusedge-std-docker:4.4.2` locally and never pulls it. Set `LE_IMAGE` if the compatible archive has a different tag.
 
-Export `LE_ADMIN_PASSWORD` and `LE_TSDB_PASSWORD` for separate Edge accounts. Supply `LITMUS_EDGE_LICENSE_KEY` privately if authorized for online activation. **Only with permission to accept the Edge terms**, set `LE_ACCEPT_EULA=Y`. Both the container and setup client can accept terms. Otherwise stop here.
+The password file includes separate `LE_ADMIN_PASSWORD` and `LE_TSDB_PASSWORD` values. Supply `LITMUS_EDGE_LICENSE_KEY` privately if authorized for online activation. **Only with permission to accept the Edge terms**, run `export LE_ACCEPT_EULA=Y`. Both the container and setup client can accept terms. Otherwise stop here.
 
 ```bash
 export COMPOSE_PROJECT_NAME=detroit-local-01
 unset DETROIT_HOST COMPOSE_FILE COMPOSE_PROFILES
 docker compose config --quiet && ./preflight.sh && docker compose up -d --build
+docker compose wait le-setup
 docker compose ps -a
-docker compose logs --tail=80 le-setup
+docker compose logs --tail=10 le-setup
 docker compose port litmus-edge 443
 ```
 
+Use `docker compose logs -f le-setup` in a second terminal with the same settings to follow progress. A retry while services warm up is normal. A final exit code of 1 requires investigation.
+
 The preflight tests journal isolation with a temporary volume. Stop if it fails. Compose builds Miravo, setup and business from this checkout. If using `MIRAVO_IMAGE` and `LE_SETUP_IMAGE`, use builds of this revision.
 
-Grafana starts once PostgreSQL is healthy, even if business or Edge setup fails. Use it for diagnostics. For commissioning, require fresh readings on all 14 PostgreSQL history streams, `le-setup complete` and exit 0. [Bundled setup](./le-setup/README.md) has ten minutes after it starts. Check the license in Edge even if setup succeeds. Activation can warn and continue. Bundled first boot remains unverified on this revision. An appliance run cannot certify it.
+Grafana starts once PostgreSQL is healthy, even if business or Edge setup fails. Use it for diagnostics. For commissioning, require fresh readings on all 14 PostgreSQL history streams, `le-setup complete` and exit 0. [Bundled setup](./le-setup/README.md) has ten minutes after it starts. Check the license in Edge even if setup succeeds. Activation can warn and continue. If the image build stalls before containers are created, cancel it, run `docker compose build --no-cache le-setup` and repeat the launch. If setup failed after upload, [check the import receipt](le-setup/README.md) before taking any recovery action. Never replay an uncertain upload.
+
+With default ports, open these pages on the Docker host once setup finishes.
+
+- [Grafana](http://127.0.0.1:3000/?kiosk) opens **Plant Overview** without a login. During the first few minutes, downstream stations can show **Starved** until the first part reaches them. **Avail. gap** means the selected period lacks verified availability. Wait for a new pack before interpreting output.
+- [Miravo](http://127.0.0.1:8080/) uses `admin` and `MIRAVO_ADMIN_PASSWORD`. Open **Integrations → Litmus Edge** and look for **Litmus Edge Demo**. Refresh if you opened the page during setup. Confirm the connection with `docker compose exec -T miravo miravo le target test "Litmus Edge Demo"`.
+- [Litmus Edge](https://127.0.0.1:8443/) uses `admin` and `LE_ADMIN_PASSWORD`. Check the license and confirm that 11 devices and 16 PostgreSQL connectors are online.
 
 Continue to [verify the live plant](#verify-the-live-plant).
 
 ### Connect an assigned development appliance
 
-Use a licensed development Edge with the four drivers, Digital Twins, Analytics and PostgreSQL Integration. Check the installed build against the development target, Edge 4.4.1. Keep the Litmus Agent Toolkit profile on the operator host. Never run bundled bootstrap here.
+Use a licensed development Edge with the four drivers, Digital Twins, Analytics and PostgreSQL Integration. The bundled installer targets Edge 4.4.2. Check the appliance version and available drivers before importing. Keep the Litmus Agent Toolkit profile on the operator host. Never run bundled bootstrap here.
 
 1. Confirm the assigned profile with `litmus profile test "$EDGE_PROFILE"`. Use `--profile "$EDGE_PROFILE"` for every target operation. Inventory devices, twins, workspaces and connectors. Stop on a name collision or uncertain ownership. Use one active Detroit project per appliance.
 2. Export `DETROIT_HOST` as the Compose host's non-loopback lab IPv4 address, not the Edge address. Restrict the five data ports below to approved lab participants. Edge must reach this host.
@@ -330,6 +353,8 @@ Check for new values after reconnect. Retained messages alone do not establish r
 - **Wrong S7 values:** match the checkout, export and register allocation. Press `state` uses DB2 byte 4040. S7 reserves 256 bytes for `last_serial_history` but exposes no tag. Use the journal for genealogy.
 - **Journal failure:** Miravo pauses and requests shutdown (exit 4). It does not restart automatically. Check permissions, free space and the last sequence. The journal limit is 1,048,576 pages (4 GiB at 4 KiB per page), without automatic rotation.
 - **Storage growth:** monitor disk and `docker stats --no-stream`. [SQL history](./postgresql/history.sql) budgets about 1.32 million rows/day at 1 Hz, plus about 346,000 if four OP10 aliases publish at 2 Hz. Inserts prune up to 500 rows older than seven days per batch. This does not rotate events, business records or SQLite. Quiet history tables can retain older rows.
+
+For unattended operation, schedule database and serial journal backups, verify restores and monitor disk space, journal size and the 14 streams. After a host reboot, check the previous exit status and journal before starting Miravo. Keep automatic retries off for journal failures.
 
 `docker compose down` preserves named volumes. Restore the same project, mode, passwords and complete volume set before repeating the launch. Do not reimport the appliance. Miravo retains the plant identity but starts a new run without prior work in progress. Verify routes, balances and interrupted orders again. A business-only restart should not duplicate receipts or proposals.
 

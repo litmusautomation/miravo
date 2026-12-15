@@ -40,11 +40,11 @@ function checkComponents(data: unknown) {
     !Array.isArray(components) ||
     components.some((c) => !c?.name || c.status !== "completed" || c.error) ||
     [
-      ["cc", "Cloud Connectors"],
-      ["analytics2", "Analytics"],
-      ["devicehub", "Device Hub"],
-      ["dtwin", "Digital Twins"],
-      ["stats", "Stats"],
+      ["cc", "Cloud Connectors", "loopedge-cc"],
+      ["analytics2", "Analytics", "loopedge-analytics2"],
+      ["devicehub", "Device Hub", "loopedge-devicehub"],
+      ["dtwin", "Digital Twins", "loopedge-dt"],
+      ["stats", "Stats", "loopedge-stats"],
     ].some((names) => components.filter((c) => names.includes(c.name)).length !== 1)
   ) {
     throw new FatalError(`Incomplete template or Integration component report. ${recovery}`);
@@ -122,7 +122,7 @@ async function verifyGroups(
     );
     if (status !== 200 || errors?.length) throw new FatalError(analyticsRecovery);
     const lock = data?.GetGroupLockStatus;
-    if (lock === null) return false;
+    if (lock === null || (lock?.GroupName === group && lock.LockedBy === "")) return false;
     if (lock?.GroupName !== group || lock.LockedBy !== "guest")
       throw new FatalError(analyticsRecovery);
     return true;

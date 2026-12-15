@@ -71,6 +71,10 @@ Add the agent skill, which drives the `miravo` CLI:
 npx skills add litmusautomation/miravo --skill miravo
 ```
 
+## Try the Detroit demo
+
+[Start a simulated factory with Litmus Edge and Grafana](examples/miravo-litmus-edge-dfd/README.md#start-a-fresh-project). Follow a 400-piece order from machining to packing, then [trace the first packed part](examples/miravo-litmus-edge-dfd/README.md#trace-the-first-pack). You need Docker and an authorized Edge image or a dedicated development appliance.
+
 ## Who it's for
 
 - Dashboards, historians, UNS pipelines, MES and OEE apps that need structured live data.

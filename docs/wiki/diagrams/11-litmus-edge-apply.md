@@ -217,6 +217,7 @@ Priority: `--target` > `--le-hostname` + `LITMUS_EDGE_API_TOKEN` > `LITMUS_EDGE_
 - Markerless cleanup: resources without a `miravo` marker are never removed, and models are never inferred by name.
 - Tag planning skips unmanaged devices skipped by `--if-unmanaged=skip`. `--scope` and `--if-unmanaged` are validated up front. With `--json`, progress goes to stderr and stdout carries only plan JSON.
 - Supported LE versions: v4.0.10 and later, tested through 4.4.2 (`le target test` probes `GET /sysinfo/devinfo` and warns below the minimum).
+- Bundled Detroit setup on 4.4.2 verifies the PostgreSQL provider UUID, MQTT string history (`value_str`) and fresh samples on all 14 SQL streams before publishing the target.
 
 ## Files
 

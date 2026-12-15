@@ -3,13 +3,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ensureDevicesRunning } from "./device-activation.js";
-import {
-  connectorInventory,
-  DeviceHub,
-  inventory,
-  subscriptionInventory,
-  workspaceInventory,
-} from "./devicehub.fixture.js";
+import { connectorInventory, Edge, inventory } from "./devicehub.fixture.js";
 import {
   bindDetroitIdentity,
   bundledTarget,
@@ -29,123 +23,10 @@ afterEach(() => {
   for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true });
 });
 
-class Edge extends DeviceHub {
-  workspaces: ReturnType<typeof workspaceInventory> = new Map();
-  connectors: ReturnType<typeof connectorInventory> = [];
-  subscriptions: ReturnType<typeof subscriptionInventory> = new Map();
-  omitSubscription = false;
-  imported = false;
-  checkouts = 0;
-  checkoutInterrupted = false;
-  lockOwner = "guest";
-  keepLock = false;
-  unlocked = new Set<string>();
-  omitWriter = false;
-  missing?: ReturnType<typeof connectorInventory>[number];
-  rejectInventory = false;
-  outage = "";
-  sessions = 0;
-  outcome: "ok" | "lost" | "failed" | "missing" = "ok";
-  groups: string[] = [];
-  override async delete(): Promise<never> {
-    throw new Error("Unexpected global session delete");
-  }
-  override async post<T>() {
-    this.sessions++;
-    return { status: 200, data: { id: "upload-1" } as T };
-  }
-  override async uploadMultipart(_path: string, bytes: Uint8Array) {
-    const uploaded = JSON.parse(new TextDecoder().decode(bytes)) as typeof template;
-    this.devices = inventory(uploaded);
-    this.imported = true;
-    this.subscriptions = subscriptionInventory(uploaded);
-    if (this.omitSubscription) this.subscriptions.delete(uploaded.cc.instances[1].id);
-    this.workspaces = workspaceInventory(uploaded);
-    this.groups = uploaded.analytics2.Workspaces.map((w) => w.Name);
-    this.connectors.push(
-      ...connectorInventory(uploaded).filter((c) => JSON.parse(c.Config).password === password),
-    );
-    if (this.omitWriter) this.missing = this.connectors.pop();
-    if (this.outcome === "lost") throw new Error(`response lost: ${password}`);
-    const cc =
-      this.outcome === "failed"
-        ? { name: "cc", status: "failed", error: `already exists ${password}` }
-        : { name: "Cloud Connectors", status: "completed" };
-    const components = ["Device Hub", "Analytics", "Stats", "Digital Twins"].map((name) => ({
-      name,
-      status: "completed",
-    }));
-    if (this.outcome !== "missing") components.push(cc);
-    return { status: 200, data: { status: { components } } };
-  }
-  override async gql<T>(path: string, query: string, vars?: Record<string, unknown>) {
-    const twins = [...template.dtwin.instances, ...template.dtwin.models];
-    if (path === "/devicehub/v2") return super.gql<T>(path, query, vars);
-    let data: unknown;
-    if (
-      this.imported &&
-      (path === "/cc/v2" || path === "/analytics/v3") &&
-      this.outage &&
-      query.includes(this.outage)
-    ) {
-      this.outage = "";
-      return { status: 503, data: null as T };
-    }
-    if (path === "/cc/v2" && query.includes("ListInstances")) {
-      if (this.rejectInventory)
-        return { status: 200, data: null as T, errors: [{ message: "denied" }] };
-      data = { ListInstances: this.connectors };
-    } else if (path === "/cc/v2" && query.includes("ListSubscriptionsWithPagingAndFilter")) {
-      if (!vars?.input) throw new Error("Missing connector subscription input");
-      const { InstanceID } = vars.input as { InstanceID: string };
-      data = { ListSubscriptionsWithPagingAndFilter: this.subscriptions.get(InstanceID) };
-    } else if (query.includes("ListModels"))
-      data = {
-        ListInstances: this.imported
-          ? template.dtwin.instances.map((i) => ({
-              ID: i.id,
-              Name: i.name,
-              ModelID: i.modelId,
-              Topic: i.topic,
-            }))
-          : [],
-        ListModels: this.imported
-          ? template.dtwin.models.map((m) => ({ ID: m.id, Name: m.name }))
-          : [],
-      };
-    else if (query.includes("GetWorkspaceProcessors"))
-      data = this.workspaces.get(String(vars?.workspaceID));
-    else if (query.includes("GetGroups")) data = { GetGroups: this.groups };
-    else if (query.includes("GetGroupLockStatus")) {
-      const group = String(vars?.input);
-      if (!this.groups.includes(group)) throw new Error("Unknown workspace");
-      data = {
-        GetGroupLockStatus: this.unlocked.has(group)
-          ? null
-          : { GroupName: group, LockedBy: this.lockOwner },
-      };
-    } else if (query.includes("SetGroupLockStatus")) {
-      this.checkouts++;
-      if (this.checkoutInterrupted) throw new Error("response lost");
-      if (!vars?.i) throw new Error("Missing lock input");
-      const { GroupName, Mode } = vars.i as { GroupName: string; Mode: string };
-      if (!this.keepLock && Mode === "CHECKOUT") this.unlocked.add(GroupName);
-      data = { SetGroupLockStatus: null };
-    } else if (query.includes("ListStaticAttributes"))
-      data = {
-        ListStaticAttributes: twins
-          .find((t) => t.id === vars?.id)
-          ?.staticAttributes.map((a) => ({ Key: a.key, Value: a.value })),
-      };
-    else throw new Error("Unexpected request");
-    return { status: 200, data: data as T };
-  }
-}
-
 function project() {
   const home = mkdtempSync(join(tmpdir(), "detroit-import-"));
   homes.push(home);
-  const edge = new Edge();
+  const edge = new Edge(template, password);
   const run = (content = template, name = "detroit", owner = plant) =>
     importTemplate(edge, token, content, owner, password, name, home);
   return { edge, run, home };
@@ -256,7 +137,17 @@ test("rerun verifies only the eleven owned devices without duplicating connector
   }
 });
 
-for (const outcome of ["lost", "failed", "missing"] as const) {
+test("Edge 4.4.2 service names confirm one import across restarts", async () => {
+  const { edge, run } = project();
+  edge.outcome = "442";
+  edge.lockOwner = "";
+  expect((await run()).uploaded).toBe(true);
+  expect((await run()).uploaded).toBe(false);
+  expect(edge.sessions).toBe(1);
+  expect(edge.checkouts).toBe(0);
+});
+
+for (const outcome of ["lost", "failed", "missing", "duplicate"] as const) {
   test(`no replay after ${outcome} Integration result`, async () => {
     const { edge, run } = project();
     edge.outcome = outcome;
@@ -341,6 +232,7 @@ test("connector drift cannot hide behind owned twins or trigger another upload",
     [],
     [{ ...first, Enabled: false }],
     [{ ...first, InstanceID: "other" }],
+    [{ ...first, ProviderID: "other" }],
     [{ ...first, Config: second.Config }],
     [{ ...first, Config: "invalid" }],
     [{ ...first, Config: JSON.stringify({ ...JSON.parse(first.Config), password: "foreign" }) }],

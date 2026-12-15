@@ -202,8 +202,8 @@ export async function waitForEdgeHistory(user: string, password: string) {
   const since = Date.now();
   const q = probes
     .map(
-      ({ asset, tags }) =>
-        `SELECT "value" FROM /^${deviceName(asset)}\\./ WHERE time > ${since}ms AND "tag" =~ /^(${tags.join("|")})$/ GROUP BY "tag" ORDER BY time DESC LIMIT 12`,
+      ({ protocol, asset, tags }) =>
+        `SELECT ${protocol === "mqtt" ? '"value_str" AS "value"' : '"value"'} FROM /^${deviceName(asset)}\\./ WHERE time > ${since}ms AND "success" = 1 AND "tag" =~ /^(${tags.join("|")})$/ GROUP BY "tag" ORDER BY time DESC LIMIT 12`,
     )
     .join(";");
   const params = new URLSearchParams({ db: "tsdata", epoch: "ms", q });
