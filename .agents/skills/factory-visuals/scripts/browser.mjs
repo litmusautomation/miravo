@@ -40,12 +40,18 @@ export class Browser {
         ["--config", CONFIG, "--session", this.name, "--idle-timeout", "10m", "--json", ...args],
         { env: cliEnv(timeout), timeout: timeout + 30_000, maxBuffer: 256 * 1024 * 1024 },
         (error, stdout, stderr) => {
+          if (error?.killed) return reject(new Error(`agent-browser ${args[0]} timed out`));
           const line = stdout
             .trim()
             .split("\n")
             .reverse()
             .find((text) => text.startsWith("{"));
-          const reply = line ? JSON.parse(line) : undefined;
+          let reply;
+          try {
+            reply = line ? JSON.parse(line) : undefined;
+          } catch {
+            return reject(new Error(`agent-browser ${args[0]} printed malformed JSON`));
+          }
           if (reply?.success) return resolveRun(reply.data);
           reject(
             new Error(reply?.error ?? (stderr.trim() || error?.message || "agent-browser failed")),

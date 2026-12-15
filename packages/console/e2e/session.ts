@@ -103,9 +103,7 @@ export class Session {
               .find((text) => text.startsWith("{"));
             reply = line ? (JSON.parse(line) as Reply) : undefined;
           } catch {
-            return reject(
-              new Error(`agent-browser ${args[0]} printed malformed JSON: ${stdout.slice(-200)}`),
-            );
+            return reject(new Error(`agent-browser ${args[0]} printed malformed JSON`));
           }
           if (reply?.success) return resolve(reply.data ?? {});
           reject(

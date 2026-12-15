@@ -171,7 +171,19 @@ export async function haltStacks(): Promise<void> {
   await Promise.allSettled([...starting]);
 }
 
-async function stopServers(owned: Owned): Promise<void> {
+const stopping = new WeakMap<Owned, Promise<void>>();
+
+/** Stops a stack once, however many paths (startup failure, cancellation, teardown) ask for it. */
+function stopServers(owned: Owned): Promise<void> {
+  let stopped = stopping.get(owned);
+  if (!stopped) {
+    stopped = stopNow(owned);
+    stopping.set(owned, stopped);
+  }
+  return stopped;
+}
+
+async function stopNow(owned: Owned): Promise<void> {
   running.delete(owned);
   const { servers, home } = owned;
   for (const s of servers) s.proc.kill("SIGTERM");
