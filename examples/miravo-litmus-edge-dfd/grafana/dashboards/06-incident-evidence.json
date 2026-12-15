@@ -399,7 +399,7 @@
         "h": 7
       },
       "title": "AC01 pressure evidence",
-      "description": "Mean Modbus TCP header pressure per time bucket. Look for a decline before station symptoms and recovery before output. Unobserved samples are gaps. Zoom to inspect gaps shorter than a bucket.",
+      "description": "Mean Modbus TCP header pressure per time bucket. Look for a decline before station symptoms and recovery before output. Lines connect samples up to one hour apart.",
       "type": "timeseries",
       "datasource": {
         "type": "grafana-postgresql-datasource",
@@ -423,7 +423,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, i.shift, i.asset, i.from_at, i.to_at,\n         CASE WHEN i.serial LIKE '%:%' AND substr(i.serial, 1, length(r.run_id) + 1) <> r.run_id || ':'\n              THEN '' ELSE i.serial END AS serial,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\n, bucket AS (\n  SELECT w.starts_at AS lo, w.ends_at AS hi, lead(w.starts_at) OVER (ORDER BY w.starts_at) AS next_lo,\n         make_interval(secs => greatest(2, ceil(extract(epoch FROM s.hi - s.lo) / 240))) AS step\n  FROM selected s CROSS JOIN windows w\n), data AS (\n  SELECT date_bin(b.step, h.time, b.lo) AS time,\n    avg(CASE WHEN h.tag = 'header_pressure' THEN h.value END) AS \"Header pressure · gaps mean no samples\"\n  FROM selected s CROSS JOIN bucket b\n  JOIN public.sensor_history h ON h.time >= b.lo AND h.time < b.hi\n  WHERE s.asset IN ('*', 'compressor-001', 'cnc-op10', 'cnc-op20', 'robot-transfer', 'press-op40', 'conveyor-inspect', 'robot-pack')\n      AND h.asset = 'compressor-001' AND h.tag IN ('header_pressure')\n  GROUP BY 1\n), grid AS (\n  SELECT t.time AS time FROM bucket b CROSS JOIN LATERAL generate_series(b.lo, b.hi, b.step) AS t(time)\n  WHERE t.time < b.hi\n  UNION ALL SELECT hi FROM bucket WHERE hi < next_lo\n)\nSELECT g.time AS \"time\", d.\"Header pressure · gaps mean no samples\"\nFROM grid g LEFT JOIN data d ON d.time = g.time\nORDER BY g.time"
+          "rawSql": "WITH input AS (\n  SELECT ${resolved_run:sqlstring} AS resolved,\n         ${shift:sqlstring} AS shift, ${asset:sqlstring} AS asset, ${serial:sqlstring} AS serial,\n         $__timeFrom()::timestamptz AS from_at, least($__timeTo()::timestamptz, now()) AS to_at\n), selected AS MATERIALIZED (\n  SELECT r.run_id, i.shift, i.asset, i.from_at, i.to_at,\n         CASE WHEN i.serial LIKE '%:%' AND substr(i.serial, 1, length(r.run_id) + 1) <> r.run_id || ':'\n              THEN '' ELSE i.serial END AS serial,\n         greatest(i.from_at, r.started_at) AS lo, least(i.to_at, r.ended_at) AS hi\n  FROM input i JOIN public.ops_runs r ON r.run_id = i.resolved\n  WHERE r.started_at < i.to_at AND i.from_at < i.to_at\n    AND (r.ended_at IS NULL OR i.from_at < r.ended_at)\n), equipment(asset, tag, name, position) AS (VALUES\n  ('cnc-op10', 'DET-L01-OP10', 'Rough machining center', 1),\n  ('cnc-op20', 'DET-L01-OP20', 'Finish machining center', 2),\n  ('robot-transfer', 'DET-L01-RB01', 'Transfer robot', 3),\n  ('press-op40', 'DET-L01-OP40', 'Assembly press', 4),\n  ('conveyor-inspect', 'DET-L01-CV01', 'Inspection conveyor', 5),\n  ('robot-pack', 'DET-L01-RB02', 'Packing robot', 6),\n  ('compressor-001', 'DET-UTL-AC01', 'Shop air compressor', 7),\n  ('chiller-001', 'DET-UTL-CH01', 'Process chiller', 8),\n  ('pump-coolant', 'DET-UTL-P01', 'Coolant pump', 9),\n  ('vfd-001', 'DET-UTL-VFD01', 'Coolant pump drive', 10),\n  ('genset-001', 'DET-UTL-G01', 'Standby generator', 11)\n), windows AS MATERIALIZED (\n  SELECT w.* FROM selected s CROSS JOIN LATERAL public.ops_shifts(s.run_id, s.lo, s.hi, s.shift) w\n)\n, bucket AS (\n  SELECT w.starts_at AS lo, w.ends_at AS hi, lead(w.starts_at) OVER (ORDER BY w.starts_at) AS next_lo,\n         make_interval(secs => greatest(2, ceil(extract(epoch FROM s.hi - s.lo) / 240))) AS step\n  FROM selected s CROSS JOIN windows w\n), data AS (\n  SELECT date_bin(b.step, h.time, b.lo) AS time,\n    avg(CASE WHEN h.tag = 'header_pressure' THEN h.value END) AS \"Header pressure\"\n  FROM selected s CROSS JOIN bucket b\n  JOIN public.sensor_history h ON h.time >= b.lo AND h.time < b.hi\n  WHERE s.asset IN ('*', 'compressor-001', 'cnc-op10', 'cnc-op20', 'robot-transfer', 'press-op40', 'conveyor-inspect', 'robot-pack')\n      AND h.asset = 'compressor-001' AND h.tag IN ('header_pressure')\n  GROUP BY 1\n), grid AS (\n  SELECT t.time AS time FROM bucket b CROSS JOIN LATERAL generate_series(b.lo, b.hi, b.step) AS t(time)\n  WHERE t.time < b.hi\n  UNION ALL SELECT hi FROM bucket WHERE hi < next_lo\n)\nSELECT g.time AS \"time\", d.\"Header pressure\"\nFROM grid g LEFT JOIN data d ON d.time = g.time\nORDER BY g.time"
         }
       ],
       "options": {
@@ -464,7 +464,7 @@
             "gradientMode": "opacity",
             "showPoints": "auto",
             "pointSize": 4,
-            "spanNulls": false,
+            "spanNulls": 3600000,
             "insertNulls": false,
             "stacking": {
               "mode": "none",
@@ -480,7 +480,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Header pressure · gaps mean no samples"
+              "options": "Header pressure"
             },
             "properties": [
               {

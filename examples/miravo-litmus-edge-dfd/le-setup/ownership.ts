@@ -34,6 +34,13 @@ function checkSettings(
 ) {
   for (const [key, value] of Object.entries(settings)) {
     const values = properties?.filter((p) => p.Name === key);
+    if (
+      !values?.length &&
+      settings.BrokerAddress &&
+      settings.BrokerAddress === settings.Address &&
+      (key === "BrokerAddress" || (key === "SecurityMode" && value === settings.EnableTLS))
+    )
+      continue;
     if (values?.length !== 1 || values[0]?.Value !== value) mismatch(`${name} ${key}`);
   }
 }
@@ -51,13 +58,13 @@ function checkRegisters(
     page.Registers.length !== expected.length
   )
     mismatch(`${device.Name} register inventory`);
-  const rows = new Map(page.Registers.map((r) => [r.ID, r]));
+  const rows = new Map(page.Registers.map((r) => [r.ID.toLowerCase(), r]));
   for (const reg of expected) {
     const row = rows.get(reg.id);
     const route = `${device.Name}.${reg.tag_name}`;
     if (
       !row ||
-      reg.deviceId !== device.ID ||
+      reg.deviceId !== device.ID.toLowerCase() ||
       row.DeviceID !== device.ID ||
       row.TagName !== reg.tag_name ||
       row.Name !== reg.name ||
@@ -193,7 +200,9 @@ async function checkConnectors(
   if (writers.length !== expected.length) mismatch("connector count");
   for (const connector of expected) {
     const live = writers.find((item) => item.InstanceID === connector.id);
-    if (!live || live.ProviderID !== connector.providerId || live.Enabled !== true)
+    const provider =
+      live?.ProviderID === "13e1ec1f-4774-4515-8af9-26fccd4590a8" ? "postgresql" : live?.ProviderID;
+    if (!live || provider !== connector.providerId || live.Enabled !== true)
       mismatch("connector identity or activation");
     let config: unknown;
     try {
@@ -204,7 +213,8 @@ async function checkConnectors(
     if (!config || typeof config !== "object" || Array.isArray(config))
       mismatch("connector settings");
     const expectedConfig = JSON.parse(connector.config);
-    if (Reflect.get(config, "password") === "***") expectedConfig.password = "***";
+    const password = Reflect.get(config, "password");
+    if (password === "***" || password === "<protected>") expectedConfig.password = password;
     if (!isDeepStrictEqual(config, expectedConfig)) mismatch("connector settings");
     if (live.Online !== true)
       throw new Error(
@@ -258,20 +268,24 @@ export async function ownedResources(
   }
   function match<T extends Resource>(resources: T[], expected: { name: string; id: string }) {
     const found = resources.filter(
-      (item) => item.ID === expected.id || item.Name === expected.name,
+      (item) => item.ID.toLowerCase() === expected.id || item.Name === expected.name,
     );
     if (!found.length)
       throw new Error(
         `Missing ${expected.name} after import. Check the Edge template report; restore matching volumes or use a fresh bundled project.`,
       );
-    if (found.length !== 1 || found[0]?.ID !== expected.id || found[0].Name !== expected.name)
+    if (
+      found.length !== 1 ||
+      found[0]?.ID.toLowerCase() !== expected.id ||
+      found[0].Name !== expected.name
+    )
       mismatch(expected.name);
     return found[0];
   }
   for (const { Dev, Registers } of template.devicehub.Devs) {
     const device = match(live.ListDevices ?? [], Dev);
     const { driverId, settings } = Dev;
-    if (!driverId || device.DriverID !== driverId) mismatch(Dev.name);
+    if (!driverId || device.DriverID.toLowerCase() !== driverId) mismatch(Dev.name);
     checkSettings(Dev.name, device.Properties, settings);
     const markers = device.MetaData?.filter((item) => item.Name === "miravo");
     const tags = typeof Dev.meta_tags === "string" ? JSON.parse(Dev.meta_tags) : Dev.meta_tags;
@@ -297,7 +311,8 @@ export async function ownedResources(
         const instance = twin as typeof twin & { modelId: string; topic: string };
         if (
           !("ModelID" in found) ||
-          found.ModelID !== instance.modelId ||
+          typeof found.ModelID !== "string" ||
+          found.ModelID.toLowerCase() !== instance.modelId ||
           !("Topic" in found) ||
           found.Topic !== instance.topic
         )

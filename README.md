@@ -71,6 +71,16 @@ Add the agent skill, which drives the `miravo` CLI:
 npx skills add litmusautomation/miravo --skill miravo
 ```
 
+## Try the Detroit demo
+
+With Docker running and the [authorized Litmus Edge 4.4.2 image loaded](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#start-the-bundled-edge), run this from the repository root.
+
+```bash
+./examples/miravo-litmus-edge-dfd/demo.sh
+```
+
+Accept the Edge terms if authorized. Open the printed Grafana link without a login and [trace the first packed part](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#trace-the-first-pack). The launcher saves passwords and prints the links.
+
 ## Who it's for
 
 - Dashboards, historians, UNS pipelines, MES and OEE apps that need structured live data.

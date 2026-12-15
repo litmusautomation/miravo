@@ -50,7 +50,7 @@ Observez le remplissage de la ligne vide. `robot-pack.last_serial_history` indiq
 
 Une fuite du compresseur peut arrêter les robots et la presse. Une panne de Mosquitto interrompt deux flux de mesures sans arrêter la production. À la reconnexion, Miravo republie les valeurs courantes sans reconstituer les mesures manquantes.
 
-<Figure caption="Une version antérieure du tableau de bord de Detroit dans Grafana.">
+<Figure caption="La vue Plant Overview de Grafana affiche la ligne de Detroit, la production et les mesures des postes.">
   <img
     alt="Tableau de bord Grafana de la démo Miravo Litmus Edge"
     className="w-full rounded-[var(--miravo-radius-stadium-sm)]"
@@ -101,18 +101,15 @@ Lance la démo AcmePrecision Detroit avec Litmus Edge dans Docker Compose et don
 
 </div>
 
-Pour la démo avec Edge inclus, suivez les [prérequis d'un nouveau projet](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#start-a-fresh-project). Les deux modes exigent l'API Docker 1.45 ou ultérieure côté client et serveur, une version de Compose compatible avec `volume.subpath` et `jq`. Définissez un mot de passe distinct dans `DETROIT_BUSINESS_PASSWORD`. Chargez localement l'image Edge sous licence (`litmusedge-std-docker:4.4.2` par défaut). Compose ne la télécharge jamais. Le démarrage avec Edge inclus reste à vérifier sur cette révision. Configurez des mots de passe distincts. Ne définissez `LE_ACCEPT_EULA=Y` que si vous avez l'autorisation d'accepter les conditions.
-
-Depuis la racine du dépôt, choisissez un nom de projet inutilisé :
+Chargez dans Docker l’image autorisée de [Litmus Edge 4.4.2](https://portal.litmus.io/downloads). À la racine du dépôt, exécutez la commande suivante.
 
 ```bash
-bun install --frozen-lockfile
-cd examples/miravo-litmus-edge-dfd
-export COMPOSE_PROJECT_NAME=detroit-local-01
-unset DETROIT_HOST COMPOSE_FILE COMPOSE_PROFILES
-docker compose config --quiet && ./preflight.sh && docker compose up -d --build
-docker compose ps -a
+./examples/miravo-litmus-edge-dfd/demo.sh
 ```
+
+Acceptez les conditions d’Edge uniquement si vous y êtes autorisé. Le script enregistre les paramètres et affiche les liens dès que la démo est prête. Relancez la même commande pour redémarrer. Ajoutez `credentials` pour consulter les mots de passe en privé.
+
+Avec les ports par défaut, ouvrez Grafana sur `http://127.0.0.1:3000/?kiosk` sans identifiants. Connectez-vous à Miravo sur `http://127.0.0.1:8080` avec le compte `admin` et le mot de passe `MIRAVO_ADMIN_PASSWORD`. Une fois la configuration terminée, vérifiez que **Litmus Edge Demo** apparaît sous **Integrations → Litmus Edge**. Dans Edge, sur `https://127.0.0.1:8443`, vérifiez la licence, les 11 appareils et les 16 connexions PostgreSQL. Prévoyez quelques minutes avant l’emballage de la première pièce.
 
 Compose construit Miravo et `le-setup` à partir de la même révision que les tables Modbus et S7. Utilisez des volumes neufs, y compris pour PostgreSQL. Grafana s'ouvre dès que PostgreSQL est prêt, même si le simulateur de gestion ou la configuration échoue. Vérifiez séparément que `le-setup` détecte des mesures récentes sur les 14 flux d'historique et se termine avec le code 0. Vérifiez les ports avec `docker compose port`, par exemple `docker compose port litmus-edge 443`.
 

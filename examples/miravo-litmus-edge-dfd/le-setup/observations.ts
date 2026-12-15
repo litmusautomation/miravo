@@ -198,15 +198,18 @@ export function verifyEdgeHistory(history: History, since: number, now: number) 
   }
 }
 
-export async function waitForEdgeHistory(user: string, password: string) {
-  const since = Date.now();
-  const q = probes
+export function edgeHistoryQuery(since: number) {
+  return probes
     .map(
-      ({ asset, tags }) =>
-        `SELECT "value" FROM /^${deviceName(asset)}\\./ WHERE time > ${since}ms AND "tag" =~ /^(${tags.join("|")})$/ GROUP BY "tag" ORDER BY time DESC LIMIT 12`,
+      ({ protocol, asset, tags }) =>
+        `SELECT ${protocol === "mqtt" ? '"value_str" AS "value"' : '"value"'} FROM /^${deviceName(asset)}\\./ WHERE time > ${since}ms AND "success" = 1 AND "tag" =~ /^(${tags.join("|")})$/ GROUP BY "tag" ORDER BY time DESC LIMIT 12`,
     )
     .join(";");
-  const params = new URLSearchParams({ db: "tsdata", epoch: "ms", q });
+}
+
+export async function waitForEdgeHistory(user: string, password: string) {
+  const since = Date.now();
+  const params = new URLSearchParams({ db: "tsdata", epoch: "ms", q: edgeHistoryQuery(since) });
   await retry(
     async () => {
       const response = await fetch(`http://litmus-edge:8086/query?${params}`, {

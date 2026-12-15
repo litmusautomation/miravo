@@ -1099,7 +1099,7 @@
         "h": 7
       },
       "title": "MQTT / CV01 delivery coverage",
-      "description": "Share of retained Edge asset-health frames carrying the conveyor health proxy within each bucket. No SQL frames give a gap. Missing proxy values may indicate a route problem; this does not count device heartbeats or physical stops. Zoom to inspect gaps shorter than a bucket.",
+      "description": "Share of retained Edge asset-health frames carrying the conveyor health proxy within each bucket. No SQL frames give a gap. Missing proxy values may indicate a route problem; this does not count device heartbeats or physical stops.",
       "type": "timeseries",
       "datasource": {
         "type": "grafana-postgresql-datasource",
@@ -1231,7 +1231,7 @@
         "h": 7
       },
       "title": "MQTT / P01 delivery coverage",
-      "description": "Share of retained Edge asset-health frames carrying the coolant pump proxy within each bucket. No SQL frames give a gap. Compare with CV01 before attributing a shared MQTT problem. Zoom to inspect gaps shorter than a bucket.",
+      "description": "Share of retained Edge asset-health frames carrying the coolant pump proxy within each bucket. No SQL frames give a gap. Compare with CV01 before attributing a shared MQTT problem.",
       "type": "timeseries",
       "datasource": {
         "type": "grafana-postgresql-datasource",

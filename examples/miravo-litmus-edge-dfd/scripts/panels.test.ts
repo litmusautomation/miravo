@@ -24,12 +24,14 @@ interface Dashboard {
   tags: string[];
   links: { type: string; url: string; includeVars: boolean; keepTime: boolean }[];
   panels: {
+    type: string;
     title?: string;
     options?: { content?: string; reduceOptions?: { fields: string } };
     links?: { url: string }[];
     targets?: { datasource: { uid: string }; rawSql: string }[];
     transformations?: { id: string; options: Record<string, unknown> }[];
     fieldConfig?: {
+      defaults: { custom?: { spanNulls?: boolean | number } };
       overrides: { matcher: { options: string }; properties: { id: string; value: unknown }[] }[];
     };
   }[];
@@ -120,6 +122,11 @@ test("the eight views share one datasource and preserve filter context in naviga
     expect(dashboard.tags).toContain("detroit-simulation");
     expect(dashboard.panels.filter(({ targets }) => targets?.length).length).toBeGreaterThan(0);
     for (const panel of dashboard.panels) {
+      if (panel.type === "timeseries" || panel.type === "state-timeline") {
+        const line =
+          panel.type === "timeseries" && !["acme-quality", "acme-edge"].includes(dashboard.uid);
+        expect(panel.fieldConfig?.defaults.custom?.spanNulls).toBe(line ? 3_600_000 : false);
+      }
       for (const target of panel.targets ?? []) expect(target.datasource.uid).toBe("plant-events");
       for (const url of panelLinks(panel)) {
         const link = new URL(url, "https://grafana.example.invalid");

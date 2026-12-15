@@ -102,19 +102,20 @@ export async function ensureDevicesRunning(client: LEClient, apiToken: string, d
   const drivers = data?.ListDriverGroups?.flatMap((g) => g.Drivers ?? []).filter(
     (d) => d.Name === "OPC UA Client Advanced",
   );
-  const opcua = drivers?.[0]?.ID;
+  const opcua = drivers?.[0]?.ID?.toLowerCase();
+  const usesOpcua = (device: Device) => device.DriverID.toLowerCase() === opcua;
   if (
     status !== 200 ||
     errors?.length ||
     drivers?.length !== 1 ||
     !opcua ||
-    !devices.some((d) => d.DriverID === opcua)
+    !devices.some(usesOpcua)
   )
     throw new FatalError("Cannot identify OPC UA devices. Verify the bundled driver set.");
   for (let i = 0; i < devices.length; i += 5) {
     await Promise.all(
       devices.slice(i, i + 5).map(async (device) => {
-        const isOpcua = device.DriverID === opcua;
+        const isOpcua = usesOpcua(device);
         if (!(await running(client, auth, device)))
           await changeState(client, auth, device, "StartDevices");
         try {
@@ -144,7 +145,7 @@ export async function ensureDevicesRunning(client: LEClient, apiToken: string, d
   await retry(
     async () => {
       await Promise.all(
-        devices.map((device) => verifyRunning(client, auth, device, device.DriverID === opcua)),
+        devices.map((device) => verifyRunning(client, auth, device, usesOpcua(device))),
       );
     },
     { label: "devices/verify", maxAttempts: 5, initialDelayMs: 2000, maxDelayMs: 8000 },

@@ -3,7 +3,12 @@ import { join } from "node:path";
 import { SQL } from "bun";
 import { getAssetDetails } from "../../../packages/core/src/engine-introspection.ts";
 import { bootTemplate } from "../../../tests/validation/template-stack.ts";
-import { verifyEdgeHistory, verifyPlantProgress, verifyPostgresHistory } from "./observations.ts";
+import {
+  edgeHistoryQuery,
+  verifyEdgeHistory,
+  verifyPlantProgress,
+  verifyPostgresHistory,
+} from "./observations.ts";
 
 test("bundled readiness needs usable sensor and KPI deliveries after activation, not a non-null OEE ratio", async () => {
   await using db = new SQL("sqlite://:memory:");
@@ -94,6 +99,18 @@ test("activation requires changing good Detroit values and publishing adapters i
   expect(() =>
     verifyPlantProgress(before, { ...after, assetDetails: before.assetDetails }),
   ).toThrow("No changing");
+});
+
+test("Edge reads successful numeric samples and the MQTT pump's string field", () => {
+  const statements = edgeHistoryQuery(100000).split(";");
+  expect(statements).toHaveLength(routes.length);
+  for (const [protocol, asset] of routes) {
+    const query = statements.find((sql) => sql.includes(asset.replaceAll("-", "_")));
+    expect(query).toContain(
+      protocol === "mqtt" ? 'SELECT "value_str" AS "value" FROM' : 'SELECT "value" FROM',
+    );
+    expect(query).toContain('time > 100000ms AND "success" = 1');
+  }
 });
 
 test("Edge history requires two changing post-activation points on each routed series, not cached values", () => {

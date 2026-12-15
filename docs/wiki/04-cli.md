@@ -63,6 +63,8 @@ Set `MIRAVO_DETROIT_PRESENTER=true` with the serial journal and a single running
 
 ### Detroit order handoff
 
+From the repository root, `./examples/miravo-litmus-edge-dfd/demo.sh` starts the bundled demo with a local Edge image and reuses private settings on subsequent runs.
+
 The [Detroit Compose example](../../examples/miravo-litmus-edge-dfd/README.md) sets `MIRAVO_ORDER_RELEASE` and `MIRAVO_SERIAL_JOURNAL` to distinct absolute file paths. `start/order-release.ts` requires one template with a single serial flow named `detroit` scheduled for DET-A or DET-B. Preserve the six-station route, recipe dimensions and gauge limits. Keep the release and its `.next` file separate from the journal and SQLite sidecars. Use regular files without links. Leave `MIRAVO_ORDER_RELEASE` unset for standalone scheduling, even when recording completions.
 
 The first `flow:run` records a request even if the line starts stopped. Subsequent requests occur at `flow:lot`. The CLI inserts one `order_requests` row per `(runId, flow, lotSeq)` in SQLite. The business simulator reads the journal, reserves stock in PostgreSQL and atomically replaces `/orders/current.json`. Miravo reads this file from a separate read-only mount. The strict v1 JSON must match the request, including quantity, `plannedAt` equal to `requestedAt`, `orderId` of `DET-<runId>-<lotSeq>` and the product's revision and material (DET-A: A1, 4140; DET-B: B1, 4340).
@@ -141,6 +143,7 @@ Detail and flows: `docs/wiki/diagrams/11-litmus-edge-apply.md`. User docs: https
 - Credentials: `--target` > `--le-hostname` + `LITMUS_EDGE_API_TOKEN` > `LITMUS_EDGE_*` env > first saved target; tokens are never flag values (`le target add|update --api-token-stdin` or a hidden TTY prompt). Targets live in `~/.miravo/integrations/targets.json` (0600, tokens masked on read); audit trail in `operations.jsonl` (append-only, bounded). Console routes resolve credentials server-side.
 - LE aliases replace `-` with `_`; markers and UNS paths keep the full asset ID.
 - Supported LE range: v4.0.10 and later, tested through 4.4.2 (connection probe warns below the minimum).
+- Bundled Detroit setup on 4.4.2 verifies the PostgreSQL provider UUID, MQTT string history (`value_str`) and fresh samples on all 14 SQL streams before publishing the target.
 - `--exposed-port <protocol=port>` overrides the endpoint port written to LE devices when container ports are remapped; Console sends it as `exposedPorts` and remembers it on the target.
 
 ## Content catalog
