@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { test } from "./fixtures";
+import { expect, type Page } from "./page";
 
 test.describe("sidebar", () => {
   test.beforeEach(async ({ page }) => {
@@ -6,15 +7,15 @@ test.describe("sidebar", () => {
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   });
 
-  function navSection(page: import("@playwright/test").Page) {
+  function navSection(page: Page) {
     return page.getByLabel("Navigate", { exact: true });
   }
 
-  function sidebarAside(page: import("@playwright/test").Page) {
+  function sidebarAside(page: Page) {
     return page.getByRole("complementary", { name: "Sidebar" });
   }
 
-  function runningAssetsGroup(page: import("@playwright/test").Page) {
+  function runningAssetsGroup(page: Page) {
     return sidebarAside(page)
       .locator('[data-sidebar="group"]')
       .filter({ has: page.getByText(/^(Running|Paused)$/) });

@@ -1,0 +1,135 @@
+import { rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import getPort, { portNumbers } from "get-port";
+
+const repoRoot = new URL("../../../", import.meta.url).pathname;
+const consoleRoot = new URL("../", import.meta.url).pathname;
+
+const pick = (from: number, to: number) => getPort({ port: portNumbers(from, to) });
+
+interface Server {
+  readonly name: string;
+  readonly proc: ReturnType<typeof Bun.spawn>;
+  readonly log: string[];
+}
+
+export interface Stack {
+  readonly adminUrl: string;
+  readonly consoleUrl: string;
+  stop(): Promise<void>;
+  logs(): string;
+}
+
+async function waitFor(
+  url: string,
+  timeoutMs: number,
+  what: string,
+  servers: Server[],
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const dead = servers.find((s) => s.proc.exitCode !== null);
+    if (dead)
+      throw new Error(`${dead.name} exited with ${dead.proc.exitCode}\n${dead.log.join("")}`);
+    try {
+      if ((await fetch(url)).status < 500) return;
+    } catch {}
+    await Bun.sleep(200);
+  }
+  throw new Error(`${what} did not answer at ${url} within ${timeoutMs}ms`);
+}
+
+function spawn(name: string, cmd: string[], cwd: string, env: Record<string, string>): Server {
+  const log: string[] = [];
+  const proc = Bun.spawn(cmd, {
+    cwd,
+    env: { ...process.env, ...env },
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  for (const stream of [proc.stdout, proc.stderr] as ReadableStream<Uint8Array>[]) {
+    void (async () => {
+      const decoder = new TextDecoder();
+      for await (const chunk of stream) {
+        log.push(decoder.decode(chunk));
+        if (log.length > 200) log.shift();
+      }
+    })();
+  }
+  return { name, proc, log };
+}
+
+export async function startStack(options: {
+  anonymous: boolean;
+  ports: {
+    admin: [number, number];
+    console: [number, number];
+    opcua: [number, number];
+    mqtt: [number, number];
+    modbus: [number, number];
+  };
+}): Promise<Stack> {
+  const { ports } = options;
+  const admin = await pick(...ports.admin);
+  const consolePort = await pick(...ports.console);
+  const home = join(tmpdir(), `miravo-e2e-${admin}`);
+  const adminUrl = `http://127.0.0.1:${admin}`;
+  const consoleUrl = `http://localhost:${consolePort}`;
+  const servers = [
+    spawn(
+      options.anonymous ? "anonymous server" : "server",
+      [
+        "bun",
+        "run",
+        "packages/cli/src/index.ts",
+        "start",
+        "--template",
+        "smart-factory",
+        "--admin-port",
+        String(admin),
+        "--opcua-port",
+        String(await pick(...ports.opcua)),
+        "--mqtt-port",
+        String(await pick(...ports.mqtt)),
+        "--modbus-port",
+        String(await pick(...ports.modbus)),
+        ...(options.anonymous ? ["--no-auth"] : []),
+        "--fresh",
+        "--seed",
+        "42",
+        "--no-ui",
+      ],
+      repoRoot,
+      { MIRAVO_HOME: home, ...(options.anonymous ? {} : { MIRAVO_ADMIN_PASSWORD: "admin" }) },
+    ),
+    spawn(
+      "console",
+      ["bun", "run", "dev", "--port", String(consolePort), "--strictPort"],
+      consoleRoot,
+      { MIRAVO_API_URL: adminUrl },
+    ),
+  ];
+  try {
+    await Promise.all([
+      waitFor(`${adminUrl}/api/healthz`, 60_000, "server", servers),
+      waitFor(consoleUrl, 60_000, "console", servers),
+    ]);
+  } catch (error) {
+    await stopServers(servers, home);
+    throw error;
+  }
+  return {
+    adminUrl,
+    consoleUrl,
+    stop: () => stopServers(servers, home),
+    logs: () => servers.map((s) => `--- ${s.name}\n${s.log.join("")}`).join("\n"),
+  };
+}
+
+async function stopServers(servers: Server[], home: string): Promise<void> {
+  for (const s of servers) s.proc.kill("SIGTERM");
+  await Promise.race([Promise.all(servers.map((s) => s.proc.exited)), Bun.sleep(5_000)]);
+  for (const s of servers) if (s.proc.exitCode === null) s.proc.kill("SIGKILL");
+  rmSync(home, { recursive: true, force: true });
+}

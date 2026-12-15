@@ -1,7 +1,8 @@
-import { expect, test } from "@playwright/test";
+import { test } from "./fixtures";
+import { expect } from "./page";
 
 test.describe("unauthenticated bootstrap", () => {
-  test.use({ storageState: { cookies: [], origins: [] } });
+  test.use({ authenticated: false });
 
   for (const route of ["/integrations", "/control", "/tags"]) {
     test(`deep-link to ${route} redirects to /login`, async ({ page }) => {

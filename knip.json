@@ -9,7 +9,7 @@
         "examples/miravo-litmus-edge-dfd/scripts/evidence.ts",
         ".agents/skills/*/scripts/{probe,inventory,simulate,media}.{mjs,ts}"
       ],
-      "ignoreDependencies": ["lefthook", "@playwright/test"]
+      "ignoreDependencies": ["lefthook"]
     },
     "packages/shared": {
       "project": ["src/**/*.ts"],
@@ -33,10 +33,10 @@
       "project": ["bin/**/*.js", "tests/**/*.ts"]
     },
     "packages/console": {
-      "entry": ["tests/**/*.spec.ts"],
+      "entry": ["tests/**/*.test.ts", "tests/**/*.spec.ts", "e2e/**/*.ts"],
       "project": ["src/**/*.{ts,tsx}"],
       "ignore": ["src/components/ui/**"],
-      "ignoreDependencies": ["axe-core", "tailwindcss", "tw-animate-css", "shadcn"]
+      "ignoreDependencies": ["tailwindcss", "tw-animate-css", "shadcn"]
     },
     "packages/web": {
       "entry": ["source.config.ts"],

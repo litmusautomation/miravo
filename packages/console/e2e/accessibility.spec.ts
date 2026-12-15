@@ -1,5 +1,5 @@
-import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
+import { test } from "./fixtures";
+import { expect } from "./page";
 
 const ROUTES = [
   "/",
@@ -12,25 +12,29 @@ const ROUTES = [
   "/asset/smart-factory-pump-001",
 ];
 
+interface Violation {
+  readonly id: string;
+  readonly impact: string | null;
+  readonly help: string;
+  readonly nodes: readonly { readonly html: string }[];
+}
+
 test.describe("accessibility", () => {
   for (const route of ROUTES) {
     test(`${route} page has no accessibility violations`, async ({ page }) => {
-      const isAssetRoute = route.startsWith("/asset/");
-      if (isAssetRoute) test.setTimeout(60_000);
       await page.goto(route);
-      await page.waitForLoadState("networkidle");
-      if (isAssetRoute) {
+      await page.session.run(["wait", "--load", "networkidle"], 30_000);
+      if (route.startsWith("/asset/")) {
         await page.getByRole("heading", { level: 1 }).waitFor({ timeout: 30_000 });
       }
 
-      const results = await new AxeBuilder({ page }).analyze();
-
-      const allViolations = results.violations;
+      const results = await page.session.run(["a11y", "--json"], 60_000);
+      const allViolations = (results.violations ?? []) as Violation[];
 
       if (allViolations.length > 0) {
         console.log(`\n=== ${route} ===`);
         for (const v of allViolations) {
-          console.log(`[${v.impact}] ${v.id}: ${v.description}`);
+          console.log(`[${v.impact}] ${v.id}: ${v.help}`);
           for (const node of v.nodes.slice(0, 3)) {
             console.log(`  -> ${node.html.slice(0, 120)}`);
           }

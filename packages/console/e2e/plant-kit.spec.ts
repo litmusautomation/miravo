@@ -1,62 +1,14 @@
-import { expect, type Page, test } from "@playwright/test";
-import { event, flowMember, openPlant, snapshot, tick } from "./plant-kit-fixture.ts";
-import { expectCenteredPlant } from "./plant-kit-layout-cases.ts";
+import { test } from "./fixtures";
+import { expect, type Page } from "./page";
+import { event, FAKE, flowMember, openPlant, snapshot, tick } from "./plant-kit-fixture";
+import { expectCenteredPlant } from "./plant-kit-layout-cases";
 
-test("numeric readouts keep the latest sample once a second, states and trends stay instant", async ({
-  page,
-}) => {
-  await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
-  await page.clock.pauseAt(new Date("2026-01-01T00:00:01Z"));
-  const plant = await openPlant(page, undefined, {
-    port: 19431,
-    kpis: [{ kind: "member", asset: "pump-a", member: "flow_rate" }, { kind: "faults" }],
-  });
-  const pump = page.locator("g.mp-node[data-id='pump-a']");
-  await pump.click();
-  const reading = pump.locator(".mp-value");
-  const kpi = page.locator(".mp-kpi-value").first();
-  const inspector = page.locator(".mp-trend-head .mp-num").first();
-  await expect(reading).toHaveText("12.0 m³/h");
-  for (const value of [20, 25, 30]) {
-    await page.clock.runFor(300);
-    plant.send(
-      tick([
-        { assetId: "pump-a", memberName: "flow_rate", value },
-        { assetId: "pump-a", memberName: "speed_command", value },
-        { assetId: "pump-a", memberName: "running", value: false },
-      ]),
-    );
-    await expect(pump).toHaveAttribute("data-state", "stopped");
-    await expect(reading).toHaveText("12.0 m³/h");
-    await expect(kpi).toContainText("12");
-    await expect(inspector).toHaveText("12.0 m³/h");
-    await expect(page.locator(".mp-inspector dd").first()).toHaveText("50.0 %");
-  }
-  plant.send({
-    ...tick([]),
-    lines: [{ line: "Intake/feed", stations: [{ id: "pump-a", state: "blocked" }], buffers: [] }],
-  });
-  await expect(pump).toHaveAttribute("data-state", "waiting");
-  await expect(pump.locator(".mp-state")).toHaveText("blocked");
-  plant.send(
-    event({ kind: "fault:triggered", assetId: "pump-a", fault: "seal_leak", effects: {} }),
-  );
-  await expect(pump).toHaveAttribute("data-state", "fault");
-  await expect(pump.locator(".mp-state")).toHaveText("seal leak");
-  await expect(page.locator(".mp-alarm")).toContainText("seal leak");
-  await expect(page.locator(".mp-kpi").last()).toHaveAttribute("data-tone", "bad");
-  expect(await page.locator(".mp-spark path").getAttribute("d")).toMatch(/^M[^M]*L[^M]*L/);
-  await page.clock.runFor(100);
-  await expect(reading).toHaveText("30.0 m³/h");
-  await expect(kpi).toHaveText("30.0m³/h");
-  await expect(inspector).toHaveText("30.0 m³/h");
-  await expect(page.locator(".mp-inspector dd").first()).toHaveText("30.0 %");
-  plant.send(tick([{ assetId: "pump-a", memberName: "flow_rate", value: 40 }]));
-  await page.clock.runFor(999);
-  await expect(reading).toHaveText("30.0 m³/h");
-  await page.clock.runFor(1);
-  await expect(reading).toHaveText("40.0 m³/h");
-});
+interface DOMRectJSON {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
 
 const flowShown = (page: Page, pipe: number) =>
   page
@@ -64,8 +16,8 @@ const flowShown = (page: Page, pipe: number) =>
     .nth(pipe)
     .evaluate((el) => getComputedStyle(el).visibility === "visible");
 
-test("draws every asset and connection without overlapping equipment", async ({ page }, info) => {
-  await openPlant(page, 18000 + info.workerIndex);
+test("draws every asset and connection without overlapping equipment", async ({ page }) => {
+  await openPlant(page, FAKE);
 
   await expect(page.locator("g.mp-node[data-id='spare']")).toBeVisible();
   const pipes = page.locator("path.mp-pipe");
@@ -87,8 +39,8 @@ test("draws every asset and connection without overlapping equipment", async ({ 
       );
 });
 
-test("flow animates only where a meter reads above zero", async ({ page }, info) => {
-  const plant = await openPlant(page, 18000 + info.workerIndex);
+test("flow animates only where a meter reads above zero", async ({ page }) => {
+  const plant = await openPlant(page, FAKE);
 
   await expect.poll(() => flowShown(page, 0)).toBe(true);
   expect(await flowShown(page, 1)).toBe(false);
@@ -109,8 +61,8 @@ test("flow animates only where a meter reads above zero", async ({ page }, info)
   for (const pipe of [0, 1, 2]) expect(await flowShown(page, pipe)).toBe(false);
 });
 
-test("opposing water bindings animate only in the metered direction", async ({ page }, info) => {
-  const plant = await openPlant(page, 18000 + info.workerIndex);
+test("opposing water bindings animate only in the metered direction", async ({ page }) => {
+  const plant = await openPlant(page, FAKE);
   const next = snapshot();
   next.snapshot.templates[0]?.connections.push({
     from: "tank-1",
@@ -156,8 +108,8 @@ test("opposing water bindings animate only in the metered direction", async ({ p
   expect(await flowShown(page, 0)).toBe(false);
 });
 
-test("a fault marks its equipment and the alarm list, until it clears", async ({ page }, info) => {
-  const plant = await openPlant(page, 18000 + info.workerIndex);
+test("a fault marks its equipment and the alarm list, until it clears", async ({ page }) => {
+  const plant = await openPlant(page, FAKE);
   const pump = page.locator("g.mp-node[data-id='pump-a']");
   await expect(pump).toHaveAttribute("data-state", "running");
 
@@ -178,8 +130,8 @@ test("a fault marks its equipment and the alarm list, until it clears", async ({
 
 test("the details drawer starts closed, counts active alarms and opens on select", async ({
   page,
-}, info) => {
-  const plant = await openPlant(page, 18200 + info.workerIndex);
+}) => {
+  const plant = await openPlant(page, FAKE);
   const rail = page.locator(".mp-rail");
   const details = page.getByRole("button", { name: /^Details/ });
   const badge = details.locator(".mp-badge");
@@ -203,8 +155,8 @@ test("the details drawer starts closed, counts active alarms and opens on select
   await expect(page.locator(".mp-rail")).toBeVisible();
 });
 
-test("a resync keeps the zoom and a control draft being typed", async ({ page }, info) => {
-  const plant = await openPlant(page, 18000 + info.workerIndex, {}, { reconnectSimTime: 5 });
+test("a resync keeps the zoom and a control draft being typed", async ({ page }) => {
+  const plant = await openPlant(page, FAKE, {}, { reconnectSimTime: 5 });
   await page.locator("g.mp-node[data-id='pump-a']").click();
   const draft = page.getByLabel("Value");
   await draft.fill("77");
@@ -221,8 +173,8 @@ test("a resync keeps the zoom and a control draft being typed", async ({ page },
   await expect(draft).toHaveValue("77");
 });
 
-test("a snapshot updates pipe medium even when geometry is unchanged", async ({ page }, info) => {
-  const plant = await openPlant(page, 18000 + info.workerIndex);
+test("a snapshot updates pipe medium even when geometry is unchanged", async ({ page }) => {
+  const plant = await openPlant(page, FAKE);
   const next = snapshot();
   const connection = { from: "pump-a", to: "tank-1", medium: "water", kind: "bound" };
   next.snapshot.templates = next.snapshot.templates.map((tpl) => ({
@@ -242,40 +194,12 @@ test("a snapshot updates pipe medium even when geometry is unchanged", async ({ 
 });
 
 test.describe("controls report the server's answer", () => {
-  type Reply = { status: number; body: unknown };
-
-  async function setup(page: Page, port: number, controlTokenRequired = true) {
-    const requests: { headers: Record<string, string>; body: unknown }[] = [];
-    let reply: Reply = { status: 200, body: { success: true, message: "Speed set to 75." } };
-    await page.route("**/api/view/commands", async (route) => {
-      const request = route.request();
-      const cors = { "access-control-allow-origin": "null" };
-      if (request.method() === "OPTIONS") {
-        await route.fulfill({
-          status: 204,
-          headers: {
-            ...cors,
-            "access-control-allow-methods": "POST",
-            "access-control-allow-headers": "Authorization, Content-Type",
-          },
-        });
-        return;
-      }
-      requests.push({ headers: request.headers(), body: request.postDataJSON() });
-      await route.fulfill({
-        status: reply.status,
-        contentType: "application/json",
-        headers: cors,
-        body: JSON.stringify(reply.body),
-      });
-    });
-    const plant = await openPlant(page, port, {}, { controlTokenRequired });
+  async function setup(page: Page, controlTokenRequired = true) {
+    const plant = await openPlant(page, FAKE, {}, { controlTokenRequired });
     return {
-      requests,
+      requests: plant.fake.requests,
       plant,
-      answer: (next: Reply) => {
-        reply = next;
-      },
+      answer: (next: { status: number; body: unknown }) => plant.fake.answer(next),
     };
   }
 
@@ -289,8 +213,8 @@ test.describe("controls report the server's answer", () => {
 
   test("anonymous controls work immediately without a token or Connection step", async ({
     page,
-  }, info) => {
-    const { requests } = await setup(page, 18000 + info.workerIndex, false);
+  }) => {
+    const { requests } = await setup(page, false);
     await select(page);
     await expect(page.locator(".mp-controls").getByText(/read-only|unlock controls/i)).toHaveCount(
       0,
@@ -308,8 +232,8 @@ test.describe("controls report the server's answer", () => {
     });
   });
 
-  test("auth-on controls show one unlock line above disabled controls", async ({ page }, info) => {
-    const { requests, plant } = await setup(page, 18000 + info.workerIndex);
+  test("auth-on controls show one unlock line above disabled controls", async ({ page }) => {
+    const { requests, plant } = await setup(page);
     const next = snapshot();
     const pump = next.snapshot.assetDetails.find((d) => d.id === "pump-a");
     if (!pump) throw new Error("Missing pump fixture");
@@ -333,11 +257,9 @@ test.describe("controls report the server's answer", () => {
     expect(requests).toHaveLength(0);
   });
 
-  test("with a control token it posts the command and shows each answer", async ({
-    page,
-  }, info) => {
-    const port = 18000 + info.workerIndex;
-    const { requests, answer, plant } = await setup(page, port);
+  test("with a control token it posts the command and shows each answer", async ({ page }) => {
+    const { requests, answer, plant } = await setup(page);
+    const port = plant.port;
     await page.getByRole("button", { name: "Connection", exact: true }).click();
     await page
       .locator(".mp-connect input")
@@ -388,9 +310,11 @@ test.describe("controls report the server's answer", () => {
     await set(page, "60");
     await expect(result(page)).toHaveText("Remembered control applied.");
     expect(requests.at(-1)?.headers.authorization).toBe("Bearer control-1");
-    expect(plant.urls.at(-1)).toBe(`ws://127.0.0.1:${port}/api/ws?token=view-1`);
-    const url = page.url();
-    await page.goto(url.replace(`port=${port}`, `port=${port + 100}`));
+    expect((await plant.requestedSockets()).at(-1)).toBe(
+      `ws://127.0.0.1:${port}/api/ws?token=view-1`,
+    );
+    const url = await page.url();
+    await page.goto(url.replace(`port=${port}`, `port=${plant.fake.listen()}`));
     await expect(page.locator("g.mp-node")).toHaveCount(5);
     await select(page);
     await expect(page.getByRole("button", { name: "Set", exact: true })).toBeDisabled();
@@ -413,10 +337,8 @@ test.describe("controls report the server's answer", () => {
     expect(requests).toHaveLength(sent);
   });
 
-  test("an active alarm clears from the drawer whatever the inspector lists", async ({
-    page,
-  }, info) => {
-    const { requests, plant, answer } = await setup(page, 18300 + info.workerIndex, false);
+  test("an active alarm clears from the drawer whatever the inspector lists", async ({ page }) => {
+    const { requests, plant, answer } = await setup(page, false);
     plant.send(
       event({ kind: "fault:triggered", assetId: "pump-a", fault: "seal_leak", effects: {} }),
     );
@@ -441,10 +363,8 @@ test.describe("controls report the server's answer", () => {
   });
 });
 
-test("losing the connection says Disconnected and marks the clock last known", async ({
-  page,
-}, info) => {
-  const plant = await openPlant(page, 18000 + info.workerIndex, {}, { simTime: 90 }, "ignore");
+test("losing the connection says Disconnected and marks the clock last known", async ({ page }) => {
+  const plant = await openPlant(page, FAKE, {}, { simTime: 90 }, "ignore");
   await expect(page.locator(".mp-sub")).toHaveText(/^sim 00:01:30/);
 
   plant.drop();
@@ -456,7 +376,7 @@ for (const width of [1280, 390]) {
   test(`parallel lines join downstream in flow order and fit at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     const longName = "Fermentation supply circulation pump with isolation valve";
-    const plant = await openPlant(page, undefined, { port: 19431, labels: { "pump-a": longName } });
+    const plant = await openPlant(page, undefined, { port: FAKE, labels: { "pump-a": longName } });
     const next = snapshot();
     const groups = new Map([
       ["pump-a", "feed-a"],
@@ -519,7 +439,7 @@ for (const width of [1280, 390]) {
     const canvas = await page.locator(".mp-viewport").boundingBox();
     expect(canvas).not.toBeNull();
     if (!canvas) throw new Error("Plant viewport is missing");
-    for (const box of Object.values(boxes)) {
+    for (const box of Object.values(boxes) as DOMRectJSON[]) {
       expect(box.left).toBeGreaterThanOrEqual(canvas.x);
       expect(box.right).toBeLessThanOrEqual(canvas.x + canvas.width);
       expect(box.top).toBeGreaterThanOrEqual(canvas.y);

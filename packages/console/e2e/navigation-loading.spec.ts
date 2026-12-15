@@ -1,14 +1,21 @@
-import { expect, test } from "@playwright/test";
+import { test } from "./fixtures";
+import { expect } from "./page";
+
+test.use({ gateway: true });
 
 test.describe("navigation loading continuity", () => {
-  test("keeps previous page visible while lazy route module resolves", async ({ page }) => {
+  test("keeps previous page visible while lazy route module resolves", async ({
+    page,
+    gateway,
+  }) => {
     let delayedRequestSeen = false;
 
-    await page.route(/\/src\/pages\/asset-detail\.tsx(\?.*)?$/, async (route) => {
+    gateway.http = async (request, forward) => {
+      if (!/\/src\/pages\/asset-detail\.tsx(\?.*)?$/.test(request.url)) return undefined;
       delayedRequestSeen = true;
-      await new Promise((resolve) => setTimeout(resolve, 1_200));
-      await route.continue();
-    });
+      await Bun.sleep(1_200);
+      return forward();
+    };
 
     await page.goto("/?tab=assets");
     await expect(page.getByRole("tab", { name: /Assets/, selected: true })).toBeVisible();
@@ -27,11 +34,15 @@ test.describe("navigation loading continuity", () => {
     expect(delayedRequestSeen).toBe(true);
   });
 
-  test("does not show empty-state copy before initial events fetch resolves", async ({ page }) => {
-    await page.route(/\/events\?/, async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 1_000));
-      await route.continue();
-    });
+  test("does not show empty-state copy before initial events fetch resolves", async ({
+    page,
+    gateway,
+  }) => {
+    gateway.http = async (request, forward) => {
+      if (!/\/events\?/.test(request.url)) return undefined;
+      await Bun.sleep(1_000);
+      return forward();
+    };
 
     await page.goto("/events");
     await expect(page.getByRole("heading", { name: "Event Log" })).toBeVisible();
@@ -46,18 +57,11 @@ test.describe("navigation loading continuity", () => {
     ).toBeVisible();
   });
 
-  test("shows warmup copy when first live fetch is empty", async ({ page }) => {
-    await page.route(/\/events\?/, async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          events: [],
-          nextCursor: null,
-          hasMore: false,
-        }),
-      });
-    });
+  test("shows warmup copy when first live fetch is empty", async ({ page, gateway }) => {
+    gateway.http = (request) =>
+      /\/events\?/.test(request.url)
+        ? Response.json({ events: [], nextCursor: null, hasMore: false })
+        : undefined;
 
     await page.goto("/events");
     await expect(page.getByRole("heading", { name: "Event Log" })).toBeVisible();
@@ -65,15 +69,15 @@ test.describe("navigation loading continuity", () => {
     await expect(page.getByText("No events")).not.toBeVisible();
   });
 
-  test("resolves first lazy page load to asset shell", async ({ page }) => {
-    await page.route(/\/src\/pages\/asset-detail\.tsx(\?.*)?$/, async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 1_000));
-      await route.continue();
-    });
+  test("resolves first lazy page load to asset shell", async ({ context, gateway }) => {
+    gateway.http = async (request, forward) => {
+      if (!/\/src\/pages\/asset-detail\.tsx(\?.*)?$/.test(request.url)) return undefined;
+      await Bun.sleep(1_000);
+      return forward();
+    };
 
-    const freshPage = await page.context().newPage();
+    const freshPage = context.newPage();
     await freshPage.goto("/asset/smart-factory-pump-001");
     await expect(freshPage.getByRole("heading", { name: "Process" })).toBeVisible();
-    await freshPage.close();
   });
 });

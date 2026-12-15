@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { test } from "./fixtures";
+import { expect } from "./page";
 
 test.describe("console (authenticated)", () => {
   test("factory overview loads", async ({ page }) => {
@@ -53,8 +54,7 @@ test.describe("console (authenticated)", () => {
 });
 
 test.describe("logout", () => {
-  test.describe.configure({ timeout: 60_000 });
-  test.use({ storageState: { cookies: [], origins: [] } });
+  test.use({ authenticated: false });
 
   test("logout redirects to login page", async ({ page }) => {
     await page.goto("/login");

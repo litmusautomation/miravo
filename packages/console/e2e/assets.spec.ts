@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { test } from "./fixtures";
+import { expect } from "./page";
 
 test.describe("factory assets section", () => {
   test.beforeEach(async ({ page }) => {
@@ -16,7 +17,7 @@ test.describe("factory assets section", () => {
 
   test("health strip shows health percentage", async ({ page }) => {
     await expect(page.getByText("Health", { exact: true })).toBeVisible();
-    await expect(page.locator("text=/\\d+%/").first()).toBeVisible();
+    await expect(page.getByText(/\d+%/).first()).toBeVisible();
   });
 
   test("asset table renders with sortable column headers", async ({ page }) => {

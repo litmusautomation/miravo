@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { test } from "./fixtures";
+import { expect } from "./page";
 
 test.describe("tags page", () => {
   test.beforeEach(async ({ page }) => {
@@ -35,7 +36,7 @@ test.describe("tags page", () => {
   });
 
   test("pagination shows range and page controls", async ({ page }) => {
-    await expect(page.locator("text=/of \\d+ tags/")).toBeVisible();
+    await expect(page.getByText(/of \d+ tags/)).toBeVisible();
 
     const navButtons = page.locator("nav[aria-label='Table pages'] button");
     await expect(navButtons.first()).toBeVisible();
@@ -117,7 +118,7 @@ test.describe("tags page", () => {
 
   test("filtered indicator appears when filters are active", async ({ page }) => {
     await page.getByPlaceholder("Search member…").fill("temperature");
-    await expect(page.locator("text=/Showing \\d+ of \\d+ tags/")).toBeVisible();
+    await expect(page.getByText(/Showing \d+ of \d+ tags/)).toBeVisible();
   });
 
   test("copying expanded tag paths writes to clipboard", async ({ page }) => {

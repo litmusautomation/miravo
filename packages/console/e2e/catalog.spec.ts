@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { test } from "./fixtures";
+import { expect } from "./page";
 
 test.describe("catalog page", () => {
   test.beforeEach(async ({ page }) => {
@@ -41,7 +42,7 @@ test.describe("catalog page", () => {
 
   test("template cards show asset count stats", async ({ page }) => {
     const cards = page.locator("[class*='card']").filter({ hasText: "Launch" });
-    await expect(cards.first().locator("text=/\\d+ assets/")).toBeVisible();
+    await expect(cards.first().getByText(/\d+ assets/)).toBeVisible();
   });
 
   test("community templates teaser shows title and coming soon", async ({ page }) => {
