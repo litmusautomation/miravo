@@ -6,21 +6,23 @@ umask 077
 
 fail() { echo "$1" >&2; exit 1; }
 marker='# Miravo Detroit demo settings'
+[ "$#" -le 1 ] || fail "Usage: $launcher [credentials]"
+[ ! -L .env ] && [ ! -d .env ] || fail "Use a fresh checkout with no .env link or directory."
 if [ -e .env ]; then
   [ "$(head -n 1 .env)" = "$marker" ] || fail "Existing .env found. Use a fresh checkout for the demo."
 fi
 case ${1:-} in
   credentials)
-    [ -f .env ] || fail "Run ./demo.sh first."
+    [ -f .env ] || fail "Run $launcher first."
     grep -E '^(MIRAVO|LE)_ADMIN_PASSWORD=' .env
     exit ;;
   '') ;;
-  *) fail "Usage: ./demo.sh [credentials]" ;;
+  *) fail "Usage: $launcher [credentials]" ;;
 esac
 
 [ -z "${COMPOSE_FILE:-}${COMPOSE_PROFILES:-}${DETROIT_HOST:-}${COMPOSE_ENV_FILES:-}${COMPOSE_DISABLE_ENV_FILE:-}" ] ||
   fail "Open a fresh terminal without Compose or appliance overrides."
-project=${COMPOSE_PROJECT_NAME:-detroit-demo}
+project=${COMPOSE_PROJECT_NAME:-detroit-$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')}
 image=${LE_IMAGE:-litmusedge-std-docker:4.4.2}
 if [ -f .env ]; then
   project=$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' .env)
@@ -61,13 +63,15 @@ if [ ! -f .env ]; then
   trap - EXIT
 fi
 
+unset LE_ACCEPT_EULA
+grep -qx 'LE_ACCEPT_EULA=Y' .env || fail "Missing consent in .env. Restore the original settings."
 running=$(docker compose ps --status running --services | LC_ALL=C sort)
 completed=$(docker compose ps --all --format '{{.Service}} {{.State}} {{.ExitCode}}')
 if [ "$running" != "$(printf '%s\n' business grafana litmus-edge miravo mqtt postgresql)" ] ||
    ! printf '%s\n' "$completed" | grep -qx 'le-setup exited 0'; then
   echo "Checking Docker and starting Detroit. First setup can take several minutes."
   ./preflight.sh
-  docker compose up -d --no-recreate
+  docker compose up -d --build
   echo "Waiting for Litmus Edge and all 14 data streams..."
   setup=$(docker compose ps --all --quiet le-setup)
   [ "$(docker wait "$setup")" = 0 ] ||
@@ -82,6 +86,12 @@ until docker compose exec -T miravo miravo le target test "Litmus Edge Demo" --j
   sleep 2
 done
 grafana=$(docker compose port grafana 3000)
+attempt=0
+until [ "$(docker compose ps --format '{{.Health}}' business)" = healthy ]; do
+  attempt=$((attempt + 1))
+  [ "$attempt" -lt 20 ] || fail "Order service unhealthy. Check docker compose logs business and http://$grafana/?kiosk"
+  sleep 2
+done
 miravo=$(docker compose port miravo 8080)
 edge=$(docker compose port litmus-edge 443)
 echo "Grafana      http://$grafana/?kiosk"

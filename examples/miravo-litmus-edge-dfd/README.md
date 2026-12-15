@@ -25,7 +25,7 @@ Accept the Edge terms only if authorized. The launcher creates private settings,
 <details>
 <summary>Stop, restart or troubleshoot the demo</summary>
 
-Run Compose commands from `examples/miravo-litmus-edge-dfd`. Stop with `docker compose down`. Keep the volumes and the generated `.env` file together. Never share this file or rendered configuration. The default project is `detroit-demo`. Use a separate checkout for [an assigned appliance](#connect-an-assigned-development-appliance) or follow the [upgrade guide](#upgrade-an-owned-database) for an existing database.
+Run Compose commands from `examples/miravo-litmus-edge-dfd`. Stop with `docker compose down`. Keep the volumes and the generated `.env` file together. Never share this file or rendered configuration. The launcher assigns a unique project name. To apply checkout or configuration changes, stop the demo first. Use a separate checkout for [an assigned appliance](#connect-an-assigned-development-appliance) or follow the [upgrade guide](#upgrade-an-owned-database) for an existing database.
 
 Use Docker API 1.45+ on the client and Engine and Compose with `volume.subpath`. Match the Edge image to the host CPU. Supply `LITMUS_EDGE_LICENSE_KEY` privately before first launch if authorized for online activation. Check the license in Edge even if setup succeeds.
 
@@ -411,16 +411,18 @@ These are accelerated simulator observations. They cannot establish broker deliv
 
 ### Export read-only evidence
 
-Use the example directory and dependencies from [startup](#start-a-fresh-project). Choose a completed UTC interval of at most 15 minutes inside one unambiguous `RUN_UUID`. Set `FROM_UTC` and `TO_UTC` as above, with at most millisecond precision.
+Run `bun install --frozen-lockfile` at the repository root, then `cd examples/miravo-litmus-edge-dfd`. Choose a completed UTC interval of at most 15 minutes inside one unambiguous `RUN_UUID`. Set `FROM_UTC` and `TO_UTC` as above, with at most millisecond precision.
 
 The [exporter](./scripts/evidence-bundle.ts) uses a fixed subset independent of dashboard filters. Both files include nine sensor series from OP10, the compressor and the chiller, plus station receipts, quality audits and power readings. Signals outside that subset, such as press oil temperature, are omitted by design. Their absence does not indicate a delivery failure.
 
 Choose **one** block. Both use `acme_reader` and one read-only, repeatable-read snapshot for the pair.
 
-**Bundled:** on the local Docker host, bundle dependencies including `zod`. Check the standalone entry point prints usage. Run it on this project's operations network without publishing PostgreSQL or mounting the checkout:
+**Bundled:** use the project name and reader password from the launcher’s private `.env` on the Docker host. Check the standalone entry point prints usage. Run it on this project's operations network without publishing PostgreSQL or mounting the checkout:
 
 ```bash
 umask 077
+COMPOSE_PROJECT_NAME=$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' .env)
+POSTGRES_READER_PASSWORD=$(sed -n 's/^POSTGRES_READER_PASSWORD=//p' .env)
 evidence=$(mktemp -d) &&
   bun build --target=bun scripts/evidence-bundle.ts --outfile "$evidence/export.js" &&
   bun "$evidence/export.js" --help | grep -F -- '--pair DIR' &&
