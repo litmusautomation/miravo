@@ -75,13 +75,13 @@ npx skills add litmusautomation/miravo --skill miravo
 
 Trigger an air leak mid-order. Watch Miravo’s robots and press respond, trace the pressure drop through Litmus Edge, then check Grafana for the first good part after the repair.
 
-With Docker running and [Litmus Edge 4.4.2 loaded](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#start-the-bundled-edge), run this from the repository root.
+Start Docker and load [Litmus Edge](https://portal.litmus.io/downloads). If you accept the Litmus Edge terms, run this from the root of the Miravo repository.
 
-```bash
-./examples/miravo-litmus-edge-dfd/demo.sh
+```sh
+docker compose -f demo.yml --profile accept-eula up --wait
 ```
 
-Accept the Edge terms only if authorized. Open the Grafana link the launcher prints. [Follow the first part through the line](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#watch-the-first-part) without signing in.
+Open Grafana at `http://localhost:3000/?kiosk` to [follow the first part](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#watch-the-first-part) without signing in. For Miravo and Litmus Edge, use `admin` and `Miravo@Litmus1` on your local demo.
 
 ## Who it's for
 

@@ -1,0 +1,53 @@
+x-password: &password Miravo@Litmus1
+
+x-demo: &demo
+  profiles: [accept-eula]
+
+services:
+  mqtt: *demo
+  edge-bind: *demo
+  litmus-edge:
+    <<: *demo
+    environment:
+      ACCEPT_EULA: "Y"
+  miravo:
+    <<: *demo
+    environment:
+      MIRAVO_ADMIN_PASSWORD: *password
+  le-setup:
+    <<: *demo
+    environment:
+      LE_ACCEPT_EULA: "Y"
+      MIRAVO_ADMIN_PASSWORD: *password
+      LE_ADMIN_PASSWORD: *password
+      LE_TSDB_PASSWORD: *password
+      PLANT_EVENTS_PASSWORD: *password
+      POSTGRES_READER_PASSWORD: *password
+  postgresql:
+    <<: *demo
+    environment:
+      DETROIT_LOCAL_DEMO: "true"
+      POSTGRES_PASSWORD: *password
+      DETROIT_BUSINESS_PASSWORD: *password
+      PLANT_EVENTS_PASSWORD: *password
+      POSTGRES_READER_PASSWORD: *password
+  business:
+    <<: *demo
+    environment:
+      PGPASSWORD: *password
+  grafana:
+    <<: *demo
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: *password
+      LE_TSDB_PASSWORD: *password
+      POSTGRES_READER_PASSWORD: *password
+    depends_on:
+      le-setup:
+        condition: service_completed_successfully
+      business:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 12

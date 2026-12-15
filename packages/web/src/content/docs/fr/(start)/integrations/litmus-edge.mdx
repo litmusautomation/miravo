@@ -29,15 +29,19 @@ Miravo simule six postes de production et les équipements qui les alimentent. [
 
 ## Lancer la démo
 
-Démarrez Docker et chargez l’image autorisée de [Litmus Edge 4.4.2](https://portal.litmus.io/downloads). À la racine du [dépôt Miravo](https://github.com/litmusautomation/miravo), exécutez la commande suivante.
+Démarrez Docker et chargez [Litmus Edge](https://portal.litmus.io/downloads). Si vous acceptez les conditions de Litmus Edge, exécutez cette commande à la racine du [dépôt Miravo](https://github.com/litmusautomation/miravo).
 
-```bash
-./examples/miravo-litmus-edge-dfd/demo.sh
+<div className="miravo-prompt-blocks">
+
+```sh
+docker compose -f demo.yml --profile accept-eula up --wait
 ```
 
-Acceptez les conditions d’Edge uniquement si vous y êtes autorisé. Le script affiche trois liens après quelques minutes.
+</div>
 
-1. Ouvrez **Grafana** sans vous connecter. Dans **Plant Overview**, suivez la première pièce de **OP10 · Rough** à **RB02 · Pack**.
+Le premier démarrage prend quelques minutes. Une fois la commande terminée, suivez votre première pièce.
+
+1. Ouvrez [Grafana](http://127.0.0.1:3000/?kiosk) sans vous connecter. Dans **Plant Overview**, suivez la première pièce de **OP10 · Rough** à **RB02 · Pack**.
 2. Observez le compteur **Good packs** passer de zéro à un. Un poste marqué **Starved** attend une pièce.
 3. Cliquez sur **CV01 · Inspect** pour consulter les mesures du poste. Si un menu apparaît, choisissez **Edge operations**.
 
@@ -82,14 +86,14 @@ flowchart TB
 
 ## Vérifier la connexion en direct
 
-Pour afficher vos mots de passe, exécutez `./examples/miravo-litmus-edge-dfd/demo.sh credentials` dans un terminal privé. Utilisez le compte `admin` dans les deux applications.
+Connectez-vous aux deux applications avec le compte `admin` et le mot de passe `Miravo@Litmus1`. Tous les services de la démo locale partagent ce mot de passe. Gardez la démo sur votre ordinateur.
 
-- Dans Miravo, ouvrez **Integrations → Litmus Edge** et repérez **Litmus Edge Demo**.
-- Dans Litmus Edge, ouvrez **DeviceHub**. Comparez la valeur `header_pressure` du compresseur à **Header pressure** dans Grafana.
+- Dans [Miravo](http://127.0.0.1:8080/), ouvrez **Integrations → Litmus Edge** et repérez **Litmus Edge Demo**.
+- Dans [Litmus Edge](https://127.0.0.1:8443/), ouvrez **DeviceHub**. Comparez la valeur `header_pressure` du compresseur à **Header pressure** dans Grafana.
 
 ## Déclencher une panne
 
-Ouvrez le [mode présentation de Miravo](http://127.0.0.1:8080/floor/acme-detroit#presenter) à côté de Grafana. Choisissez **Guided → Shop air leak**. Après l’emballage de la première pièce conforme, déclenchez la fuite et ouvrez **Incidents** dans Grafana. Quel poste s’est arrêté en premier ? Après la réparation, vérifiez qu’une nouvelle pièce passe par ce poste.
+Ouvrez [Miravo](http://127.0.0.1:8080/floor/acme-detroit#presenter) à côté de Grafana. Choisissez **Guided → Shop air leak**. Après l’emballage de la première pièce conforme, déclenchez la fuite et ouvrez **Incidents** dans Grafana. Quel poste s’est arrêté en premier ? Après la réparation, vérifiez qu’une nouvelle pièce passe par ce poste.
 
 Suivez le [scénario de fuite d’air de cinq minutes](https://github.com/litmusautomation/miravo/blob/main/examples/miravo-litmus-edge-dfd/operations.md#present-the-line-in-five-minutes) ou [arrêtez et relancez la démo](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#stop-and-resume).
 

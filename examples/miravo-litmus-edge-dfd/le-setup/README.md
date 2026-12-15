@@ -12,7 +12,7 @@ flowchart LR
   Setup -->|private token volume| Plant
 ```
 
-Start with [the demo launcher](../README.md#start-the-bundled-edge). It generates and reuses the passwords. `le-setup` is a one-shot Compose service for a new, disposable simulation. It can accept terms, configure accounts, import resources and start devices. It is not a standalone installer or a recovery tool for an existing Edge. The installer handles the service names, PostgreSQL provider UUID, protected passwords and uppercase device IDs returned by Edge 4.4.2. It checks the active MQTT address and TLS settings even when Edge omits duplicate export fields.
+Start with [the local demo](../README.md#start-the-bundled-edge). `le-setup` is a one-shot Compose service for a new, disposable simulation. It can accept terms, configure accounts, import resources and start devices. It is not a standalone installer or a recovery tool for an existing Edge. The installer handles the service names, PostgreSQL provider UUID, protected passwords and uppercase device IDs returned by Edge 4.4.2. It checks the active MQTT address and TLS settings even when Edge omits duplicate export fields.
 
 For an [assigned development appliance](../operations.md#connect-an-assigned-development-appliance), the overlay excludes `edge-bind`, bundled Edge and `le-setup`. Run `bun scripts/appliance-template.ts --preflight` from the example directory before publishing ports. Both preview and upload include all 16 PostgreSQL routes regardless of `LE_TSDB_URL`. For older installations, [upgrade SQL and reconcile Edge](../operations.md#upgrade-an-owned-database) separately.
 
@@ -27,7 +27,7 @@ For an [assigned development appliance](../operations.md#connect-an-assigned-dev
 7. Setup connects read-only to PostgreSQL as `acme_reader` using `POSTGRES_READER_PASSWORD`. It requires usable samples from nine sensor and five KPI streams after activation and within the last 90 seconds. Check the missing stream names in `postgres/history`, source activity, processor switches and connector mappings. A quiet or warming source can delay or fail verification.
 8. Setup attempts to write the token to `/data/.env` in the private bootstrap volume. Miravo reads it to save the **Litmus Edge Demo** target.
 
-Grafana requires healthy PostgreSQL, not business readiness or setup success. Use it to diagnose missing data or a pending request. Require setup exit 0 separately. History checks do not verify every twin, dashboard or event route. [Check delivery separately](../operations.md#verify-the-live-plant).
+The local demo waits for setup and the order service before starting Grafana. The base stack starts Grafana once PostgreSQL is healthy. Use it to diagnose missing data or a pending request. Require setup exit 0 separately. History checks do not verify every twin, dashboard or event route. [Check delivery separately](../operations.md#verify-the-live-plant).
 
 ## If setup stops
 

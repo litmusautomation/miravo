@@ -1,0 +1,5 @@
+name: miravo-detroit
+include:
+  - path:
+      - examples/miravo-litmus-edge-dfd/docker-compose.yml
+      - examples/miravo-litmus-edge-dfd/compose-demo.yml

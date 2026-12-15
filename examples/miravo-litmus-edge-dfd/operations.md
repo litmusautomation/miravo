@@ -11,15 +11,15 @@
 
 ## Local setup
 
-Use Docker API 1.45 or later on both the client and Engine. Compose must support `volume.subpath`. Choose an Edge image for the host CPU. If your local image has a different tag, set `LE_IMAGE` to the name printed by `docker load`. For authorized online activation, supply `LITMUS_EDGE_LICENSE_KEY` privately before setup. Check the license in Edge after startup.
+Use Docker with Linux containers, Docker API 1.45+ and Compose with `include` and `volume.subpath` support. Download [Litmus Edge](https://portal.litmus.io/downloads) for your CPU. Load the archive with `docker load -i path/to/archive.tar`. The demo looks for `litmusedge-std-docker:4.4.2` locally. If Docker prints another name, set `LE_IMAGE` to that name before starting. Supply `LITMUS_EDGE_LICENSE_KEY` privately for online activation if authorized. Check the license in Edge after startup.
 
-The launcher saves the project name and passwords in `.env`. Keep that file private and retain the project volumes. Stop the demo with `docker compose down` before applying checkout or configuration changes. Run the launcher again to start it.
+The [local demo](README.md) uses the `miravo-detroit` project and binds ports to your computer. The `accept-eula` profile accepts the Edge terms. Use the shared password only for this demo. Existing projects started with `demo.sh` keep their own settings. Use the original launcher and `.env` to resume those projects.
 
-If startup fails, run `docker compose logs --tail=30 le-setup` in the example directory. The [installer](le-setup/README.md) waits for fresh data on 14 streams. If the upload status is uncertain, check the import receipt before retrying.
+If startup fails, run `docker compose -f demo.yml --profile accept-eula logs --tail=30 le-setup` from the repository root. The [installer](le-setup/README.md) checks 14 data streams. If the upload status is uncertain, check the import receipt before retrying.
 
 ## Connect an assigned development appliance
 
-Use a dedicated licensed development Edge with the four drivers, Digital Twins, Analytics and PostgreSQL Integration. Skip the bundled launcher. Install Bun dependencies with `bun install --frozen-lockfile` at the repository root, then run `cd examples/miravo-litmus-edge-dfd`. Use Compose with `!override` support. Set distinct private values for `MIRAVO_ADMIN_PASSWORD`, `GF_SECURITY_ADMIN_PASSWORD`, `POSTGRES_OWNER_PASSWORD`, `POSTGRES_PASSWORD`, `DETROIT_BUSINESS_PASSWORD` and `POSTGRES_READER_PASSWORD`. Keep the lab isolated. Grafana and Mosquitto allow anonymous access.
+Use a dedicated licensed development Edge with the four drivers, Digital Twins, Analytics and PostgreSQL Integration. Skip the local demo command. Install Bun dependencies with `bun install --frozen-lockfile` at the repository root, then run `cd examples/miravo-litmus-edge-dfd`. Use Compose with `!override` support. Set distinct private values for `MIRAVO_ADMIN_PASSWORD`, `GF_SECURITY_ADMIN_PASSWORD`, `POSTGRES_OWNER_PASSWORD`, `POSTGRES_PASSWORD`, `DETROIT_BUSINESS_PASSWORD` and `POSTGRES_READER_PASSWORD`. Keep the lab isolated. Grafana and Mosquitto allow anonymous access.
 
 1. Confirm the assigned profile with `litmus profile test "$EDGE_PROFILE"`. Use `--profile "$EDGE_PROFILE"` for every target operation. Inventory devices, twins, workspaces and connectors. Stop on a name collision or uncertain ownership. Use one active Detroit project per appliance.
 2. Export `DETROIT_HOST` as the Compose host's non-loopback lab IPv4 address, not the Edge address. Restrict the five data ports below to approved lab participants. Edge must reach this host.
@@ -75,7 +75,7 @@ If the import is partial, uncertain or blocked, stop. Record what succeeded, fai
 
 ## Verify the live plant
 
-Run Compose commands from `examples/miravo-litmus-edge-dfd`. For the bundled demo, Compose reads the generated `.env` in that directory.
+Run Compose commands from `examples/miravo-litmus-edge-dfd`. For the local demo, first run `export COMPOSE_FILE=../../demo.yml COMPOSE_PROFILES=accept-eula` in that directory if you have accepted the terms.
 
 ```bash
 docker compose ps -a
@@ -395,12 +395,12 @@ The [exporter](./scripts/evidence-bundle.ts) uses a fixed subset independent of 
 
 Choose **one** block. Both use `acme_reader` and one read-only, repeatable-read snapshot for the pair.
 
-**Bundled:** use the project name and reader password from the launcher’s private `.env` on the Docker host. Check the standalone entry point prints usage. Run it on this project's operations network without publishing PostgreSQL or mounting the checkout:
+**Bundled:** use the local demo defaults below. For a custom project, substitute its name and reader password. Check the standalone entry point prints usage. Run it on this project's operations network without publishing PostgreSQL or mounting the checkout:
 
 ```bash
 umask 077
-COMPOSE_PROJECT_NAME=$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' .env)
-POSTGRES_READER_PASSWORD=$(sed -n 's/^POSTGRES_READER_PASSWORD=//p' .env)
+COMPOSE_PROJECT_NAME=miravo-detroit
+POSTGRES_READER_PASSWORD=Miravo@Litmus1
 evidence=$(mktemp -d) &&
   bun build --target=bun scripts/evidence-bundle.ts --outfile "$evidence/export.js" &&
   bun "$evidence/export.js" --help | grep -F -- '--pair DIR' &&

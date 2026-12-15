@@ -6,40 +6,34 @@ Run a simulated Detroit machining line in Docker. Miravo moves wheel hubs throug
 
 ## Start the bundled Edge
 
-You need Docker with Linux containers and the authorized [Litmus Edge 4.4.2 image](https://portal.litmus.io/downloads). If you downloaded an archive, load it once with `docker load -i path/to/archive.tar`.
+Start Docker and load [Litmus Edge](https://portal.litmus.io/downloads). [Need help loading it?](operations.md#local-setup)
 
-Run this command from the root of the [Miravo repository](https://github.com/litmusautomation/miravo).
+If you accept the Litmus Edge terms, run this from the root of the [Miravo repository](https://github.com/litmusautomation/miravo).
 
-```bash
-./examples/miravo-litmus-edge-dfd/demo.sh
+```sh
+docker compose -f demo.yml --profile accept-eula up --wait
 ```
 
-Accept the Edge terms only if authorized. The first start takes a few minutes. Wait for the launcher to print three links.
+The first start takes a few minutes. When the command finishes, open [Grafana](http://127.0.0.1:3000/?kiosk). No login needed.
 
 ## Watch the first part
 
-1. Open [Grafana](http://127.0.0.1:3000/?kiosk). **Plant Overview** opens without a login.
-2. Follow **OP10 · Rough** through to **RB02 · Pack**. On a new line, **Starved** means the station is waiting for its first part.
+1. In **Plant Overview**, find **OP10 · Rough**. Follow the line to **RB02 · Pack**.
+2. Look for **Starved**. On a new line, the station is waiting for its first part.
 3. Watch **Good packs** rise from zero. Click **CV01 · Inspect** to see the inspection readings. If a menu opens, choose **Edge operations**.
 
 ![Plant Overview showing the six stations and packed parts in an example run](img/plant-overview.png)
 
 ## Explore Miravo and Litmus Edge
 
-To see the two admin passwords, run this command in a private terminal.
-
-```bash
-./examples/miravo-litmus-edge-dfd/demo.sh credentials
-```
-
-Sign in as `admin` in each app.
+Sign in to both apps as **`admin`** with **`Miravo@Litmus1`**. All local demo services share this password. Keep the demo on your computer.
 
 - In [Miravo](http://127.0.0.1:8080/), open **Integrations → Litmus Edge**. Look for **Litmus Edge Demo**.
 - In [Litmus Edge](https://127.0.0.1:8443/), open **DeviceHub**. Find the compressor and compare `header_pressure` with **Header pressure** in Grafana.
 
 ## Run the air leak drill
 
-Keep Grafana open beside the [Miravo presenter](http://127.0.0.1:8080/floor/acme-detroit#presenter). Wait for a good pack and air pressure above 6.5 bar.
+Keep Grafana open beside [Miravo](http://127.0.0.1:8080/floor/acme-detroit#presenter). Wait for a good pack and air pressure above 6.5 bar.
 
 1. Choose **Guided → Shop air leak**. Start the session and select **Trigger leak**.
 2. Watch the pressure fall. In Grafana, open **Incidents** and find the first affected station.
@@ -52,9 +46,9 @@ For a second challenge, try the [MQTT outage](operations.md#present-the-line-in-
 Run this command from the repository root.
 
 ```bash
-docker compose -f examples/miravo-litmus-edge-dfd/docker-compose.yml down
+docker compose -f demo.yml --profile accept-eula down
 ```
 
-Keep the generated `.env` file and Docker volumes. Run the startup command again to resume.
+Your data stays in Docker. Run the startup command again to resume.
 
 [Startup help](operations.md#local-setup) · [Use an existing Edge appliance](operations.md#connect-an-assigned-development-appliance) · [Operations guide](operations.md)

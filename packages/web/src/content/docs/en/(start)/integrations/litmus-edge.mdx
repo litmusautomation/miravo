@@ -29,15 +29,19 @@ Miravo simulates six production stations and the utilities that keep them runnin
 
 ## Run the demo
 
-Start Docker and load the authorized [Litmus Edge 4.4.2 image](https://portal.litmus.io/downloads). From the root of the [Miravo repository](https://github.com/litmusautomation/miravo), run the following command.
+Start Docker and load [Litmus Edge](https://portal.litmus.io/downloads). If you accept the Litmus Edge terms, run this from the root of the [Miravo repository](https://github.com/litmusautomation/miravo).
 
-```bash
-./examples/miravo-litmus-edge-dfd/demo.sh
+<div className="miravo-prompt-blocks">
+
+```sh
+docker compose -f demo.yml --profile accept-eula up --wait
 ```
 
-Accept the Edge terms only if authorized. Wait a few minutes for the launcher to print three links.
+</div>
 
-1. Open **Grafana** without signing in. In **Plant Overview**, follow the first part from **OP10 · Rough** to **RB02 · Pack**.
+The first start takes a few minutes. When the command finishes, follow your first part.
+
+1. Open [Grafana](http://127.0.0.1:3000/?kiosk) without signing in. In **Plant Overview**, follow the first part from **OP10 · Rough** to **RB02 · Pack**.
 2. Look for **Good packs** to rise from zero. A station marked **Starved** is waiting for a part.
 3. Click **CV01 · Inspect** to see its readings. If a menu opens, choose **Edge operations**.
 
@@ -82,14 +86,14 @@ flowchart TB
 
 ## Explore the live connection
 
-To see your local passwords, run `./examples/miravo-litmus-edge-dfd/demo.sh credentials` in a private terminal. Use `admin` for both apps.
+Sign in to both apps with `admin` and `Miravo@Litmus1`. All local demo services share this password. Keep the demo on your computer.
 
-- In Miravo, open **Integrations → Litmus Edge** and find **Litmus Edge Demo**.
-- In Litmus Edge, open **DeviceHub**. Compare the compressor’s `header_pressure` with **Header pressure** in Grafana.
+- In [Miravo](http://127.0.0.1:8080/), open **Integrations → Litmus Edge** and find **Litmus Edge Demo**.
+- In [Litmus Edge](https://127.0.0.1:8443/), open **DeviceHub**. Compare the compressor’s `header_pressure` with **Header pressure** in Grafana.
 
 ## Trigger a fault
 
-Open the [Miravo presenter](http://127.0.0.1:8080/floor/acme-detroit#presenter) beside Grafana. Choose **Guided → Shop air leak**. After the first good pack, trigger the leak and open **Incidents** in Grafana. Which station lost production first? After the repair, look for a new part passing that station.
+Open [Miravo](http://127.0.0.1:8080/floor/acme-detroit#presenter) beside Grafana. Choose **Guided → Shop air leak**. After the first good pack, trigger the leak and open **Incidents** in Grafana. Which station lost production first? After the repair, look for a new part passing that station.
 
 Follow the [five-minute air leak drill](https://github.com/litmusautomation/miravo/blob/main/examples/miravo-litmus-edge-dfd/operations.md#present-the-line-in-five-minutes) or [stop and resume the demo](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#stop-and-resume).
 
