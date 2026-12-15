@@ -20,7 +20,7 @@ bun install                          # Install all workspace deps
 bun add <pkg> --cwd packages/core    # Add dep to specific package
 bun run dev                          # Backend (bun --watch) + Vite frontend; Ctrl+C stops both
 bun run dev:server | dev:ui          # Start only backend (restarts on change) | only Vite frontend
-bun run test | test:integration | e2e # Unit | integration (tests/validation + 3 CLI files) | Playwright (needs server+ui)
+bun run test | test:integration | e2e # Unit | integration (tests/validation + 3 CLI files) | agent-browser end-to-end (starts its own server+ui; `bun run e2e <name>` runs matching files)
 bun run typecheck --force            # tsc -b --force (Bun doesn't typecheck; plain incremental runs hide real errors)
 bun run lint | lint:ci | lint:fix    # Biome checks
 bun run format                       # Biome format --write
@@ -67,4 +67,5 @@ See [`packages/console/DESIGN.md`](./packages/console/DESIGN.md) — identity ru
 ## Working Rules
 
 - **Typecheck:** use `--force`. The incremental `tsc -b` cache hides real errors.
+- **Browser/UI checks:** use agent-browser (`bunx agent-browser skills get core`; `bun run e2e:install` once). Console end-to-end specs live in `packages/console/e2e`.
 - **Machine load:** keep it low. Don't run full integration suites in parallel with other heavy jobs (evals, builds, other test runs).
