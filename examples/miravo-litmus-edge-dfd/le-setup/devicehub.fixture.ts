@@ -26,7 +26,7 @@ export function connectorInventory(t: typeof source) {
   }));
 }
 
-export function subscriptionInventory(t: typeof source) {
+function subscriptionInventory(t: typeof source) {
   return new Map(
     t.cc.instances.map((c) => [
       c.id,
@@ -45,7 +45,7 @@ export function subscriptionInventory(t: typeof source) {
   );
 }
 
-export function workspaceInventory(t: typeof source) {
+function workspaceInventory(t: typeof source) {
   const { Workspaces, Positions, Processors } = t.analytics2;
   return new Map(
     Workspaces.map(({ ID, Name }) => {
