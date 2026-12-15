@@ -30,6 +30,7 @@ const JOINT_PX = 56;
 const JOINT_SCALE = 6;
 const PER_SHEET = 12;
 const NOISE_PX = 30;
+const EVAL_MARGIN_MS = 120_000;
 
 function parse(argv) {
   const opts = { base: "http://localhost:5173", width: 1440, height: 900, out: "floor-shots" };
@@ -44,6 +45,7 @@ function parse(argv) {
     else if (KNOWN.has(a)) probes.push(a);
     else fail(`Unknown probe '${a}'. Use one of: ${[...KNOWN].join(", ")}, all.`);
   }
+  if (opts.seconds !== undefined) seconds(opts, 0);
   if (!templateId || !probes.length)
     fail("Usage: probe.mjs <template-id> <probe...|all> [--base url] [--width px] ...");
   return { templateId, probes, opts };
@@ -53,6 +55,17 @@ function fail(message) {
   console.error(message);
   process.exit(2);
 }
+
+function seconds(opts, fallback) {
+  const value = opts.seconds === undefined ? fallback : Number(opts.seconds);
+  if (!Number.isFinite(value) || value <= 0)
+    fail(
+      `--seconds must be a positive number, got '${opts.seconds}'. Use for example --seconds 60.`,
+    );
+  return value;
+}
+
+const sample = (page, fn, arg) => page.evaluate(fn, arg, arg.seconds * 1000 + EVAL_MARGIN_MS);
 
 async function command(page, body) {
   return page.evaluate(
@@ -68,8 +81,8 @@ async function command(page, body) {
 
 async function withSpeed(page, speed, previous, run) {
   if (!speed || speed === previous) return run();
-  await command(page, { type: "setSpeed", multiplier: speed });
   try {
+    await command(page, { type: "setSpeed", multiplier: speed });
     return await run();
   } finally {
     await command(page, { type: "setSpeed", multiplier: previous });
@@ -78,12 +91,13 @@ async function withSpeed(page, speed, previous, run) {
 
 async function freeze(page, seconds, opts) {
   const scene = ".floor-scene .floor-svg";
-  await page.mouseMove(0, 0);
-  await command(page, { type: "pause" });
-  const removeStill = await page.addStyle(
-    ".floor-scene .sf-alarm[data-on], .floor-scene .sf-lamp[data-on], .floor-scene .animate-pulse { animation-play-state: paused !important; }",
-  );
+  let removeStill;
   try {
+    await page.mouseMove(0, 0);
+    await command(page, { type: "pause" });
+    removeStill = await page.addStyle(
+      ".floor-scene .sf-alarm[data-on], .floor-scene .sf-lamp[data-on], .floor-scene .animate-pulse { animation-play-state: paused !important; }",
+    );
     await page.sleep(2500);
     await page.evaluate(P.watchStart);
     const a = await page.screenshotBase64(scene);
@@ -110,8 +124,11 @@ async function freeze(page, seconds, opts) {
       files,
     };
   } finally {
-    await removeStill();
-    await command(page, { type: "resume" });
+    try {
+      await removeStill?.();
+    } finally {
+      await command(page, { type: "resume" });
+    }
   }
 }
 
@@ -240,19 +257,19 @@ async function main() {
           break;
         case "motion":
           result = await withSpeed(page, Number(opts.speed ?? 0), facts.speed, () =>
-            page.evaluate(P.motion, { seconds: Number(opts.seconds ?? 60) }),
+            sample(page, P.motion, { seconds: seconds(opts, 60) }),
           );
           result.signals = await page.evaluate(P.signals, ids);
           break;
         case "freeze":
-          result = await freeze(page, Number(opts.seconds ?? 6), opts);
+          result = await freeze(page, seconds(opts, 6), opts);
           break;
         case "remount":
           result = await page.evaluate(P.remount, { floorPath });
           break;
         case "perf":
           result = await withSpeed(page, Number(opts.speed ?? 5), facts.speed, () =>
-            page.evaluate(P.perf, { seconds: Number(opts.seconds ?? 300), sampleSeconds: 30 }),
+            sample(page, P.perf, { seconds: seconds(opts, 300), sampleSeconds: 30 }),
           );
           break;
         case "shots":
