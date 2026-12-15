@@ -1,8 +1,6 @@
 type JsonLdPrimitive = boolean | number | string | null;
 type JsonLdValue =
-  | JsonLdPrimitive
-  | readonly JsonLdValue[]
-  | { readonly [key: string]: JsonLdValue };
+  JsonLdPrimitive | readonly JsonLdValue[] | { readonly [key: string]: JsonLdValue };
 
 type JsonLdData = {
   readonly [key: string]: JsonLdValue;
