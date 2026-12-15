@@ -17,6 +17,8 @@ interface Owned {
 const running = new Set<Owned>();
 const starting = new Set<Promise<unknown>>();
 let halted = false;
+const shutdown = new AbortController();
+const REQUEST_MS = 2_000;
 
 function assertNotHalted(): void {
   if (halted) throw new Error("Stack startup cancelled.");
@@ -48,7 +50,11 @@ async function waitFor(
     if (dead)
       throw new Error(`${dead.name} exited with ${dead.proc.exitCode}\n${dead.log.join("")}`);
     try {
-      if ((await fetch(url)).status < 500) return;
+      const signal = AbortSignal.any([
+        shutdown.signal,
+        AbortSignal.timeout(Math.max(1, Math.min(REQUEST_MS, deadline - Date.now()))),
+      ]);
+      if ((await fetch(url, { signal })).status < 500) return;
     } catch {}
     await Bun.sleep(200);
   }
@@ -160,8 +166,9 @@ async function launchStack(options: StackOptions): Promise<Stack> {
 
 export async function haltStacks(): Promise<void> {
   halted = true;
-  await Promise.allSettled([...starting]);
+  shutdown.abort();
   await Promise.all([...running].map(stopServers));
+  await Promise.allSettled([...starting]);
 }
 
 async function stopServers(owned: Owned): Promise<void> {
