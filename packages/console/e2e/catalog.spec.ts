@@ -1,5 +1,5 @@
+import { expect } from "./expect";
 import { test } from "./fixtures";
-import { expect } from "./page";
 
 test.describe("catalog page", () => {
   test.beforeEach(async ({ page }) => {

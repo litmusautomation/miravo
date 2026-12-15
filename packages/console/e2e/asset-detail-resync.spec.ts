@@ -1,5 +1,6 @@
+import { expect } from "./expect";
 import { type Context, test } from "./fixtures";
-import { expect, type Page } from "./page";
+import type { Page } from "./page";
 
 const ASSET_ID = "smart-factory-pump-001";
 const ASSET_URL = `/asset/${ASSET_ID}?tab=operate`;

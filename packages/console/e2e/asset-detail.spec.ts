@@ -1,5 +1,5 @@
+import { expect } from "./expect";
 import { test } from "./fixtures";
-import { expect } from "./page";
 
 const KNOWN_ASSET_ID = "smart-factory-pump-001";
 

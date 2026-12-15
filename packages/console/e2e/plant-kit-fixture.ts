@@ -2,8 +2,9 @@ import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ServerWebSocket } from "bun";
+import { expect } from "./expect";
 import { onRelease } from "./fixtures";
-import { expect, type Page } from "./page";
+import type { Page } from "./page";
 import { type FixtureOptions, snapshot } from "./plant-kit-data";
 
 export { event, flowMember, snapshot, tick } from "./plant-kit-data";

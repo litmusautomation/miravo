@@ -1,5 +1,6 @@
+import { expect } from "./expect";
 import { test } from "./fixtures";
-import { expect, type Page } from "./page";
+import type { Page } from "./page";
 import { FAKE, openPlant, snapshot } from "./plant-kit-fixture";
 
 for (const [name, query, config, expected] of [

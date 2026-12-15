@@ -1,5 +1,5 @@
+import { expect } from "./expect";
 import { test } from "./fixtures";
-import { expect } from "./page";
 
 test.describe("factory assets section", () => {
   test.beforeEach(async ({ page }) => {

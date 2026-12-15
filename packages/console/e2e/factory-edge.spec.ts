@@ -1,5 +1,5 @@
+import { expect } from "./expect";
 import { test } from "./fixtures";
-import { expect } from "./page";
 
 // factory-lifecycle uses water-treatment on the same server; keep templates distinct.
 

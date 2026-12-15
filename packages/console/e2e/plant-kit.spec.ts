@@ -1,5 +1,6 @@
+import { expect } from "./expect";
 import { test } from "./fixtures";
-import { expect, type Page } from "./page";
+import type { Page } from "./page";
 import { event, FAKE, flowMember, openPlant, snapshot, tick } from "./plant-kit-fixture";
 import { expectCenteredPlant } from "./plant-kit-layout-cases";
 

@@ -1,6 +1,7 @@
+import { expect } from "./expect";
 import { test } from "./fixtures";
 import type { Gateway, SocketRoute } from "./gateway";
-import { expect, type Locator, type Page } from "./page";
+import type { Locator, Page } from "./page";
 
 test.use({ gateway: true });
 

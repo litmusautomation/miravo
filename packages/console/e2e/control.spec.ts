@@ -1,5 +1,6 @@
+import { expect } from "./expect";
 import { test } from "./fixtures";
-import { expect, type Page } from "./page";
+import type { Page } from "./page";
 
 async function openOperateTab(page: Page) {
   await page.getByRole("tab", { name: "Operate" }).click();

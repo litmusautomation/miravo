@@ -1,6 +1,6 @@
+import { expect } from "./expect";
 import { test } from "./fixtures";
 import type { Gateway } from "./gateway";
-import { expect } from "./page";
 
 test.use({ authenticated: false, gateway: true });
 

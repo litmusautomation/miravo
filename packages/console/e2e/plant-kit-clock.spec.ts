@@ -1,6 +1,6 @@
+import { expect } from "./expect";
 import { installClock } from "./fake-clock";
 import { test } from "./fixtures";
-import { expect } from "./page";
 import { event, FAKE, openPlant, tick } from "./plant-kit-fixture";
 
 test("numeric readouts keep the latest sample once a second, states and trends stay instant", async ({
