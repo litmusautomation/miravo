@@ -206,16 +206,16 @@ class PageAssertions {
   }
   async toHaveURL(expected: Pattern, options?: Options): Promise<void> {
     const want = expected instanceof RegExp ? expected : this.page.resolve(expected);
-    const deadline = Date.now() + (options?.timeout ?? EXPECT_TIMEOUT);
-    let url = "";
-    for (;;) {
-      url = await this.page.url().catch(() => url);
-      const pass = want instanceof RegExp ? want.test(url) : url === want;
-      if (pass !== this.negate) return;
-      if (Date.now() > deadline)
-        throw new Error(`toHaveURL failed: expected ${String(want)}, got ${url}`);
-      await Bun.sleep(POLL_MS);
-    }
+    await pollVerdict(
+      "page",
+      `toHaveURL(${String(want)})`,
+      this.negate,
+      options?.timeout ?? EXPECT_TIMEOUT,
+      async () => {
+        const url = await this.page.url();
+        return { pass: want instanceof RegExp ? want.test(url) : url === want, note: `url=${url}` };
+      },
+    );
   }
 }
 

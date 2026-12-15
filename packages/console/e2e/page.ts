@@ -8,6 +8,7 @@ export const EXPECT_TIMEOUT = 5_000;
 export const POLL_MS = 100;
 const STABLE_MS = 80;
 const SETTLE_BUDGET_MS = 2_000;
+const MIN_CALL_MS = 1_000;
 type Rect = { x: number; y: number; width: number; height: number };
 
 export type Pattern = string | RegExp;
@@ -23,13 +24,13 @@ export const chainText = (chain: Chain) => JSON.stringify(chain).slice(0, 160);
 async function until<T>(
   timeoutMs: number,
   what: string,
-  attempt: () => Promise<{ done: boolean; value?: T; note?: string }>,
+  attempt: (remainingMs: number) => Promise<{ done: boolean; value?: T; note?: string }>,
 ): Promise<T> {
   const deadline = Date.now() + timeoutMs;
   let note = "";
   for (;;) {
     try {
-      const result = await attempt();
+      const result = await attempt(Math.max(deadline - Date.now(), MIN_CALL_MS));
       if (result.done) return result.value as T;
       note = result.note ?? note;
     } catch (error) {
@@ -221,58 +222,62 @@ export class Locator {
   }
 
   private async target<T>(
-    action: (selector: string) => Promise<T>,
+    action: (selector: string, budgetMs: number) => Promise<T>,
     timeout = ACTION_TIMEOUT,
   ): Promise<T> {
+    const deadline = Date.now() + timeout;
     const settleUntil = Date.now() + SETTLE_BUDGET_MS;
     const id = await until<string>(
       timeout,
       `${chainText(this.chain)} to be actionable`,
-      async () => {
+      async (budgetMs) => {
         const check = await this.page.call<{ ok: boolean; why?: string; rect?: Rect }>(
           "actionable",
           [this.chain],
+          budgetMs,
         );
         if (!check.ok) return { done: false, note: check.why };
         await Bun.sleep(STABLE_MS);
-        if (settleUntil > Date.now() && !(await this.page.call<boolean>("settled", [])))
+        if (settleUntil > Date.now() && !(await this.page.call<boolean>("settled", [], budgetMs)))
           return { done: false, note: "page is still changing" };
         const again = await this.page.call<{ ok: boolean; why?: string; rect?: Rect }>(
           "actionable",
           [this.chain],
+          budgetMs,
         );
         if (!again.ok || JSON.stringify(again.rect) !== JSON.stringify(check.rect))
           return { done: false, note: "element is not stable" };
-        return { done: true, value: await this.page.call<string>("tag", [this.chain]) };
+        return { done: true, value: await this.page.call<string>("tag", [this.chain], budgetMs) };
       },
     );
     try {
-      return await action(`[data-e2e-target="${id}"]`);
+      const budget = Math.min(ACTION_TIMEOUT, Math.max(deadline - Date.now(), MIN_CALL_MS));
+      return await action(`[data-e2e-target="${id}"]`, budget);
     } finally {
-      await this.page.call("untag", [id]).catch(() => undefined);
+      await this.page.call("untag", [id], MIN_CALL_MS).catch(() => undefined);
     }
   }
   async click(options: { timeout?: number } = {}): Promise<void> {
     await this.target(
-      (selector) => this.page.session.run(["click", selector], ACTION_TIMEOUT),
+      (selector, budget) => this.page.session.run(["click", selector], budget),
       options.timeout,
     );
   }
   async hover(): Promise<void> {
-    await this.target((selector) => this.page.session.run(["hover", selector], ACTION_TIMEOUT));
+    await this.target((selector, budget) => this.page.session.run(["hover", selector], budget));
   }
   async fill(text: string): Promise<void> {
-    await this.target((selector) =>
-      this.page.session.run(["fill", selector, text], ACTION_TIMEOUT),
+    await this.target((selector, budget) =>
+      this.page.session.run(["fill", selector, text], budget),
     );
   }
   async focus(): Promise<void> {
-    await this.target((selector) => this.page.session.run(["focus", selector], ACTION_TIMEOUT));
+    await this.target((selector, budget) => this.page.session.run(["focus", selector], budget));
   }
   async press(key: string): Promise<void> {
-    await this.target(async (selector) => {
-      await this.page.session.run(["focus", selector], ACTION_TIMEOUT);
-      await this.page.session.run(["press", key], ACTION_TIMEOUT);
+    await this.target(async (selector, budget) => {
+      await this.page.session.run(["focus", selector], budget);
+      await this.page.session.run(["press", key], budget);
     });
   }
 }
@@ -330,13 +335,13 @@ export class Page {
     );
   }
 
-  async call<T>(method: string, args: unknown[]): Promise<T> {
-    return this.script<T>(`window.__e2e.${method}(...${JSON.stringify(args)})`);
+  async call<T>(method: string, args: unknown[], timeoutMs?: number): Promise<T> {
+    return this.script<T>(`window.__e2e.${method}(...${JSON.stringify(args)})`, timeoutMs);
   }
 
-  async script<T>(expression: string): Promise<T> {
+  async script<T>(expression: string, timeoutMs?: number): Promise<T> {
     await this.launch();
-    return this.session.evaluate<T>(`(async () => ${expression})()`);
+    return this.session.evaluate<T>(`(async () => ${expression})()`, timeoutMs);
   }
 
   addInitScript<A = undefined>(fn: (arg: A) => void, arg?: A): void {

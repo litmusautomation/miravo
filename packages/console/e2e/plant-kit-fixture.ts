@@ -1,6 +1,7 @@
 import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import type { ServerWebSocket } from "bun";
 import { expect } from "./expect";
 import { onRelease } from "./fixtures";
@@ -9,7 +10,7 @@ import { type FixtureOptions, snapshot } from "./plant-kit-data";
 
 export { event, flowMember, snapshot, tick } from "./plant-kit-data";
 
-const kitDir = new URL("../../../skills/miravo/kit/", import.meta.url).pathname;
+const kitDir = fileURLToPath(new URL("../../../skills/miravo/kit/", import.meta.url));
 
 export const FAKE = "fake" as const;
 type PortSetting = number | typeof FAKE | undefined;
@@ -181,7 +182,7 @@ export async function openPlant(
     page.addInitScriptFile(script);
   }
   const query = port === FAKE ? `?port=${fake.port}` : port === undefined ? "" : `?port=${port}`;
-  await page.goto(`file://${join(dir, "view.html")}${query}`);
+  await page.goto(`${pathToFileURL(join(dir, "view.html")).href}${query}`);
   await expect(page.locator("g.mp-node")).toHaveCount(5);
   return {
     fake,

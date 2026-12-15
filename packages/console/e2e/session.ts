@@ -84,7 +84,7 @@ export class Session {
       const child = execFile(
         cli,
         [...this.launchFlags(), ...args],
-        { env: cliEnv(timeoutMs), timeout: timeoutMs + 30_000, maxBuffer: 64 * 1024 * 1024 },
+        { env: cliEnv(timeoutMs), timeout: timeoutMs + 5_000, maxBuffer: 64 * 1024 * 1024 },
         (error, stdout, stderr) => {
           const line = stdout
             .trim()

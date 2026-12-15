@@ -113,7 +113,15 @@ function test(name: string, body: Body, timeoutMs = TIMEOUT_MS) {
 }
 
 test.describe = (name: string, body: () => void) => bunDescribe(name, body);
-test.beforeEach = (body: Body) => beforeEach(async () => body(fixtures()));
+test.beforeEach = (body: Body) =>
+  beforeEach(async () => {
+    try {
+      await body(fixtures());
+    } catch (error) {
+      await release();
+      throw error;
+    }
+  });
 test.afterEach = (body: () => Promise<void> | void) => afterEach(body);
 test.use = (options: Partial<Use>) => {
   let saved = use;

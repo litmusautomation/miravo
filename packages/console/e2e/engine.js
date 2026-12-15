@@ -443,12 +443,14 @@
     inViewport: (chain, ratio) => {
       const el = strict(chain, resolve(chain, [document]));
       if (!el) return false;
-      const r = el.getBoundingClientRect();
-      const w = Math.min(r.right, innerWidth) - Math.max(r.left, 0);
-      const h = Math.min(r.bottom, innerHeight) - Math.max(r.top, 0);
-      const area = r.width * r.height;
-      if (area === 0 || w <= 0 || h <= 0) return false;
-      return (w * h) / area >= (ratio ?? 1e-9) - 1e-6;
+      return new Promise((done) => {
+        const observer = new IntersectionObserver((entries) => {
+          observer.disconnect();
+          const seen = entries[entries.length - 1].intersectionRatio;
+          done(ratio == null ? seen > 0 : seen >= ratio - 1e-6);
+        });
+        observer.observe(el);
+      });
     },
     box: (chain) => {
       const el = strict(chain, resolve(chain, [document]));
