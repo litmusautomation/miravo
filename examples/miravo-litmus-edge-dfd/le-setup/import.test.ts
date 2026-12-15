@@ -141,8 +141,13 @@ test("Edge 4.4.2 service names confirm one import across restarts", async () => 
   const { edge, run } = project();
   edge.outcome = "442";
   edge.lockOwner = "";
-  expect((await run()).uploaded).toBe(true);
-  expect((await run()).uploaded).toBe(false);
+  const first = await run();
+  expect(first.uploaded).toBe(true);
+  expect(await ensureDevicesRunning(edge, token, first.devices)).toBe(11);
+  const resumed = await run();
+  expect(resumed.uploaded).toBe(false);
+  expect(await ensureDevicesRunning(edge, token, resumed.devices)).toBe(11);
+  expect(edge.starts).toHaveLength(11);
   expect(edge.sessions).toBe(1);
   expect(edge.checkouts).toBe(0);
 });
