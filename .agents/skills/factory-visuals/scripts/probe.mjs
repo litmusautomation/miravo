@@ -68,16 +68,28 @@ function seconds(opts, fallback) {
 const sample = (page, fn, arg) => page.evaluate(fn, arg, arg.seconds * 1000 + EVAL_MARGIN_MS);
 
 async function command(page, body) {
-  return page.evaluate(
+  const reply = await page.evaluate(
     (b) =>
       fetch("/api/commands", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(b),
-      }).then((r) => r.json()),
+      }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => null) })),
     body,
   );
+  if (reply.status >= 400 || !reply.body?.success)
+    throw new Error(
+      `Engine command '${body.type}' failed (HTTP ${reply.status}): ${reply.body?.message ?? "no JSON reply"}`,
+    );
+  return reply.body;
 }
+
+const engineState = (page) =>
+  page.evaluate(() =>
+    fetch("/api/metrics")
+      .then((r) => r.json())
+      .then((m) => m.core.state),
+  );
 
 async function withSpeed(page, speed, previous, run) {
   if (!speed || speed === previous) return run();
@@ -92,9 +104,16 @@ async function withSpeed(page, speed, previous, run) {
 async function freeze(page, seconds, opts) {
   const scene = ".floor-scene .floor-svg";
   let removeStill;
+  let paused = false;
   try {
+    const initial = await engineState(page);
+    if (initial !== "running" && initial !== "paused")
+      throw new Error(`Engine is '${initial}'; start or resume it before the freeze probe.`);
     await page.mouseMove(0, 0);
-    await command(page, { type: "pause" });
+    if (initial === "running") {
+      await command(page, { type: "pause" });
+      paused = true;
+    }
     removeStill = await page.addStyle(
       ".floor-scene .sf-alarm[data-on], .floor-scene .sf-lamp[data-on], .floor-scene .animate-pulse { animation-play-state: paused !important; }",
     );
@@ -127,7 +146,7 @@ async function freeze(page, seconds, opts) {
     try {
       await removeStill?.();
     } finally {
-      await command(page, { type: "resume" });
+      if (paused) await command(page, { type: "resume" });
     }
   }
 }
