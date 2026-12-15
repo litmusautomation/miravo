@@ -7,7 +7,7 @@ import { LE_DRIVER_IDS } from "../../../packages/cli/src/lib/le/le-drivers.ts";
 import { buildDesiredStateFromTemplate } from "../../../packages/cli/src/lib/le/le-static-planner.ts";
 import { ContentCatalog } from "../../../packages/core/src/index.ts";
 import type { PublisherExport } from "../le-setup/history.ts";
-import { bindDetroitIdentity } from "../le-setup/identity.ts";
+import { bindDetroitIdentity, fitDetroitNameplates } from "../le-setup/identity.ts";
 import { routeWriters } from "./history.ts";
 
 type Fields = Record<string, unknown>;
@@ -34,6 +34,7 @@ interface Twin {
   dynamicAttributes: { id: string; parentId: string; name: string; topicExpression: string }[];
 }
 interface TwinInstance extends Twin {
+  staticAttributes: { key: string; value: string }[];
   modelId: string;
   parameters: { name: string; value: string }[];
 }
@@ -239,6 +240,7 @@ export function commissioningExport(source: string) {
 function routeTemplate(source: string, env: Environment): Template {
   const target = routes(env);
   const template = checkedExport(source, target);
+  fitDetroitNameplates(template.dtwin.instances);
   routeWriters(template, target, env["DETROIT_MIRAVO_ID"], true);
   return template;
 }

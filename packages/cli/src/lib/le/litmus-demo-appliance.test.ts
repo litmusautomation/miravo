@@ -3,6 +3,8 @@ import { mkdtemp, mkdtempDisposable, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
+import { expectedAppliance, type Template } from "./litmus-demo-appliance.fixture.js";
+
 const demo = resolve(import.meta.dir, "../../../../../examples/miravo-litmus-edge-dfd");
 const script = join(demo, "scripts/appliance-template.ts");
 const source = await Bun.file(join(demo, "le-setup/le-template.json")).text();
@@ -13,72 +15,6 @@ const {
 }: {
   renderApplianceTemplate(source: string, env: Record<string, string>): string;
 } = await import(script);
-
-interface Attribute {
-  id: string;
-  parentId: string;
-  name: string;
-  topicExpression: string;
-  unit: string;
-}
-
-interface Template {
-  analytics2: { Variables: { DBValue?: string; Value?: string }[] };
-  stats: { devices: { id: string }[] };
-  dtwin: {
-    models: { id: string; dynamicAttributes: Attribute[] }[];
-    instances: {
-      name: string;
-      modelId: string;
-      parameters: { name: string; value: string }[];
-      dynamicAttributes: Attribute[];
-    }[];
-  };
-  devicehub: {
-    Devs: {
-      Registers: {
-        id: string;
-        deviceId: string;
-        tag_name: string;
-        settings?: Record<string, string>;
-        meta: string | object;
-      }[];
-      Dev: {
-        id: string;
-        name: string;
-        settings: Record<string, string> | string;
-        driverId: string;
-        meta_tags: string | object;
-        stopped: boolean;
-      };
-    }[];
-  };
-  cc: { instances: { config: string | Record<string, unknown>; providerId: string }[] };
-}
-
-function expected(ports: number[]): Template {
-  const [opcua, modbus, s7, mqtt, postgres] = ports;
-  const template: Template = JSON.parse(source);
-  for (const { Dev } of template.devicehub.Devs) {
-    const settings = typeof Dev.settings === "string" ? JSON.parse(Dev.settings) : Dev.settings;
-    if (settings["ServerURL"]) settings["ServerURL"] = `opc.tcp://${host}:${opcua}`;
-    else if (settings["Address"])
-      Object.assign(settings, { Address: host, BrokerAddress: host, Port: String(mqtt) });
-    else
-      Object.assign(settings, {
-        networkAddress: host,
-        networkPort: String(settings["networkPort"] === "502" ? modbus : s7),
-      });
-    if (typeof Dev.settings === "string") Dev.settings = JSON.stringify(settings);
-  }
-  for (const connector of template.cc.instances) {
-    const config =
-      typeof connector.config === "string" ? JSON.parse(connector.config) : connector.config;
-    Object.assign(config, { hostname: host, port: postgres });
-    if (typeof connector.config === "string") connector.config = JSON.stringify(config);
-  }
-  return template;
-}
 
 function checkPreview(preview: Template, routed: Template) {
   const history = preview.cc.instances.splice(2);
@@ -104,7 +40,10 @@ test("external TSDB preview includes all masked routes and never overwrites", as
     expect(result.stderr.toString()).toContain("LE_TSDB_URL");
     expect(result.stderr.toString()).not.toContain(externalHistory.LE_TSDB_URL);
     if (process.platform !== "win32") expect((await stat(output)).mode & 0o777).toBe(0o600);
-    checkPreview(await Bun.file(output).json(), expected([14840, 1502, 1102, 11883, 15432]));
+    checkPreview(
+      await Bun.file(output).json(),
+      expectedAppliance(source, host, [14840, 1502, 1102, 11883, 15432]),
+    );
     await Bun.write(output, "keep");
     expect((await render().nothrow()).exitCode).not.toBe(0);
     expect(await Bun.file(output).text()).toBe("keep");
@@ -160,7 +99,7 @@ test("external TSDB upload preserves both event writers and all fourteen native 
   expect(result.text() + result.stderr.toString()).toBe("");
   if (process.platform !== "win32") expect((await stat(output)).mode & 0o777).toBe(0o600);
   const upload = await Bun.file(output).json();
-  const routed = expected([14840, 1502, 1102, 11883, 15432]);
+  const routed = expectedAppliance(source, host, [14840, 1502, 1102, 11883, 15432]);
   const shipped = "b61f2973-e31d-4ee3-bdbd-eddef372177b";
   const bound: Template = JSON.parse(JSON.stringify(routed).replaceAll(shipped, id));
   for (const connector of bound.cc.instances) {
@@ -315,7 +254,10 @@ test("published ports override every route without changing mixed Edge encodings
     DETROIT_POSTGRES_PORT: "25432",
     POSTGRES_PASSWORD: "not-for-export",
   });
-  checkPreview(JSON.parse(rendered), mixEncodings(expected([24840, 2502, 2102, 21883, 25432])));
+  checkPreview(
+    JSON.parse(rendered),
+    mixEncodings(expectedAppliance(source, host, [24840, 2502, 2102, 21883, 25432])),
+  );
 });
 
 test.each([

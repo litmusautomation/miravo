@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { renderApplianceTemplate } from "../scripts/appliance-template.ts";
 import { ensureDevicesRunning } from "./device-activation.js";
 import { connectorInventory, Edge, inventory } from "./devicehub.fixture.js";
 import {
@@ -415,3 +416,28 @@ for (const [suffix, key] of [
     expect(edge.sessions).toBe(1);
   });
 }
+
+test("Detroit equipment has the same unique serials in bundled and appliance imports", async () => {
+  const { edge, run } = project();
+  await run();
+  const preview = JSON.parse(
+    renderApplianceTemplate(JSON.stringify(source), {
+      DETROIT_HOST: "192.0.2.10",
+    }),
+  ) as typeof source;
+  const plates = (twins: typeof source.dtwin.instances) =>
+    twins.map(({ name, staticAttributes }) => {
+      const read = (key: string) => staticAttributes.find((a) => a.key === key)?.value;
+      return { name, serial: read("serial_number"), manufacturer: read("manufacturer") };
+    });
+  const uploaded = plates(edge.uploadedTwins);
+  expect(uploaded).toEqual(plates(preview.dtwin.instances));
+  expect(new Set(uploaded.map((plate) => plate.serial)).size).toBe(11);
+  for (const plate of uploaded) {
+    expect(plate.serial).toBeTruthy();
+    expect(plate.serial).not.toBe("SN-0000");
+    expect(plate.manufacturer).toBeTruthy();
+    expect(plate.manufacturer).not.toBe("Miravo Industrial");
+  }
+  expect(plates(template.dtwin.instances)).toEqual(plates(source.dtwin.instances));
+});

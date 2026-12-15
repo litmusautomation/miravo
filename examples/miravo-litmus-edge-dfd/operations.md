@@ -9,6 +9,8 @@
 - [Upgrade an existing installation](#upgrade-an-owned-database)
 - [Run offline scenarios](#reproduce-an-offline-run) or [export evidence](#export-read-only-evidence)
 
+Detroit uses fictional equipment manufacturers and a stable serial number for each Digital Twin. The two machining stations share a model but have separate serials. Use the asset ID to join station readings to history.
+
 ## Local setup
 
 Use Docker with Linux containers, Docker API 1.45+ and Compose with `include` and `volume.subpath` support. Download [Litmus Edge](https://portal.litmus.io/downloads) for your CPU. Load the archive with `docker load -i path/to/archive.tar`. The demo looks for `litmusedge-std-docker:4.4.2` locally. If Docker prints another name, set `LE_IMAGE` to that name before starting. Supply `LITMUS_EDGE_LICENSE_KEY` privately for online activation if authorized. Check the license in Edge after startup.

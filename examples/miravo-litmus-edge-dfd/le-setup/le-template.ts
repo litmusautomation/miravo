@@ -1,7 +1,7 @@
 import { closeSync, fsyncSync, openSync, writeFileSync } from "node:fs";
 import { historyConnectors } from "./history.js";
 import { basicAuth, type LEClient } from "./http.js";
-import { type DetroitExport, validateRuntimeId } from "./identity.js";
+import { type DetroitExport, fitDetroitNameplates, validateRuntimeId } from "./identity.js";
 import { analyticsGroups, ownedResources, verifyPublishers } from "./ownership.js";
 import { FatalError, log, retry } from "./retry.js";
 
@@ -16,6 +16,7 @@ const recovery =
 
 function prepareUpload(template: DetroitExport & Record<string, unknown>, password: string) {
   const copy = structuredClone(template);
+  fitDetroitNameplates(copy.dtwin.instances);
   for (const field of ["version", "access", "sysinfo"]) delete copy[field];
   for (const { Dev: device } of copy.devicehub.Devs) {
     if (!device.driverId || device.stopped !== true || !device.settings)

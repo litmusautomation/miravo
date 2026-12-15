@@ -86,6 +86,32 @@ export function validateRuntimeId(id: string) {
   }
 }
 
+const nameplates = new Map<string, readonly [string, string]>([
+  ["cnc_op10", ["Huron Ridge Machine Tool", "SP9-18472"]],
+  ["cnc_op20", ["Huron Ridge Machine Tool", "SP9-21106"]],
+  ["robot_transfer", ["Keelstone Robotics", "IR15-19-0374"]],
+  ["robot_pack", ["Keelstone Robotics", "IR15-21-0821"]],
+  ["press_op40", ["Rivermark Press Works", "HP150-16642"]],
+  ["conveyor_inspect", ["Birch Run Handling", "BC-200841"]],
+  ["compressor_001", ["Northford Air Systems", "R100-17-4849"]],
+  ["chiller_001", ["Westmere Process Cooling", "CH350-20239"]],
+  ["pump_coolant", ["Westmere Process Cooling", "CP15-22758"]],
+  ["vfd_001", ["Lakemont Drives", "75D-22A-0918"]],
+  ["genset_001", ["Ironwood Standby Power", "DG5-160823"]],
+]);
+
+export function fitDetroitNameplates(instances: Pick<Twin, "name" | "staticAttributes">[]) {
+  for (const twin of instances) {
+    const plate = nameplates.get(twin.name.replace(/^acme_detroit_/, ""));
+    requireExport(plate && Array.isArray(twin.staticAttributes));
+    const manufacturer = twin.staticAttributes.find((attr) => attr.key === "manufacturer");
+    const serial = twin.staticAttributes.find((attr) => attr.key === "serial_number");
+    requireExport(manufacturer && serial);
+    if (manufacturer.value === "Miravo Industrial") manufacturer.value = plate[0];
+    if (serial.value === "SN-0000") serial.value = plate[1];
+  }
+}
+
 export function assetMarker(id: string, name: string) {
   requireExport(/^acme_detroit_[a-z0-9_]+$/.test(name));
   return `${id}:${site}:${name.replaceAll("_", "-")}`;

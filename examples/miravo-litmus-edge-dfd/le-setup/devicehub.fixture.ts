@@ -143,6 +143,7 @@ export class Edge extends DeviceHub {
   subscriptions: ReturnType<typeof subscriptionInventory> = new Map();
   omitSubscription = false;
   imported = false;
+  uploadedTwins: typeof source.dtwin.instances = [];
   checkouts = 0;
   checkoutInterrupted = false;
   lockOwner = "guest";
@@ -165,6 +166,7 @@ export class Edge extends DeviceHub {
   override async uploadMultipart(_path: string, bytes: Uint8Array) {
     const { password } = this;
     const uploaded = JSON.parse(new TextDecoder().decode(bytes)) as typeof source;
+    this.uploadedTwins = uploaded.dtwin.instances;
     this.devices = inventory(uploaded);
     this.imported = true;
     this.subscriptions = subscriptionInventory(uploaded);
