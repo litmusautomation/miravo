@@ -4,7 +4,7 @@ description: "Connect a Miravo factory to Litmus Edge, follow live values in Dig
 icon: /litmus-logo.svg
 ---
 
-import { Callout, Figure } from "@/components/docs/mdx-primitives";
+import { Figure } from "@/components/docs/mdx-primitives";
 import { Accordion, Accordions } from "fumadocs-ui/components/accordion";
 import { Card, Cards } from "fumadocs-ui/components/card";
 
@@ -21,34 +21,25 @@ import { Card, Cards } from "fumadocs-ui/components/card";
   />
 </div>
 
-Connect your running factory to [Litmus Edge](https://litmus.io/litmus-edge). Follow live machine values in Digital Twins and see how a fault affects the whole line.
-
-## From machine data to plant events
-
-<Cards>
-  <Card title="Machine connections">
-    Miravo creates devices and tags from your plant so Litmus Edge can read them over OPC UA, Modbus TCP, Siemens S7 or MQTT.
-  </Card>
-  <Card title="Machine context">
-    Each machine has a Digital Twin with live values and a place in the plant, such as `AcmePrecision / Detroit / Production / Line-1`.
-  </Card>
-  <Card title="Edge analytics">
-    Track OEE, downtime, energy per part and asset health. Correlate machine events to trace a line stop to its cause.
-  </Card>
-  <Card title="Plant events">
-    Send events to databases and dashboards. The demo uses PostgreSQL and eight Grafana dashboards.
-  </Card>
-</Cards>
-
 ## AcmePrecision Detroit demo
 
-This demo runs a machining plant, AcmePrecision Detroit: a six-station Line-1 with its shop air, process cooling and standby power, 11 assets in all. Litmus Edge connects to it over OPC UA (CNCs, robots), Siemens S7 (press, chiller skid), Modbus TCP (compressor, VFD, genset) and MQTT (retrofit sensors on the inspection conveyor and coolant pump). Six Analytics workspaces compute OEE, downtime, energy, asset health and predictive maintenance at the edge.
+A compressor starts losing pressure halfway through a 400-piece order. **Which station stops first?** Run the line, trigger the leak and see how long production takes to recover.
 
-Miravo alternates DET-A and DET-B in lots of 400 starts. The first request anchors the run even if the line starts stopped. The business simulator reserves stock and releases each order. A start hold can delay acceptance after reservation. It counts a blank at the first station and a shipment only at a successful pack. Scrap counts separately. A service proposal does not trigger a repair.
+Miravo simulates six production stations and the utilities that keep them running. [Litmus Edge](https://litmus.io/litmus-edge) reads 11 assets over OPC UA, Modbus TCP, Siemens S7 and MQTT. Explore their Digital Twins, then follow a part or investigate a stop across eight Grafana dashboards.
 
-Watch the empty line fill. `robot-pack.last_serial_history` shows the latest successfully packed hub. To [trace the first pack](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#trace-the-first-pack), record the station's `run_id`. Filter a consistent SQLite snapshot by that `runId` and select the earliest good pack by `sequence`. If no snapshot is available, defer the trace without stopping the plant.
+## Run the demo
 
-A compressor leak can stop the robots and press. Losing Mosquitto interrupts two sensor feeds without stopping production. After reconnecting, Miravo republishes current values. Missing samples stay missing.
+Start Docker and load the authorized [Litmus Edge 4.4.2 image](https://portal.litmus.io/downloads). From the root of the [Miravo repository](https://github.com/litmusautomation/miravo), run the following command.
+
+```bash
+./examples/miravo-litmus-edge-dfd/demo.sh
+```
+
+Accept the Edge terms only if authorized. Wait a few minutes for the launcher to print three links.
+
+1. Open **Grafana** without signing in. In **Plant Overview**, follow the first part from **OP10 · Rough** to **RB02 · Pack**.
+2. Look for **Good packs** to rise from zero. A station marked **Starved** is waiting for a part.
+3. Click **CV01 · Inspect** to see its readings. If a menu opens, choose **Edge operations**.
 
 <Figure caption="Plant Overview in Grafana shows the Detroit line, output and station readings.">
   <img
@@ -89,72 +80,20 @@ flowchart TB
   </Accordion>
 </Accordions>
 
-## Run the demo
+## Explore the live connection
 
-Ask your agent to start it:
+To see your local passwords, run `./examples/miravo-litmus-edge-dfd/demo.sh credentials` in a private terminal. Use `admin` for both apps.
 
-<div className="miravo-prompt-blocks">
+- In Miravo, open **Integrations → Litmus Edge** and find **Litmus Edge Demo**.
+- In Litmus Edge, open **DeviceHub**. Compare the compressor’s `header_pressure` with **Header pressure** in Grafana.
 
-```text
-Run the AcmePrecision Detroit Litmus Edge demo with Docker Compose and give me the Miravo, Litmus Edge and Grafana URLs.
-```
+## Trigger a fault
 
-</div>
+Open the [Miravo presenter](http://127.0.0.1:8080/floor/acme-detroit#presenter) beside Grafana. Choose **Guided → Shop air leak**. After the first good pack, trigger the leak and open **Incidents** in Grafana. Which station lost production first? After the repair, look for a new part passing that station.
 
-Load the authorized [Litmus Edge 4.4.2 image](https://portal.litmus.io/downloads) into Docker. From the repository root, run
+Follow the [five-minute air leak drill](https://github.com/litmusautomation/miravo/blob/main/examples/miravo-litmus-edge-dfd/operations.md#present-the-line-in-five-minutes) or [stop and resume the demo](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#stop-and-resume).
 
-```bash
-./examples/miravo-litmus-edge-dfd/demo.sh
-```
-
-Accept the Edge terms only if authorized. The launcher saves settings automatically and prints links when ready. Run the same command again to restart. Add `credentials` to see the admin passwords privately.
-
-With the default ports, open Grafana at `http://127.0.0.1:3000/?kiosk` without a login. Sign in to Miravo at `http://127.0.0.1:8080` as `admin` with `MIRAVO_ADMIN_PASSWORD`. Under **Integrations → Litmus Edge**, look for **Litmus Edge Demo** after setup completes. In Edge at `https://127.0.0.1:8443`, check the license, 11 devices and 16 PostgreSQL connections. Allow several minutes for the first pack.
-
-Compose builds Miravo and `le-setup` from the same checkout as the Modbus and S7 maps. Start with fresh project volumes, including PostgreSQL. Grafana opens once PostgreSQL is healthy, even if business or setup fails. Check `le-setup` separately for fresh samples across all 14 history streams and exit code 0. Check the actual bindings with `docker compose port`, for example `docker compose port litmus-edge 443`.
-
-For an existing development Edge, use the [appliance overlay and offline address mapping](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#connect-an-assigned-development-appliance) instead. It skips bundled first boot. Preview and upload include all 16 PostgreSQL connectors regardless of `LE_TSDB_URL`. Run `bun scripts/appliance-template.ts --preflight` in the example directory before Compose publishes ports. Never import the bundled configuration directly into an existing site.
-
-For an older deployment, [upgrade the database and reconcile Edge](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#upgrade-an-owned-database). SQL migration does not update the history mappings, Analytics variables, switch or scripts.
-
-Default local addresses:
-
-| Service | URL |
-| --- | --- |
-| Grafana | http://localhost:3000 |
-| Litmus Edge | https://localhost:8443 |
-| Miravo Console | http://localhost:8080 |
-
-[Verify the live plant](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#verify-the-live-plant) by comparing fresh readings, units and quality on all four protocols. Match display tags such as `DET-L01-OP10` to stable IDs such as `cnc-op10`. The v1 recording shows startup samples, not the health of your run.
-
-In **Plant Overview**, start with the last hour. Pin a run under **Runs in range** and select a shift. Check equipment and serial filters after following a link. **Shift Comparison** uses Detroit local time. The simulated calendar starts Monday at 06:00 with a fixed UTC−4 offset.
-
-- **Line-1 OEE & Downtime** counts overlapping stops once. Period OEE multiplies availability, performance and quality. Edge's rolling trend can include up to an hour of data. If receipt processing lags the selected end by more than 15 seconds, period counts and OEE stay blank.
-- **Quality & Genealogy** traces a serial to its order. Check **Asset Condition & Predictive** for measured wear indicators and service proposals.
-- **Incident Evidence** shows the sequence of events. Check **Edge Operations** for gaps before attributing a stop to equipment.
-- **Energy & Utilities** marks coverage as partial when drive readings are missing. Consumption excludes changes across meter resets or replacements. A blank cost per good part does not mean zero cost.
-
-For a [paired evidence export](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#export-read-only-evidence), use `--pair` once. Review the observations before revealing the Edge conclusions from the same snapshot.
-
-The [optional Redpanda test](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd/stream) compares Kafka delivery against SQL after a consumer restart. The default demo needs no Kafka broker.
-
-The example's `standby-generator` supplies essential loads before utilities. Production waits for stable grid power. Compare demand in kW with energy in kWh over the same period.
-
-<Callout type="success" title="Explore the demo">
-  Open **Plant Overview** in Grafana. Then open **DeviceHub**, **Digital Twins**
-  and **Analytics** in Litmus Edge. For a recorded `valve_leak` on `compressor-001`,
-  compare pressure in bar, station stops and recovery.
-</Callout>
-
-<Cards>
-  <Card
-    title="Full walkthrough on GitHub"
-    href="https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd"
-    external
-  >
-    Trace the first pack, check the dashboards and recover a project.
-  </Card>
-</Cards>
+If you have a dedicated development appliance, follow the [appliance guide](https://github.com/litmusautomation/miravo/blob/main/examples/miravo-litmus-edge-dfd/operations.md#connect-an-assigned-development-appliance) instead of starting a local Edge.
 
 ## Map your own template
 

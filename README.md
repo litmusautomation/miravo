@@ -71,15 +71,17 @@ Add the agent skill, which drives the `miravo` CLI:
 npx skills add litmusautomation/miravo --skill miravo
 ```
 
-## Try the Detroit demo
+## Run a Detroit machining line with Litmus Edge
 
-With Docker running and the [authorized Litmus Edge 4.4.2 image loaded](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#start-the-bundled-edge), run this from the repository root.
+Trigger an air leak mid-order. Watch Miravo’s robots and press respond, trace the pressure drop through Litmus Edge, then check Grafana for the first good part after the repair.
+
+With Docker running and [Litmus Edge 4.4.2 loaded](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#start-the-bundled-edge), run this from the repository root.
 
 ```bash
 ./examples/miravo-litmus-edge-dfd/demo.sh
 ```
 
-Accept the Edge terms if authorized. Open the printed Grafana link without a login and [trace the first packed part](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#trace-the-first-pack). The launcher saves passwords and prints the links.
+Accept the Edge terms only if authorized. Open the Grafana link the launcher prints. [Follow the first part through the line](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#watch-the-first-part) without signing in.
 
 ## Who it's for
 

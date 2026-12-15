@@ -4,7 +4,7 @@ Seven built-in templates (`smart-factory`, `water-treatment`, `district-heating`
 
 The asset panel and floor lamps use the same equipment status. The inspector prioritizes model headlines, shows readings for the meter's configured medium and adds net flow, leaks and spills for tanks. On metered tanks it hides `StartFill`, `StopFill` and `SetOutletValvePosition`. Control the connected equipment instead.
 
-- **Detroit.** Start with empty buffers. Follow roughing, finishing, transfer, pressing, inspection and packing alongside the five utilities. `robot-pack.last_serial_history` shows only the latest good pack. To [trace the first pack](../../examples/miravo-litmus-edge-dfd/README.md#trace-the-first-pack), filter a consistent journal snapshot by the observed station `run_id` (`runId` in SQLite) and select the earliest good packing completion by `sequence`.
+- **Detroit.** Start with empty buffers. Follow roughing, finishing, transfer, pressing, inspection and packing alongside the five utilities. `robot-pack.last_serial_history` shows only the latest good pack. To [trace the first pack](../../examples/miravo-litmus-edge-dfd/operations.md#trace-the-first-pack), filter a consistent journal snapshot by the observed station `run_id` (`runId` in SQLite) and select the earliest good packing completion by `sequence`.
 - **Smart factory.** Packing follows good pieces, with ten per tote. The outbound lane waits for AMR motion. Read `robot-002.last_serial_history` for the actual station sequence; the animation is not a trace log.
 - **Water treatment and district heating.** The dosing skid and thermal accumulator replace the generic pump and tank at the same positions. Pump motion reflects measured delivery.
 - **Commercial building.** The floor includes weather, building controls and the six meters. Hydronic branches show each floor's share of delivered coil load.
@@ -51,7 +51,7 @@ flowchart LR
 
 ## Detroit presenter
 
-The Detroit floor exposes the presenter at `/floor/acme-detroit#presenter` when the authenticated simulator enables it. The console queries the current session and submits actions to `/api/detroit/presenter`. The server owns deadlines, cancellation and simulated repair approval. Changing speed away from 1× interrupts the drill, even briefly. Recovery requires a fresh good pack that passed the affected stations after utility recovery. See the [walkthrough](../../examples/miravo-litmus-edge-dfd/README.md#present-the-line-in-five-minutes).
+The Detroit floor exposes the presenter at `/floor/acme-detroit#presenter` when the authenticated simulator enables it. The console queries the current session and submits actions to `/api/detroit/presenter`. The server owns deadlines, cancellation and simulated repair approval. Changing speed away from 1× interrupts the drill, even briefly. Recovery requires a fresh good pack that passed the affected stations after utility recovery. See the [walkthrough](../../examples/miravo-litmus-edge-dfd/operations.md#present-the-line-in-five-minutes).
 
 ## Couplings
 
