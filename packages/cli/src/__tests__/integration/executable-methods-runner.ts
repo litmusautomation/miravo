@@ -13,6 +13,7 @@ import { ADMIN_API_PREFIX } from "@miravo/shared/admin";
 import { startAdminServer } from "../../lib/admin-server.ts";
 import { createSessionStore } from "../../lib/session-store.ts";
 import { buildUNSBasePath, forEachAssetAssignment } from "../../lib/template-utils.ts";
+import { trackTickProgress } from "../../lib/tick-progress.ts";
 
 interface RunnerArgs {
   readonly template: string;
@@ -174,17 +175,13 @@ async function main(): Promise<void> {
   });
   controlPlane.start();
 
-  let lastTickProgressAt = performance.now();
-  const onTickProgress = () => {
-    lastTickProgressAt = performance.now();
-  };
-  engine.bus.on("tick:complete", onTickProgress);
+  const tickProgress = trackTickProgress(engine.bus);
 
   const adminServer = startAdminServer({
     engine,
     network: { host: "127.0.0.1", port: 0, tickIntervalMs },
     protocols: {
-      getLastTickProgressAt: () => lastTickProgressAt,
+      getLastTickProgressAt: tickProgress.lastProgressAt,
     },
     ws: {
       bus: engine.bus,
@@ -233,7 +230,7 @@ async function main(): Promise<void> {
     }
     shuttingDown = true;
     await adminServer.stop();
-    engine.bus.off("tick:complete", onTickProgress);
+    tickProgress.dispose();
     controlPlane.stop();
     await engine.stop("smoke runner shutdown");
     process.exit(0);
