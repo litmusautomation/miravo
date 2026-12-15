@@ -69,11 +69,15 @@ export class Browser {
     await this.run(["open", url], { timeout: 60_000 });
   }
 
-  /** Runs `fn(arg)` in the page and polls for its result, so a probe may run longer than one CDP command allows. */
-  async evaluate(fn, arg) {
+  /**
+   * Runs `fn(arg)` in the page and polls for its result, so a probe may run longer than one CDP command allows.
+   * Throws when the page reloads mid-run or `timeout` ms pass, so the caller's cleanup still runs.
+   */
+  async evaluate(fn, arg, timeout = 600_000) {
     const id = randomBytes(4).toString("hex");
     const start = `(() => {
       const jobs = (window.__fvJobs ??= {});
+      jobs["${id}"] = null;
       (async () => (${fn.toString()})(${JSON.stringify(arg ?? null)}))().then(
         (value) => { jobs["${id}"] = { value }; },
         (error) => { jobs["${id}"] = { error: String((error && error.stack) || error) }; },
@@ -81,16 +85,19 @@ export class Browser {
       return true;
     })()`;
     await this.run(["eval", "--stdin"], { stdin: start });
+    const deadline = Date.now() + timeout;
     for (;;) {
       const job = (
         await this.run(["eval", "--stdin"], {
-          stdin: `(() => { const j = window.__fvJobs?.["${id}"]; if (j) delete window.__fvJobs["${id}"]; return j ?? null; })()`,
+          stdin: `(() => { const jobs = window.__fvJobs; const j = jobs?.["${id}"]; if (j) delete jobs["${id}"]; return j === undefined ? { lost: true } : j; })()`,
         })
       ).result;
+      if (job?.lost) throw new Error("page reloaded while a probe was running");
       if (job) {
         if (job.error !== undefined) throw new Error(job.error);
         return job.value;
       }
+      if (Date.now() > deadline) throw new Error(`probe did not finish within ${timeout}ms`);
       await this.sleep(300);
     }
   }
