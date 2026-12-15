@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "./expect";
+import { test } from "./fixtures";
 
 test.describe("anonymous mode", () => {
   test("navigating to / does not redirect to /login", async ({ page }) => {

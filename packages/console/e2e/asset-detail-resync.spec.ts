@@ -1,4 +1,6 @@
-import { type BrowserContext, expect, type Page, test } from "@playwright/test";
+import { expect } from "./expect";
+import { type Context, test } from "./fixtures";
+import type { Page } from "./page";
 
 const ASSET_ID = "smart-factory-pump-001";
 const ASSET_URL = `/asset/${ASSET_ID}?tab=operate`;
@@ -16,8 +18,8 @@ async function postCommand(page: Page, command: Record<string, unknown>) {
 test("paused external writes refresh rendered configuration on both views; rejections leave it unchanged", async ({
   context,
 }) => {
-  const openView = async (ctx: BrowserContext): Promise<Page> => {
-    const view = await ctx.newPage();
+  const openView = async (ctx: Context): Promise<Page> => {
+    const view = ctx.newPage();
     await view.goto(ASSET_URL);
     await expect(view.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 10_000 });
     await expect(view.getByRole("heading", { name: "Nameplate & configuration" })).toBeVisible();

@@ -1,11 +1,4 @@
-import { copyFileSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { expect, type Page, type WebSocketRoute } from "@playwright/test";
-
-const kitDir = new URL("../../../skills/miravo/kit/", import.meta.url).pathname;
-
-interface FixtureOptions {
+export interface FixtureOptions {
   readonly controlTokenRequired?: boolean;
   readonly simTime?: number;
   readonly pumpAFlow?: number;
@@ -21,7 +14,17 @@ export const flowMember = (value: number) => ({
   kind: "variable",
   dataType: "Double",
 });
-const noControls = { members: [], methods: [], faults: [] };
+interface ControlMember {
+  readonly name: string;
+  readonly dataType: string;
+  readonly unit: string | null;
+  readonly range: number[];
+}
+const noControls = {
+  members: [] as ControlMember[],
+  methods: [] as never[],
+  faults: [] as never[],
+};
 
 export function snapshot({
   simTime = 0,
@@ -147,53 +150,3 @@ export const event = (e: Record<string, unknown>) => ({
   revision: 0,
   event: e,
 });
-
-export async function openPlant(
-  page: Page,
-  port: number | undefined,
-  config: Record<string, unknown> = {},
-  options: FixtureOptions = {},
-  reconnect: "snapshot" | "ignore" = "snapshot",
-) {
-  const dir = mkdtempSync(join(tmpdir(), "plant-kit-"));
-  for (const file of ["plant-kit.js", "plant-kit.css"])
-    copyFileSync(join(kitDir, file), join(dir, file));
-  writeFileSync(
-    join(dir, "view.html"),
-    `<!doctype html><html><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="stylesheet" href="plant-kit.css"><style>body{margin:0}</style></head>
-<body><div id="plant"></div><script src="plant-kit.js"></script>
-<script>MiravoPlant.mount(document.getElementById("plant"), ${JSON.stringify({ template: "demo", labels: {}, ...config })});</script>
-</body></html>`,
-  );
-  let socket: WebSocketRoute | undefined;
-  let count = 0;
-  const urls: string[] = [];
-  let resyncSnapshot: ReturnType<typeof snapshot> | undefined;
-  await page.routeWebSocket("**/api/ws*", (ws) => {
-    socket = ws;
-    urls.push(ws.url());
-    count++;
-    if (count === 1 || reconnect === "snapshot")
-      ws.send(
-        JSON.stringify(
-          resyncSnapshot ??
-            snapshot(count > 1 ? { ...options, simTime: options.reconnectSimTime } : options),
-        ),
-      );
-    else ws.close();
-  });
-  await page.goto(`file://${join(dir, "view.html")}${port === undefined ? "" : `?port=${port}`}`);
-  await expect(page.locator("g.mp-node")).toHaveCount(5);
-  return {
-    send: (message: unknown) => socket?.send(JSON.stringify(message)),
-    resync: (next: ReturnType<typeof snapshot>) => {
-      resyncSnapshot = next;
-      socket?.send(JSON.stringify({ type: "runtime:resync-required", revision: 1 }));
-    },
-    drop: () => socket?.close(),
-    connections: () => count,
-    urls,
-  };
-}

@@ -1,6 +1,8 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "./expect";
+import { test } from "./fixtures";
+import type { Page } from "./page";
 
-async function resetAlerts(page: Parameters<(typeof test)["beforeEach"]>[0]["page"]) {
+async function resetAlerts(page: Page) {
   await page.evaluate(async () => {
     const { useAlertsStore } = await import(
       new URL("/src/stores/alerts-store.ts", location.origin).href
@@ -9,7 +11,7 @@ async function resetAlerts(page: Parameters<(typeof test)["beforeEach"]>[0]["pag
   });
 }
 
-async function injectCriticalAlert(page: Parameters<(typeof test)["beforeEach"]>[0]["page"]) {
+async function injectCriticalAlert(page: Page) {
   await page.evaluate(async () => {
     const { useAlertsStore } = await import(
       new URL("/src/stores/alerts-store.ts", location.origin).href
@@ -31,7 +33,7 @@ async function injectCriticalAlert(page: Parameters<(typeof test)["beforeEach"]>
   });
 }
 
-async function injectRecentAlert(page: Parameters<(typeof test)["beforeEach"]>[0]["page"]) {
+async function injectRecentAlert(page: Page) {
   await page.evaluate(async () => {
     const { useAlertsStore } = await import(
       new URL("/src/stores/alerts-store.ts", location.origin).href
@@ -56,7 +58,7 @@ async function injectRecentAlert(page: Parameters<(typeof test)["beforeEach"]>[0
   });
 }
 
-async function injectDismissibleAlert(page: Parameters<(typeof test)["beforeEach"]>[0]["page"]) {
+async function injectDismissibleAlert(page: Page) {
   await page.evaluate(async () => {
     const { useAlertsStore } = await import(
       new URL("/src/stores/alerts-store.ts", location.origin).href
@@ -146,7 +148,8 @@ test.describe("site header", () => {
       return useAlertsStore
         .getState()
         .alerts.some(
-          (alert) => alert.dedupeKey === "manual-test-alert" && alert.status === "cleared",
+          (alert: { dedupeKey: string; status: string }) =>
+            alert.dedupeKey === "manual-test-alert" && alert.status === "cleared",
         );
     });
     expect(isInRecent).toBe(false);

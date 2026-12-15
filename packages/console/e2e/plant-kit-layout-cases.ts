@@ -1,5 +1,7 @@
-import { expect, type Page, test } from "@playwright/test";
-import { openPlant, snapshot } from "./plant-kit-fixture.ts";
+import { expect } from "./expect";
+import { test } from "./fixtures";
+import type { Page } from "./page";
+import { FAKE, openPlant, snapshot } from "./plant-kit-fixture";
 
 for (const [name, query, config, expected] of [
   ["bare file uses config", undefined, { port: 19431 }, 19431],
@@ -8,14 +10,14 @@ for (const [name, query, config, expected] of [
 ] as const) {
   test(`admin port: ${name}`, async ({ page }) => {
     const plant = await openPlant(page, query, config);
-    expect(plant.urls[0]).toBe(`ws://127.0.0.1:${expected}/api/ws`);
+    expect((await plant.requestedSockets())[0]).toBe(`ws://127.0.0.1:${expected}/api/ws`);
     await expect(page.getByRole("status").filter({ hasText: "Live" })).toBeVisible();
   });
 }
 
-test("fits a phone in the light theme without sideways scroll", async ({ page }, info) => {
+test("fits a phone in the light theme without sideways scroll", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await openPlant(page, 18000 + info.workerIndex, { theme: "light" });
+  await openPlant(page, FAKE, { theme: "light" });
 
   await expect(page.locator(".mp")).toHaveAttribute("data-theme", "light");
   const overflow = await page.evaluate(
@@ -85,7 +87,7 @@ export async function expectCenteredPlant(page: Page, minFill: number) {
 for (const width of [1280, 390]) {
   test(`a multi-area plant uses the canvas and stays centered at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
-    const plant = await openPlant(page, undefined);
+    const plant = await openPlant(page, FAKE);
     const next = snapshot();
     const areas = ["Intake", "Processing", "Packaging", "Utilities"];
     const source = next.snapshot.state.assets[0];
@@ -139,7 +141,7 @@ for (const width of [1280, 390]) {
     page,
   }) => {
     await page.setViewportSize({ width, height: 844 });
-    const plant = await openPlant(page, undefined);
+    const plant = await openPlant(page, FAKE);
     const next = snapshot();
     const ids = new Set(["pump-a", "tank-1"]);
     next.snapshot.state.assets = next.snapshot.state.assets.filter((a) => ids.has(a.id));

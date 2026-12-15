@@ -58,20 +58,20 @@ Defect classes, each one seen on a real floor:
 - **Scale and light:** sizes agree with neighbours and nameplates; light from the same side as the rest of the floor.
 - **Motion** (watch it live, 1x and 5x): parts start, stop and hand over smoothly; particles rise from a source (a diffuser grid, a nozzle) rather than sitting scattered.
 
-Watch motion live as well: the Claude Browser pane at `http://localhost:5173/floor/<id>`, at 1x and after `setSpeed` 5. Motion probes after a fresh load need 60 s or more: lines start empty at 1x and look dead before that.
+Watch motion at 1x and after `setSpeed` 5. Open the floor with `bunx agent-browser --session <name> --headed open http://localhost:5173/floor/<id>` and close that session when done. Motion probes after a fresh load need 60 s or more: lines start empty at 1x and look dead before that.
 
 ## Tests
 
 - Unit tests (`packages/console/tests/floor-*.test.ts`) import the real layout data (`kitFor(P)`, the layout's own constants, geometry output parsed for hooks) and run many ticks against `FakeFeed` (`floor-fakes.ts`). Copied fixtures drift from the layout and prove nothing.
 - Test what can break silently: the role resolver (match, wrong model, missing asset), sims (conservation of parts, no overlap, rates tracking signals, freeze at `dt = 0`), and any pure helper with edge cases.
 - Every test change goes through `/test-audit`. Prove each regression test by breaking the production line it guards and watching it fail.
-- e2e (`packages/console/tests/factory-home.spec.ts` pattern) stays read-only against the shared server: open the floor from the Factory card, see the drawing and the inspector. No fault injection in specs.
+- e2e (`packages/console/e2e/factory-home.spec.ts` pattern) stays read-only against the shared server: open the floor from the Factory card, see the drawing and the inspector. No fault injection in specs.
 
 Commands, one heavy job at a time, under `nice`:
 
 ```bash
 cd packages/console && nice bun test $(ls tests/*.test.ts)
-cd packages/console && nice bunx playwright test tests/factory-home.spec.ts --project=chromium --workers=1
+cd packages/console && nice bun e2e/run.ts factory-home
 bun run typecheck --force && bun run lint && bun run knip
 ```
 

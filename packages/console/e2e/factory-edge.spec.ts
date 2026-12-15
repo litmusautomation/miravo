@@ -1,8 +1,11 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "./expect";
+import { test } from "./fixtures";
 
 // factory-lifecycle uses water-treatment on the same server; keep templates distinct.
 
 const TEMPLATE_ID = "district-heating";
+
+test.use({ gateway: true });
 
 test.describe("factory Litmus Edge deployments", () => {
   test.beforeEach(async ({ request }) => {
@@ -13,6 +16,7 @@ test.describe("factory Litmus Edge deployments", () => {
 
   test("a deployment row's Apply opens one dialog with the dry-run plan inline", async ({
     page,
+    gateway,
   }) => {
     const label = `e2e-deploy-${Date.now()}`;
     const created = await page.request.post("/api/integrations/le/targets", {
@@ -36,11 +40,13 @@ test.describe("factory Litmus Edge deployments", () => {
       const deployments = page.getByRole("region", { name: "Deployments" });
       await expect(deployments.getByText(label, { exact: true })).toBeVisible();
 
-      const planRequest = page.waitForRequest((req) => req.url().endsWith("/integrations/le/plan"));
+      const planRequests = () =>
+        gateway.requests.filter((r) => r.path.endsWith("/integrations/le/plan"));
       await deployments.getByRole("button", { name: `Apply District Heating on ${label}` }).click();
       const dialog = page.getByRole("dialog", { name: new RegExp(`^Apply .* to ${label}`) });
       await expect(dialog).toBeVisible();
-      expect((await planRequest).postDataJSON()).toMatchObject({
+      await expect.poll(() => planRequests().length).toBeGreaterThan(0);
+      expect(JSON.parse(planRequests()[0]?.body ?? "null")).toMatchObject({
         templateId: TEMPLATE_ID,
         targetId,
       });

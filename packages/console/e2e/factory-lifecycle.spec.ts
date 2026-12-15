@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "./expect";
+import { test } from "./fixtures";
 
 const TEMPLATE_ID = "water-treatment";
 

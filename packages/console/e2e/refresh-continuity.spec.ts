@@ -1,4 +1,7 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "./expect";
+import { test } from "./fixtures";
+
+test.use({ gateway: true });
 
 test.describe("refresh continuity (query persistence)", () => {
   test("refreshing /events does not flash blank or premature empty-state", async ({ page }) => {
@@ -44,19 +47,19 @@ test.describe("refresh continuity (query persistence)", () => {
     await expect(page.getByRole("heading", { name: "Mission Control" })).toBeVisible();
   });
 
-  test("stale data remains visible during transient refetch error on /events", async ({ page }) => {
+  test("stale data remains visible during transient refetch error on /events", async ({
+    page,
+    gateway,
+  }) => {
     await page.goto("/events");
     await expect(page.getByRole("heading", { name: "Event Log" })).toBeVisible();
 
     await expect(page.locator("table tbody tr").first()).toBeVisible();
 
-    await page.route(/\/events\?/, async (route) => {
-      await route.fulfill({
-        status: 500,
-        contentType: "application/json",
-        body: JSON.stringify({ message: "Simulated error" }),
-      });
-    });
+    gateway.http = (request) =>
+      /\/events\?/.test(request.url)
+        ? Response.json({ message: "Simulated error" }, { status: 500 })
+        : undefined;
 
     await page.getByRole("button", { name: "LIVE", exact: true }).click();
     await expect(page.getByRole("button", { name: "Paused", exact: true })).toBeVisible();

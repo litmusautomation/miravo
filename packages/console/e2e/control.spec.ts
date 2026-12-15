@@ -1,4 +1,6 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect } from "./expect";
+import { test } from "./fixtures";
+import type { Page } from "./page";
 
 async function openOperateTab(page: Page) {
   await page.getByRole("tab", { name: "Operate" }).click();
@@ -21,7 +23,7 @@ test.describe("control page", () => {
 
   test("engine vitals card shows current state", async ({ page }) => {
     await expect(page.getByText("Engine vitals")).toBeVisible();
-    await expect(page.locator("text=/running|paused|stopped|idle/i").first()).toBeVisible();
+    await expect(page.getByText(/running|paused|stopped|idle/i).first()).toBeVisible();
   });
 
   test("pause/resume button is visible", async ({ page }) => {

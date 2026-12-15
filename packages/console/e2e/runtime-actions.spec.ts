@@ -1,10 +1,15 @@
-import { expect, type Locator, type Page, test, type WebSocketRoute } from "@playwright/test";
+import { expect } from "./expect";
+import { test } from "./fixtures";
+import type { Gateway, SocketRoute } from "./gateway";
+import type { Locator, Page } from "./page";
 
-async function runtimeLink(page: Page, path: string) {
-  let socket: WebSocketRoute | undefined;
+test.use({ gateway: true });
+
+async function runtimeLink(page: Page, gateway: Gateway, path: string) {
+  let socket: SocketRoute | undefined;
   let holdConnection = false;
   let snapshots = 0;
-  await page.routeWebSocket("**/api/ws", (ws) => {
+  gateway.onSocket = (ws) => {
     socket = ws;
     if (!holdConnection) {
       ws.connectToServer().onMessage((message) => {
@@ -12,7 +17,7 @@ async function runtimeLink(page: Page, path: string) {
         ws.send(message);
       });
     }
-  });
+  };
   await page.goto(path);
   await expect.poll(() => snapshots).toBeGreaterThan(0);
   return {
@@ -30,37 +35,37 @@ async function runtimeLink(page: Page, path: string) {
   };
 }
 
-test("launch waits for link recovery and a fresh confirmation", async ({ page }) => {
-  let commands = 0;
-  page.on("request", (request) => {
-    if (request.method() === "POST" && new URL(request.url()).pathname.endsWith("/commands"))
-      commands++;
-  });
-  const link = await runtimeLink(page, "/catalog");
+test("launch waits for link recovery and a fresh confirmation", async ({ page, gateway }) => {
+  const postedCommands = () =>
+    gateway.requests.filter(
+      (r) => r.method === "POST" && new URL(r.path, "http://x").pathname.endsWith("/commands"),
+    );
+  const link = await runtimeLink(page, gateway, "/catalog");
   await page.getByRole("button", { name: "Launch", exact: true }).first().click();
   const dialog = page.getByRole("dialog", { name: "Launch template?" });
   const launch = dialog.getByRole("button", { name: "Launch", exact: true });
   await link.drop();
   await expect(launch).toBeDisabled();
   await expect(dialog).toContainText(/reconnecting/i);
-  expect(commands).toBe(0);
+  expect(postedCommands().length).toBe(0);
   await link.recover();
   await expect(launch).toBeEnabled();
-  expect(commands).toBe(0);
+  expect(postedCommands().length).toBe(0);
   await launch.click();
   await expect(dialog).toBeHidden();
   await expect(page).toHaveURL(/highlight=/);
-  expect(commands).toBe(1);
+  expect(postedCommands().length).toBe(1);
   await expect(page.getByText("Command not sent", { exact: true })).toHaveCount(0);
 });
 
 test("cached and HTTP data do not enable launch before a live socket snapshot", async ({
   page,
+  gateway,
 }) => {
-  let socket: WebSocketRoute | undefined;
-  await page.routeWebSocket("**/api/ws", (ws) => {
+  let socket: SocketRoute | undefined;
+  gateway.onSocket = (ws) => {
     socket = ws;
-  });
+  };
   await page.goto("/catalog");
   await page.getByRole("button", { name: "Launch", exact: true }).first().click();
   const launch = page.getByRole("dialog").getByRole("button", { name: "Launch", exact: true });
@@ -88,11 +93,11 @@ test("cached and HTTP data do not enable launch before a live socket snapshot", 
   await expect(launch).toBeEnabled();
 });
 
-test("incremental frames cannot replace a rejected initial snapshot", async ({ page }) => {
+test("incremental frames cannot replace a rejected initial snapshot", async ({ page, gateway }) => {
   let snapshot: string | Buffer | undefined;
   let receivedTick: number | undefined;
-  let socket: WebSocketRoute | undefined;
-  await page.routeWebSocket("**/api/ws", (ws) => {
+  let socket: SocketRoute | undefined;
+  gateway.onSocket = (ws) => {
     socket = ws;
     ws.connectToServer().onMessage((message) => {
       const frame = JSON.parse(String(message));
@@ -110,7 +115,7 @@ test("incremental frames cannot replace a rejected initial snapshot", async ({ p
         ws.send(message);
       }
     });
-  });
+  };
   await page.goto("/catalog");
   await page.getByRole("button", { name: "Launch", exact: true }).first().click();
   const launch = page.getByRole("dialog").getByRole("button", { name: "Launch", exact: true });
@@ -122,11 +127,11 @@ test("incremental frames cannot replace a rejected initial snapshot", async ({ p
   await expect(launch).toBeEnabled();
 });
 
-test("a stalled initial connection offers recovery", async ({ page }) => {
-  let socket: WebSocketRoute | undefined;
-  await page.routeWebSocket("**/api/ws", (ws) => {
+test("a stalled initial connection offers recovery", async ({ page, gateway }) => {
+  let socket: SocketRoute | undefined;
+  gateway.onSocket = (ws) => {
     socket = ws;
-  });
+  };
   await page.goto("/catalog");
   await expect.poll(() => socket !== undefined).toBe(true);
   const stalledSocket = socket;
@@ -140,12 +145,15 @@ test("a stalled initial connection offers recovery", async ({ page }) => {
   ).toBeEnabled();
 });
 
-test("structural resync stays blocked until a fresh socket snapshot arrives", async ({ page }) => {
+test("structural resync stays blocked until a fresh socket snapshot arrives", async ({
+  page,
+  gateway,
+}) => {
   let holdSnapshots = false;
   let snapshots = 0;
   let ticks = 0;
   let releaseSocket: (() => void) | undefined;
-  await page.routeWebSocket("**/api/ws", (ws) => {
+  gateway.onSocket = (ws) => {
     const pending: (string | Buffer)[] = [];
     ws.connectToServer().onMessage((message) => {
       const type = JSON.parse(String(message)).type;
@@ -163,7 +171,7 @@ test("structural resync stays blocked until a fresh socket snapshot arrives", as
       if (pending.length) pending.push(message);
       else ws.send(message);
     });
-  });
+  };
   await page.goto("/catalog");
   await expect.poll(() => snapshots).toBe(1);
   await page.getByRole("button", { name: "Launch", exact: true }).first().click();
@@ -174,7 +182,7 @@ test("structural resync stays blocked until a fresh socket snapshot arrives", as
     const response = await page.request.post("/api/commands", {
       data: { type: "spawn", model: "centrifugal-pump", assetPrefix: "resync-probe", count: 1 },
     });
-    expect((await response.json()).success).toBe(true);
+    expect(((await response.json()) as { success: boolean }).success).toBe(true);
     await expect.poll(() => ticks).toBeGreaterThan(before + 1);
     await expect(launch).toBeDisabled();
     releaseSocket?.();
@@ -184,17 +192,18 @@ test("structural resync stays blocked until a fresh socket snapshot arrives", as
   }
 });
 
-test("spawn keeps the draft and waits to preview IDs until the link recovers", async ({ page }) => {
-  let previews = 0;
-  page.on("request", (request) => {
-    if (
-      request.method() === "POST" &&
-      new URL(request.url()).pathname.endsWith("/commands") &&
-      request.postDataJSON().dryRun
-    )
-      previews++;
-  });
-  const link = await runtimeLink(page, "/models");
+test("spawn keeps the draft and waits to preview IDs until the link recovers", async ({
+  page,
+  gateway,
+}) => {
+  const previewCount = () =>
+    gateway.requests.filter(
+      (r) =>
+        r.method === "POST" &&
+        new URL(r.path, "http://x").pathname.endsWith("/commands") &&
+        JSON.parse(r.body).dryRun,
+    ).length;
+  const link = await runtimeLink(page, gateway, "/models");
   await page.getByRole("button", { name: "Spawn", exact: true }).first().click();
   const dialog = page.getByRole("dialog", { name: "Spawn assets?" });
   const spawn = dialog.getByRole("button", { name: "Spawn", exact: true });
@@ -204,10 +213,10 @@ test("spawn keeps the draft and waits to preview IDs until the link recovers", a
   await expect(dialog.locator("#spawn-asset-target-preview")).toContainText(/already exists/i);
   await link.drop();
   await expect(dialog.locator("#spawn-asset-target-preview")).toContainText(/reconnecting/i);
-  const before = previews;
+  const before = previewCount();
   await target.fill("reconnect-draft");
   await expect(page.getByText(/Reconnecting — link dropped/)).toBeVisible();
-  expect(previews).toBe(before);
+  expect(previewCount()).toBe(before);
   await expect(spawn).toBeDisabled();
   await expect(dialog.getByRole("button", { name: "Cancel", exact: true })).toBeEnabled();
   await link.recover();
@@ -313,8 +322,8 @@ const cases: ActionCase[] = [
 ];
 
 for (const scenario of cases) {
-  test(`${scenario.name} follows runtime readiness`, async ({ page }) => {
-    const link = await runtimeLink(page, scenario.path);
+  test(`${scenario.name} follows runtime readiness`, async ({ page, gateway }) => {
+    const link = await runtimeLink(page, gateway, scenario.path);
     const actions = await scenario.prepare(page);
     await expect(actions.first()).toBeVisible();
     const count = await actions.count();
@@ -335,19 +344,19 @@ for (const scenario of cases) {
 }
 
 test.describe("runtime session lifecycle", () => {
-  test.use({ storageState: { cookies: [], origins: [] } });
-  test("signing back in waits for a new socket snapshot", async ({ page }) => {
+  test.use({ authenticated: false });
+  test("signing back in waits for a new socket snapshot", async ({ page, gateway }) => {
     let hold = false;
     let snapshots = 0;
-    let socket: WebSocketRoute | undefined;
-    await page.routeWebSocket("**/api/ws", (ws) => {
+    let socket: SocketRoute | undefined;
+    gateway.onSocket = (ws) => {
       socket = ws;
       if (!hold)
         ws.connectToServer().onMessage((message) => {
           if (JSON.parse(String(message)).type === "runtime:snapshot") snapshots++;
           ws.send(message);
         });
-    });
+    };
     const login = async () => {
       await page.getByLabel("Username").fill("admin");
       await page.getByLabel("Password").fill("admin");

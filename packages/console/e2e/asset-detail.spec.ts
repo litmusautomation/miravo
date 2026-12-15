@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "./expect";
+import { test } from "./fixtures";
 
 const KNOWN_ASSET_ID = "smart-factory-pump-001";
 

@@ -1,13 +1,19 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect } from "./expect";
+import { test } from "./fixtures";
+import type { Gateway } from "./gateway";
 
-test.use({ storageState: { cookies: [], origins: [] } });
+test.use({ authenticated: false, gateway: true });
 
-async function flagDefaultPassword(page: Page) {
-  await page.route("**/api/auth/login", async (route) => {
-    const response = await route.fetch();
+function flagDefaultPassword(gateway: Gateway) {
+  gateway.http = async (request, forward) => {
+    if (!new URL(request.url).pathname.endsWith("/api/auth/login")) return undefined;
+    const response = await forward();
     const body = (await response.json()) as Record<string, unknown>;
-    await route.fulfill({ response, json: { ...body, changePassword: true } });
-  });
+    return new Response(JSON.stringify({ ...body, changePassword: true }), {
+      status: response.status,
+      headers: response.headers,
+    });
+  };
 }
 
 test.describe("login page", () => {
@@ -27,8 +33,8 @@ test.describe("login page", () => {
     await expect(page).toHaveURL("/login");
   });
 
-  test("login with default credentials shows change-password prompt", async ({ page }) => {
-    await flagDefaultPassword(page);
+  test("login with default credentials shows change-password prompt", async ({ page, gateway }) => {
+    flagDefaultPassword(gateway);
     await page.goto("/login");
     await page.getByLabel("Username").fill("admin");
     await page.getByLabel("Password").fill("admin");
@@ -40,8 +46,8 @@ test.describe("login page", () => {
     await expect(page.getByRole("button", { name: "Skip for now" })).toBeVisible();
   });
 
-  test("skip change-password navigates to dashboard", async ({ page }) => {
-    await flagDefaultPassword(page);
+  test("skip change-password navigates to dashboard", async ({ page, gateway }) => {
+    flagDefaultPassword(gateway);
     await page.goto("/login");
     await page.getByLabel("Username").fill("admin");
     await page.getByLabel("Password").fill("admin");
@@ -53,8 +59,8 @@ test.describe("login page", () => {
     await expect(page.getByRole("link", { name: "Factory" })).toBeVisible();
   });
 
-  test("password mismatch shows validation error", async ({ page }) => {
-    await flagDefaultPassword(page);
+  test("password mismatch shows validation error", async ({ page, gateway }) => {
+    flagDefaultPassword(gateway);
     await page.goto("/login");
     await page.getByLabel("Username").fill("admin");
     await page.getByLabel("Password").fill("admin");

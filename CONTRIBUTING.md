@@ -21,7 +21,7 @@ bun run typecheck --force       # tsc -b --force (incremental cache hides real e
 bun run lint                     # Biome; lint:fix and format to autofix
 bun run test                     # unit tests
 bun run test:integration
-bun run e2e                      # needs server + UI running
+bun run e2e                      # browser specs; starts its own server + UI (run `bun run --cwd packages/console e2e:install` once)
 bun run knip                     # unused deps
 bun run jscpd                    # copy-paste detection
 ```

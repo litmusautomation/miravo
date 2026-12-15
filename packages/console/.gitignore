@@ -12,12 +12,8 @@ dist
 dist-ssr
 *.local
 
-# Playwright
-/test-results/
-/playwright-report/
-/blob-report/
-/playwright/.cache/
-/playwright/.auth/
+# Browser specs
+/e2e-report/
 
 # Editor directories and files
 .vscode/*
