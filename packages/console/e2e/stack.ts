@@ -1,12 +1,20 @@
 import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import getPort, { portNumbers } from "get-port";
 
-const repoRoot = new URL("../../../", import.meta.url).pathname;
-const consoleRoot = new URL("../", import.meta.url).pathname;
+const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
+const consoleRoot = fileURLToPath(new URL("../", import.meta.url));
 
 const pick = (from: number, to: number) => getPort({ port: portNumbers(from, to) });
+
+interface Owned {
+  readonly servers: Server[];
+  readonly home: string;
+}
+
+const running = new Set<Owned>();
 
 interface Server {
   readonly name: string;
@@ -110,24 +118,32 @@ export async function startStack(options: {
       { MIRAVO_API_URL: adminUrl },
     ),
   ];
+  const owned = { servers, home };
+  running.add(owned);
   try {
     await Promise.all([
       waitFor(`${adminUrl}/api/healthz`, 60_000, "server", servers),
       waitFor(consoleUrl, 60_000, "console", servers),
     ]);
   } catch (error) {
-    await stopServers(servers, home);
+    await stopServers(owned);
     throw error;
   }
   return {
     adminUrl,
     consoleUrl,
-    stop: () => stopServers(servers, home),
+    stop: () => stopServers(owned),
     logs: () => servers.map((s) => `--- ${s.name}\n${s.log.join("")}`).join("\n"),
   };
 }
 
-async function stopServers(servers: Server[], home: string): Promise<void> {
+export function stopAllStacks(): Promise<unknown> {
+  return Promise.all([...running].map(stopServers));
+}
+
+async function stopServers(owned: Owned): Promise<void> {
+  running.delete(owned);
+  const { servers, home } = owned;
   for (const s of servers) s.proc.kill("SIGTERM");
   await Promise.race([Promise.all(servers.map((s) => s.proc.exited)), Bun.sleep(5_000)]);
   for (const s of servers) if (s.proc.exitCode === null) s.proc.kill("SIGKILL");

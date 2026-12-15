@@ -1,15 +1,25 @@
 import { mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { Page } from "./page";
-import { type Stack, startStack } from "./stack";
+import { startStack, stopAllStacks } from "./stack";
 
 const anonymousSpecs = new Set(["anonymous", "factory-lifecycle", "factory-edge"]);
-const here = new URL("./", import.meta.url).pathname;
-const consoleRoot = new URL("../", import.meta.url).pathname;
+const mutatingSpecs = new Set([
+  "asset-detail-resync",
+  "runtime-actions",
+  "factory-edge",
+  "factory-lifecycle",
+]);
+const here = fileURLToPath(new URL("./", import.meta.url));
+const consoleRoot = fileURLToPath(new URL("../", import.meta.url));
 const ci = Boolean(process.env.CI);
 const retries = Number(process.env.E2E_RETRIES ?? (ci ? 2 : 0));
 const concurrency = Number(process.env.E2E_CONCURRENCY ?? (ci ? 2 : 4));
+const children = new Set<Bun.Subprocess>();
+let work = "";
+let cancelled = false;
 
 const filters = process.argv.slice(2);
 const specs = readdirSync(here)
@@ -63,25 +73,62 @@ async function runSpec(
     ],
     {
       cwd: consoleRoot,
-      env: { ...process.env, ...env, E2E_STACK: anonymousSpecs.has(spec) ? "anonymous" : "admin" },
+      env: {
+        ...process.env,
+        ...env,
+        TMPDIR: join(work, "tmp"),
+        E2E_STACK: anonymousSpecs.has(spec) ? "anonymous" : "admin",
+      },
       stdout: "pipe",
       stderr: "pipe",
     },
   );
+  children.add(proc);
   const [out, err, code] = await Promise.all([
     new Response(proc.stdout).text(),
     new Response(proc.stderr).text(),
     proc.exited,
-  ]);
+  ]).finally(() => children.delete(proc));
   return { spec, code, output: out + err };
 }
 
+async function cleanup(): Promise<void> {
+  await stopAllStacks();
+  rmSync(work, { recursive: true, force: true });
+}
+
+function cancelOnSignal(): void {
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
+    process.on(signal, () => {
+      if (cancelled) return;
+      cancelled = true;
+      for (const child of children) child.kill("SIGTERM");
+      void Promise.race([Promise.all([...children].map((c) => c.exited)), Bun.sleep(15_000)])
+        .then(cleanup)
+        .finally(() => process.exit(130));
+    });
+  }
+}
+
+function fail(message: string): number {
+  console.error(message);
+  return 1;
+}
+
 async function main(): Promise<number> {
-  const work = mkdtempSync(join(tmpdir(), "miravo-e2e-run-"));
+  if (!Number.isInteger(concurrency) || concurrency < 1)
+    return fail(
+      `E2E_CONCURRENCY must be a whole number of at least 1, got "${process.env.E2E_CONCURRENCY}". Unset it or set it to 2.`,
+    );
+  if (specs.length === 0)
+    return fail(
+      `No spec file matches ${filters.length ? `"${filters.join(" ")}"` : "e2e/*.spec.ts"}. Run \`bun run e2e\` with no filter or a part of a file name such as "assets".`,
+    );
+  work = mkdtempSync(join(tmpdir(), "miravo-e2e-run-"));
+  mkdirSync(join(work, "tmp"));
   const reportDir = process.env.E2E_REPORT_DIR ?? join(consoleRoot, "e2e-report");
-  rmSync(reportDir, { recursive: true, force: true });
   mkdirSync(reportDir, { recursive: true });
-  const stacks: Stack[] = [];
+  cancelOnSignal();
   try {
     const admin = await startStack({
       anonymous: false,
@@ -93,7 +140,6 @@ async function main(): Promise<number> {
         modbus: [8502, 8602],
       },
     });
-    stacks.push(admin);
     const anonymous = await startStack({
       anonymous: true,
       ports: {
@@ -104,7 +150,6 @@ async function main(): Promise<number> {
         modbus: [8603, 8703],
       },
     });
-    stacks.push(anonymous);
     const authState = join(work, "admin.json");
     await login(admin.consoleUrl, authState);
 
@@ -115,26 +160,36 @@ async function main(): Promise<number> {
       E2E_ANON_ADMIN_URL: anonymous.adminUrl,
       E2E_AUTH_STATE: authState,
     };
-    const queue = [...specs];
     const outcomes: Outcome[] = [];
-    await Promise.all(
-      Array.from({ length: Math.min(concurrency, queue.length) }, async () => {
-        for (let spec = queue.shift(); spec; spec = queue.shift()) {
-          const outcome = await runSpec(spec, env, reportDir);
-          outcomes.push(outcome);
-          if (outcome.code !== 0) console.log(`\n=== ${spec} FAILED ===\n${outcome.output}`);
-          else console.log(`ok   ${spec}  ${(outcome.output.match(/\d+ pass/) ?? [""])[0]}`);
-        }
-      }),
+    const runAll = (names: string[], workers: number) => {
+      const queue = [...names];
+      return Promise.all(
+        Array.from({ length: Math.min(workers, queue.length) }, async () => {
+          for (let spec = queue.shift(); spec && !cancelled; spec = queue.shift()) {
+            const outcome = await runSpec(spec, env, reportDir);
+            outcomes.push(outcome);
+            if (outcome.code !== 0) console.log(`\n=== ${spec} FAILED ===\n${outcome.output}`);
+            else console.log(`ok   ${spec}  ${(outcome.output.match(/\d+ pass/) ?? [""])[0]}`);
+          }
+        }),
+      );
+    };
+    await runAll(
+      specs.filter((spec) => !mutatingSpecs.has(spec)),
+      concurrency,
+    );
+    await runAll(
+      specs.filter((spec) => mutatingSpecs.has(spec)),
+      1,
     );
     const failed = outcomes.filter((o) => o.code !== 0);
-    console.log(`\n${outcomes.length - failed.length}/${outcomes.length} spec files passed`);
+    console.log(`\n${outcomes.length - failed.length}/${specs.length} spec files passed`);
+    if (outcomes.length !== specs.length) return fail("Not every selected spec file ran.");
     if (failed.length > 0)
       console.log(`failed: ${failed.map((f) => f.spec).join(", ")}\n${admin.logs().slice(-3000)}`);
     return failed.length > 0 ? 1 : 0;
   } finally {
-    await Promise.all(stacks.map((s) => s.stop()));
-    rmSync(work, { recursive: true, force: true });
+    await cleanup();
   }
 }
 
