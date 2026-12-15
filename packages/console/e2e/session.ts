@@ -92,14 +92,21 @@ export class Session {
           maxBuffer: 64 * 1024 * 1024,
         },
         (error, stdout, stderr) => {
-          const line = stdout
-            .trim()
-            .split("\n")
-            .reverse()
-            .find((text) => text.startsWith("{"));
-          const reply = line ? (JSON.parse(line) as Reply) : undefined;
           if (error?.killed)
             return reject(new Error(`agent-browser ${args[0]} timed out after ${timeoutMs}ms`));
+          let reply: Reply | undefined;
+          try {
+            const line = stdout
+              .trim()
+              .split("\n")
+              .reverse()
+              .find((text) => text.startsWith("{"));
+            reply = line ? (JSON.parse(line) as Reply) : undefined;
+          } catch {
+            return reject(
+              new Error(`agent-browser ${args[0]} printed malformed JSON: ${stdout.slice(-200)}`),
+            );
+          }
           if (reply?.success) return resolve(reply.data ?? {});
           reject(
             new Error(reply?.error ?? (stderr.trim() || error?.message || "agent-browser failed")),
