@@ -9,7 +9,7 @@ const ROUTES = [
   ["/control", "heading", { name: "Mission Control", level: 1 }],
   ["/tags", "heading", { name: "Tag Explorer", level: 1 }],
   ["/integrations", "heading", { name: "Integrations", level: 1 }],
-  ["/asset/smart-factory-pump-001", "button", { name: "Assets", exact: true }],
+  ["/asset/smart-factory-pump-001", "heading", { name: "Process" }],
 ] as const;
 
 interface Violation {
@@ -29,6 +29,7 @@ test.describe("accessibility", () => {
 
       const results = await page.session.run(["a11y", "--json"], 60_000);
       expect(new URL(await page.url()).pathname).toBe(route);
+      await expect(page.getByRole(role, ready)).toBeVisible();
       expect(Array.isArray(results.violations)).toBe(true);
       const allViolations = results.violations as Violation[];
 
