@@ -1245,7 +1245,7 @@
         "h": 9
       },
       "title": "Litmus Edge · rolling OEE",
-      "description": "Bucket means of rolling Edge OEE and factors. The window grows to 60 minutes and can restart after a minute of consistent observations following an uncertain stop. A rolling sample can include time before the selected range. Not a period total. Lines connect recorded values across missing samples.",
+      "description": "Bucket means of rolling Edge OEE and factors. The window grows to 60 minutes and can restart after a minute of consistent observations following an uncertain stop. A rolling sample can include time before the selected range. Not a period total. Lines connect samples up to one hour apart.",
       "type": "timeseries",
       "datasource": {
         "type": "grafana-postgresql-datasource",
@@ -1310,7 +1310,7 @@
             "gradientMode": "opacity",
             "showPoints": "auto",
             "pointSize": 4,
-            "spanNulls": true,
+            "spanNulls": 3600000,
             "insertNulls": false,
             "stacking": {
               "mode": "none",
@@ -1399,7 +1399,7 @@
         "h": 9
       },
       "title": "Shop air · compressor AC01",
-      "description": "Line-wide context for every station. Mean Modbus header pressure per bucket via Litmus Edge. Min and max refer to those means. Compare pressure loss with station symptoms in Incidents before attributing a cause. Lines connect recorded values across missing samples.",
+      "description": "Line-wide context for every station. Mean Modbus header pressure per bucket via Litmus Edge. Min and max refer to those means. Compare pressure loss with station symptoms in Incidents before attributing a cause. Lines connect samples up to one hour apart.",
       "type": "timeseries",
       "datasource": {
         "type": "grafana-postgresql-datasource",
@@ -1468,7 +1468,7 @@
             "gradientMode": "opacity",
             "showPoints": "auto",
             "pointSize": 4,
-            "spanNulls": true,
+            "spanNulls": 3600000,
             "insertNulls": false,
             "stacking": {
               "mode": "none",

@@ -427,7 +427,7 @@ export const production = dashboard(
       sql: rollingOee,
       fields: oeeFields,
       description:
-        "Means of Edge samples over rolling windows of up to 60 minutes. Individual points can include production before the selected period. Missing bins remain gaps.",
+        "Means of Edge samples over rolling windows of up to 60 minutes. Individual points can include production before the selected period.",
     }),
   ],
 );

@@ -74,6 +74,12 @@ export function meter(shade: string, width: number) {
 export function panel(type: PanelType, spec: PanelSpec) {
   const { title, description, sql, unit, decimals, links, fields = [], points } = spec;
   const series = type === "timeseries";
+  const line =
+    series &&
+    !points &&
+    !fields.some((field) =>
+      field.properties.some(({ id, value }) => id === "custom.drawStyle" && value === "bars"),
+    );
   const timeline = type === "state-timeline";
   const station = spec.readout === "station";
   const legend = {
@@ -91,7 +97,7 @@ export function panel(type: PanelType, spec: PanelSpec) {
         gradientMode: "opacity",
         showPoints: points ? "always" : "auto",
         pointSize: 4,
-        spanNulls: true,
+        spanNulls: line ? 60 * 60 * 1000 : false,
         insertNulls: false,
         stacking: { mode: "none", group: "A" },
         axisPlacement: "auto",
@@ -154,10 +160,9 @@ export function panel(type: PanelType, spec: PanelSpec) {
     height: spec.height ?? (type === "stat" ? 4 : 8),
     panel: {
       title,
-      description:
-        series && !points
-          ? `${description} Lines connect recorded values across missing samples.`
-          : description,
+      description: line
+        ? `${description} Lines connect samples up to one hour apart.`
+        : description,
       type,
       datasource,
       links: links?.map((target) => viewLink(target)) ?? [],

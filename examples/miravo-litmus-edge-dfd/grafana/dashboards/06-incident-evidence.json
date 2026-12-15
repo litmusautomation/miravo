@@ -399,7 +399,7 @@
         "h": 7
       },
       "title": "AC01 pressure evidence",
-      "description": "Mean Modbus TCP header pressure per time bucket. Look for a decline before station symptoms and recovery before output. Lines connect recorded values across missing samples.",
+      "description": "Mean Modbus TCP header pressure per time bucket. Look for a decline before station symptoms and recovery before output. Lines connect samples up to one hour apart.",
       "type": "timeseries",
       "datasource": {
         "type": "grafana-postgresql-datasource",
@@ -464,7 +464,7 @@
             "gradientMode": "opacity",
             "showPoints": "auto",
             "pointSize": 4,
-            "spanNulls": true,
+            "spanNulls": 3600000,
             "insertNulls": false,
             "stacking": {
               "mode": "none",
