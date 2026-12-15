@@ -176,9 +176,8 @@ class LocatorAssertions {
         return { pass, note: `value=${JSON.stringify(value)}, expected ${String(expected)}` };
       },
     );
-  toBeInViewport = (options: Options & { ratio?: number } = {}) => this.viewport(options);
-  private viewport(options: Options & { ratio?: number }): Promise<void> {
-    return pollVerdict(
+  toBeInViewport = (options: Options & { ratio?: number } = {}) =>
+    pollVerdict(
       this.subject,
       "toBeInViewport()",
       this.negate,
@@ -193,7 +192,6 @@ class LocatorAssertions {
         return { pass: inside, note: `inViewport=${inside}` };
       },
     );
-  }
 }
 
 class PageAssertions {
@@ -219,9 +217,7 @@ class PageAssertions {
   }
 }
 
-type PollMatchers = {
-  [K in keyof ReturnType<typeof bunExpect>]: ReturnType<typeof bunExpect>[K];
-};
+type PollMatchers = ReturnType<typeof bunExpect>;
 
 function poll<T>(
   fn: () => T | Promise<T>,

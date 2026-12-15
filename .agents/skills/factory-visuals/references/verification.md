@@ -58,7 +58,7 @@ Defect classes, each one seen on a real floor:
 - **Scale and light:** sizes agree with neighbours and nameplates; light from the same side as the rest of the floor.
 - **Motion** (watch it live, 1x and 5x): parts start, stop and hand over smoothly; particles rise from a source (a diffuser grid, a nozzle) rather than sitting scattered.
 
-Watch motion live as well: agent-browser (`bunx agent-browser --headed open http://localhost:5173/floor/<id>`), at 1x and after `setSpeed` 5. Motion probes after a fresh load need 60 s or more: lines start empty at 1x and look dead before that.
+Watch motion at 1x and after `setSpeed` 5. Open the floor with `bunx agent-browser --session <name> --headed open http://localhost:5173/floor/<id>` and close that session when done. Motion probes after a fresh load need 60 s or more: lines start empty at 1x and look dead before that.
 
 ## Tests
 

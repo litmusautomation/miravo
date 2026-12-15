@@ -181,7 +181,8 @@ export async function openPlant(
     writeFileSync(script, redirectSockets(fake.port));
     page.addInitScriptFile(script);
   }
-  const query = port === FAKE ? `?port=${fake.port}` : port === undefined ? "" : `?port=${port}`;
+  const queryPort = port === FAKE ? fake.port : port;
+  const query = queryPort === undefined ? "" : `?port=${queryPort}`;
   await page.goto(`${pathToFileURL(join(dir, "view.html")).href}${query}`);
   await expect(page.locator("g.mp-node")).toHaveCount(5);
   return {
@@ -194,8 +195,8 @@ export async function openPlant(
     requestedSockets: () =>
       real
         ? fake.urls
-        : page.evaluate<string[]>(
-            () => (window as unknown as { __requestedSockets: string[] }).__requestedSockets,
+        : page.evaluate(
+            () => (window as Window & { __requestedSockets: string[] }).__requestedSockets,
           ),
   };
 }
