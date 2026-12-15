@@ -76,15 +76,6 @@ async function runSpec(
   return { spec, code, output: out + err };
 }
 
-async function runPlaywright(): Promise<number> {
-  const proc = Bun.spawn(["bunx", "playwright", "test"], {
-    cwd: consoleRoot,
-    stdout: "inherit",
-    stderr: "inherit",
-  });
-  return proc.exited;
-}
-
 async function main(): Promise<number> {
   const work = mkdtempSync(join(tmpdir(), "miravo-e2e-run-"));
   const reportDir = process.env.E2E_REPORT_DIR ?? join(consoleRoot, "e2e-report");
@@ -140,11 +131,7 @@ async function main(): Promise<number> {
     console.log(`\n${outcomes.length - failed.length}/${outcomes.length} spec files passed`);
     if (failed.length > 0)
       console.log(`failed: ${failed.map((f) => f.spec).join(", ")}\n${admin.logs().slice(-3000)}`);
-    const playwrightCode =
-      filters.length === 0 || filters.some((f) => "plant-kit-clock".includes(f))
-        ? await runPlaywright()
-        : 0;
-    return failed.length > 0 || playwrightCode !== 0 ? 1 : 0;
+    return failed.length > 0 ? 1 : 0;
   } finally {
     await Promise.all(stacks.map((s) => s.stop()));
     rmSync(work, { recursive: true, force: true });

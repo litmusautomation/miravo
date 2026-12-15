@@ -33,10 +33,10 @@
       "project": ["bin/**/*.js", "tests/**/*.ts"]
     },
     "packages/console": {
-      "entry": ["tests/**/*.test.ts", "tests/**/*.spec.ts", "e2e/**/*.ts"],
+      "entry": ["tests/**/*.test.ts", "e2e/**/*.ts"],
       "project": ["src/**/*.{ts,tsx}"],
       "ignore": ["src/components/ui/**"],
-      "ignoreDependencies": ["tailwindcss", "tw-animate-css", "shadcn"]
+      "ignoreDependencies": ["tailwindcss", "tw-animate-css", "shadcn", "@sinonjs/fake-timers"]
     },
     "packages/web": {
       "entry": ["source.config.ts"],

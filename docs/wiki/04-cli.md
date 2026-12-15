@@ -169,7 +169,7 @@ Diagram: `diagrams/06-release.md`.
 
 ## Tests
 
-- `bun run test`: unit tests in core, cli, cli-launcher, shared, protocols, console (not the browser specs). Console browser specs drive agent-browser from `packages/console/e2e`: `bun run e2e` starts its own authenticated and anonymous server and UI stacks, runs every spec file (`bun run e2e assets` filters by name) and then the one remaining Playwright spec (`tests/plant-kit-clock.spec.ts`, which needs a fake clock agent-browser lacks). Run `bun run --cwd packages/console e2e:install` once.
+- `bun run test`: unit tests in core, cli, cli-launcher, shared, protocols, console (not the browser specs). Console browser specs drive agent-browser from `packages/console/e2e`: `bun run e2e` starts its own authenticated and anonymous server and UI stacks, runs every spec file (`bun run e2e assets` filters by name); the plant-kit clock spec freezes the page clock with `@sinonjs/fake-timers` through an init script. Run `bun run --cwd packages/console e2e:install` once.
 - `bun run test:integration`: explicit paths only (`tests/validation`, `executable-methods.integration.ts`, `protocol-fidelity.integration.ts`) so Bun does not pick up the browser specs. `executable-methods` boots a real child runtime and covers admin routes, engine commands, admin-API method invocation with MQTT topic assertions, OPC UA methods via a real client, and static data visibility across stop/fault/reset. `protocol-fidelity` covers OPC UA writes/units/identity, raw Modbus exception frames and MQTT retained late-subscriber delivery.
 - Keep integration coverage for: admin auth/session, persistence and restart (assets, faults, adapters), lifecycle/fault dynamics.
 
