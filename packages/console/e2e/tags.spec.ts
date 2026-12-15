@@ -135,7 +135,7 @@ test.describe("tags page", () => {
 
     const firstRow = page.locator("table tbody tr").first();
     await firstRow.getByRole("button", { name: "Expand row" }).click();
-    await page.getByRole("button", { name: "Copy Topic / UNS" }).click();
+    await page.getByRole("button", { name: "Copy Topic / UNS" }).press("Enter");
 
     await expect
       .poll(() =>

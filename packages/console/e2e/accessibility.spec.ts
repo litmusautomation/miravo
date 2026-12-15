@@ -23,13 +23,15 @@ test.describe("accessibility", () => {
   for (const route of ROUTES) {
     test(`${route} page has no accessibility violations`, async ({ page }) => {
       await page.goto(route);
+      await expect(page).toHaveURL(route, { timeout: 15_000 });
       await page.session.run(["wait", "--load", "networkidle"], 30_000);
       if (route.startsWith("/asset/")) {
         await page.getByRole("heading", { level: 1 }).waitFor({ timeout: 30_000 });
       }
 
       const results = await page.session.run(["a11y", "--json"], 60_000);
-      const allViolations = (results.violations ?? []) as Violation[];
+      expect(Array.isArray(results.violations)).toBe(true);
+      const allViolations = results.violations as Violation[];
 
       if (allViolations.length > 0) {
         console.log(`\n=== ${route} ===`);
