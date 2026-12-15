@@ -63,6 +63,8 @@ Set `MIRAVO_DETROIT_PRESENTER=true` with the serial journal and a single running
 
 ### Detroit order handoff
 
+From the repository root, `./examples/miravo-litmus-edge-dfd/demo.sh` starts the bundled demo with a local Edge image and reuses private settings on subsequent runs.
+
 The [Detroit Compose example](../../examples/miravo-litmus-edge-dfd/README.md) sets `MIRAVO_ORDER_RELEASE` and `MIRAVO_SERIAL_JOURNAL` to distinct absolute file paths. `start/order-release.ts` requires one template with a single serial flow named `detroit` scheduled for DET-A or DET-B. Preserve the six-station route, recipe dimensions and gauge limits. Keep the release and its `.next` file separate from the journal and SQLite sidecars. Use regular files without links. Leave `MIRAVO_ORDER_RELEASE` unset for standalone scheduling, even when recording completions.
 
 The first `flow:run` records a request even if the line starts stopped. Subsequent requests occur at `flow:lot`. The CLI inserts one `order_requests` row per `(runId, flow, lotSeq)` in SQLite. The business simulator reads the journal, reserves stock in PostgreSQL and atomically replaces `/orders/current.json`. Miravo reads this file from a separate read-only mount. The strict v1 JSON must match the request, including quantity, `plannedAt` equal to `requestedAt`, `orderId` of `DET-<runId>-<lotSeq>` and the product's revision and material (DET-A: A1, 4140; DET-B: B1, 4340).

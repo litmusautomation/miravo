@@ -15,19 +15,21 @@ require_api "${api%% *}"
 require_api "${api#* }"
 
 config=$(docker compose config --format json)
-if ! printf '%s\n' "$config" | jq -e '
-  [.services.business.volumes[] | select(.source == "line-home" or .target == "/journal")]
-  | length == 1 and .[0].source == "line-home" and .[0].target == "/journal"
-    and .[0].read_only == true and .[0].volume.nocopy == true and .[0].volume.subpath == "journal"
-' >/dev/null; then
-  echo 'Cannot verify the read-only journal. Install jq and use a Compose release supporting volume.subpath.' >&2
+image=oven/bun:1.4.3-alpine
+if ! printf '%s\n' "$config" | docker run --rm -i --network none "$image" bun -e '
+  const { services } = await Bun.stdin.json();
+  const mounts = services.business.volumes.filter(v => v.source === "line-home" || v.target === "/journal");
+  const [mount] = mounts;
+  if (mounts.length !== 1 || mount.source !== "line-home" || mount.target !== "/journal" ||
+      !mount.read_only || !mount.volume?.nocopy || mount.volume.subpath !== "journal") process.exit(1);
+'; then
+  echo 'Cannot verify the read-only journal. Use a Compose release supporting volume.subpath.' >&2
   exit 1
 fi
 
 volume=$(docker volume create)
 trap 'docker volume rm "$volume" >/dev/null' EXIT
 trap 'exit 1' INT TERM
-image=oven/bun:1.4.3-alpine
 docker run --rm --network none -v "$volume:/probe" "$image" sh -ec 'mkdir /probe/journal; touch /probe/journal/inside /probe/outside'
 docker run --rm --network none --mount "type=volume,source=$volume,target=/probe,volume-subpath=journal,volume-nocopy,readonly" \
   "$image" sh -ec 'test -f /probe/inside && test ! -e /probe/outside && grep -Eq "^[^ ]+ /probe [^ ]+ ro(,| )" /proc/mounts' || {

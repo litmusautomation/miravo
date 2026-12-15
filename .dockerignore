@@ -45,3 +45,5 @@ commitlint.config.mjs
 lefthook.yml
 knip.json
 .jscpd.json
+**/.env
+**/.env.????????

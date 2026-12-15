@@ -8,58 +8,30 @@ This screenshot illustrates an earlier run. Shipments can include carry-in from 
 
 ## Start a fresh project
 
-Choose **one** Edge: [bundled](#start-the-bundled-edge) for an authorized local installation or [assigned](#connect-an-assigned-development-appliance) for a dedicated lab appliance. Use an unused project name and new volumes. For an existing database, see [upgrade](#upgrade-an-owned-database).
-
-Use a full checkout, Bun, Bash, `jq` and Linux containers. Docker client and Engine both need API 1.45 or later. Use a current Compose release supporting `volume.subpath` and `!override`. Match the Edge image and native S7 build to the host CPU. From the repository root:
-
-```bash
-bun install --frozen-lockfile
-bun test packages/cli/src/lib/le/litmus-demo-addresses.test.ts
-cd examples/miravo-litmus-edge-dfd
-```
-
-Run the remaining commands here in the same shell. Export distinct generated passwords privately:
-
-- `MIRAVO_ADMIN_PASSWORD` and `GF_SECURITY_ADMIN_PASSWORD` for the two web apps.
-- `POSTGRES_OWNER_PASSWORD` for `detroit_owner`, `POSTGRES_PASSWORD` for the Edge writer `acme`, `DETROIT_BUSINESS_PASSWORD` for `detroit_business` and `POSTGRES_READER_PASSWORD` for `acme_reader`.
-
-For a new project, generate the passwords once in Bash with OpenSSL. The file is private and stays outside the checkout. Save its path in your password manager. Source the same file when reopening the project.
-
-```bash
-settings=$(mktemp "$HOME/.miravo-detroit.XXXXXX") && (
-  set -e
-  for key in MIRAVO_ADMIN_PASSWORD GF_SECURITY_ADMIN_PASSWORD POSTGRES_OWNER_PASSWORD \
-    POSTGRES_PASSWORD DETROIT_BUSINESS_PASSWORD POSTGRES_READER_PASSWORD \
-    LE_ADMIN_PASSWORD LE_TSDB_PASSWORD; do
-    secret=$(openssl rand -hex 12)
-    printf 'export %s=Dt7@%s\n' "$key" "$secret"
-  done > "$settings"
-) && source "$settings" && printf 'Saved settings in %s\n' "$settings"
-```
-
-Save the project name, mode, revision, image versions, ports and passwords for restarts. Keep the lab isolated. Grafana allows anonymous viewing and Mosquitto accepts anonymous clients. Never publish rendered configurations, upload files or bootstrap volumes.
-
 ### Start the bundled Edge
 
-Obtain the authorized Linux image from [Litmus Central](https://portal.litmus.io/downloads). Load it with `docker load -i "$LE_ARCHIVE"`. Compose expects `litmusedge-std-docker:4.4.2` locally and never pulls it. Set `LE_IMAGE` if the compatible archive has a different tag.
+Use Docker with Linux containers and [Litmus Edge 4.4.2](https://portal.litmus.io/downloads). Load your authorized image once with `docker load -i <archive>`. If the image has a different name from `litmusedge-std-docker:4.4.2`, set `LE_IMAGE` to its local name. The launcher never pulls Edge.
 
-The password file includes separate `LE_ADMIN_PASSWORD` and `LE_TSDB_PASSWORD` values. Supply `LITMUS_EDGE_LICENSE_KEY` privately if authorized for online activation. **Only with permission to accept the Edge terms**, run `export LE_ACCEPT_EULA=Y`. Both the container and setup client can accept terms. Otherwise stop here.
+From the repository root, run one command.
 
 ```bash
-export COMPOSE_PROJECT_NAME=detroit-local-01
-unset DETROIT_HOST COMPOSE_FILE COMPOSE_PROFILES
-docker compose config --quiet && ./preflight.sh && docker compose up -d --build
-docker compose wait le-setup
-docker compose ps -a
-docker compose logs --tail=10 le-setup
-docker compose port litmus-edge 443
+./examples/miravo-litmus-edge-dfd/demo.sh
 ```
 
-Use `docker compose logs -f le-setup` in a second terminal with the same settings to follow progress. A retry while services warm up is normal. A final exit code of 1 requires investigation.
+Accept the Edge terms only if authorized. The launcher creates private settings, checks Docker, starts the factory and prints links when setup finishes. The first start can take several minutes. Run the same command again to reopen the demo.
 
-The preflight tests journal isolation with a temporary volume. Stop if it fails. Compose builds Miravo, setup and business from this checkout. If using `MIRAVO_IMAGE` and `LE_SETUP_IMAGE`, use builds of this revision.
+**Go straight to [Grafana](http://127.0.0.1:3000/?kiosk)**. No login required. For Miravo and Edge, sign in as `admin`. Run `./examples/miravo-litmus-edge-dfd/demo.sh credentials` privately to see the two passwords.
 
-Grafana starts once PostgreSQL is healthy, even if business or Edge setup fails. Use it for diagnostics. For commissioning, require fresh readings on all 14 PostgreSQL history streams, `le-setup complete` and exit 0. [Bundled setup](./le-setup/README.md) has ten minutes after it starts. Check the license in Edge even if setup succeeds. Activation can warn and continue. If the image build stalls before containers are created, cancel it, run `docker compose build --no-cache le-setup` and repeat the launch. If setup failed after upload, [check the import receipt](le-setup/README.md) before taking any recovery action. Never replay an uncertain upload.
+<details>
+<summary>Stop, restart or troubleshoot the demo</summary>
+
+Run Compose commands from `examples/miravo-litmus-edge-dfd`. Stop with `docker compose down`. Keep the volumes and the generated `.env` file together. Never share this file or rendered configuration. The default project is `detroit-demo`. Use a separate checkout for [an assigned appliance](#connect-an-assigned-development-appliance) or follow the [upgrade guide](#upgrade-an-owned-database) for an existing database.
+
+Use Docker API 1.45+ on the client and Engine and Compose with `volume.subpath`. Match the Edge image to the host CPU. Supply `LITMUS_EDGE_LICENSE_KEY` privately before first launch if authorized for online activation. Check the license in Edge even if setup succeeds.
+
+Check `docker compose logs --tail=30 le-setup` for progress. [Bundled setup](./le-setup/README.md) allows ten minutes for setup and checks fresh readings on all 14 PostgreSQL streams. Grafana can open before the plant is ready. If setup fails after upload, check the import receipt before recovery. Never replay an uncertain upload.
+
+</details>
 
 With default ports, open these pages on the Docker host once setup finishes.
 
@@ -71,7 +43,7 @@ Continue to [verify the live plant](#verify-the-live-plant).
 
 ### Connect an assigned development appliance
 
-Use a licensed development Edge with the four drivers, Digital Twins, Analytics and PostgreSQL Integration. The bundled installer targets Edge 4.4.2. Check the appliance version and available drivers before importing. Keep the Litmus Agent Toolkit profile on the operator host. Never run bundled bootstrap here.
+Use a dedicated licensed development Edge with the four drivers, Digital Twins, Analytics and PostgreSQL Integration. Skip the bundled launcher. Install Bun dependencies with `bun install --frozen-lockfile` at the repository root, then run `cd examples/miravo-litmus-edge-dfd`. Use Compose with `!override` support. Set distinct private values for `MIRAVO_ADMIN_PASSWORD`, `GF_SECURITY_ADMIN_PASSWORD`, `POSTGRES_OWNER_PASSWORD`, `POSTGRES_PASSWORD`, `DETROIT_BUSINESS_PASSWORD` and `POSTGRES_READER_PASSWORD`. Keep the lab isolated. Grafana and Mosquitto allow anonymous access.
 
 1. Confirm the assigned profile with `litmus profile test "$EDGE_PROFILE"`. Use `--profile "$EDGE_PROFILE"` for every target operation. Inventory devices, twins, workspaces and connectors. Stop on a name collision or uncertain ownership. Use one active Detroit project per appliance.
 2. Export `DETROIT_HOST` as the Compose host's non-loopback lab IPv4 address, not the Edge address. Restrict the five data ports below to approved lab participants. Edge must reach this host.

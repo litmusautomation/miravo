@@ -73,7 +73,13 @@ npx skills add litmusautomation/miravo --skill miravo
 
 ## Try the Detroit demo
 
-[Start a simulated factory with Litmus Edge and Grafana](examples/miravo-litmus-edge-dfd/README.md#start-a-fresh-project). Follow a 400-piece order from machining to packing, then [trace the first packed part](examples/miravo-litmus-edge-dfd/README.md#trace-the-first-pack). You need Docker and an authorized Edge image or a dedicated development appliance.
+With Docker running and the [authorized Litmus Edge 4.4.2 image loaded](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#start-the-bundled-edge), run this from the repository root.
+
+```bash
+./examples/miravo-litmus-edge-dfd/demo.sh
+```
+
+Accept the Edge terms if authorized. Open the printed Grafana link without a login and [trace the first packed part](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd#trace-the-first-pack). The launcher saves passwords and prints the links.
 
 ## Who it's for
 

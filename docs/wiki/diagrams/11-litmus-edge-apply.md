@@ -167,6 +167,8 @@ flowchart LR
     Q -->|read only| G[Grafana: eight dashboards]
 ```
 
+The bundled launcher checks Docker journal isolation before starting Compose and waits for setup before printing links.
+
 The [example setup and appliance instructions](../../../examples/miravo-litmus-edge-dfd/README.md) distinguish bundled first boot from offline address remapping. The bundled project owns fresh volumes and separates plant and operations networks. `edge-bind` checks ownership before bundled Edge boots. The appliance overlay skips `edge-bind`, bundled Edge and setup. Run `bun scripts/appliance-template.ts --preflight` from the example directory before publishing appliance ports. It binds OPC UA, Modbus, S7, MQTT and PostgreSQL on `DETROIT_HOST` ports 14840, 1502, 1102, 11883 and 15432 by default. Both modes use the `plant-events` PostgreSQL data source for every dashboard. An optional direct Edge history connection is for exploration only. Both preview and upload include all 16 PostgreSQL connectors. Bundled setup checks fresh delivery on 14 history streams as `acme_reader`. Grafana starts with healthy PostgreSQL even if setup or business fails.
 
 `acme` writes Edge streams. `detroit_business` records a material debit at the first station and a shipment at a good pack, once per serial. An order completes only when consumption and total dispositions (shipped plus scrapped) both equal quantity. `ops_service` shows proposals, not repairs. Grafana uses `acme_reader`.

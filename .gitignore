@@ -26,6 +26,7 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 
 # dotenv environment variable files
 .env
+/examples/miravo-litmus-edge-dfd/.env.????????
 .env.development.local
 .env.test.local
 .env.production.local

@@ -12,7 +12,7 @@ flowchart LR
   Setup -->|private token volume| Plant
 ```
 
-Use the [fresh project procedure](../README.md#start-the-bundled-edge). `le-setup` is a one-shot Compose service for a new, disposable simulation. It can accept terms, configure accounts, import resources and start devices. It is not a standalone installer or a recovery tool for an existing Edge. The installer handles the service names, PostgreSQL provider UUID, protected passwords and uppercase device IDs returned by Edge 4.4.2. It checks the active MQTT address and TLS settings even when Edge omits duplicate export fields.
+Start with [the demo launcher](../README.md#start-the-bundled-edge). It generates and reuses the passwords. `le-setup` is a one-shot Compose service for a new, disposable simulation. It can accept terms, configure accounts, import resources and start devices. It is not a standalone installer or a recovery tool for an existing Edge. The installer handles the service names, PostgreSQL provider UUID, protected passwords and uppercase device IDs returned by Edge 4.4.2. It checks the active MQTT address and TLS settings even when Edge omits duplicate export fields.
 
 For an [assigned development appliance](../README.md#connect-an-assigned-development-appliance), the overlay excludes `edge-bind`, bundled Edge and `le-setup`. Run `bun scripts/appliance-template.ts --preflight` from the example directory before publishing ports. Both preview and upload include all 16 PostgreSQL routes regardless of `LE_TSDB_URL`. For older installations, [upgrade SQL and reconcile Edge](../README.md#upgrade-an-owned-database) separately.
 
