@@ -209,6 +209,22 @@ describe("Curing room: held setpoint", () => {
     );
   });
 
+  test("with the chilled water lost, the coil still demands cooling while it delivers none", async () => {
+    const s = await createStack({ parameterOverrides: { setpoint_c: 22 } });
+    setPlant(s, "hall_temp", 30);
+    run(s, 2 * HOUR);
+    // at the 7 degC design supply, demand is what the coil delivers, within the sensor noise
+    const served = mean(collect(s, "cooling_demand_kw", 300));
+    expect(served).toBeGreaterThan(1);
+    const delivered = mean(collect(s, "cooling_delivered_kw", 300));
+    expect(Math.abs(served - delivered) / served).toBeLessThan(0.1);
+    // a stopped chiller: the water warms toward the hall, the coil delivers next to nothing, the valve opens wider
+    setPlant(s, "chilled_water_temp", 25);
+    run(s, HOUR);
+    expect(mean(collect(s, "cooling_delivered_kw", 300))).toBeLessThan(0.1);
+    expect(mean(collect(s, "cooling_demand_kw", 300))).toBeGreaterThan(served);
+  });
+
   test("the rack count is the bound hold's units, and falls back to racks_default unbound", async () => {
     const bound = await createStack();
     setPlant(bound, "racks", 20);

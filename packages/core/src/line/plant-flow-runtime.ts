@@ -2,7 +2,7 @@ import type { MemberChanged, MemberDefinition, MiravoTemplate } from "@miravo/sh
 import { MiravoError } from "@miravo/shared";
 import type { EventBus } from "../event-bus.ts";
 import type { SchedulerRuntime } from "../scheduler-helpers.ts";
-import { productionEffects } from "./effects.ts";
+import { productionEffects, withSpeed } from "./effects.ts";
 import { plantStationMemberDefs } from "./members.ts";
 import { buildFlow, validateFlow } from "./plant-flow-build.ts";
 import { roomRuns } from "./plant-flow-hold.ts";
@@ -232,6 +232,9 @@ export class PlantFlowRuntime {
         (typeof signal === "number" && Number.isFinite(signal) && signal > 0.5);
       for (const s of stations) {
         s.effects = flow.env.effectsOf(s.id, s.stage.config.scrap_rate);
+        const speed = s.stage.config.mode === "hold" ? undefined : s.stage.config.speed;
+        if (speed)
+          s.effects = withSpeed(s.effects, flow.env.readNumber(s.id, speed.member), speed.nominal);
         if (!powered) s.effects = { ...s.effects, stop: "power_loss" };
         const control = s.stage.config.mode === "hold" ? s.stage.config.control : undefined;
         s.uncontrolled =

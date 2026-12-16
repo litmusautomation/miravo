@@ -18,7 +18,9 @@
 # 110 min, about 8 racks in a 16 h two-shift weekday, 40 a week. The two mixers (2 h a batch)
 # alternate, and gel is rarely waiting at the coater. The cutter eats a rack in 28,500 / 335 =
 # 85 min, so it runs at roughly 80 % of the shifts and the cure rooms never back up. Cartons and
-# cases match the cartoner (12 pouches) and case packer (10 cartons) parameters.
+# cases match the cartoner (12 pouches) and case packer (10 cartons) parameters. The cutter's speed
+# setpoint and the pouching machine's, cartoner's and case packer's rate setpoints drive their
+# stages (`speed`): SetSpeed or SetRate to half the default halves what that stage makes.
 #
 # Curing keeps going nights and weekends. Both rooms start with staggered-age racks (the stock a
 # running plant holds: about 5.7 racks a day across the week), and the cutter's buffer holds two
@@ -42,26 +44,30 @@
 #
 # Utilities. Two compressors feed one compressed air system: its header pressure is the receiver
 # integrating their delivered air against the pneumatic machines' draw and the header leak, and
-# both compressors load and unload on it. Ac-01 leads (7.5 / 8.5 bar); ac-02 is the lag unit set
-# 0.3 bar lower (7.2 / 8.2 bar), so it stays unloaded while the lead holds the header. The plant
-# swaps the lead weekly; air-compressor has no duty port, so the swap is not modeled. The packaging
+# both compressors load and unload on it. The air system's sequencer swaps the lead every Monday
+# 06:00 (168 h from the start): ac-01 leads the first week, ac-02 the next. The lead loads at
+# 7.5 / 8.5 bar; the lag unit works 0.3 bar lower (7.2 / 8.2 bar), so it stays unloaded while the
+# lead holds the header. The packaging
 # machines draw 10 to 25 cfm, so each unit is a 50 cfm machine and the lead loads a fifth to half of
 # the time; a compressor reads `running` while loaded. The process chiller carries the load its
-# bound consumers draw: the mixer jackets' heat and the curing rooms' coils (the air handler is
-# direct expansion and draws no chilled water). Its first stage starts at 1.1 kW (0.015 pu), so the
-# curing rooms' 2 to 4 kW keeps it running off shift; the default 7.5 kW would leave it stopped all
-# night. The chiller's compressor wears in tens of hours, so a preventive service restores it every
+# bound consumers draw: the mixer jackets' heat and the curing rooms' coil demand (the air handler
+# is direct expansion and draws no chilled water). Its first stage starts at 1.1 kW (0.015 pu), so
+# the curing rooms keep it running off shift; the default 7.5 kW would leave it stopped all night.
+# The rooms report what their coils ask for, not what they get, so a stopped chiller restarts when
+# a cool weekend hall lets it drop out and a room then calls for cooling. The chiller's compressor wears in tens of hours, so a preventive service restores it every
 # 40 h of running. The gas boiler heats the hall air handler's coil and the kettle jacket. The
-# boiler follows the kettle's jacket heat (`demand_follow`), at its minimum firing between batches;
-# the air handler has no heat output to add, so the hall's own heating load is not modeled and its
-# coil pipe is declared only. The kettle's water fill draws from the purified water loop (80 L/min
+# boiler follows the kettle's jacket heat plus the hall's heating request (`demand_follow`), at its
+# minimum firing otherwise. The air handler reads the weather station as its outdoor air and heats
+# the hall below 19 degC (15 degC unoccupied) with the boiler's hot water. The kettle's water fill draws from the purified water loop (80 L/min
 # for five minutes a batch). Each curing room reads its rack count from its hold stage's units_held, the coater's
 # rack progress restarts on each rack the flow hands on, and the dock counts the cases the dock
-# station ships, none while QA holds a lot.
+# station ships, none while QA holds a lot. Its staging_cases reads the dock station's queue
+# (units_staged), QA holds included and rejected lots removed.
 #
 # Meters. Every machine publishes electrical power and each sub-meter sums its machines' draw, so
 # the sub-meter's residual covers only lighting, offices and plug loads. The compressors report
-# motor current, not kW, so the utilities sub-meter converts their amps at 400 V.
+# motor current, not kW, so the utilities sub-meter converts their amps at 400 V and their 0.86
+# power factor: loaded, each 22 kW motor draws 39.7 A, 23.7 kW.
 #
 # 28 assets · 19 unique models
 
@@ -274,6 +280,7 @@ areas:
               cases_in: { asset: case-packer-01, member: cases_per_min }
               cases_shipped: { asset: dock-counter-01, member: good_count }
               trailer_docked: { asset: dock-counter-01, member: trailer_docked }
+              staged_cases: { asset: dock-counter-01, member: units_staged }
   - name: utility_plant
     protocol_scope: [mqtt, modbus]
     lines:
@@ -284,21 +291,32 @@ areas:
             display: { name: Air compressor 1 }
             starting_hours: 5600
             variation: 0.02
-            parameters: { rated_cfm: 50 }
+            parameters:
+              { rated_cfm: 50, load_pressure: 7.5, unload_pressure: 8.5, lag_offset_bar: 0.3 }
             inputs:
               header_pressure_in: { asset: air-system-01, member: header_pressure }
-          # Lag unit: loads 0.3 bar below the lead, so it only carries what the lead cannot.
+              lead_unit: { asset: air-system-01, member: lead_unit }
+          # Lag unit in the even weeks: loads 0.3 bar below the lead, so it only carries what the lead cannot.
           - model: air-compressor
             id: air-compressor-02
             display: { name: Air compressor 2 }
             starting_hours: 4800
             variation: 0.02
-            parameters: { rated_cfm: 50, load_pressure: 7.2, unload_pressure: 8.2 }
+            parameters:
+              {
+                rated_cfm: 50,
+                unit_number: 2,
+                load_pressure: 7.5,
+                unload_pressure: 8.5,
+                lag_offset_bar: 0.3,
+              }
             inputs:
               header_pressure_in: { asset: air-system-01, member: header_pressure }
+              lead_unit: { asset: air-system-01, member: lead_unit }
           - model: compressed-air-system
             id: air-system-01
             display: { name: Compressed air system }
+            parameters: { lead_units: 2 }
             inputs:
               supply_flow_cfm:
                 - { asset: air-compressor-01, member: discharge_flow }
@@ -325,8 +343,9 @@ areas:
               load_demand_kw:
                 - { asset: planetary-mixer-01, member: jacket_cooling_kw }
                 - { asset: planetary-mixer-02, member: jacket_cooling_kw }
-                - { asset: curing-room-b-01, member: cooling_delivered_kw }
-                - { asset: curing-room-a-01, member: cooling_delivered_kw }
+                # the rooms' coil demand, so a stopped chiller restarts when a room calls for cooling
+                - { asset: curing-room-b-01, member: cooling_demand_kw }
+                - { asset: curing-room-a-01, member: cooling_demand_kw }
               condenser_entering_temp_c:
                 { asset: weather-station-01, member: dry_bulb_temp, pipe: false }
       - name: purified-water
@@ -355,6 +374,11 @@ areas:
               stage2_setpoint_cool_c: 26
               outdoor_air_fraction: 0.3
               return_air_fraction: 0.7
+              heating_coil: 1
+            inputs:
+              outdoor_temp_c: { asset: weather-station-01, member: dry_bulb_temp }
+              heating_water_c: { asset: boiler-01, member: supply_temperature }
+              heating_service_pu: { asset: boiler-01, member: heating_service_pu }
           - model: hot-water-boiler
             id: boiler-01
             display: { name: Heating hot water boiler }
@@ -367,6 +391,7 @@ areas:
               demand_follow: 1
             inputs:
               load_a_kw: { asset: kettle-01, member: jacket_heat_kw }
+              load_b_kw: { asset: air-handler-01, member: heating_request_kw }
       - name: metering
         protocol_scope: [mqtt, modbus]
         assets:
@@ -430,7 +455,8 @@ areas:
           - model: utility-meter
             id: utilities-meter-01
             display: { name: Utilities sub-meter }
-            parameters: { residual_kw: 2 }
+            # the compressors' full-load power factor, so their amps convert to their real draw
+            parameters: { residual_kw: 2, base_power_factor: 0.86 }
             inputs:
               load_kw:
                 - { asset: process-chiller-01, member: power_draw }
@@ -655,6 +681,7 @@ flows:
         from: [cure-a]
         buffer: { capacity: 2, seed: { lots: 2, units_per_lot: 1 } }
         rate_per_min: 335
+        speed: { member: speed_setpoint, nominal: 50.25 } # 335 patches/min at the 150 mm pitch
         take: 1
         emit: 28500
         scrap_rate: 0.002
@@ -665,6 +692,7 @@ flows:
         from: [cut]
         buffer: { capacity: 2400 }
         rate_per_min: 340
+        speed: { member: rate_setpoint, nominal: 335 }
         scrap_rate: 0.005
         unit: pouch
       - id: carton
@@ -673,6 +701,7 @@ flows:
         from: [pouch]
         buffer: { capacity: 240 }
         cycle_s: 2
+        speed: { member: rate_setpoint, nominal: 27.9167 }
         take: 12
         emit: 1
         scrap_rate: 0.001
@@ -683,6 +712,7 @@ flows:
         from: [carton]
         buffer: { capacity: 60 }
         cycle_s: 20
+        speed: { member: rate_setpoint, nominal: 2.79167 }
         take: 10
         emit: 1
         scrap_rate: 0.001

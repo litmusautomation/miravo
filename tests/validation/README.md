@@ -9,8 +9,8 @@ physical realism. Each layer tests a different claim.
 # All validation tests
 bun test tests/validation/
 
-# Separate full-plant run: ten simulated days plus a four-day QA rejection run
-bun test tests/soak/kestrel-lots.test.ts --timeout 900000
+# Opt-in full-plant runs of the built-in Kestrel plant (tests/soak), outside CI
+bun run test:soak
 
 # Cross-model contracts
 bun test tests/validation/contracts/
@@ -21,6 +21,25 @@ bun test tests/validation/physical/
 # Single model
 bun test tests/validation/physical/pump-realism.test.ts
 ```
+
+## Full-plant runs (`tests/soak/`)
+
+These boot the built-in Kestrel plant through the loader `miravo start` uses and step it with the
+production scheduler. They take minutes, so they stay out of `bun run test:integration` and CI. Run
+them with `bun run test:soak` before changing Kestrel or the plant-flow engine. Each file shares one
+simulation per time step across its checks.
+
+| File                       | Simulation                                                     | Checks                                                                                                                                | Time        |
+| -------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| `kestrel-lots.test.ts`     | 10 days at 600 s and 4 days at 600 s with a 10 % lab fail rate | Cure times, FIFO, lot ids, first-lot ship window, per-lot balance, QA release and rejection, dock staging                             | about 4 min |
+| `kestrel-cure.test.ts`     | 30 days at 600 s and 7 h at 60 s                               | Monthly cure-excursion rate under 2 %, injected heater failure and recovery                                                           | about 8 min |
+| `kestrel-dispatch.test.ts` | 16 h at 30 s and 2 h at 1 s                                    | Trailer and door windows, route totals, dock door, cutter changeover, pack weights of partial lots, QA hold at the dock, dock staging | about 55 s  |
+| `kestrel-day.test.ts`      | 24 h at 10 s                                                   | Day/night utility loads, lead compressor handover, chiller staging, kettle water and coater bindings, cutter at half speed mid-lot    | about 65 s  |
+| `kestrel-phases.test.ts`   | 2.5 h at 5 s                                                   | Booth portions, mixer phases and cutter roll ends, each through a stop                                                                | about 8 s   |
+
+The whole suite takes about 14 minutes on one core (measured December 2026 on an arm64
+workstation). It is not scheduled. A weekly scheduled CI job with a 30-minute timeout would cover
+it. The month-long cure run dominates.
 
 ## Structure
 

@@ -8830,7 +8830,7 @@
             "meta": {
               "access": "read",
               "asset": "compressor-001",
-              "eu_range_max": "60",
+              "eu_range_max": "13000",
               "eu_range_min": "0",
               "model": "air-compressor",
               "unit": "A",

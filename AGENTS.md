@@ -21,6 +21,7 @@ bun add <pkg> --cwd packages/core    # Add dep to specific package
 bun run dev                          # Backend (bun --watch) + Vite frontend; Ctrl+C stops both
 bun run dev:server | dev:ui          # Start only backend (restarts on change) | only Vite frontend
 bun run test | test:integration | e2e # Unit | integration (tests/validation + 3 CLI files) | agent-browser end-to-end (starts its own server+ui; `bun run e2e <name>` runs matching files)
+bun run test:soak                    # Opt-in full-plant Kestrel runs in tests/soak (long; not in CI)
 bun run typecheck --force            # tsc -b --force (Bun doesn't typecheck; plain incremental runs hide real errors)
 bun run lint | lint:ci | lint:fix    # Biome checks
 bun run format                       # Biome format --write

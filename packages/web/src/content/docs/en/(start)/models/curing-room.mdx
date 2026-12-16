@@ -41,7 +41,7 @@ In the Console, open [**Assets**](/docs/console/assets) and select `curing-001`.
 | Temperature deviation and temperature spread across the racks | K |
 | Relative humidity | % |
 | Heater command, cooling valve and fan speed | % |
-| Heater output and cooling delivered | kW |
+| Heater output, cooling demand and cooling delivered | kW |
 | Envelope loss, door heat, cure heat and fan heat | kW |
 | Racks occupied | Count |
 | Door open count and excursion count | Count |
@@ -80,7 +80,7 @@ Bind three inputs to the rest of your plant.
 - Chilled water supply temperature: the chiller. Unbound, it holds 7 °C.
 - Racks held: the units held by the curing hold this room serves. Unbound, the room reports its default of 12 racks.
 
-Set `chilled_water_mode` to 1 when a central chiller makes the cooling, as in Kestrel. The room's power draw then keeps the heater and the fan, and the compressor electricity of the coil load is charged once, to the chiller that reads the room's `cooling_delivered_kw`. At the default 0 the room carries its own compressor at the coefficient of performance. Set the temperature setpoint, the room volume, the thermal mass, the envelope loss, the heater and cooling capacities, the airflow and the alarm band on the model. Use `SetTemperatureSetpoint` to change the setpoint. `Start` runs the fan and temperature control. `Stop` ends them, and the room drifts toward the hall temperature.
+Set `chilled_water_mode` to 1 when a central chiller makes the cooling, as in Kestrel. The room's power draw then keeps the heater and the fan, and the compressor electricity of the coil load is charged once, to the chiller. Bind the chiller's load to the room's `cooling_demand_kw`: the coil's demand at the design 7 °C supply. It equals `cooling_delivered_kw` while the chiller holds its supply, and stays up when the water warms, so a chiller that stopped on a light load starts again. At the default 0 the room carries its own compressor at the coefficient of performance. Set the temperature setpoint, the room volume, the thermal mass, the envelope loss, the heater and cooling capacities, the airflow and the alarm band on the model. Use `SetTemperatureSetpoint` to change the setpoint. `Start` runs the fan and temperature control. `Stop` ends them, and the room drifts toward the hall temperature.
 
 ## Related pages
 

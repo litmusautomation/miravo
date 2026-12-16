@@ -117,7 +117,7 @@ Un élément chauffant tombe en panne environ une fois par an et par salle et de
 
 ### Libération qualité
 
-Quand la dernière caisse d'un lot est conditionnée, six analyses de laboratoire démarrent : dosage, uniformité de teneur, adhérence au pelage, teneur en eau, charge microbienne et teneur en conservateur. Chaque analyse échoue dans 0,4 % des cas. La revue dure 24 heures, et le contrôle qualité décide chaque lot une seule fois, à la fin de la revue. Le contrôle qualité rejette tout lot qui échoue à une analyse ou qu'une salle de durcissement a signalé. Ses caisses peuvent entrer dans la file du quai, mais ne sont jamais chargées. Cette file accepte toujours les caisses terminées : sa capacité de 10 000 caisses est une taille prévue, pas une limite. Pendant la fenêtre de chargement, un lot en attente de décision en tête de file fait passer le quai à `starved` avec `stop_reason: qa_hold`. L'entrepôt démarre avec 36 lots déjà libérés de 237 caisses (8 532 caisses). Le chargement peut commencer dès la première remorque. Ces lots ne sont pas réanalysés et ne font pas augmenter `lots_released`.
+Quand la dernière caisse d'un lot est conditionnée, six analyses de laboratoire démarrent : dosage, uniformité de teneur, adhérence au pelage, teneur en eau, charge microbienne et teneur en conservateur. Chaque analyse échoue dans 0,4 % des cas. La revue dure 24 heures, et le contrôle qualité décide chaque lot une seule fois, à la fin de la revue. Le contrôle qualité rejette tout lot qui échoue à une analyse ou qu'une salle de durcissement a signalé. Ses caisses peuvent entrer dans la file du quai, mais ne sont jamais chargées. Cette file accepte toujours les caisses terminées : sa capacité de 10 000 caisses est une taille prévue, pas une limite. Pendant la fenêtre de chargement, un lot en attente de décision en tête de file fait passer le quai à `starved` avec `stop_reason: qa_hold`. L'entrepôt démarre avec 36 lots déjà libérés de 237 caisses (8 532 caisses). Le chargement peut commencer dès la première remorque. Ces lots ne sont pas réanalysés et ne font pas augmenter `lots_released`. Le quai publie les caisses de cette file dans `units_staged`, et le `staging_cases` du compteur de quai la lit, lots en attente et rejetés compris jusqu'à ce que le contrôle qualité retire un lot rejeté.
 
 ### Expédition
 
@@ -126,6 +126,8 @@ Une remorque reste à quai 45 minutes toutes les 2 heures, à partir du démarra
 ### Ratios de conditionnement
 
 Douze pochettes font un carton et dix cartons font une caisse. Une caisse contient donc 120 patchs avant rebut. Un lot donne 238 caisses avant rebut, dont une dernière caisse incomplète. Le dernier carton ou la dernière caisse d'un lot peut être incomplet. La cartonneuse et l'encaisseuse le signalent (`partial_pack`, `partial_packs_total`) et le contrôlent contre son propre compte : un carton court n'est donc jamais pris pour un carton plein trop léger. Pour chaque lot, les bons patchs sortis de la découpeuse égalent les bonnes pochettes plus le rebut au pochage.
+
+Les consignes de vitesse pilotent la ligne de conditionnement. `SetSpeed` sur la découpeuse et `SetRate` sur la machine de pochage, la cartonneuse et l'encaisseuse règlent la production de leur stage par rapport aux valeurs par défaut (50,25 m/min, 335 pochettes, 27,92 cartons et 2,79 caisses par minute). À mi-vitesse, la découpeuse met deux fois plus de temps pour un rack, y compris en cours de lot, et le lot reste équilibré.
 
 Les cibles des contrôles pondéraux suivent le format du produit. La cartonneuse et l'encaisseuse prennent la surface du patch d'après la taille du produit (petit 7 x 10 cm, moyen 8 x 12, grand 10 x 14, très grand 13 x 18) et y ajoutent le gel séché (dépôt de 312 g/m² dont 10 % sèchent à la cure), 150 g/m² de film support et de liner, la pochette en aluminium (85 g/m²) et le carton (300 g/m²). Un carton de 12 pochettes du grand format pèse 123,5 g et une caisse de 10 cartons 1,336 kg ; le carton très grand format pèse environ 207 g. Les poids sont des paramètres du template sur les deux machines. Les 28 500 patchs d'un rack supposent un patch par pas de 150 mm : les petits formats laissent donc plus de chutes. Un rack du grand format met environ 112 kg de gel séché dans les patchs, sur les 360 kg restant après la cure.
 
@@ -156,15 +158,15 @@ L'usine fabrique 18 produits. Le planning les enchaîne dans l'ordre, en campagn
 
 ## Utilités et comptage
 
-L'air comprimé est fourni par deux compresseurs. Le compresseur 01 est le compresseur principal. Il charge à 7,5 bar et décharge à 8,5 bar. Le compresseur 02 est le compresseur d'appoint, réglé 0,3 bar plus bas. Le système d'air comprimé intègre l'air que fournissent les deux compresseurs face à la consommation de l'enduiseuse, de la pocheteuse, de la cartonneuse et de la caisseuse, ainsi qu'aux fuites et purges. Sa `header_pressure` alimente la caisseuse. Ses défauts sont `dryer_failure`, `header_leak` et `receiver_drain_stuck`.
+L'air comprimé est fourni par deux compresseurs. Le séquenceur du système d'air comprimé permute le compresseur principal chaque lundi à 6 h, 168 heures après le démarrage : le compresseur 01 est principal la première semaine, le compresseur 02 la suivante. `lead_unit` indique le compresseur principal. Celui-ci charge à 7,5 bar et décharge à 8,5 bar. Le compresseur d'appoint travaille 0,3 bar plus bas : il reste déchargé tant que le principal tient le collecteur. Le système d'air comprimé intègre l'air que fournissent les deux compresseurs face à la consommation de l'enduiseuse, de la pocheteuse, de la cartonneuse et de la caisseuse, ainsi qu'aux fuites et purges. Sa `header_pressure` alimente la caisseuse. Ses défauts sont `dryer_failure`, `header_leak` et `receiver_drain_stuck`.
 
-Le refroidisseur de procédé a une puissance de 75 kW. Il assure le refroidissement des deux chemises de malaxeurs et des deux salles de durcissement. Les salles de durcissement fonctionnent en mode eau glacée : leur propre puissance est celle du chauffage et du ventilateur, et l'électricité de réfrigération n'est comptée qu'une fois, au groupe froid. La centrale de traitement d'air de la salle utilise une détente directe, elle ne consomme donc pas d'eau glacée. Le compresseur du refroidisseur s'use en quelques dizaines d'heures, si bien que le template prévoit une révision toutes les 40 heures de fonctionnement.
+Le refroidisseur de procédé a une puissance de 75 kW. Il assure le refroidissement que prélèvent les deux chemises de malaxeurs et que demandent les batteries des deux salles de durcissement. Quand un atelier frais le week-end laisse le groupe froid s'arrêter, il redémarre dès qu'une salle demande du froid. Les salles de durcissement fonctionnent en mode eau glacée : leur propre puissance est celle du chauffage et du ventilateur, et l'électricité de réfrigération n'est comptée qu'une fois, au groupe froid. La centrale de traitement d'air de la salle utilise une détente directe, elle ne consomme donc pas d'eau glacée. Le compresseur du refroidisseur s'use en quelques dizaines d'heures, si bien que le template prévoit une révision toutes les 40 heures de fonctionnement.
 
 Le système d'eau purifiée alimente la cuve. Le remplissage de la cuve prélève 80 L/min pendant les cinq premières minutes de la recette, réparties sur le batch réel : chaque batch soutire donc environ 400 L (le débit est échantillonné et bruité, et suit l'échelle de temps).
 
-La chaudière à gaz a une puissance de 200 kW et suit la chaleur de la chemise de la cuve. Entre deux batches, elle fonctionne à son minimum de 20 %. Sa consigne de température de départ est de 95 °C. Son débit de gaz porte la chaleur nominale à 92 % de rendement et 10 kWh/m³ : environ 21,7 m³/h à pleine allure et 4,3 m³/h au minimum. Le compteur de gaz lit ce débit.
+La chaudière à gaz a une puissance de 200 kW et suit la chaleur de la chemise de la cuve plus la demande de chauffage de la centrale de traitement d'air. Entre deux batches, elle fonctionne à son minimum de 20 %. Sa consigne de température de départ est de 95 °C. Son débit de gaz porte la chaleur nominale à 92 % de rendement et 10 kWh/m³ : environ 21,7 m³/h à pleine allure et 4,3 m³/h au minimum. Le compteur de gaz lit ce débit.
 
-La centrale de traitement d'air de la salle refroidit l'atelier de production à 22 °C, avec un second étage de refroidissement à 26 °C.
+La centrale de traitement d'air de la salle refroidit l'atelier de production à 22 °C, avec un second étage de refroidissement à 26 °C. Elle lit la température sèche de la station météo comme air extérieur. Sa batterie à eau chaude, alimentée par la chaudière, chauffe l'atelier sous 19 °C (15 °C hors occupation). Par −10 °C dehors, l'atelier demande environ 15 kW ; par temps doux, peu, et en été, rien. La chaudière dépasse son minimum quand la chaleur de l'atelier et un batch de la cuve le dépassent ensemble.
 
 Chaque sous-compteur additionne la puissance des machines qu'il couvre. Son résiduel couvre l'éclairage, les bureaux et les prises.
 
@@ -177,7 +179,7 @@ Chaque sous-compteur additionne la puissance des machines qu'il couvre. Son rés
 | Sous-compteur Building services | Les deux salles de durcissement, la centrale de traitement d'air, la supervision environnementale, le compteur de quai | 6 kW |
 | Sous-compteur Utilities | Refroidisseur de procédé, système d'eau purifiée, les deux compresseurs | 2 kW |
 
-Les compresseurs publient le courant moteur, pas la puissance. Le sous-compteur Utilities convertit le courant de chaque compresseur en kW, sous 400 V et avec un facteur de puissance de 0,9. Après un arrêt, le compteur principal égale ses cinq sous-compteurs plus son résiduel, à 1 % près, une fois l'usine stabilisée. Le compteur de gaz naturel donne le débit de combustible de la chaudière en m³/h et ne publie aucune valeur électrique.
+Les compresseurs publient le courant moteur, pas la puissance. Le sous-compteur Utilities convertit le courant de chaque compresseur en kW, sous 400 V et avec le facteur de puissance de 0,86 des moteurs : un compresseur en charge ajoute toute sa consommation de 23,7 kW. Après un arrêt, le compteur principal égale ses cinq sous-compteurs plus son résiduel, à 1 % près, une fois l'usine stabilisée. Le compteur de gaz naturel donne le débit de combustible de la chaudière en m³/h et ne publie aucune valeur électrique.
 
 ## Équipes
 
@@ -199,6 +201,8 @@ Chaque asset publie en MQTT. La plupart des zones publient aussi sur un protocol
 | Building services | `monitoring` | MQTT |
 
 Le template déclare MQTT sur le port 1883, OPC UA sur 4840, Modbus TCP sur 1502 et S7 sur 1102. Si un port est occupé, démarrez avec `--auto-ports`.
+
+Lors d’une mise à jour, actualisez la table des registres Modbus. Les nouvelles mesures des salles de cure et du circuit d’air comprimé peuvent décaler les adresses des équipements suivants.
 
 ## Lancer et surveiller
 
@@ -222,13 +226,9 @@ Pour voir un lot échouer au contrôle qualité ou expirer, demandez à votre ag
 
 ## Approximations
 
-- **Chauffage de la salle.** La centrale de traitement d'air n'a pas de sortie de chaleur, donc la charge de chauffage de la salle n'est pas modélisée. La chaudière n'alimente que la chemise de la cuve. Le serpentin de la centrale est déclaré comme simple tuyauterie.
-- **Température extérieure.** La centrale de traitement d'air et la chaudière n'ont pas d'entrée pour elle. Le condenseur du refroidisseur lit la température sèche de la station météo.
-- **Puissance des compresseurs.** La puissance des compresseurs vient du courant moteur, comme décrit plus haut. Le courant du modèle de compresseur est trop bas : le sous-compteur Utilities affiche environ 8 kW de moins que la consommation réelle à pleine charge.
-- **Permutation du compresseur principal.** Le compresseur principal est permuté chaque semaine. Le template ne modélise pas cette permutation : le compresseur 01 reste donc toujours principal. Au démarrage, le compresseur 02 apparaît chargé pendant le premier tick.
+- **Chaudière et météo.** La chaudière ne voit la météo qu'à travers la demande de chauffage de l'atelier. Son départ à 95 °C n'a pas de loi d'eau, car la cuve en a besoin toute l'année.
+- **Démarrage des compresseurs.** Au démarrage, le compresseur d'appoint apparaît chargé pendant le premier tick.
 - **Cadence des étapes.** Le flux fixe la cadence de chaque étape à partir de ses temps de cycle et de ses débits. Les 16 pesées du poste, le remplissage de la cuve, les phases des malaxeurs, le bobinage de l'enduiseuse et les dix fins de bobine par rack de la découpeuse suivent `cycle_progress`. La cartonneuse et l'encaisseuse utilisent `cycle_input_units` pour peser les colis incomplets et `short_cycles` pour les compter. L'encaisseuse lit aussi `cycle_input_gap` pour tenir compte des pochettes manquantes dans un carton incomplet.
-- **Commandes de cadence.** Le flux fixe la production de la découpeuse, de la machine de pochage, de la cartonneuse et de l'encaisseuse à partir des cadences et des temps de cycle du template. `SetSpeed` et `SetRate` changent ce que la machine affiche (sa vitesse de bande ou sa cadence, et ce qui en découle), mais pas le produit que fabrique le flux.
-- **Caisses en préparation.** Les caisses en préparation du compteur de quai sont une estimation à partir de la cadence de l'encaisseuse et des caisses comptées à la sortie ; elles ne suivent pas la file de la qualité.
 - **Enregistrements.** Les données de lot n'existent que dans la simulation. Il n'y a pas d'enregistrements ERP ni MES.
 
 ## Pages liées

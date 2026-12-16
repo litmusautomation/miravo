@@ -450,7 +450,7 @@ export function advance(flow: Flow, span: number): void {
           w.taken += used;
           ledgerOf(w.lot, stage).taken += used;
           w.acc += used * ratioOf(stage);
-        } else if (isSource(stage)) w.acc += out;
+        } else if (isSource(stage)) w.acc = Math.min(w.planned - w.outWhole, w.acc + out);
       }
     }
 }

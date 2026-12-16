@@ -38,6 +38,39 @@ parameters:
     min: 1
     max: 500
     unit: kW
+  # Motor nameplate: line voltage, full-load power factor and efficiency set the full-load current.
+  motor_voltage_v:
+    type: float
+    default: 400
+    min: 100
+    max: 1000
+    unit: V
+  motor_power_factor:
+    type: float
+    default: 0.86
+    min: 0.5
+    max: 1
+    unit: pu
+  motor_efficiency:
+    type: float
+    default: 0.93
+    min: 0.5
+    max: 1
+    unit: pu
+  # This unit's number in a lead/lag sequence (compressed-air-system lead_unit).
+  unit_number:
+    type: int
+    default: 1
+    min: 1
+    max: 8
+    unit: count
+  # While another unit leads, this one loads and unloads this far below its band.
+  lag_offset_bar:
+    type: float
+    default: 0.3
+    min: 0
+    max: 5
+    unit: bar
 
 inputs:
   power_available: { default: 1, unit: pu, description: "Feeder energized." }
@@ -49,6 +82,10 @@ inputs:
     default: -1
     unit: bar
     description: "Pressure of the shared compressed air header this unit feeds, from a compressed-air-system's header_pressure. Bound, the unit loads and unloads on that header, so a lag unit with lower load and unload pressures stays unloaded while the lead holds it, and header_pressure reads the shared header. Unbound (-1) the unit keeps its own header."
+  lead_unit:
+    default: -1
+    unit: count
+    description: "The unit that leads the header now, from a compressed-air-system's lead_unit. Bound, this unit uses its own band while lead_unit equals unit_number and loads and unloads lag_offset_bar lower otherwise, so the lead rotates without changing setpoints. Unbound (-1) the unit always uses its own band."
 
 methods:
   Start:
@@ -156,7 +193,8 @@ members:
       input:
         generator:
           type: expression
-          expression: "clamp($port.header_pressure_in + 1, 0, 1) * $port.header_pressure_in + (1 - clamp($port.header_pressure_in + 1, 0, 1)) * $prev.header_pressure"
+          # a lag unit sees the header lag_offset_bar high, so it loads and unloads that much lower
+          expression: "clamp($port.header_pressure_in + 1, 0, 1) * $port.header_pressure_in + (1 - clamp($port.header_pressure_in + 1, 0, 1)) * $prev.header_pressure + $param.lag_offset_bar * clamp($port.lead_unit + 1, 0, 1) * (1 - clamp(1 - max($port.lead_unit - $param.unit_number, $param.unit_number - $port.lead_unit), 0, 1))"
 
   compressor_load_tag:
     kind: variable
@@ -310,19 +348,19 @@ members:
     data_type: Double
     access: read
     unit: A
-    eu_range: [0, 60]
+    eu_range: [0, 13000]
     generator:
       type: gate
       enabled_member: running
       disabled_value: 0
       input:
         generator:
-          # I = no-load current + load-driven draw + noise
-          # At full load: 3.5 + 22×1.0 + ~0 = 25.5A
+          # Full-load current from the nameplate: I = P / (sqrt(3) x V x pf x efficiency).
+          # 22 kW at 400 V, pf 0.86 and 93 % efficiency draws 39.7 A loaded.
           type: weighted-sum
-          bias: 3.5
+          bias: 0
           terms:
-            - weight: "$param.motor_power_kw"
+            - weight: "1000 * $param.motor_power_kw / (1.7320508 * $param.motor_voltage_v * $param.motor_power_factor * $param.motor_efficiency)"
               input:
                 member: compressor_load_tag
             - weight: 1.0
@@ -336,11 +374,13 @@ members:
                   min: -1.5
                   max: 1.5
           min: 0
-          max: 60
+          max: 13000
     observation_effects:
       - type: white_noise
+        scale: 60
         strength: 0.003
       - type: drift
+        scale: 60
         tau: 600
         sigma: 0.001
 

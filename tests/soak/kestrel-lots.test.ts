@@ -253,5 +253,11 @@ describe("Kestrel QA release", () => {
     expect(rig.num("dock-counter-01", "last_decision_time")).toBeGreaterThan(0);
     const mask = rig.num("dock-counter-01", "last_decision_failed_mask");
     expect(rig.value("dock-counter-01", "last_decision_status") === "rejected").toBe(mask > 0);
+    // staging is the dock's real queue, rejected lots taken out; read a substep behind, a case apart at most
+    expect(
+      Math.abs(
+        rig.num("dock-counter-01", "staging_cases") - rig.num("dock-counter-01", "units_staged"),
+      ),
+    ).toBeLessThanOrEqual(1);
   });
 });

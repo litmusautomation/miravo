@@ -53,7 +53,7 @@ parameters:
     max: 6
   # 0 = the room's own compressor makes the cooling (power_draw carries cooling / COP);
   # 1 = a central chiller makes it, so the room's power_draw keeps only heater and fan.
-  # Bind the central chiller's load_demand_kw to cooling_delivered_kw in this mode.
+  # Bind the central chiller's load_demand_kw to cooling_demand_kw in this mode.
   chilled_water_mode:
     type: int
     default: 0
@@ -764,6 +764,20 @@ members:
     enum_values: [stopped, running, faulted]
     binding: { type: availability-state, member: operating_pu, operator: ">", threshold: 0.5 }
     default: running
+
+  # What the coil asks of the chiller: the open valve at the design 7 degC supply. Unlike the cooling
+  # delivered, it stays up while the chilled water is warm, so a chiller staged on it restarts.
+  cooling_demand_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 500]
+    generator:
+      type: expression
+      expression: "cooling_valve_pct / 100 * $param.cooling_capacity_kw * clamp(($prev.air_temperature - 7 - 3) / 8, 0, 1)"
+      min: 0
+      max: 500
 
 faults:
   # The heater element fails open-circuit: the room loses its heat input and sags slowly, because the

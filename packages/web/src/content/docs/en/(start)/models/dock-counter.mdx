@@ -55,6 +55,8 @@ The scanner reads about 98.5 % of cases on the first pass and drifts within 0.5 
 
 Bind `cases_in` to the case packer's cases per minute. Unbound, it holds zero cases a minute. Bind `cases_shipped` to the count of cases the plant ships (the dock station's good count). Bound, the cases out per minute are the rate that count rises at, and `cases_counted` adds the actual shipment count increases. `no_read_count` applies the scanner miss fraction to those increases. Neither counts cases that wait for QA. The rate, the loader load and the scanner fault eligibility drop to zero within 20 seconds of the last case, however long the smoothed rate would trail. Unbound, the loader ships staged cases through the open door.
 
+Bind `staged_cases` to the cases waiting in the plant's dock queue (the dock station's `units_staged`). Bound, `staging_cases` reads that queue, so it includes lots under QA review and drops when QA removes a rejected lot, with no case counted out the door. Unbound, `staging_cases` is an estimate: the opening stock plus the packer's arrivals, less the cases counted out.
+
 Bind `trailer_docked` to the dock station's `trailer_docked` and the door follows the plant's trailer cycle, which also decides when the plant ships. Unbound, the door follows the built-in schedule of a trailer for 45 minutes in every 2 hours.
 
 Set `loading_rate_cpm` and the nominal `read_rate_pu` on the model. Read the live scanner rate from `scan_read_rate_pu`. The defaults are 40 cases a minute and a read rate of 0.985. The loading rate can be set from 1 to 500 cases a minute. `staged_cases_open` sets the cases staged at the start (default 20).

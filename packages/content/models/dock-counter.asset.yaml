@@ -43,6 +43,10 @@ inputs:
     default: -1
     unit: count
     description: "Cases the plant has shipped, cumulative (the dock station's good_count). Bound, the loader moves what the plant ships and nothing while product waits for QA release. Unbound (-1) the loader ships staged cases through the open door."
+  staged_cases:
+    default: -1
+    unit: count
+    description: "Cases waiting in the plant's dock queue (the dock station's units_staged): released, under QA review, or rejected and not yet removed. Bound, staging_cases reads it. Unbound (-1) staging_cases is the counter's own estimate from the packer's rate and the cases counted out."
 
 members:
   serial_number: { kind: property, data_type: String, access: read, default: "SN-0000" }
@@ -284,20 +288,19 @@ members:
           type: expression
           expression: "cases_in_cpm / 60"
 
-  # Estimate of the cases in the staging area: the opening stock plus the packer's arrivals (its rate, integrated),
-  # less the cases the photo-eye counted out the door. It is indicative only: it does not follow the plant's own
-  # queue, so cases of a lot QA rejects are never taken out of it, and arrivals are the packer's nominal rate, not
-  # its cycles. Only the unbound loader reads it.
+  # Cases in the staging area. Bound to the plant's dock queue, it reads that queue, so QA holds stay in it and
+  # rejected lots leave it unshipped. Unbound, it estimates the opening stock plus the packer's arrivals (its rate,
+  # integrated) less the cases the photo-eye counted out the door.
   staging_cases:
     kind: variable
     data_type: Double
     access: read
     unit: count
-    eu_range: [0, 100000]
+    eu_range: [0, 4294967295]
     default: 20
     generator:
       type: expression
-      expression: "clamp($param.staged_cases_open + cases_arrived - cases_counted, 0, 100000)"
+      expression: "max($port.staged_cases, 0) + clamp(-$port.staged_cases, 0, 1) * clamp($param.staged_cases_open + cases_arrived - cases_counted, 0, 100000)"
 
   # Scanner reads: the scanner reads most cases on the first pass and drifts within 0.5 % of its target.
   scan_read_wander_pu:

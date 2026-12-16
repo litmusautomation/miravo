@@ -41,7 +41,7 @@ Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `
 | Écart de température et écart entre les racks | K |
 | Humidité relative | % |
 | Commande du chauffage, vanne de refroidissement et vitesse du ventilateur | % |
-| Puissance du chauffage et puissance de refroidissement fournie | kW |
+| Puissance du chauffage et puissances de refroidissement demandée et fournie | kW |
 | Pertes d'enveloppe, chaleur de porte, chaleur de polymérisation et chaleur du ventilateur | kW |
 | Racks présents | Nombre |
 | Nombre d'ouvertures de porte et nombre d'écarts | Nombre |
@@ -80,7 +80,7 @@ Reliez trois entrées au reste de votre usine.
 - Température d'alimentation de l'eau glacée : le groupe froid. Sans liaison, elle reste à 7 °C.
 - Racks présents : le nombre d'unités tenues par le palier de polymérisation que cette chambre dessert. Sans liaison, la chambre affiche son nombre par défaut, soit 12 racks.
 
-Réglez `chilled_water_mode` à 1 quand un groupe froid central produit le froid, comme dans Kestrel. La puissance absorbée de la chambre ne comprend alors que le chauffage et le ventilateur : l'électricité du compresseur pour la charge de la batterie est comptée une seule fois, sur le groupe froid qui lit le `cooling_delivered_kw` de la chambre. À la valeur par défaut 0, la chambre porte son propre compresseur au coefficient de performance. Réglez sur le modèle la consigne de température, le volume de la chambre, l'inertie thermique, les pertes d'enveloppe, les puissances du chauffage et du refroidissement, le débit d'air et la bande d'alarme. Utilisez `SetTemperatureSetpoint` pour changer la consigne. `Start` lance le ventilateur et la régulation de température. `Stop` les arrête, et la chambre dérive vers la température du hall.
+Réglez `chilled_water_mode` à 1 quand un groupe froid central produit le froid, comme dans Kestrel. La puissance absorbée de la chambre ne comprend alors que le chauffage et le ventilateur : l'électricité du compresseur pour la charge de la batterie est comptée une seule fois, sur le groupe froid. Reliez la charge du groupe froid au `cooling_demand_kw` de la chambre : la demande de la batterie à l'eau de conception à 7 °C. Elle égale `cooling_delivered_kw` tant que le groupe froid tient son départ, et reste haute quand l'eau se réchauffe, si bien qu'un groupe froid arrêté sur une charge faible redémarre. À la valeur par défaut 0, la chambre porte son propre compresseur au coefficient de performance. Réglez sur le modèle la consigne de température, le volume de la chambre, l'inertie thermique, les pertes d'enveloppe, les puissances du chauffage et du refroidissement, le débit d'air et la bande d'alarme. Utilisez `SetTemperatureSetpoint` pour changer la consigne. `Start` lance le ventilateur et la régulation de température. `Stop` les arrête, et la chambre dérive vers la température du hall.
 
 ## Pages liées
 

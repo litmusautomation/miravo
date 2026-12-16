@@ -11,7 +11,7 @@ The asset panel and floor lamps use the same equipment status. The inspector pri
 - **Backup power.** Switchgear status distinguishes grid and island operation. The air receiver connects the compressor to the starting loads.
 - **Pharma cleanroom.** Chilled-water routes use pump delivery and `flow_proven` to show which chiller has circulation.
 
-Kestrel's hand-built floor uses flow counters and buffer levels for material movement. It uses `units_held` for curing racks and the dock buffer level for staged cases, including lots awaiting release. The dock counter model's `staging_cases` is a separate estimate, not the queue shown on the floor.
+Kestrel's hand-built floor uses flow counters and buffer levels for material movement. It uses `units_held` for curing racks and the dock buffer level for staged cases, including lots awaiting release. The dock counter's `staging_cases` is bound to the same queue (the dock station's `units_staged`).
 
 ## External kit behavior
 

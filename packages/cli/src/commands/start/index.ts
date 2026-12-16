@@ -36,6 +36,7 @@ import { createSessionStore } from "../../lib/session-store.ts";
 import { createShutdownController } from "../../lib/shutdown.ts";
 import { acquireDetachedRuntimeLock, type StartupLock } from "../../lib/startup-lock.ts";
 import { createCatalog, resolveTemplateIdentifier } from "../../lib/template-locator.ts";
+import { type TickProgressClock, trackTickProgress } from "../../lib/tick-progress.ts";
 import {
   adapterLogger,
   clearRuntimeLogContext,
@@ -783,11 +784,7 @@ async function startAction(options: StartOptions): Promise<void> {
     let presenter: PresenterRuntime;
     let controlPlane: ControlPlane | null = null;
     let adminServer: { endpoint: string; stop: () => Promise<void> } | null = null;
-    let lastTickProgressAt = performance.now();
-    let tickProgressSubscribed = false;
-    const onTickProgress = (): void => {
-      lastTickProgressAt = performance.now();
-    };
+    let tickProgress: TickProgressClock | null = null;
     let unsubscribeEvents = (): void => {};
     let unsubscribeAdapterLogging = (): void => {};
     let summaryTimer: ReturnType<typeof setInterval> | null = null;
@@ -800,10 +797,8 @@ async function startAction(options: StartOptions): Promise<void> {
         clearInterval(summaryTimer);
         summaryTimer = null;
       }
-      if (tickProgressSubscribed && engine) {
-        engine.bus.off("tick:complete", onTickProgress);
-        tickProgressSubscribed = false;
-      }
+      tickProgress?.dispose();
+      tickProgress = null;
       unsubscribeEvents();
       unsubscribeAdapterLogging();
     };
@@ -955,8 +950,7 @@ async function startAction(options: StartOptions): Promise<void> {
     const summaryInterval = options.summaryInterval ?? 5;
     summaryTimer = startPeriodicSummary(eng, summaryInterval);
 
-    eng.bus.on("tick:complete", onTickProgress);
-    tickProgressSubscribed = true;
+    tickProgress = trackTickProgress(eng.bus);
 
     let restoredState: RestoreSummary | null = null;
     const discardedTemplates: string[] = [];
@@ -1031,7 +1025,7 @@ async function startAction(options: StartOptions): Promise<void> {
           tickIntervalMs: eng.getState().config.tickIntervalMs,
         },
         protocols: {
-          getLastTickProgressAt: () => lastTickProgressAt,
+          getLastTickProgressAt: () => tickProgress?.lastProgressAt() ?? performance.now(),
         },
         ws: {
           bus: eng.bus,

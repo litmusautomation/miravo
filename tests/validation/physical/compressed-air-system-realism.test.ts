@@ -46,6 +46,7 @@ interface Stack {
 async function createStack(
   parameterOverrides: Readonly<Record<string, number>> = {},
   compressorCfm?: number,
+  units = 1,
 ): Promise<Stack> {
   const model = await loadAssetModel(resolve(MODELS_DIR, "compressed-air-system.asset.yaml"));
   const bus = createEventBus();
@@ -66,19 +67,25 @@ async function createStack(
   runtime.spawn("source", 1, { assetName: "source-001" });
   if (compressorCfm) {
     runtime.registerModel(await loadAssetModel(resolve(MODELS_DIR, "air-compressor.asset.yaml")));
-    runtime.spawn("air-compressor", 1, {
-      assetName: "compressor-001",
-      parameterOverrides: { rated_cfm: compressorCfm },
-      inputBindings: { header_pressure_in: { asset: "air-001", member: "header_pressure" } },
-    });
+    for (let unit = 1; unit <= units; unit++)
+      runtime.spawn("air-compressor", 1, {
+        assetName: `compressor-00${unit}`,
+        parameterOverrides: { rated_cfm: compressorCfm, unit_number: unit },
+        inputBindings: {
+          header_pressure_in: { asset: "air-001", member: "header_pressure" },
+          ...(units > 1 ? { lead_unit: { asset: "air-001", member: "lead_unit" } } : {}),
+        },
+      });
   }
+  const compressors = Array.from({ length: units }, (_, i) => ({
+    asset: `compressor-00${i + 1}`,
+    member: "discharge_flow",
+  }));
   runtime.spawn("compressed-air-system", 1, {
     assetName: "air-001",
     parameterOverrides,
     inputBindings: {
-      supply_flow_cfm: compressorCfm
-        ? { asset: "compressor-001", member: "discharge_flow" }
-        : { asset: "source-001", member: "supply" },
+      supply_flow_cfm: compressorCfm ? compressors : { asset: "source-001", member: "supply" },
       demand_cfm: { asset: "source-001", member: "demand" },
     },
   });
@@ -121,6 +128,48 @@ function trigger(s: Stack, name: string): void {
   if (!node || !fault) throw new Error(`Fault ${name} not found`);
   s.faultEngine.triggerFault(node, fault, s.bus);
 }
+
+describe("Compressed air system: lead rotation", () => {
+  test("the sequencer hands the lead on every rotation; the lag unit stays unloaded and the header holds the band", async () => {
+    const s = await createStack({ lead_units: 2, lead_rotation_h: 1 }, 50, 2);
+    setFlows(s, 0, 20);
+    const loaded = (id: string) => s.graph.getNode(id)?.members.get("running")?.value === true;
+    run(s, 300);
+    const hours: { lead: number; loaded: [number, number]; min: number; max: number }[] = [];
+    for (let h = 0; h < 3; h++) {
+      const hour = {
+        lead: val(s, "lead_unit"),
+        loaded: [0, 0] as [number, number],
+        min: Number.POSITIVE_INFINITY,
+        max: 0,
+      };
+      // from 5 min into the hour to its end: the old lead can still be loaded at the handover
+      for (let t = 300; t < 3600; t++) {
+        s.scheduler.tick();
+        if (loaded("compressor-001")) hour.loaded[0]++;
+        if (loaded("compressor-002")) hour.loaded[1]++;
+        hour.min = Math.min(hour.min, val(s, "header_pressure"));
+        hour.max = Math.max(hour.max, val(s, "header_pressure"));
+      }
+      hours.push(hour);
+      for (let t = 0; t < 300; t++) {
+        s.scheduler.tick();
+        hour.min = Math.min(hour.min, val(s, "header_pressure"));
+        hour.max = Math.max(hour.max, val(s, "header_pressure"));
+      }
+    }
+    expect(hours.map((h) => h.lead)).toEqual([1, 2, 1]);
+    for (const h of hours) {
+      const [lead, lag] = h.lead === 1 ? h.loaded : [h.loaded[1], h.loaded[0]];
+      // 20 cfm of machines plus about 6 cfm of leak from a 50 cfm unit: loaded about half the time
+      expect(lead / 3300).toBeGreaterThan(0.3);
+      expect(lead / 3300).toBeLessThan(0.8);
+      expect(lag).toBe(0);
+      expect(h.min).toBeGreaterThan(7.2);
+      expect(h.max).toBeLessThan(8.7);
+    }
+  });
+});
 
 describe("Compressed air system: header pressure", () => {
   test("boots at 8.3 bar and, with no compressor, the machines and leak draw it down", async () => {

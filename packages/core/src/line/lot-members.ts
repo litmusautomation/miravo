@@ -87,6 +87,8 @@ export const TRAILER_MEMBERS: ReadonlyMap<string, MemberDefinition> = new Map([
   /** 1 while the door is open and cases may leave. */
   ["loading_open", definition("UInt16")],
   ["shipment_seq", definition("UInt32")],
+  /** Units waiting in the dock's input buffer: released, under QA review, or rejected and not yet removed. */
+  ["units_staged", definition("Double")],
 ]);
 
 /** Member name of the cases shipped to one destination: `DC-01` becomes `shipped_dc_01`. */
