@@ -50,10 +50,11 @@
 # lead holds the header. The packaging
 # machines draw 10 to 25 cfm, so each unit is a 50 cfm machine and the lead loads a fifth to half of
 # the time; a compressor reads `running` while loaded. The process chiller carries the load its
-# bound consumers draw: the mixer jackets' heat and the curing rooms' coils (the air handler is
-# direct expansion and draws no chilled water). Its first stage starts at 1.1 kW (0.015 pu), so the
-# curing rooms' 2 to 4 kW keeps it running off shift; the default 7.5 kW would leave it stopped all
-# night. The chiller's compressor wears in tens of hours, so a preventive service restores it every
+# bound consumers draw: the mixer jackets' heat and the curing rooms' coil demand (the air handler
+# is direct expansion and draws no chilled water). Its first stage starts at 1.1 kW (0.015 pu), so
+# the curing rooms keep it running off shift; the default 7.5 kW would leave it stopped all night.
+# The rooms report what their coils ask for, not what they get, so a stopped chiller restarts when
+# a cool weekend hall lets it drop out and a room then calls for cooling. The chiller's compressor wears in tens of hours, so a preventive service restores it every
 # 40 h of running. The gas boiler heats the hall air handler's coil and the kettle jacket. The
 # boiler follows the kettle's jacket heat plus the hall's heating request (`demand_follow`), at its
 # minimum firing otherwise. The air handler reads the weather station as its outdoor air and heats
@@ -342,8 +343,9 @@ areas:
               load_demand_kw:
                 - { asset: planetary-mixer-01, member: jacket_cooling_kw }
                 - { asset: planetary-mixer-02, member: jacket_cooling_kw }
-                - { asset: curing-room-b-01, member: cooling_delivered_kw }
-                - { asset: curing-room-a-01, member: cooling_delivered_kw }
+                # the rooms' coil demand, so a stopped chiller restarts when a room calls for cooling
+                - { asset: curing-room-b-01, member: cooling_demand_kw }
+                - { asset: curing-room-a-01, member: cooling_demand_kw }
               condenser_entering_temp_c:
                 { asset: weather-station-01, member: dry_bulb_temp, pipe: false }
       - name: purified-water
