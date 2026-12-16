@@ -89,8 +89,6 @@ Use Docker API 1.45+ and Compose with `include` and `volume.subpath`. Load Litmu
 
 For a [paired investigation](https://github.com/litmusautomation/miravo/blob/main/examples/miravo-litmus-edge-dfd/operations.md#export-read-only-evidence), use `--pair` once as `acme_reader`. Use the operations network for bundled PostgreSQL. Share only `observations.json` until findings are recorded. Exclude disputed restart intervals. Treat stale receipt coverage and meter changes as gaps, not zero output or consumption.
 
-Keep Redpanda off by default. For an explicit [streaming check](https://github.com/litmusautomation/miravo/tree/main/examples/miravo-litmus-edge-dfd/stream), compare native Kafka delivery with SQL before and after consumer restart. Report unverified delivery if you only saw the provider listed.
-
 Only on an explicit shutdown request, confirm the project and use `docker compose down`. Preserve volumes unless the user explicitly requests deletion. This does not undo appliance imports.
 
 ## Tips
