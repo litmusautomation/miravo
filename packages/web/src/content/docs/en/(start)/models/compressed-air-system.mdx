@@ -54,6 +54,8 @@ The system does not wear.
 
 Bind `supply_flow_cfm` to the discharge flow of each compressor and `demand_cfm` to the air demand of each machine. Each is a summing input. Then bind the header pressure back to each compressor's `header_pressure_in` and to the pneumatic machines' air supply pressure. A compressor set 0.3 bar below the lead then stays unloaded until the lead cannot hold the header.
 
+To rotate the lead, set `lead_units` to the number of compressors and give each compressor its `unit_number`. Bind each compressor's `lead_unit` to the system's `lead_unit`. The sequencer hands the lead to the next unit every `lead_rotation_h` hours (168 by default), counted from the start. Every unit keeps the same pressure band; the lag units work `lag_offset_bar` (0.3 bar) lower.
+
 Set the receiver volume, the leak, the rated filter flow and the dryer's dew point on the model. The defaults are 3,000 L, 6 cfm, 250 cfm and 3 °C. `ResetFault` clears the active fault.
 
 ## Related pages

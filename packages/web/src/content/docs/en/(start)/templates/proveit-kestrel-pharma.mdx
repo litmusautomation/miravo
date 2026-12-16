@@ -156,7 +156,7 @@ The plant makes 18 products. The schedule runs them in order as campaigns of thr
 
 ## Utilities and metering
 
-Air compressor 01 leads the compressed air system. It loads at 7.5 bar and unloads at 8.5 bar. Air compressor 02 is the lag unit, set 0.3 bar lower. The air system integrates the air both compressors deliver against the draw of the coater, pouching machine, cartoner and case packer, plus leak and drain. Its `header_pressure` feeds the case packer. Its faults are `dryer_failure`, `header_leak` and `receiver_drain_stuck`.
+The compressed air system's sequencer swaps the lead compressor every Monday at 06:00, 168 hours from the start: air compressor 01 leads the first week, air compressor 02 the next. `lead_unit` shows the lead. The lead loads at 7.5 bar and unloads at 8.5 bar. The lag unit works 0.3 bar lower, so it stays unloaded while the lead holds the header. The air system integrates the air both compressors deliver against the draw of the coater, pouching machine, cartoner and case packer, plus leak and drain. Its `header_pressure` feeds the case packer. Its faults are `dryer_failure`, `header_leak` and `receiver_drain_stuck`.
 
 The process chiller has 75 kW of capacity. It carries the cooling that the two mixer jackets and the two curing rooms draw. The curing rooms run in chilled-water mode: their own power is the heater and the fan, and the refrigeration electricity is counted once, at the chiller. The hall air handler uses direct expansion, so it draws no chilled water. The chiller's compressor wears in tens of hours, so the template schedules a service every 40 running hours.
 
@@ -224,7 +224,7 @@ To see a lot fail QA or expire, ask your agent to change the plant and watch the
 
 - **Hall heating.** The air handler has no heat output, so the hall's own heating load is not modeled. The boiler feeds only the kettle jacket. Its air handler coil is declared as a pipe.
 - **Outdoor temperature.** The air handler and the boiler have no input for it. The chiller's condenser reads the weather station's dry-bulb temperature.
-- **Lead swap.** The plant swaps the lead compressor each week. The template does not model the swap, so compressor 01 always leads. At boot, compressor 02 shows loaded for the first tick.
+- **Compressor boot.** At boot, the lag compressor shows loaded for the first tick.
 - **Stage timing.** The flow sets each stage's pace from its cycle times and rates. The booth's 16 weighings, kettle fill, mixer phases, coater winding and cutter's ten roll ends per rack use the flow's `cycle_progress`. The cartoner and case packer use `cycle_input_units` to weigh partial packs and `short_cycles` to count them. The case packer also uses `cycle_input_gap` to account for missing pouches in a short carton.
 - **Rate controls.** The flow sets the die cutter's, pouching machine's, cartoner's and case packer's output from the template's stage rates and cycle times. `SetSpeed` and `SetRate` change what the machine reports (its web speed or rate, and what follows from them) but not the product the flow makes.
 - **Records.** Lot data lives in the simulation only. There are no ERP or MES records.

@@ -670,7 +670,7 @@ const MODELS: readonly ModelExpectation[] = [
   {
     file: "compressed-air-system.asset.yaml",
     name: "compressed-air-system",
-    memberCount: 16,
+    memberCount: 18,
     methodCount: 1,
     faultCount: 3,
     lifecycleStageCount: 0,
@@ -681,6 +681,7 @@ const MODELS: readonly ModelExpectation[] = [
       "leak_flow",
       "total_demand_cfm",
       "filter_dp_bar",
+      "lead_unit",
       "fault_active",
       "health_state",
     ],

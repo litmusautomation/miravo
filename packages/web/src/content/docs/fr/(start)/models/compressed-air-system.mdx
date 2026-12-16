@@ -54,6 +54,8 @@ Le système ne s'use pas.
 
 Reliez `supply_flow_cfm` au débit de refoulement de chaque compresseur et `demand_cfm` à la demande d'air de chaque équipement. Chacune est une entrée sommatrice. Reliez ensuite la pression du collecteur à `header_pressure_in` de chaque compresseur et à la pression d'air d'alimentation des équipements pneumatiques. Un compresseur réglé 0,3 bar plus bas que le principal reste alors déchargé tant que celui-ci tient le collecteur.
 
+Pour faire tourner le compresseur principal, réglez `lead_units` sur le nombre de compresseurs et donnez à chacun son `unit_number`. Reliez le `lead_unit` de chaque compresseur au `lead_unit` du système. Le séquenceur passe la main à l'unité suivante toutes les `lead_rotation_h` heures (168 par défaut), comptées depuis le démarrage. Toutes les unités gardent la même plage de pression ; les unités d'appoint travaillent `lag_offset_bar` (0,3 bar) plus bas.
+
 Réglez sur le modèle le volume du réservoir, la fuite, le débit nominal des filtres et le point de rosée du sécheur. Les valeurs par défaut sont 3 000 L, 6 cfm, 250 cfm et 3 °C. `ResetFault` annule le défaut actif.
 
 ## Pages liées

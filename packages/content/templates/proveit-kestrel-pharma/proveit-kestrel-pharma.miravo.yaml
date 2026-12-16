@@ -42,9 +42,10 @@
 #
 # Utilities. Two compressors feed one compressed air system: its header pressure is the receiver
 # integrating their delivered air against the pneumatic machines' draw and the header leak, and
-# both compressors load and unload on it. Ac-01 leads (7.5 / 8.5 bar); ac-02 is the lag unit set
-# 0.3 bar lower (7.2 / 8.2 bar), so it stays unloaded while the lead holds the header. The plant
-# swaps the lead weekly; air-compressor has no duty port, so the swap is not modeled. The packaging
+# both compressors load and unload on it. The air system's sequencer swaps the lead every Monday
+# 06:00 (168 h from the start): ac-01 leads the first week, ac-02 the next. The lead loads at
+# 7.5 / 8.5 bar; the lag unit works 0.3 bar lower (7.2 / 8.2 bar), so it stays unloaded while the
+# lead holds the header. The packaging
 # machines draw 10 to 25 cfm, so each unit is a 50 cfm machine and the lead loads a fifth to half of
 # the time; a compressor reads `running` while loaded. The process chiller carries the load its
 # bound consumers draw: the mixer jackets' heat and the curing rooms' coils (the air handler is
@@ -290,18 +291,21 @@ areas:
             parameters: { rated_cfm: 50 }
             inputs:
               header_pressure_in: { asset: air-system-01, member: header_pressure }
-          # Lag unit: loads 0.3 bar below the lead, so it only carries what the lead cannot.
+              lead_unit: { asset: air-system-01, member: lead_unit }
+          # Lag unit in the even weeks: loads 0.3 bar below the lead, so it only carries what the lead cannot.
           - model: air-compressor
             id: air-compressor-02
             display: { name: Air compressor 2 }
             starting_hours: 4800
             variation: 0.02
-            parameters: { rated_cfm: 50, load_pressure: 7.2, unload_pressure: 8.2 }
+            parameters: { rated_cfm: 50, unit_number: 2 }
             inputs:
               header_pressure_in: { asset: air-system-01, member: header_pressure }
+              lead_unit: { asset: air-system-01, member: lead_unit }
           - model: compressed-air-system
             id: air-system-01
             display: { name: Compressed air system }
+            parameters: { lead_units: 2 }
             inputs:
               supply_flow_cfm:
                 - { asset: air-compressor-01, member: discharge_flow }

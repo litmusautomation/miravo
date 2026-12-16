@@ -36,6 +36,20 @@ parameters:
     min: -40
     max: 10
     unit: degC
+  # Lead/lag sequencer: the compressors on the header that take turns as lead (1 keeps unit 1 as lead).
+  lead_units:
+    type: int
+    default: 1
+    min: 1
+    max: 8
+    unit: count
+  # Hours each unit leads before the sequencer hands the lead to the next (a week by default).
+  lead_rotation_h:
+    type: float
+    default: 168
+    min: 1
+    max: 8760
+    unit: h
 
 inputs:
   supply_flow_cfm:
@@ -63,6 +77,37 @@ members:
   model_number: { kind: property, data_type: String, access: read, default: "CAS-1" }
 
   manufacturer: { kind: property, data_type: String, access: read, default: "Miravo Industrial" }
+
+  # Hours the sequencer has run, for the lead rotation.
+  lead_clock_h:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: h
+    eu_range: [0, 1000000]
+    default: 0
+    generator:
+      type: integrator
+      initial_value: 0
+      gain: 0.00027777778
+      bias_rate: 0
+      min: 0
+      max: 1000000
+      input: { generator: { type: expression, expression: "1" } }
+
+  # The unit that leads now, 1 to lead_units, handed on every lead_rotation_h. Bind each compressor's
+  # lead_unit input here.
+  lead_unit:
+    kind: variable
+    data_type: UInt16
+    access: read
+    unit: count
+    default: 1
+    generator:
+      type: expression
+      expression: "1 + floor(lead_clock_h / $param.lead_rotation_h) - $param.lead_units * floor(floor(lead_clock_h / $param.lead_rotation_h) / $param.lead_units)"
+      min: 1
+      max: 8
 
   supply_flow:
     kind: variable

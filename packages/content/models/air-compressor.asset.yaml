@@ -57,6 +57,20 @@ parameters:
     min: 0.5
     max: 1
     unit: pu
+  # This unit's number in a lead/lag sequence (compressed-air-system lead_unit).
+  unit_number:
+    type: int
+    default: 1
+    min: 1
+    max: 8
+    unit: count
+  # While another unit leads, this one loads and unloads this far below its band.
+  lag_offset_bar:
+    type: float
+    default: 0.3
+    min: 0
+    max: 5
+    unit: bar
 
 inputs:
   power_available: { default: 1, unit: pu, description: "Feeder energized." }
@@ -68,6 +82,10 @@ inputs:
     default: -1
     unit: bar
     description: "Pressure of the shared compressed air header this unit feeds, from a compressed-air-system's header_pressure. Bound, the unit loads and unloads on that header, so a lag unit with lower load and unload pressures stays unloaded while the lead holds it, and header_pressure reads the shared header. Unbound (-1) the unit keeps its own header."
+  lead_unit:
+    default: -1
+    unit: count
+    description: "The unit that leads the header now, from a compressed-air-system's lead_unit. Bound, this unit uses its own band while lead_unit equals unit_number and loads and unloads lag_offset_bar lower otherwise, so the lead rotates without changing setpoints. Unbound (-1) the unit always uses its own band."
 
 methods:
   Start:
@@ -175,7 +193,8 @@ members:
       input:
         generator:
           type: expression
-          expression: "clamp($port.header_pressure_in + 1, 0, 1) * $port.header_pressure_in + (1 - clamp($port.header_pressure_in + 1, 0, 1)) * $prev.header_pressure"
+          # a lag unit sees the header lag_offset_bar high, so it loads and unloads that much lower
+          expression: "clamp($port.header_pressure_in + 1, 0, 1) * $port.header_pressure_in + (1 - clamp($port.header_pressure_in + 1, 0, 1)) * $prev.header_pressure + $param.lag_offset_bar * clamp($port.lead_unit + 1, 0, 1) * (1 - clamp(1 - max($port.lead_unit - $param.unit_number, $param.unit_number - $port.lead_unit), 0, 1))"
 
   compressor_load_tag:
     kind: variable
