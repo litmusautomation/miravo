@@ -127,6 +127,8 @@ A trailer is docked for 45 minutes in every 2 hours, starting at boot. The dock 
 
 Twelve pouches make a carton and ten cartons make a case, so one case holds 120 patches before scrap. A lot yields 238 cases before scrap, including the last partial case. The last carton or case of a lot can be partial. The cartoner and the case packer flag it (`partial_pack`, `partial_packs_total`) and check it against its own count, so a short carton is never read as a light full one. For each lot, good patches from the cutter equal good pouches plus scrap at the pouching machine.
 
+The speed commands drive the packing line. `SetSpeed` on the die cutter and `SetRate` on the pouching machine, cartoner and case packer scale what their stage makes against the defaults (50.25 m/min, 335 pouches, 27.92 cartons and 2.79 cases a minute). At half speed the cutter takes twice as long over a rack, mid-lot included, and the lot still balances.
+
 The checkweigher targets follow the product's format. The cartoner and the case packer take the patch area from the product's size (small 7 x 10 cm, medium 8 x 12, large 10 x 14, extra large 13 x 18) and add the dried gel (312 g/m² coat, 10 % dried off in the cure), 150 g/m² of backing and liner, the foil pouch (85 g/m²) and the carton board (300 g/m²). A large-format carton of 12 pouches weighs 123.5 g and a case of 10 cartons 1.336 kg; the extra large carton is about 207 g. The weights are template parameters on both machines. The 28,500 patches of a rack assume one patch per 150 mm pitch, so smaller formats leave more trim: a large-format rack puts about 112 kg of dried gel into patches, of the 360 kg left after the cure.
 
 ### Products and campaigns
@@ -226,7 +228,6 @@ To see a lot fail QA or expire, ask your agent to change the plant and watch the
 - **Outdoor temperature.** The air handler and the boiler have no input for it. The chiller's condenser reads the weather station's dry-bulb temperature.
 - **Compressor boot.** At boot, the lag compressor shows loaded for the first tick.
 - **Stage timing.** The flow sets each stage's pace from its cycle times and rates. The booth's 16 weighings, kettle fill, mixer phases, coater winding and cutter's ten roll ends per rack use the flow's `cycle_progress`. The cartoner and case packer use `cycle_input_units` to weigh partial packs and `short_cycles` to count them. The case packer also uses `cycle_input_gap` to account for missing pouches in a short carton.
-- **Rate controls.** The flow sets the die cutter's, pouching machine's, cartoner's and case packer's output from the template's stage rates and cycle times. `SetSpeed` and `SetRate` change what the machine reports (its web speed or rate, and what follows from them) but not the product the flow makes.
 - **Records.** Lot data lives in the simulation only. There are no ERP or MES records.
 
 ## Related pages

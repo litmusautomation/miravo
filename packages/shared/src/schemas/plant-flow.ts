@@ -85,6 +85,15 @@ const StageBase = {
   release: ReleaseSchema.optional(),
 };
 
+/**
+ * The station's speed command drives the stage's pace: output rate (or cycle time) scales by
+ * `member` / `nominal`, so a machine commanded to half its nominal speed makes product at half the
+ * rate. A reading near zero stops the station with `stop_reason: zero_speed`. Name the command (a
+ * setpoint), not a measured speed gated by `run_command`: the engine clears `run_command` while the
+ * station is stopped, so a measured speed would hold it stopped.
+ */
+const SpeedSchema = z.object({ member: Identifier, nominal: z.number().positive() }).strict();
+
 /** Poisson stops per processing hour, with exponentially distributed durations in seconds. */
 export const MinorStopsSchema = z
   .object({ rate_per_hour: z.number().positive(), mean_s: z.number().positive() })
@@ -96,6 +105,7 @@ const BatchStageSchema = z
     ...StageBase,
     mode: z.literal("batch"),
     cycle_s: z.number().positive(),
+    speed: SpeedSchema.optional(),
     minor_stops: MinorStopsSchema.optional(),
     machining: z
       .strictObject({
@@ -174,6 +184,7 @@ const RateStageSchema = z
     ...StageBase,
     mode: z.literal("rate"),
     rate_per_min: z.number().positive(),
+    speed: SpeedSchema.optional(),
     /** A loading dock: the stage consumes only while a trailer is docked and its door is open. */
     trailer: TrailerSchema.optional(),
   })

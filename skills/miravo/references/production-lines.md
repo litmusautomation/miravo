@@ -140,6 +140,8 @@ Members added to every flow station: `lot_id`, `lot_seq` (UInt32), `product_code
 
 ## Trace individual pieces
 
+A batch or rate flow stage can set `speed: { member: speed_setpoint, nominal: 50.25 }`: its rate (or cycle time) scales by the station's setpoint over `nominal`, so `SetSpeed`/`SetRate` change real output, mid-lot included; near zero the station stops with `stop_reason: zero_speed`. Use a setpoint, never a measured speed gated by `run_command` (it deadlocks at zero).
+
 For any plant flow, bind `power_available: { asset: genset-001, member: grid_closed }` only to a single explicit asset with a Boolean or numeric member. Bad quality, missing readings, false or a value at or below 0.5 prevents production. `off_shift` and `down_planned` take priority over `down_unplanned` with reason `power_loss`. Batch `minor_stops` use positive `rate_per_hour` of processing and positive `mean_s` of downtime.
 
 For one path of individual parts, set `serials: { pieces_per_lot: 500 }` beside `schedule` on a top-level flow. Use 1–10,000 starts per lot, including rejects. Give each stage one distinct station, `mode: batch`, `take: 1`, `emit: 1`. Use whole-piece buffer capacities. Omit seeds, expiry, release, product filters, splits and merges. Only the source changes over on a product change (`clean_min` from the previous product, `down_planned` / `changeover`).

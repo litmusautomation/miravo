@@ -23,3 +23,15 @@ export function productionEffects(
   }
   return { derate, scrap: Math.min(1, Math.max(0, scrap)), stop };
 }
+
+/** Scale a station's pace by its speed reading over the nominal; an unreadable speed leaves it. */
+export function withSpeed(
+  effects: { derate: number; scrap: number; stop: string },
+  reading: number | undefined,
+  nominal: number,
+): { derate: number; scrap: number; stop: string } {
+  if (reading === undefined) return effects;
+  const factor = reading / nominal;
+  if (factor < 0.01) return { ...effects, stop: effects.stop || "zero_speed" };
+  return { ...effects, derate: effects.derate * factor };
+}

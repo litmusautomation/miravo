@@ -48,6 +48,15 @@ export function checkFeeder(
 }
 
 export function checkStageInputs(stage: PlantStage, model: StationModelView): void {
+  const speed = stage.mode === "hold" ? undefined : stage.speed;
+  if (speed) {
+    const signal = model.defs.get(speed.member);
+    if (!signal || !NUMERIC_DATA_TYPES.has(signal.dataType) || !readable(signal, model.parameters))
+      throw new MiravoError(
+        `Stage '${stage.id}' takes its speed from '${speed.member}', which is not a readable numeric member of '${model.name}' (${signal?.dataType ?? "missing"}).`,
+        `Set speed.member to a numeric member of '${model.name}' that follows its speed command, such as its speed or rate setpoint.`,
+      );
+  }
   if (stage.mode === "batch" && stage.machining) {
     const member = stage.machining.wear_pct_member;
     const signal = model.defs.get(member);

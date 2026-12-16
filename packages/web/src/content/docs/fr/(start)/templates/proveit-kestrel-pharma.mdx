@@ -127,6 +127,8 @@ Une remorque reste à quai 45 minutes toutes les 2 heures, à partir du démarra
 
 Douze pochettes font un carton et dix cartons font une caisse. Une caisse contient donc 120 patchs avant rebut. Un lot donne 238 caisses avant rebut, dont une dernière caisse incomplète. Le dernier carton ou la dernière caisse d'un lot peut être incomplet. La cartonneuse et l'encaisseuse le signalent (`partial_pack`, `partial_packs_total`) et le contrôlent contre son propre compte : un carton court n'est donc jamais pris pour un carton plein trop léger. Pour chaque lot, les bons patchs sortis de la découpeuse égalent les bonnes pochettes plus le rebut au pochage.
 
+Les consignes de vitesse pilotent la ligne de conditionnement. `SetSpeed` sur la découpeuse et `SetRate` sur la machine de pochage, la cartonneuse et l'encaisseuse règlent la production de leur stage par rapport aux valeurs par défaut (50,25 m/min, 335 pochettes, 27,92 cartons et 2,79 caisses par minute). À mi-vitesse, la découpeuse met deux fois plus de temps pour un rack, y compris en cours de lot, et le lot reste équilibré.
+
 Les cibles des contrôles pondéraux suivent le format du produit. La cartonneuse et l'encaisseuse prennent la surface du patch d'après la taille du produit (petit 7 x 10 cm, moyen 8 x 12, grand 10 x 14, très grand 13 x 18) et y ajoutent le gel séché (dépôt de 312 g/m² dont 10 % sèchent à la cure), 150 g/m² de film support et de liner, la pochette en aluminium (85 g/m²) et le carton (300 g/m²). Un carton de 12 pochettes du grand format pèse 123,5 g et une caisse de 10 cartons 1,336 kg ; le carton très grand format pèse environ 207 g. Les poids sont des paramètres du template sur les deux machines. Les 28 500 patchs d'un rack supposent un patch par pas de 150 mm : les petits formats laissent donc plus de chutes. Un rack du grand format met environ 112 kg de gel séché dans les patchs, sur les 360 kg restant après la cure.
 
 ### Produits et campagnes
@@ -226,7 +228,6 @@ Pour voir un lot échouer au contrôle qualité ou expirer, demandez à votre ag
 - **Température extérieure.** La centrale de traitement d'air et la chaudière n'ont pas d'entrée pour elle. Le condenseur du refroidisseur lit la température sèche de la station météo.
 - **Démarrage des compresseurs.** Au démarrage, le compresseur d'appoint apparaît chargé pendant le premier tick.
 - **Cadence des étapes.** Le flux fixe la cadence de chaque étape à partir de ses temps de cycle et de ses débits. Les 16 pesées du poste, le remplissage de la cuve, les phases des malaxeurs, le bobinage de l'enduiseuse et les dix fins de bobine par rack de la découpeuse suivent `cycle_progress`. La cartonneuse et l'encaisseuse utilisent `cycle_input_units` pour peser les colis incomplets et `short_cycles` pour les compter. L'encaisseuse lit aussi `cycle_input_gap` pour tenir compte des pochettes manquantes dans un carton incomplet.
-- **Commandes de cadence.** Le flux fixe la production de la découpeuse, de la machine de pochage, de la cartonneuse et de l'encaisseuse à partir des cadences et des temps de cycle du template. `SetSpeed` et `SetRate` changent ce que la machine affiche (sa vitesse de bande ou sa cadence, et ce qui en découle), mais pas le produit que fabrique le flux.
 - **Enregistrements.** Les données de lot n'existent que dans la simulation. Il n'y a pas d'enregistrements ERP ni MES.
 
 ## Pages liées

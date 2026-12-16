@@ -18,7 +18,9 @@
 # 110 min, about 8 racks in a 16 h two-shift weekday, 40 a week. The two mixers (2 h a batch)
 # alternate, and gel is rarely waiting at the coater. The cutter eats a rack in 28,500 / 335 =
 # 85 min, so it runs at roughly 80 % of the shifts and the cure rooms never back up. Cartons and
-# cases match the cartoner (12 pouches) and case packer (10 cartons) parameters.
+# cases match the cartoner (12 pouches) and case packer (10 cartons) parameters. The cutter's speed
+# setpoint and the pouching machine's, cartoner's and case packer's rate setpoints drive their
+# stages (`speed`): SetSpeed or SetRate to half the default halves what that stage makes.
 #
 # Curing keeps going nights and weekends. Both rooms start with staggered-age racks (the stock a
 # running plant holds: about 5.7 racks a day across the week), and the cutter's buffer holds two
@@ -663,6 +665,7 @@ flows:
         from: [cure-a]
         buffer: { capacity: 2, seed: { lots: 2, units_per_lot: 1 } }
         rate_per_min: 335
+        speed: { member: speed_setpoint, nominal: 50.25 } # 335 patches/min at the 150 mm pitch
         take: 1
         emit: 28500
         scrap_rate: 0.002
@@ -673,6 +676,7 @@ flows:
         from: [cut]
         buffer: { capacity: 2400 }
         rate_per_min: 340
+        speed: { member: rate_setpoint, nominal: 335 }
         scrap_rate: 0.005
         unit: pouch
       - id: carton
@@ -681,6 +685,7 @@ flows:
         from: [pouch]
         buffer: { capacity: 240 }
         cycle_s: 2
+        speed: { member: rate_setpoint, nominal: 27.9167 }
         take: 12
         emit: 1
         scrap_rate: 0.001
@@ -691,6 +696,7 @@ flows:
         from: [carton]
         buffer: { capacity: 60 }
         cycle_s: 20
+        speed: { member: rate_setpoint, nominal: 2.79167 }
         take: 10
         emit: 1
         scrap_rate: 0.001
