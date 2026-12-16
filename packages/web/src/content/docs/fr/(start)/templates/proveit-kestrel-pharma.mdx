@@ -177,7 +177,7 @@ Chaque sous-compteur additionne la puissance des machines qu'il couvre. Son rés
 | Sous-compteur Building services | Les deux salles de durcissement, la centrale de traitement d'air, la supervision environnementale, le compteur de quai | 6 kW |
 | Sous-compteur Utilities | Refroidisseur de procédé, système d'eau purifiée, les deux compresseurs | 2 kW |
 
-Les compresseurs publient le courant moteur, pas la puissance. Le sous-compteur Utilities convertit le courant de chaque compresseur en kW, sous 400 V et avec un facteur de puissance de 0,9. Après un arrêt, le compteur principal égale ses cinq sous-compteurs plus son résiduel, à 1 % près, une fois l'usine stabilisée. Le compteur de gaz naturel donne le débit de combustible de la chaudière en m³/h et ne publie aucune valeur électrique.
+Les compresseurs publient le courant moteur, pas la puissance. Le sous-compteur Utilities convertit le courant de chaque compresseur en kW, sous 400 V et avec le facteur de puissance de 0,86 des moteurs : un compresseur en charge ajoute toute sa consommation de 23,7 kW. Après un arrêt, le compteur principal égale ses cinq sous-compteurs plus son résiduel, à 1 % près, une fois l'usine stabilisée. Le compteur de gaz naturel donne le débit de combustible de la chaudière en m³/h et ne publie aucune valeur électrique.
 
 ## Équipes
 
@@ -224,7 +224,6 @@ Pour voir un lot échouer au contrôle qualité ou expirer, demandez à votre ag
 
 - **Chauffage de la salle.** La centrale de traitement d'air n'a pas de sortie de chaleur, donc la charge de chauffage de la salle n'est pas modélisée. La chaudière n'alimente que la chemise de la cuve. Le serpentin de la centrale est déclaré comme simple tuyauterie.
 - **Température extérieure.** La centrale de traitement d'air et la chaudière n'ont pas d'entrée pour elle. Le condenseur du refroidisseur lit la température sèche de la station météo.
-- **Puissance des compresseurs.** La puissance des compresseurs vient du courant moteur, comme décrit plus haut. Le courant du modèle de compresseur est trop bas : le sous-compteur Utilities affiche environ 8 kW de moins que la consommation réelle à pleine charge.
 - **Permutation du compresseur principal.** Le compresseur principal est permuté chaque semaine. Le template ne modélise pas cette permutation : le compresseur 01 reste donc toujours principal. Au démarrage, le compresseur 02 apparaît chargé pendant le premier tick.
 - **Cadence des étapes.** Le flux fixe la cadence de chaque étape à partir de ses temps de cycle et de ses débits. Les 16 pesées du poste, le remplissage de la cuve, les phases des malaxeurs, le bobinage de l'enduiseuse et les dix fins de bobine par rack de la découpeuse suivent `cycle_progress`. La cartonneuse et l'encaisseuse utilisent `cycle_input_units` pour peser les colis incomplets et `short_cycles` pour les compter. L'encaisseuse lit aussi `cycle_input_gap` pour tenir compte des pochettes manquantes dans un carton incomplet.
 - **Commandes de cadence.** Le flux fixe la production de la découpeuse, de la machine de pochage, de la cartonneuse et de l'encaisseuse à partir des cadences et des temps de cycle du template. `SetSpeed` et `SetRate` changent ce que la machine affiche (sa vitesse de bande ou sa cadence, et ce qui en découle), mais pas le produit que fabrique le flux.

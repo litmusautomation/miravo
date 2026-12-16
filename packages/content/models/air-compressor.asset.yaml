@@ -38,6 +38,25 @@ parameters:
     min: 1
     max: 500
     unit: kW
+  # Motor nameplate: line voltage, full-load power factor and efficiency set the full-load current.
+  motor_voltage_v:
+    type: float
+    default: 400
+    min: 100
+    max: 1000
+    unit: V
+  motor_power_factor:
+    type: float
+    default: 0.86
+    min: 0.5
+    max: 1
+    unit: pu
+  motor_efficiency:
+    type: float
+    default: 0.93
+    min: 0.5
+    max: 1
+    unit: pu
 
 inputs:
   power_available: { default: 1, unit: pu, description: "Feeder energized." }
@@ -317,12 +336,12 @@ members:
       disabled_value: 0
       input:
         generator:
-          # I = no-load current + load-driven draw + noise
-          # At full load: 3.5 + 22×1.0 + ~0 = 25.5A
+          # Full-load current from the nameplate: I = P / (sqrt(3) x V x pf x efficiency).
+          # 22 kW at 400 V, pf 0.86 and 93 % efficiency draws 39.7 A loaded.
           type: weighted-sum
-          bias: 3.5
+          bias: 0
           terms:
-            - weight: "$param.motor_power_kw"
+            - weight: "1000 * $param.motor_power_kw / (1.7320508 * $param.motor_voltage_v * $param.motor_power_factor * $param.motor_efficiency)"
               input:
                 member: compressor_load_tag
             - weight: 1.0

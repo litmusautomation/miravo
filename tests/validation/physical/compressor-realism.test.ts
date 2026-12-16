@@ -207,7 +207,7 @@ describe("Compressor: Loaded State", () => {
     expect(med).toBeLessThan(120);
   });
 
-  test("motor current is realistic when loaded (~23A)", async () => {
+  test("loaded, the motor draws its nameplate full-load current", async () => {
     const { graph, scheduler } = await createCompressorStack();
     const id = getAssetId(graph);
     runTicks(scheduler, 50);
@@ -224,9 +224,14 @@ describe("Compressor: Loaded State", () => {
     );
     expect(curr.length).toBeGreaterThan(50);
     const med = median(curr);
-    // correlated: factor="$param.motor_power_kw" (default 22 kW) at full load -> ~22A
-    expect(med).toBeGreaterThan(18);
-    expect(med).toBeLessThan(28);
+    // 22 kW, 400 V, pf 0.86, 93 % efficiency: I = 22,000 / (sqrt(3) x 400 x 0.86 x 0.93) = 39.7 A,
+    // in line with IE3 four-pole 22 kW nameplates (39 to 41 A at 400 V)
+    expect(med).toBeGreaterThan(38.5);
+    expect(med).toBeLessThan(41);
+    // at that power factor the current carries the shaft rating over the efficiency: 22 / 0.93 = 23.7 kW
+    const inputKw = (Math.sqrt(3) * 400 * 0.86 * med) / 1000;
+    expect(inputKw).toBeGreaterThan(23.0);
+    expect(inputKw).toBeLessThan(24.3);
   });
 
   test("vibration in ISO 10816 Zone A range when healthy and loaded", async () => {

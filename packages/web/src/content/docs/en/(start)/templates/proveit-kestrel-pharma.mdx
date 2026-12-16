@@ -177,7 +177,7 @@ Each sub-meter sums the power of the machines it covers. Its residual covers lig
 | Building services sub-meter | Both curing rooms, air handler, environmental monitoring, dock counter | 6 kW |
 | Utilities sub-meter | Process chiller, purified water system, both compressors | 2 kW |
 
-The compressors report motor current, not power. The utilities sub-meter converts each compressor's current to kW at 400 V and a 0.9 power factor. The main power meter matches its five sub-meters plus its own residual within 1 % once the plant settles after a stop. The natural gas meter reads the boiler's fuel flow in m³/h and publishes no electrical values.
+The compressors report motor current, not power. The utilities sub-meter converts each compressor's current to kW at 400 V and the motors' 0.86 power factor, so a loaded compressor adds its full 23.7 kW draw. The main power meter matches its five sub-meters plus its own residual within 1 % once the plant settles after a stop. The natural gas meter reads the boiler's fuel flow in m³/h and publishes no electrical values.
 
 ## Shifts
 
@@ -224,7 +224,6 @@ To see a lot fail QA or expire, ask your agent to change the plant and watch the
 
 - **Hall heating.** The air handler has no heat output, so the hall's own heating load is not modeled. The boiler feeds only the kettle jacket. Its air handler coil is declared as a pipe.
 - **Outdoor temperature.** The air handler and the boiler have no input for it. The chiller's condenser reads the weather station's dry-bulb temperature.
-- **Compressor power.** Compressor power comes from motor current, as described above. The compressor model's current reads low, so the utilities sub-meter reads about 8 kW under the real draw at full load.
 - **Lead swap.** The plant swaps the lead compressor each week. The template does not model the swap, so compressor 01 always leads. At boot, compressor 02 shows loaded for the first tick.
 - **Stage timing.** The flow sets each stage's pace from its cycle times and rates. The booth's 16 weighings, kettle fill, mixer phases, coater winding and cutter's ten roll ends per rack use the flow's `cycle_progress`. The cartoner and case packer use `cycle_input_units` to weigh partial packs and `short_cycles` to count them. The case packer also uses `cycle_input_gap` to account for missing pouches in a short carton.
 - **Rate controls.** The flow sets the die cutter's, pouching machine's, cartoner's and case packer's output from the template's stage rates and cycle times. `SetSpeed` and `SetRate` change what the machine reports (its web speed or rate, and what follows from them) but not the product the flow makes.

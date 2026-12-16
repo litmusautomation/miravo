@@ -18,7 +18,7 @@ const SUB_METERS = [
   "utilities-meter-01",
 ] as const;
 const MAIN_RESIDUAL_KW = 8;
-const AMPS_TO_KW = (Math.sqrt(3) * 400 * 0.9) / 1000;
+const AMPS_TO_KW = (Math.sqrt(3) * 400 * 0.86) / 1000;
 
 /** What each sub-meter sums: its machines' power members (kW), their current members (A) and its residual (kW). */
 const SUB_METER_LOADS: ReadonlyMap<

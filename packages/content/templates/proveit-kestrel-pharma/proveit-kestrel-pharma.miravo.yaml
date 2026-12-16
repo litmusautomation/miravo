@@ -62,7 +62,8 @@
 #
 # Meters. Every machine publishes electrical power and each sub-meter sums its machines' draw, so
 # the sub-meter's residual covers only lighting, offices and plug loads. The compressors report
-# motor current, not kW, so the utilities sub-meter converts their amps at 400 V.
+# motor current, not kW, so the utilities sub-meter converts their amps at 400 V and their 0.86
+# power factor: loaded, each 22 kW motor draws 39.7 A, 23.7 kW.
 #
 # 28 assets · 19 unique models
 
@@ -432,7 +433,8 @@ areas:
           - model: utility-meter
             id: utilities-meter-01
             display: { name: Utilities sub-meter }
-            parameters: { residual_kw: 2 }
+            # the compressors' full-load power factor, so their amps convert to their real draw
+            parameters: { residual_kw: 2, base_power_factor: 0.86 }
             inputs:
               load_kw:
                 - { asset: process-chiller-01, member: power_draw }
