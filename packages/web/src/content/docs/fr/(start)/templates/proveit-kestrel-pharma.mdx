@@ -164,9 +164,9 @@ Le refroidisseur de procédé a une puissance de 75 kW. Il assure le refroidisse
 
 Le système d'eau purifiée alimente la cuve. Le remplissage de la cuve prélève 80 L/min pendant les cinq premières minutes de la recette, réparties sur le batch réel : chaque batch soutire donc environ 400 L (le débit est échantillonné et bruité, et suit l'échelle de temps).
 
-La chaudière à gaz a une puissance de 200 kW et suit la chaleur de la chemise de la cuve. Entre deux batches, elle fonctionne à son minimum de 20 %. Sa consigne de température de départ est de 95 °C. Son débit de gaz porte la chaleur nominale à 92 % de rendement et 10 kWh/m³ : environ 21,7 m³/h à pleine allure et 4,3 m³/h au minimum. Le compteur de gaz lit ce débit.
+La chaudière à gaz a une puissance de 200 kW et suit la chaleur de la chemise de la cuve plus la demande de chauffage de la centrale de traitement d'air. Entre deux batches, elle fonctionne à son minimum de 20 %. Sa consigne de température de départ est de 95 °C. Son débit de gaz porte la chaleur nominale à 92 % de rendement et 10 kWh/m³ : environ 21,7 m³/h à pleine allure et 4,3 m³/h au minimum. Le compteur de gaz lit ce débit.
 
-La centrale de traitement d'air de la salle refroidit l'atelier de production à 22 °C, avec un second étage de refroidissement à 26 °C.
+La centrale de traitement d'air de la salle refroidit l'atelier de production à 22 °C, avec un second étage de refroidissement à 26 °C. Elle lit la température sèche de la station météo comme air extérieur. Sa batterie à eau chaude, alimentée par la chaudière, chauffe l'atelier sous 19 °C (15 °C hors occupation). Par −10 °C dehors, l'atelier demande environ 15 kW ; par temps doux, peu, et en été, rien. La chaudière dépasse son minimum quand la chaleur de l'atelier et un batch de la cuve le dépassent ensemble.
 
 Chaque sous-compteur additionne la puissance des machines qu'il couvre. Son résiduel couvre l'éclairage, les bureaux et les prises.
 
@@ -224,8 +224,7 @@ Pour voir un lot échouer au contrôle qualité ou expirer, demandez à votre ag
 
 ## Approximations
 
-- **Chauffage de la salle.** La centrale de traitement d'air n'a pas de sortie de chaleur, donc la charge de chauffage de la salle n'est pas modélisée. La chaudière n'alimente que la chemise de la cuve. Le serpentin de la centrale est déclaré comme simple tuyauterie.
-- **Température extérieure.** La centrale de traitement d'air et la chaudière n'ont pas d'entrée pour elle. Le condenseur du refroidisseur lit la température sèche de la station météo.
+- **Chaudière et météo.** La chaudière ne voit la météo qu'à travers la demande de chauffage de l'atelier. Son départ à 95 °C n'a pas de loi d'eau, car la cuve en a besoin toute l'année.
 - **Démarrage des compresseurs.** Au démarrage, le compresseur d'appoint apparaît chargé pendant le premier tick.
 - **Cadence des étapes.** Le flux fixe la cadence de chaque étape à partir de ses temps de cycle et de ses débits. Les 16 pesées du poste, le remplissage de la cuve, les phases des malaxeurs, le bobinage de l'enduiseuse et les dix fins de bobine par rack de la découpeuse suivent `cycle_progress`. La cartonneuse et l'encaisseuse utilisent `cycle_input_units` pour peser les colis incomplets et `short_cycles` pour les compter. L'encaisseuse lit aussi `cycle_input_gap` pour tenir compte des pochettes manquantes dans un carton incomplet.
 - **Enregistrements.** Les données de lot n'existent que dans la simulation. Il n'y a pas d'enregistrements ERP ni MES.

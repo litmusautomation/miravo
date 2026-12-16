@@ -55,9 +55,9 @@
 # curing rooms' 2 to 4 kW keeps it running off shift; the default 7.5 kW would leave it stopped all
 # night. The chiller's compressor wears in tens of hours, so a preventive service restores it every
 # 40 h of running. The gas boiler heats the hall air handler's coil and the kettle jacket. The
-# boiler follows the kettle's jacket heat (`demand_follow`), at its minimum firing between batches;
-# the air handler has no heat output to add, so the hall's own heating load is not modeled and its
-# coil pipe is declared only. The kettle's water fill draws from the purified water loop (80 L/min
+# boiler follows the kettle's jacket heat plus the hall's heating request (`demand_follow`), at its
+# minimum firing otherwise. The air handler reads the weather station as its outdoor air and heats
+# the hall below 19 degC (15 degC unoccupied) with the boiler's hot water. The kettle's water fill draws from the purified water loop (80 L/min
 # for five minutes a batch). Each curing room reads its rack count from its hold stage's units_held, the coater's
 # rack progress restarts on each rack the flow hands on, and the dock counts the cases the dock
 # station ships, none while QA holds a lot. Its staging_cases reads the dock station's queue
@@ -364,6 +364,11 @@ areas:
               stage2_setpoint_cool_c: 26
               outdoor_air_fraction: 0.3
               return_air_fraction: 0.7
+              heating_coil: 1
+            inputs:
+              outdoor_temp_c: { asset: weather-station-01, member: dry_bulb_temp }
+              heating_water_c: { asset: boiler-01, member: supply_temperature }
+              heating_service_pu: { asset: boiler-01, member: heating_service_pu }
           - model: hot-water-boiler
             id: boiler-01
             display: { name: Heating hot water boiler }
@@ -376,6 +381,7 @@ areas:
               demand_follow: 1
             inputs:
               load_a_kw: { asset: kettle-01, member: jacket_heat_kw }
+              load_b_kw: { asset: air-handler-01, member: heating_request_kw }
       - name: metering
         protocol_scope: [mqtt, modbus]
         assets:

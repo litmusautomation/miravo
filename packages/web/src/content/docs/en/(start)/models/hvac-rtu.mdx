@@ -64,6 +64,8 @@ In the Console, open [**Assets**](/docs/console/assets) and select `makeup-air-0
 
 In the commercial building, `hydronic_mode: 1` uses central heating and cooling coils. Occupancy and outdoor temperature drive requests in kW. Water temperatures, available service and fan feedback limit delivery. `SetOccupiedMode(false)` forces vacancy. `SetOccupiedMode(true)` restores the building schedule rather than forcing full occupancy.
 
+A direct-expansion unit can add a hot-water heating coil with `heating_coil: 1`. Bind `heating_water_c` and `heating_service_pu` to a boiler and `outdoor_temp_c` to a weather station. Below its heating setpoint, 3 °C under the cooling setpoint (4 °C lower again when vacant), the unit requests heat in `heating_request_kw`, runs its fan and warms the supply air with what the boiler delivers. Bind the boiler's load input to `heating_request_kw`.
+
 The default cooling capacity is 35 kW with 5000 cfm of rated airflow. Use `SetOccupiedMode` and `SetCoolingSetpoint` to test different occupancy and cooling requests.
 
 ## Related pages

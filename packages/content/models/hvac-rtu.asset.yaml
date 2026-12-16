@@ -51,6 +51,14 @@ parameters:
     min: 0
     max: 1
 
+  # A direct-expansion unit (hydronic_mode 0) with a hot-water heating coil: it heats the zone below
+  # its heating setpoint with what the boiler's heating_water_c and heating_service_pu give it.
+  heating_coil:
+    type: int
+    default: 0
+    min: 0
+    max: 1
+
 inputs:
   occupancy_pu:
     default: -1
@@ -366,6 +374,10 @@ members:
             - weight: "0.15 * (1 - $param.hydronic_mode)"
               input:
                 member: internal_heat_gain
+            # coil heat, weighted like the outdoor air: in the energy balance 1 kW and 1 K count alike
+            - weight: "0.42 * (1 - $param.hydronic_mode) * $param.heating_coil"
+              input:
+                previous_member: heating_delivered_kw
             - weight: "1 - $param.hydronic_mode"
               input:
                 generator:
@@ -563,6 +575,11 @@ members:
                 generator:
                   type: expression
                   expression: "($prev.heating_delivered_kw - $prev.cooling_delivered_kw) / max(0.001, 0.00057 * $prev.supply_airflow_cfm)"
+            - weight: "(1 - $param.hydronic_mode) * $param.heating_coil"
+              input:
+                generator:
+                  type: expression
+                  expression: "$prev.heating_delivered_kw / max(0.001, 0.00057 * $prev.supply_airflow_cfm)"
             - weight: "$param.cooling_capacity_kw"
               input:
                 generator:
@@ -611,8 +628,8 @@ members:
     generator:
       type: expression
       expression: >-
-        $param.hydronic_mode * run_command * (max(0, zone_temperature - $param.zone_setpoint_cool_c - 4 * (1 - occupied_fraction))
-        - max(0, $param.zone_setpoint_cool_c - 3 - 4 * (1 - occupied_fraction) - zone_temperature))
+        run_command * ($param.hydronic_mode * max(0, zone_temperature - $param.zone_setpoint_cool_c - 4 * (1 - occupied_fraction))
+        - max($param.hydronic_mode, $param.heating_coil) * max(0, $param.zone_setpoint_cool_c - 3 - 4 * (1 - occupied_fraction) - zone_temperature))
 
   supply_fan_speed:
     kind: variable
@@ -637,6 +654,12 @@ members:
                 generator:
                   type: expression
                   expression: "min(100, 25 + 35 * occupied_fraction + 25 * max(coil_error_k, -coil_error_k))"
+            # a heating coil runs the fan while the zone calls for heat
+            - weight: "(1 - $param.hydronic_mode) * $param.heating_coil"
+              input:
+                generator:
+                  type: expression
+                  expression: "60 * clamp(-coil_error_k, 0, 1) * (1 - occupied)"
             - weight: 35
               input:
                 member: compressor_stage1_tag

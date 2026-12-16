@@ -64,6 +64,8 @@ Dans la Console, ouvrez [**Assets**](/fr/docs/console/assets), puis choisissez `
 
 Dans le bâtiment commercial, `hydronic_mode: 1` utilise des batteries reliées au chauffage et au refroidissement centraux. L’occupation et la température extérieure déterminent les demandes en kW. Les températures d’eau, le service disponible et les vitesses mesurées des ventilateurs limitent la puissance fournie. `SetOccupiedMode(false)` impose l’inoccupation. `SetOccupiedMode(true)` rétablit le programme du bâtiment sans imposer la pleine occupation.
 
+Une unité à détente directe peut recevoir une batterie de chauffage à eau chaude avec `heating_coil: 1`. Reliez `heating_water_c` et `heating_service_pu` à une chaudière et `outdoor_temp_c` à une station météo. Sous sa consigne de chauffage, 3 °C sous la consigne de refroidissement (4 °C de moins en inoccupation), l'unité demande de la chaleur dans `heating_request_kw`, fait tourner son ventilateur et réchauffe l'air soufflé avec ce que fournit la chaudière. Reliez l'entrée de charge de la chaudière à `heating_request_kw`.
+
 La puissance frigorifique est de 35 kW par défaut, avec un débit d'air nominal de 5000 cfm. Utilisez `SetOccupiedMode` et `SetCoolingSetpoint` pour tester différents modes d'occupation et consignes de refroidissement.
 
 ## Pages liées

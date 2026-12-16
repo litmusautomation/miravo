@@ -164,9 +164,9 @@ The process chiller has 75 kW of capacity. It carries the cooling that the two m
 
 The purified water system supplies the kettle. The kettle's fill draws 80 L/min for the first five minutes of the recipe, spread over the real batch, so each batch draws about 400 L (the flow is sampled and noisy, and follows the time scale).
 
-The gas boiler rates 200 kW and follows the kettle's jacket heat. Between batches it fires at its 20 % minimum. Its supply temperature setpoint is 95 °C. Its gas flow carries the rated heat at 92 % efficiency and 10 kWh/m³: about 21.7 m³/h at full fire and 4.3 m³/h at the minimum. The gas meter reads that flow.
+The gas boiler rates 200 kW and follows the kettle's jacket heat plus the hall air handler's heating request. Between batches it fires at its 20 % minimum. Its supply temperature setpoint is 95 °C. Its gas flow carries the rated heat at 92 % efficiency and 10 kWh/m³: about 21.7 m³/h at full fire and 4.3 m³/h at the minimum. The gas meter reads that flow.
 
-The hall air handler cools the production hall to 22 °C, with a second cooling stage at 26 °C.
+The hall air handler cools the production hall to 22 °C, with a second cooling stage at 26 °C. It reads the weather station's dry-bulb temperature as its outdoor air. Its hot-water coil, fed by the boiler, heats the hall below 19 °C (15 °C unoccupied). At −10 °C outdoors the hall needs about 15 kW; on a mild day it needs little, and in summer none. The boiler fires above its minimum when the hall's heat and a kettle batch together exceed it.
 
 Each sub-meter sums the power of the machines it covers. Its residual covers lighting, offices and plug loads.
 
@@ -224,8 +224,7 @@ To see a lot fail QA or expire, ask your agent to change the plant and watch the
 
 ## Approximations
 
-- **Hall heating.** The air handler has no heat output, so the hall's own heating load is not modeled. The boiler feeds only the kettle jacket. Its air handler coil is declared as a pipe.
-- **Outdoor temperature.** The air handler and the boiler have no input for it. The chiller's condenser reads the weather station's dry-bulb temperature.
+- **Boiler and weather.** The boiler sees the weather only through the hall's heating request. Its 95 °C supply has no outdoor reset, because the kettle needs it all year.
 - **Compressor boot.** At boot, the lag compressor shows loaded for the first tick.
 - **Stage timing.** The flow sets each stage's pace from its cycle times and rates. The booth's 16 weighings, kettle fill, mixer phases, coater winding and cutter's ten roll ends per rack use the flow's `cycle_progress`. The cartoner and case packer use `cycle_input_units` to weigh partial packs and `short_cycles` to count them. The case packer also uses `cycle_input_gap` to account for missing pouches in a short carton.
 - **Records.** Lot data lives in the simulation only. There are no ERP or MES records.

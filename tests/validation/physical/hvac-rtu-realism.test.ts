@@ -8,6 +8,7 @@ import { FaultEngine } from "../../../packages/core/src/fault-engine.ts";
 import { LifecycleEngine } from "../../../packages/core/src/lifecycle.ts";
 import { createSeededRNG } from "../../../packages/core/src/rng.ts";
 import { Scheduler } from "../../../packages/core/src/scheduler.ts";
+import { AssetModelSchema } from "../../../packages/shared/src/index.ts";
 
 const MODEL_PATH = resolve(import.meta.dir, "../../../packages/content/models/hvac-rtu.asset.yaml");
 
@@ -528,5 +529,56 @@ describe("HVAC RTU: Tag Realism", () => {
     const highGains = gains.filter((v) => v > 10);
     expect(lowGains.length).toBeGreaterThan(20);
     expect(highGains.length).toBeGreaterThan(20);
+  });
+});
+
+/** Outdoor air and a boiler's hot water, as plant signals a template binds. */
+const PLANT = AssetModelSchema.parse({
+  schema_version: "2",
+  model: { name: "plant" },
+  members: {
+    outdoor_c: { kind: "variable", data_type: "Double", access: "readwrite", default: -8 },
+    hot_water_c: { kind: "variable", data_type: "Double", access: "readwrite", default: 80 },
+    service_pu: { kind: "variable", data_type: "Double", access: "readwrite", default: 1 },
+  },
+});
+
+async function coilStack(heatingCoil: number, outdoor: number) {
+  const s = await createHvacStack(SEED, 10, {});
+  s.runtime.registerModel(PLANT);
+  s.runtime.spawn("plant", 1, { assetName: "plant-001" });
+  s.runtime.setMemberValue("plant-001", "outdoor_c", outdoor);
+  s.runtime.spawn("hvac-rtu", 1, {
+    assetName: "ahu-001",
+    parameterOverrides: { heating_coil: heatingCoil },
+    inputBindings: {
+      outdoor_temp_c: { asset: "plant-001", member: "outdoor_c" },
+      heating_water_c: { asset: "plant-001", member: "hot_water_c" },
+      heating_service_pu: { asset: "plant-001", member: "service_pu" },
+    },
+  });
+  runTicks(s.scheduler, 1440);
+  const zone = collect(s.scheduler, s.graph, "ahu-001", "zone_temperature", 360);
+  const heat = collect(s.scheduler, s.graph, "ahu-001", "heating_delivered_kw", 360);
+  return { zone: median(zone), heat: median(heat), max: Math.max(...heat) };
+}
+
+describe("HVAC RTU: direct-expansion unit with a hot-water heating coil", () => {
+  test("on a cold day the coil heats the zone toward its heating setpoint; without it the zone runs colder", async () => {
+    const withCoil = await coilStack(1, -8);
+    const without = await coilStack(0, -8);
+    expect(without.max).toBe(0);
+    expect(withCoil.heat).toBeGreaterThan(2);
+    expect(withCoil.zone).toBeGreaterThan(without.zone + 0.5);
+    // heating setpoint: 3 K under the 24 degC default cooling setpoint while occupied, 4 K lower vacant
+    expect(withCoil.zone).toBeLessThan(21.5);
+  });
+
+  test("the coil draws heat with the outdoor air: a mild day needs far less, a warm day none", async () => {
+    const cold = await coilStack(1, -8);
+    const mild = await coilStack(1, 6);
+    const warm = await coilStack(1, 25);
+    expect(mild.heat).toBeLessThan(cold.heat / 2);
+    expect(warm.max).toBe(0);
   });
 });
