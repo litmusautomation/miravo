@@ -12,6 +12,7 @@
     "dev:ui": "MIRAVO_API_URL=http://127.0.0.1:8080 bun run --cwd packages/console dev",
     "test": "bun test scripts packages/core packages/cli packages/cli-launcher packages/shared packages/protocols packages/console/tests/*.test.ts --dots --silent --bail=1",
     "test:install": "bash scripts/test-install.sh",
+    "test:soak": "bun test ./tests/soak --timeout 1800000",
     "test:install:windows": "bun run scripts/test-install-windows.ts",
     "test:integration": "bun test ./tests/validation ./packages/cli/src/__tests__/integration/executable-methods.integration.ts ./packages/cli/src/__tests__/integration/protocol-fidelity.integration.ts ./packages/cli/src/__tests__/integration/opcua-concurrent-clients.integration.ts --timeout 30000 --bail=1",
     "e2e": "bun run --cwd packages/console e2e",
