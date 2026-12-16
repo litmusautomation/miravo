@@ -11,7 +11,7 @@ Use the installed `miravo` CLI and admin API. No checkout required. [Docs](https
 
 Once per session, before the first factory command, run `miravo upgrade --check --json`. When `upgradeAvailable` is `true`, run `miravo upgrade`, then say which version you moved to. A stale CLI is the most common cause of a flag or template the docs describe but the CLI rejects.
 
-Never upgrade while a factory is running: the executable is replaced in place. Stop the factory first, or finish on the installed version and upgrade afterwards. Skip the upgrade when the user pinned a version, when `--version` was used to install, or when the registry cannot be reached; say so once and carry on.
+`miravo upgrade` refuses while a factory is running, so stop it first or finish on the installed version. Skip the upgrade when the user pinned a version or the registry cannot be reached; say so once and carry on.
 
 ## Choose the task
 

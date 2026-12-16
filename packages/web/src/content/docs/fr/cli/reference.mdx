@@ -255,12 +255,12 @@ miravo upgrade --check --json
 }
 ```
 
-Ne mettez jamais à jour pendant qu'une usine tourne : le binaire est remplacé sur place. Arrêtez d'abord l'usine.
+La commande refuse de s'exécuter pendant qu'une usine tourne, car l'installateur remplace les fichiers qu'elle utilise. Arrêtez-la d'abord avec `miravo stop`.
 
 | Option              | Rôle                                                       |
 | ------------------- | ---------------------------------------------------------- |
 | `--check`           | Indique ce que ferait la mise à jour, sans rien modifier    |
-| `--json`            | Sortie machine ; à utiliser avec `--check`                  |
+| `--json`            | Sortie machine pour `--check` et les erreurs                |
 | `--to <version>`    | Installe cette version plutôt que la dernière               |
 
 Effets : sans `--check`, remplace le binaire installé. Ouvrez ensuite une nouvelle session de terminal.

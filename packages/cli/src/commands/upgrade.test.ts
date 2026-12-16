@@ -1,11 +1,20 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { MIRAVO_VERSION } from "@miravo/shared";
 import { configureLogger, lockLogger, unlockLogger } from "../logger.ts";
 import { resetExitCode, runCliCommand } from "./cli-test-setup.ts";
+import { INSTALL_PS1_URL, INSTALL_URL } from "./upgrade.ts";
 
 const originalFetch = globalThis.fetch;
+const originalSpawn = Bun.spawn;
 const originalStdoutWrite = process.stdout.write;
 const originalStderrWrite = process.stderr.write;
+
+let spawned: string[][] = [];
+let testHome = "";
+const originalHome = Bun.env["MIRAVO_HOME"];
 
 let stdout = "";
 let stderr = "";
@@ -24,10 +33,18 @@ function mockRegistryDown(): void {
   }) as unknown as typeof fetch;
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+  testHome = await mkdtemp(join(tmpdir(), "miravo-upgrade-test-"));
+  Bun.env["MIRAVO_HOME"] = testHome;
   resetExitCode();
   stdout = "";
   stderr = "";
+  // Never let a test reach the real installer: it replaces this machine's binary.
+  spawned = [];
+  Bun.spawn = ((options: { cmd: string[] }) => {
+    spawned.push(options.cmd);
+    return { exited: Promise.resolve(0) };
+  }) as unknown as typeof Bun.spawn;
   process.stdout.write = ((chunk: string | Uint8Array) => {
     stdout += typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8");
     return true;
@@ -42,7 +59,10 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  if (originalHome === undefined) delete Bun.env["MIRAVO_HOME"];
+  else Bun.env["MIRAVO_HOME"] = originalHome;
   globalThis.fetch = originalFetch;
+  Bun.spawn = originalSpawn;
   process.stdout.write = originalStdoutWrite;
   process.stderr.write = originalStderrWrite;
   unlockLogger();
@@ -89,14 +109,25 @@ describe("miravo upgrade", () => {
     expect(process.exitCode).toBe(0);
   });
 
-  test("an npm install is told to upgrade through npm, and no installer runs", async () => {
+  test("upgrading runs the platform installer once, pinned to the new version", async () => {
     mockDistTags("99.1.0");
 
     await runCliCommand(["upgrade"]);
 
-    expect(stderr).toContain("installed from npm");
-    expect(stderr).toContain("npm install -g @litmusio/miravo@99.1.0");
-    expect(process.exitCode).not.toBe(0);
+    expect(spawned).toHaveLength(1);
+    const command = spawned[0]?.join(" ") ?? "";
+    expect(command).toContain("99.1.0");
+    expect(command).toContain(process.platform === "win32" ? INSTALL_PS1_URL : INSTALL_URL);
+    expect(process.exitCode).toBe(0);
+  });
+
+  test("--check never runs the installer", async () => {
+    mockDistTags("99.1.0");
+
+    await runCliCommand(["upgrade", "--check"]);
+
+    expect(spawned).toEqual([]);
+    expect(process.exitCode).toBe(0);
   });
 
   test("--to rejects a value that is not a release", async () => {

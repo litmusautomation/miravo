@@ -81,7 +81,7 @@ describe("maybeNotifyAboutUpdate", () => {
 
     expect(fetchCalls).toBe(0);
     expect(notices).toEqual([
-      "New Miravo version available: 0.6.5 -> 0.6.6. Update: https://miravo.litmus.io/docs#install-miravo-yourself",
+      "New Miravo version available: 0.6.5 -> 0.6.6. Run: miravo upgrade (https://miravo.litmus.io/docs#install-miravo-yourself)",
     ]);
   });
 
@@ -116,7 +116,7 @@ describe("maybeNotifyAboutUpdate", () => {
     }
 
     expect(notices).toEqual([
-      "New Miravo version available: 0.18.2 -> 0.19.0. Update: https://miravo.litmus.io/docs#install-miravo-yourself",
+      "New Miravo version available: 0.18.2 -> 0.19.0. Run: miravo upgrade (https://miravo.litmus.io/docs#install-miravo-yourself)",
     ]);
   });
 
@@ -175,7 +175,7 @@ describe("maybeNotifyAboutUpdate", () => {
     expect(backgroundRefreshCalls).toBe(1);
     expect(fetchCalls).toBe(0);
     expect(notices).toEqual([
-      "New Miravo version available: 0.6.5 -> 0.6.6. Update: https://miravo.litmus.io/docs#install-miravo-yourself",
+      "New Miravo version available: 0.6.5 -> 0.6.6. Run: miravo upgrade (https://miravo.litmus.io/docs#install-miravo-yourself)",
     ]);
   });
 
@@ -201,7 +201,7 @@ describe("maybeNotifyAboutUpdate", () => {
     expect(cache.latestVersion).toBe("0.6.7");
     expect(cache.lastCheckedAt).toBe("2026-04-28T12:00:00.000Z");
     expect(notices).toEqual([
-      "New Miravo version available: 0.6.5 -> 0.6.7. Update: https://miravo.litmus.io/docs#install-miravo-yourself",
+      "New Miravo version available: 0.6.5 -> 0.6.7. Run: miravo upgrade (https://miravo.litmus.io/docs#install-miravo-yourself)",
     ]);
   });
 
@@ -236,7 +236,7 @@ describe("maybeNotifyAboutUpdate", () => {
     expect(cache.latestVersion).toBe("0.6.6");
     expect(cache.lastCheckedAt).toBe("2026-04-28T12:00:00.000Z");
     expect(notices).toEqual([
-      "New Miravo version available: 0.6.5 -> 0.6.6. Update: https://miravo.litmus.io/docs#install-miravo-yourself",
+      "New Miravo version available: 0.6.5 -> 0.6.6. Run: miravo upgrade (https://miravo.litmus.io/docs#install-miravo-yourself)",
     ]);
   });
 
@@ -254,7 +254,7 @@ describe("maybeNotifyAboutUpdate", () => {
     ).resolves.toBeUndefined();
 
     expect(notices).toEqual([
-      "New Miravo version available: 0.6.5 -> 0.6.7. Update: https://miravo.litmus.io/docs#install-miravo-yourself",
+      "New Miravo version available: 0.6.5 -> 0.6.7. Run: miravo upgrade (https://miravo.litmus.io/docs#install-miravo-yourself)",
     ]);
   });
 
@@ -322,7 +322,7 @@ describe("maybeNotifyAboutUpdate", () => {
     });
 
     expect(notices).toEqual([
-      "New Miravo version available: 0.6.5-rc.2 -> 0.6.5-rc.10. Update: https://miravo.litmus.io/docs#install-miravo-yourself",
+      "New Miravo version available: 0.6.5-rc.2 -> 0.6.5-rc.10. Run: miravo upgrade (https://miravo.litmus.io/docs#install-miravo-yourself)",
     ]);
   });
 

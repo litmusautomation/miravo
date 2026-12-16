@@ -255,12 +255,12 @@ miravo upgrade --check --json
 }
 ```
 
-Never upgrade while a factory is running: the executable is replaced in place. Stop the factory first.
+The command refuses while a factory is running, because the installer replaces the files it is serving from. Stop it with `miravo stop` first.
 
 | Option              | Purpose                                            |
 | ------------------- | -------------------------------------------------- |
 | `--check`           | Report what an upgrade would do, and change nothing |
-| `--json`            | Machine-readable output; use with `--check`         |
+| `--json`            | Machine-readable output for `--check` and errors    |
 | `--to <version>`    | Install this version instead of the latest          |
 
 Side effects: without `--check`, replaces the installed binary. Open a new shell session afterwards.

@@ -1,14 +1,18 @@
-import { dirname, resolve, sep } from "node:path";
-import { resolveMiravoHome } from "@miravo/core";
+import { sep } from "node:path";
 import { MIRAVO_VERSION, MiravoError } from "@miravo/shared";
 import { handleCommandError } from "../lib/cli-errors.ts";
 import type { MiravoCommand } from "../lib/cli-help.ts";
-import { fetchLatestPublishedVersion, isNewerThanInstalled } from "../lib/update-check.ts";
+import { isPidAlive, readDetachedRuntimeOrNull } from "../lib/detached-runtime.ts";
+import {
+  fetchLatestPublishedVersion,
+  isNewerVersion,
+  NPM_PACKAGE,
+  parseVersion,
+} from "../lib/update-check.ts";
 import { writeOutput, writeStatus } from "../logger.ts";
 
-const INSTALLER_URL = "https://cdn.jsdelivr.net/npm/@litmusio/miravo/install.sh";
-const NPM_PACKAGE = "@litmusio/miravo";
-const VERSION_PATTERN = /^\d+\.\d+\.\d+(?:-[A-Za-z0-9.]+)?$/;
+export const INSTALL_URL = "https://miravo.litmus.io/install";
+export const INSTALL_PS1_URL = "https://miravo.litmus.io/install.ps1";
 
 interface UpgradeOptions {
   readonly check?: boolean;
@@ -25,15 +29,15 @@ interface UpgradePlan {
   readonly upgradeAvailable: boolean;
 }
 
+// A standalone install sits at a different path on each platform, so the npm
+// layout is what we match on.
 function detectInstallKind(): InstallKind {
-  const binDir = resolve(resolveMiravoHome(), "bin");
-  const running = resolve(dirname(process.execPath));
-  return running === binDir || running.startsWith(`${binDir}${sep}`) ? "standalone" : "npm";
+  return process.execPath.includes(`${sep}node_modules${sep}`) ? "npm" : "standalone";
 }
 
-function assertVersion(value: string): string {
+function normalizeVersion(value: string): string {
   const version = value.trim().replace(/^v/, "");
-  if (!VERSION_PATTERN.test(version)) {
+  if (parseVersion(version) === null) {
     throw new MiravoError(
       `Invalid version '${value}'.`,
       `Pass a published version, for example --to ${MIRAVO_VERSION}. See https://www.npmjs.com/package/${NPM_PACKAGE}?activeTab=versions`,
@@ -44,14 +48,14 @@ function assertVersion(value: string): string {
 
 async function buildPlan(options: UpgradeOptions): Promise<UpgradePlan> {
   const installKind = detectInstallKind();
-  const target = options.to ? assertVersion(options.to) : null;
+  const target = options.to ? normalizeVersion(options.to) : null;
   const latestVersion = target ?? (await fetchLatestPublishedVersion());
 
   return {
     currentVersion: MIRAVO_VERSION,
     installKind,
     latestVersion,
-    upgradeAvailable: latestVersion !== null && isNewerThanInstalled(latestVersion, MIRAVO_VERSION),
+    upgradeAvailable: latestVersion !== null && isNewerVersion(latestVersion, MIRAVO_VERSION),
   };
 }
 
@@ -63,7 +67,7 @@ function reportPlan(plan: UpgradePlan, json: boolean): void {
 
   if (plan.latestVersion === null) {
     writeStatus(
-      `Installed ${plan.currentVersion}. Could not reach the registry to find the latest version. Retry, or pin one with --version <version>.`,
+      `Installed ${plan.currentVersion}. Could not reach the registry to find the latest version. Retry, or pin one with --to <version>.`,
     );
     return;
   }
@@ -74,30 +78,62 @@ function reportPlan(plan: UpgradePlan, json: boolean): void {
   writeStatus(`Miravo ${plan.currentVersion} is behind ${plan.latestVersion}.`);
 }
 
+interface InstallerInvocation {
+  readonly cmd: string[];
+  readonly env: Record<string, string>;
+}
+
+function installerInvocation(version: string): InstallerInvocation {
+  if (process.platform === "win32") {
+    // install.ps1 reads the version from the environment; irm | iex takes no arguments.
+    return {
+      cmd: ["powershell", "-NoProfile", "-Command", `irm ${INSTALL_PS1_URL} | iex`],
+      env: { MIRAVO_VERSION: version },
+    };
+  }
+  return {
+    cmd: ["bash", "-c", `curl -fsSL ${INSTALL_URL} | bash -s -- --version ${version}`],
+    env: {},
+  };
+}
+
 async function runInstaller(version: string): Promise<void> {
-  const script = `curl -fsSL ${INSTALLER_URL} | bash -s -- --version ${version}`;
-  writeStatus(`Running: ${script}`);
+  const { cmd, env } = installerInvocation(version);
+  writeStatus(`Installing Miravo ${version}.`);
 
   const proc = Bun.spawn({
-    cmd: ["bash", "-c", script],
+    cmd,
     stdin: "ignore",
     stdout: "inherit",
     stderr: "inherit",
+    // The installer's skill prompt waits on a terminal an agent does not have.
+    env: { ...process.env, ...env, MIRAVO_INSTALL_SKILL: "0" },
   });
   const code = await proc.exited;
   if (code !== 0) {
     throw new MiravoError(
-      `The installer exited with code ${code}.`,
-      `Run it yourself to see the full output: ${script}`,
+      `The Miravo installer exited with code ${code}.`,
+      `Run it yourself to see why: ${cmd.join(" ")}`,
     );
   }
 }
 
+/** The installer deletes console-dist, nodesets and native, which a running factory is using. */
+async function assertNoRunningFactory(): Promise<void> {
+  const runtime = await readDetachedRuntimeOrNull();
+  if (!runtime || !isPidAlive(runtime.pid)) return;
+  throw new MiravoError(
+    `A Miravo factory is running as process ${runtime.pid}, and upgrading replaces the files it is serving from.`,
+    "Stop it with `miravo stop`, then upgrade.",
+  );
+}
+
 async function upgrade(options: UpgradeOptions): Promise<void> {
+  const json = options.json === true;
   const plan = await buildPlan(options);
 
   if (options.check) {
-    reportPlan(plan, options.json === true);
+    reportPlan(plan, json);
     return;
   }
 
@@ -109,17 +145,18 @@ async function upgrade(options: UpgradeOptions): Promise<void> {
   }
 
   if (!plan.upgradeAvailable && !options.to) {
-    reportPlan(plan, options.json === true);
+    reportPlan(plan, json);
     return;
   }
 
   if (plan.installKind === "npm") {
     throw new MiravoError(
-      `This Miravo was installed from npm, so it upgrades through npm.`,
+      "This Miravo was installed from npm, so it upgrades through npm.",
       `Run: npm install -g ${NPM_PACKAGE}@${plan.latestVersion}`,
     );
   }
 
+  await assertNoRunningFactory();
   await runInstaller(plan.latestVersion);
   writeStatus(`Miravo upgraded to ${plan.latestVersion}. Start a new shell session to pick it up.`);
 }
