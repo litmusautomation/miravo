@@ -106,10 +106,9 @@ flowchart LR
   S -->|orders · stock · receipts · proposals| P
   P -->|correlations| S
   P -->|reader views| G[Grafana · eight views]
-  I -. optional downtime replay .-> R[Redpanda]
 ```
 
-Both modes use the same [template](./miravo/acme-detroit/acme-detroit.miravo.yaml), [Edge export](./le-setup/le-template.json) and [dashboards](./grafana/dashboards). All panels query PostgreSQL through `plant-events`. A direct `tsdata` reader is optional for exploration. It does not replace any SQL connector. No dashboard generation or Kafka setup is needed to start.
+Both modes use the same [template](./miravo/acme-detroit/acme-detroit.miravo.yaml), [Edge export](./le-setup/le-template.json) and [dashboards](./grafana/dashboards). All panels query PostgreSQL through `plant-events`. A direct `tsdata` reader is optional for exploration. It does not replace any SQL connector. No dashboard generation is needed to start.
 
 ### Follow a measurement through Edge
 
@@ -447,5 +446,3 @@ bash scripts/benchmark.sh > "$runs/benchmark.jsonl"
 ```
 
 Smoke uses one synthetic hour and one warm pass. The full test loads 30 synthetic days and queries both the full range and last hour. Compare cold loads after a PostgreSQL restart with the 95th percentile of 20 warm passes per dashboard. The test retains the OS page cache. Timings sum sequential SQL client calls including transfer, excluding restart and browser rendering. Some dashboards exceeded the proposed two-second warm p95 target in dense 30-day replay. Use the last hour for the normal demo. Synthetic history cannot certify live latency or retention.
-
-For a separate optional test, follow [Redpanda downtime delivery and replay](./stream/README.md). Stop and resume the consumer, verify its committed offset and compare a fresh replay with SQL. A provider listing alone cannot establish compatibility. Keep the overlay and producer off for normal operation.
