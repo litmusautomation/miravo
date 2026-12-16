@@ -14,11 +14,11 @@
   "dependencies": {
     "@miravo/mqtt": "workspace:*",
     "@miravo/shared": "workspace:*",
-    "mqtt": "^5.16.1",
+    "mqtt": "^5.17.0",
     "protobufjs": "^8.8.1",
     "@miravo/core": "workspace:*"
   },
   "devDependencies": {
-    "aedes": "^1.2.0"
+    "aedes": "^1.3.0"
   }
 }
