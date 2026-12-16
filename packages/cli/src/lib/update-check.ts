@@ -5,7 +5,9 @@ import { MIRAVO_VERSION } from "@miravo/shared";
 import type { Command } from "commander";
 import { isJsonLogFormat, isQuiet, writeStatus } from "../logger.ts";
 
-const UPDATE_CHECK_URL = "https://registry.npmjs.org/-/package/@litmusio%2fmiravo/dist-tags";
+export const NPM_PACKAGE = "@litmusio/miravo";
+// The registry path escapes only the scope separator, as install.sh does.
+const UPDATE_CHECK_URL = `https://registry.npmjs.org/-/package/${NPM_PACKAGE.replace("/", "%2f")}/dist-tags`;
 const UPDATE_DOCS_URL = "https://miravo.litmus.io/docs#install-miravo-yourself";
 const UPDATE_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const UPDATE_CHECK_TIMEOUT_MS = 1_000;
@@ -22,8 +24,6 @@ interface UpdateCheckCache {
 interface UpdateCheckDeps {
   readonly fetchImpl?: typeof fetch;
   readonly now?: () => number;
-  readonly isStdoutTTY?: () => boolean;
-  readonly isStderrTTY?: () => boolean;
   readonly writeNotice?: (message: string) => void;
   readonly runBackgroundRefresh?: () => void;
   readonly currentVersion?: string;
@@ -38,8 +38,6 @@ interface UpdateCheckContext {
 interface ShouldSkipOptions extends UpdateCheckContext {
   readonly quiet: boolean;
   readonly jsonLogFormat: boolean;
-  readonly stdoutTTY: boolean;
-  readonly stderrTTY: boolean;
 }
 
 interface VersionParts {
@@ -55,7 +53,7 @@ function cacheFilePath(): string {
   return join(resolveMiravoHome(), "state", "update-check.json");
 }
 
-function parseVersion(value: string): VersionParts | null {
+export function parseVersion(value: string): VersionParts | null {
   const match =
     /^(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)(?:-(?<prerelease>[A-Za-z0-9.]+))?$/.exec(value);
   if (!match?.groups) return null;
@@ -110,7 +108,7 @@ function comparePrerelease(left: string, right: string): number {
   return 0;
 }
 
-function isNewerVersion(candidate: string, current: string): boolean {
+export function isNewerVersion(candidate: string, current: string): boolean {
   const comparison = compareVersions(candidate, current);
   return comparison !== null && comparison > 0;
 }
@@ -150,7 +148,7 @@ function isFreshCache(cache: UpdateCheckCache, nowMs: number): boolean {
 }
 
 function buildUpdateMessage(currentVersion: string, latestVersion: string): string {
-  return `New Miravo version available: ${currentVersion} -> ${latestVersion}. Update: ${UPDATE_DOCS_URL}`;
+  return `New Miravo version available: ${currentVersion} -> ${latestVersion}. Run: miravo upgrade (${UPDATE_DOCS_URL})`;
 }
 
 function runBackgroundRefresh(): void {
@@ -190,7 +188,6 @@ async function fetchLatestVersion(fetchImpl: typeof fetch): Promise<string | nul
 }
 
 function shouldSkipUpdateCheck(options: ShouldSkipOptions): boolean {
-  if (!options.stdoutTTY || !options.stderrTTY) return true;
   if (Bun.env["CI"] && Bun.env["CI"].trim().length > 0) return true;
   if (Bun.env[UPDATE_CHECK_OPT_OUT_ENV] === "1") return true;
   if (options.quiet || options.jsonLogFormat || options.commandJsonOutput) return true;
@@ -270,16 +267,11 @@ export async function maybeNotifyAboutUpdate(
   updateCheckStarted = true;
 
   const now = deps.now ?? Date.now;
-  const stdoutTTY = deps.isStdoutTTY ? deps.isStdoutTTY() : process.stdout.isTTY === true;
-  const stderrTTY = deps.isStderrTTY ? deps.isStderrTTY() : process.stderr.isTTY === true;
-
   if (
     shouldSkipUpdateCheck({
       ...context,
       quiet: isQuiet(),
       jsonLogFormat: isJsonLogFormat(),
-      stdoutTTY,
-      stderrTTY,
     })
   ) {
     return;
@@ -297,6 +289,23 @@ export async function maybeNotifyAboutUpdate(
     return;
   }
 
+  try {
+    await saveCache({
+      version: UPDATE_CACHE_VERSION,
+      lastCheckedAt: new Date(nowMs).toISOString(),
+      ...(cached?.latestVersion ? { latestVersion: cached.latestVersion } : {}),
+    });
+  } catch {}
+
   const backgroundRefresh = deps.runBackgroundRefresh ?? runBackgroundRefresh;
   backgroundRefresh();
+}
+
+/** The latest published version, or null when the registry cannot be reached. */
+export async function fetchLatestPublishedVersion(): Promise<string | null> {
+  try {
+    return await fetchLatestVersion(globalThis.fetch);
+  } catch {
+    return null;
+  }
 }

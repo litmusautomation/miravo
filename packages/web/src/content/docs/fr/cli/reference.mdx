@@ -226,6 +226,47 @@ Codes de sortie : `0` succès ou validation `--dry-run`, `1` entrée, flag ou va
 
 `-t` accepte un id de template, un fichier `.miravo.yaml` ou un dossier de bundle comme `-t ./ci-factory`. Un dossier doit contenir exactement un `.miravo.yaml` à la racine. Sinon l'erreur nomme les fichiers trouvés. Un nom simple qui ne correspond à aucun id de template intégré ou personnel se rabat sur `./<nom>` quand c'est un dossier de bundle (les ids explicites l'emportent ; `validate`, `lint`, `load`, `le export template` et `le apply` résolvent de la même façon). `--opcua-port`, `--opcua-host`, `--modbus-port` et `--modbus-host` sont ignorés avec un avertissement tant que le protocole n'est pas activé par `--opcua`/`--modbus` ou un bloc `protocols.opcua`/`protocols.modbus`. Quand il l'est, le flag l'emporte sur un port enregistré dans le fichier d'état. Si un démarrage détaché échoue, la sortie donne une ligne avec la première erreur de l'enfant, une ligne `Fix:` (pour un conflit de port, elle nomme le flag, par exemple `-p/--mqtt-port`), une courte fin de log dédupliquée et le chemin du log.
 
+## miravo upgrade
+
+Met à jour Miravo vers la dernière version publiée. Une installation autonome relance l'installateur officiel, qui remplace le binaire sur place et conserve votre dossier personnel. Une installation npm est redirigée vers npm.
+
+```bash
+miravo upgrade
+```
+
+Vérifier d'abord, sans rien modifier :
+
+```bash
+miravo upgrade --check
+```
+
+Les agents lisent la forme machine et agissent selon `upgradeAvailable` :
+
+```bash
+miravo upgrade --check --json
+```
+
+```json
+{
+  "currentVersion": "0.18.2",
+  "installKind": "standalone",
+  "latestVersion": "0.19.0",
+  "upgradeAvailable": true
+}
+```
+
+La commande refuse de s'exécuter pendant qu'une usine tourne, car l'installateur remplace les fichiers qu'elle utilise. Arrêtez-la d'abord avec `miravo stop`.
+
+| Option              | Rôle                                                       |
+| ------------------- | ---------------------------------------------------------- |
+| `--check`           | Indique ce que ferait la mise à jour, sans rien modifier    |
+| `--json`            | Sortie machine pour `--check` et les erreurs                |
+| `--to <version>`    | Installe cette version plutôt que la dernière               |
+
+Effets : sans `--check`, remplace le binaire installé. Ouvrez ensuite une nouvelle session de terminal.
+
+Codes de sortie : `0` succès, `1` registre injoignable, installation via npm, ou échec de l'installateur.
+
 ## miravo status
 
 Vérifie l'état de l'usine, les templates chargés et les valeurs des équipements en direct.

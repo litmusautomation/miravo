@@ -120,6 +120,7 @@ describe("CLI command tree", () => {
       "models",
       "le",
       "skill",
+      "upgrade",
       "completion",
     ]);
     for (const [path, command] of entries) {

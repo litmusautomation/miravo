@@ -23,6 +23,7 @@ import { registerStatusCommand } from "./commands/status.ts";
 import { registerStopCommand } from "./commands/stop.ts";
 import { registerTemplatesCommand } from "./commands/templates.ts";
 import { registerUnloadCommand } from "./commands/unload.ts";
+import { registerUpgradeCommand } from "./commands/upgrade.ts";
 import { registerValidateCommand } from "./commands/validate.ts";
 import { registerWriteCommand } from "./commands/write.ts";
 import { handleFatalCliError } from "./lib/cli-errors.ts";
@@ -116,6 +117,7 @@ export function createProgram(): MiravoCommand {
   program.commandsGroup("Integrate:");
   registerLeCommand(program);
   registerSkillCommand(program);
+  registerUpgradeCommand(program);
 
   program.commandsGroup("Shell:");
   registerCompletionCommand(program);

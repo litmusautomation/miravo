@@ -71,8 +71,6 @@ describe("maybeNotifyAboutUpdate", () => {
     let fetchCalls = 0;
     await maybeNotifyAboutUpdate(buildContext(["status"]), {
       now: () => Date.parse("2026-04-27T12:00:00.000Z"),
-      isStdoutTTY: () => true,
-      isStderrTTY: () => true,
       writeNotice: (message) => notices.push(message),
       currentVersion: "0.6.5",
       fetchImpl: asFetch(async () => {
@@ -83,7 +81,42 @@ describe("maybeNotifyAboutUpdate", () => {
 
     expect(fetchCalls).toBe(0);
     expect(notices).toEqual([
-      "New Miravo version available: 0.6.5 -> 0.6.6. Update: https://miravo.litmus.io/docs#install-miravo-yourself",
+      "New Miravo version available: 0.6.5 -> 0.6.6. Run: miravo upgrade (https://miravo.litmus.io/docs#install-miravo-yourself)",
+    ]);
+  });
+
+  test("notifies when neither stream is a terminal, so agent runs see a stale version", async () => {
+    await Bun.write(
+      join(testHome, "state", "update-check.json"),
+      `${JSON.stringify(
+        { version: 1, lastCheckedAt: "2026-04-27T00:00:00.000Z", latestVersion: "0.19.0" },
+        null,
+        2,
+      )}\n`,
+    );
+
+    const stdoutTTY = process.stdout.isTTY;
+    const stderrTTY = process.stderr.isTTY;
+    Object.defineProperty(process.stdout, "isTTY", { value: false, configurable: true });
+    Object.defineProperty(process.stderr, "isTTY", { value: false, configurable: true });
+
+    const notices: string[] = [];
+    try {
+      await maybeNotifyAboutUpdate(buildContext(["status"]), {
+        now: () => Date.parse("2026-04-27T12:00:00.000Z"),
+        writeNotice: (message) => notices.push(message),
+        currentVersion: "0.18.2",
+        fetchImpl: asFetch(async () => {
+          throw new Error("unexpected fetch");
+        }),
+      });
+    } finally {
+      Object.defineProperty(process.stdout, "isTTY", { value: stdoutTTY, configurable: true });
+      Object.defineProperty(process.stderr, "isTTY", { value: stderrTTY, configurable: true });
+    }
+
+    expect(notices).toEqual([
+      "New Miravo version available: 0.18.2 -> 0.19.0. Run: miravo upgrade (https://miravo.litmus.io/docs#install-miravo-yourself)",
     ]);
   });
 
@@ -93,8 +126,6 @@ describe("maybeNotifyAboutUpdate", () => {
     let fetchCalls = 0;
     await maybeNotifyAboutUpdate(buildContext(["status"]), {
       now: () => Date.parse("2026-04-28T12:00:00.000Z"),
-      isStdoutTTY: () => true,
-      isStderrTTY: () => true,
       writeNotice: (message) => notices.push(message),
       currentVersion: "0.6.5",
       runBackgroundRefresh: () => {
@@ -130,8 +161,6 @@ describe("maybeNotifyAboutUpdate", () => {
     let fetchCalls = 0;
     await maybeNotifyAboutUpdate(buildContext(["status"]), {
       now: () => Date.parse("2026-04-28T12:00:00.000Z"),
-      isStdoutTTY: () => true,
-      isStderrTTY: () => true,
       writeNotice: (message) => notices.push(message),
       currentVersion: "0.6.5",
       runBackgroundRefresh: () => {
@@ -146,7 +175,7 @@ describe("maybeNotifyAboutUpdate", () => {
     expect(backgroundRefreshCalls).toBe(1);
     expect(fetchCalls).toBe(0);
     expect(notices).toEqual([
-      "New Miravo version available: 0.6.5 -> 0.6.6. Update: https://miravo.litmus.io/docs#install-miravo-yourself",
+      "New Miravo version available: 0.6.5 -> 0.6.6. Run: miravo upgrade (https://miravo.litmus.io/docs#install-miravo-yourself)",
     ]);
   });
 
@@ -172,7 +201,7 @@ describe("maybeNotifyAboutUpdate", () => {
     expect(cache.latestVersion).toBe("0.6.7");
     expect(cache.lastCheckedAt).toBe("2026-04-28T12:00:00.000Z");
     expect(notices).toEqual([
-      "New Miravo version available: 0.6.5 -> 0.6.7. Update: https://miravo.litmus.io/docs#install-miravo-yourself",
+      "New Miravo version available: 0.6.5 -> 0.6.7. Run: miravo upgrade (https://miravo.litmus.io/docs#install-miravo-yourself)",
     ]);
   });
 
@@ -207,7 +236,7 @@ describe("maybeNotifyAboutUpdate", () => {
     expect(cache.latestVersion).toBe("0.6.6");
     expect(cache.lastCheckedAt).toBe("2026-04-28T12:00:00.000Z");
     expect(notices).toEqual([
-      "New Miravo version available: 0.6.5 -> 0.6.6. Update: https://miravo.litmus.io/docs#install-miravo-yourself",
+      "New Miravo version available: 0.6.5 -> 0.6.6. Run: miravo upgrade (https://miravo.litmus.io/docs#install-miravo-yourself)",
     ]);
   });
 
@@ -225,7 +254,7 @@ describe("maybeNotifyAboutUpdate", () => {
     ).resolves.toBeUndefined();
 
     expect(notices).toEqual([
-      "New Miravo version available: 0.6.5 -> 0.6.7. Update: https://miravo.litmus.io/docs#install-miravo-yourself",
+      "New Miravo version available: 0.6.5 -> 0.6.7. Run: miravo upgrade (https://miravo.litmus.io/docs#install-miravo-yourself)",
     ]);
   });
 
@@ -236,8 +265,6 @@ describe("maybeNotifyAboutUpdate", () => {
     let backgroundRefreshCalls = 0;
     await maybeNotifyAboutUpdate(buildContext(["status"]), {
       now: () => Date.parse("2026-04-28T12:00:00.000Z"),
-      isStdoutTTY: () => true,
-      isStderrTTY: () => true,
       writeNotice: (message) => notices.push(message),
       runBackgroundRefresh: () => {
         backgroundRefreshCalls += 1;
@@ -266,8 +293,6 @@ describe("maybeNotifyAboutUpdate", () => {
     const notices: string[] = [];
     await maybeNotifyAboutUpdate(buildContext(["status"]), {
       now: () => Date.parse("2026-04-27T12:00:00.000Z"),
-      isStdoutTTY: () => true,
-      isStderrTTY: () => true,
       writeNotice: (message) => notices.push(message),
       currentVersion: "0.6.5",
     });
@@ -292,14 +317,12 @@ describe("maybeNotifyAboutUpdate", () => {
     const notices: string[] = [];
     await maybeNotifyAboutUpdate(buildContext(["status"]), {
       now: () => Date.parse("2026-04-28T12:00:00.000Z"),
-      isStdoutTTY: () => true,
-      isStderrTTY: () => true,
       writeNotice: (message) => notices.push(message),
       currentVersion: "0.6.5-rc.2",
     });
 
     expect(notices).toEqual([
-      "New Miravo version available: 0.6.5-rc.2 -> 0.6.5-rc.10. Update: https://miravo.litmus.io/docs#install-miravo-yourself",
+      "New Miravo version available: 0.6.5-rc.2 -> 0.6.5-rc.10. Run: miravo upgrade (https://miravo.litmus.io/docs#install-miravo-yourself)",
     ]);
   });
 
@@ -406,16 +429,6 @@ describe("maybeNotifyAboutUpdate", () => {
           unlockLogger();
           configureLogger({ logFormat: "json" });
           setTTY(true, true);
-        },
-      },
-      {
-        args: ["status"],
-        setup: () => {
-          delete Bun.env["CI"];
-          delete Bun.env["MIRAVO_NO_UPDATE_CHECK"];
-          unlockLogger();
-          configureLogger({ plain: true });
-          setTTY(false, true);
         },
       },
     ];
