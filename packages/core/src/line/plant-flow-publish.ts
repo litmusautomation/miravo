@@ -129,6 +129,7 @@ export function stationValues(flow: Flow, s: FlowStation, time: number): Map<str
     values.set("trailer_docked", trailerDocked(flow, trailer, time) ? 1 : 0);
     values.set("loading_open", loadingOpen(flow, trailer, time) ? 1 : 0);
     values.set("shipment_seq", s.shipping.trailer + 1);
+    values.set("units_staged", unitsOf(stage.buffer));
     if (trailer.destinations) {
       const chosen =
         s.shipping.trailer >= 0 ? trailer.destinations[s.shipping.destination] : undefined;

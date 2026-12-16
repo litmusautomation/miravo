@@ -57,7 +57,8 @@
 # coil pipe is declared only. The kettle's water fill draws from the purified water loop (80 L/min
 # for five minutes a batch). Each curing room reads its rack count from its hold stage's units_held, the coater's
 # rack progress restarts on each rack the flow hands on, and the dock counts the cases the dock
-# station ships, none while QA holds a lot.
+# station ships, none while QA holds a lot. Its staging_cases reads the dock station's queue
+# (units_staged), QA holds included and rejected lots removed.
 #
 # Meters. Every machine publishes electrical power and each sub-meter sums its machines' draw, so
 # the sub-meter's residual covers only lighting, offices and plug loads. The compressors report
@@ -274,6 +275,7 @@ areas:
               cases_in: { asset: case-packer-01, member: cases_per_min }
               cases_shipped: { asset: dock-counter-01, member: good_count }
               trailer_docked: { asset: dock-counter-01, member: trailer_docked }
+              staged_cases: { asset: dock-counter-01, member: units_staged }
   - name: utility_plant
     protocol_scope: [mqtt, modbus]
     lines:

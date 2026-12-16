@@ -85,6 +85,41 @@ test("a lot under QA review is not shipped even with the door open, then ships a
   expect(Number(rig.value("dock1", "good_count"))).toBeLessThanOrEqual(70);
 });
 
+test("units_staged is the dock's real queue: shipped units leave it, held units stay, rejected units leave unshipped", () => {
+  const stocked = stockRig();
+  record(stocked, 3000, 10, () => {
+    const staged = Number(stocked.value("dock1", "units_staged"));
+    const accounted = staged + Number(stocked.value("dock1", "good_count"));
+    // at most the one case on the loader has left staging without being counted yet
+    expect(accounted).toBeGreaterThan(1199 - 1e-6);
+    expect(accounted).toBeLessThanOrEqual(1200 + 1e-6);
+  });
+  expect(stocked.value("dock1", "units_staged")).toBe(0);
+
+  const rig = flowRig([
+    flow([
+      sourceStage(10),
+      dockStage(
+        {
+          buffer: { capacity: 1_000_000 },
+          release: { after_stage: "src", tests: 1, fail_rate: 1, review_s: 800 },
+        },
+        {},
+      ),
+    ]),
+  ]);
+  rig.runTo(300, 10);
+  rig.engine.runtime.triggerFault("src1", "stop");
+  rig.runTo(540, 10);
+  const held = Number(rig.value("dock1", "units_staged"));
+  expect(held).toBeGreaterThanOrEqual(280);
+  expect(rig.value("dock1", "qa_status")).toBe("pending");
+  rig.runTo(1500, 10);
+  expect(rig.value("dock1", "units_staged")).toBe(0);
+  expect(rig.value("dock1", "good_count")).toBe(0);
+  expect(Number(rig.value("dock1", "lots_rejected"))).toBeGreaterThanOrEqual(28);
+});
+
 const destinations = [
   { id: "DC-01", weight: 3 },
   { id: "DC-02", weight: 1 },

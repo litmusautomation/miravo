@@ -35,6 +35,7 @@ const PACKER = AssetModelSchema.parse({
   members: {
     cases_per_min: { kind: "variable", data_type: "Double", access: "readwrite", default: 40 },
     shipped: { kind: "variable", data_type: "UInt32", access: "readwrite", default: 0 },
+    queue: { kind: "variable", data_type: "Double", access: "readwrite", default: 500 },
   },
 });
 
@@ -51,6 +52,7 @@ async function createStack(
   bindShipped = false,
   timeMultiplier = MINUTE,
   parameterOverrides: Readonly<Record<string, number>> = {},
+  bindQueue = false,
 ): Promise<Stack> {
   const model = await loadAssetModel(MODEL_PATH);
   const bus = createEventBus();
@@ -75,6 +77,7 @@ async function createStack(
     inputBindings: {
       cases_in: { asset: "packer-001", member: "cases_per_min" },
       ...(bindShipped ? { cases_shipped: { asset: "packer-001", member: "shipped" } } : {}),
+      ...(bindQueue ? { staged_cases: { asset: "packer-001", member: "queue" } } : {}),
     },
   });
   return { graph, runtime, scheduler, id: "dock-001", bus, faultEngine };
@@ -240,6 +243,23 @@ describe("Dock counter: staging follows the departures", () => {
     const arrived = val(s, "cases_arrived") - arrived0;
     expect(arrived).toBeGreaterThan(13);
     expect(val(s, "staging_cases") - staged0).toBeCloseTo(arrived - 13, 6);
+  });
+});
+
+describe("Dock counter: staging bound to the plant's queue", () => {
+  test("staging reads the queue: a rejected lot leaves it with no case counted out the door", async () => {
+    const s = await createStack(true, 1, {}, true);
+    run(s, 5);
+    expect(val(s, "staging_cases")).toBe(500);
+    s.runtime.setMemberValue("packer-001", "queue", 263);
+    run(s, 120);
+    expect(val(s, "staging_cases")).toBe(263);
+    expect(val(s, "cases_counted")).toBe(0);
+    s.runtime.setMemberValue("packer-001", "queue", 250);
+    s.runtime.setMemberValue("packer-001", "shipped", 13);
+    run(s, 120);
+    expect(val(s, "staging_cases")).toBe(250);
+    expect(val(s, "cases_counted")).toBe(13);
   });
 });
 

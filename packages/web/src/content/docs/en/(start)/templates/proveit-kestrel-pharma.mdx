@@ -117,7 +117,7 @@ A heater element fails about once a year per room and takes four hours to swap, 
 
 ### QA release
 
-When the last case of a lot is packed, six lab tests start: assay, content uniformity, peel adhesion, water content, microbial count and preservative level. Each test fails 0.4 % of the time. The review takes 24 hours, and QA decides each lot once, when the review ends. QA rejects a lot that fails any test or was flagged in a curing room. Its cases can enter the dock buffer but never load onto a trailer. That buffer always accepts finished cases: its 10,000-case capacity is the planned size, not a limit. During the loading window, an undecided lot at the head of the buffer makes the dock report `starved` with `stop_reason: qa_hold`. The warehouse starts with 36 already released lots of 237 cases (8,532 cases), so loading starts with the first trailer. Those lots are not retested and do not increment `lots_released`.
+When the last case of a lot is packed, six lab tests start: assay, content uniformity, peel adhesion, water content, microbial count and preservative level. Each test fails 0.4 % of the time. The review takes 24 hours, and QA decides each lot once, when the review ends. QA rejects a lot that fails any test or was flagged in a curing room. Its cases can enter the dock buffer but never load onto a trailer. That buffer always accepts finished cases: its 10,000-case capacity is the planned size, not a limit. During the loading window, an undecided lot at the head of the buffer makes the dock report `starved` with `stop_reason: qa_hold`. The warehouse starts with 36 already released lots of 237 cases (8,532 cases), so loading starts with the first trailer. Those lots are not retested and do not increment `lots_released`. The dock publishes the cases in this buffer as `units_staged`, and the dock counter's `staging_cases` reads it, held and rejected lots included until QA removes a rejected lot.
 
 ### Dispatch
 
@@ -228,7 +228,6 @@ To see a lot fail QA or expire, ask your agent to change the plant and watch the
 - **Lead swap.** The plant swaps the lead compressor each week. The template does not model the swap, so compressor 01 always leads. At boot, compressor 02 shows loaded for the first tick.
 - **Stage timing.** The flow sets each stage's pace from its cycle times and rates. The booth's 16 weighings, kettle fill, mixer phases, coater winding and cutter's ten roll ends per rack use the flow's `cycle_progress`. The cartoner and case packer use `cycle_input_units` to weigh partial packs and `short_cycles` to count them. The case packer also uses `cycle_input_gap` to account for missing pouches in a short carton.
 - **Rate controls.** The flow sets the die cutter's, pouching machine's, cartoner's and case packer's output from the template's stage rates and cycle times. `SetSpeed` and `SetRate` change what the machine reports (its web speed or rate, and what follows from them) but not the product the flow makes.
-- **Dock staging.** The dock counter's staged cases are an estimate from the case packer's rate and the cases counted out; they do not follow the QA queue.
 - **Records.** Lot data lives in the simulation only. There are no ERP or MES records.
 
 ## Related pages
