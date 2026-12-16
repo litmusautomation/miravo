@@ -78,37 +78,6 @@ members:
 
   manufacturer: { kind: property, data_type: String, access: read, default: "Miravo Industrial" }
 
-  # Hours the sequencer has run, for the lead rotation.
-  lead_clock_h:
-    kind: variable
-    data_type: Double
-    access: read
-    unit: h
-    eu_range: [0, 1000000]
-    default: 0
-    generator:
-      type: integrator
-      initial_value: 0
-      gain: 0.00027777778
-      bias_rate: 0
-      min: 0
-      max: 1000000
-      input: { generator: { type: expression, expression: "1" } }
-
-  # The unit that leads now, 1 to lead_units, handed on every lead_rotation_h. Bind each compressor's
-  # lead_unit input here.
-  lead_unit:
-    kind: variable
-    data_type: UInt16
-    access: read
-    unit: count
-    default: 1
-    generator:
-      type: expression
-      expression: "1 + floor(lead_clock_h / $param.lead_rotation_h) - $param.lead_units * floor(floor(lead_clock_h / $param.lead_rotation_h) / $param.lead_units)"
-      min: 1
-      max: 8
-
   supply_flow:
     kind: variable
     data_type: Double
@@ -302,6 +271,37 @@ members:
     enum_values: [normal, faulted]
     binding: { type: health-state }
     default: normal
+
+  # Hours the sequencer has run, for the lead rotation.
+  lead_clock_h:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: h
+    eu_range: [0, 1000000]
+    default: 0
+    generator:
+      type: integrator
+      initial_value: 0
+      gain: 0.00027777778
+      bias_rate: 0
+      min: 0
+      max: 1000000
+      input: { generator: { type: expression, expression: "1" } }
+
+  # The unit that leads now, 1 to lead_units, handed on every lead_rotation_h. Bind each compressor's
+  # lead_unit input here.
+  lead_unit:
+    kind: variable
+    data_type: UInt16
+    access: read
+    unit: count
+    default: 1
+    generator:
+      type: expression
+      expression: "1 + floor(lead_clock_h / $param.lead_rotation_h) - $param.lead_units * floor(floor(lead_clock_h / $param.lead_rotation_h) / $param.lead_units)"
+      min: 1
+      max: 8
 
 faults:
   # The refrigerated dryer trips: the dew point climbs toward ambient over ten minutes and stays up for two hours.

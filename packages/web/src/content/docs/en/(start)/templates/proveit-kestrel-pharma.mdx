@@ -202,6 +202,8 @@ Every asset publishes over MQTT. Most areas also publish over one shop protocol,
 
 The template declares MQTT on port 1883, OPC UA on 4840, Modbus TCP on 1502 and S7 on 1102. If a port is busy, start with `--auto-ports`.
 
+When upgrading an existing plant, refresh the Modbus register map. The new curing and compressed-air readings can shift the addresses of later assets.
+
 ## Run and watch
 
 MQTT topics follow the namespace, area, line, asset and member. For example, to read the units held in room B, subscribe to:

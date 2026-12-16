@@ -202,6 +202,8 @@ Chaque asset publie en MQTT. La plupart des zones publient aussi sur un protocol
 
 Le template déclare MQTT sur le port 1883, OPC UA sur 4840, Modbus TCP sur 1502 et S7 sur 1102. Si un port est occupé, démarrez avec `--auto-ports`.
 
+Lors d’une mise à jour, actualisez la table des registres Modbus. Les nouvelles mesures des salles de cure et du circuit d’air comprimé peuvent décaler les adresses des équipements suivants.
+
 ## Lancer et surveiller
 
 Les topics MQTT suivent l'espace de noms, la zone, la ligne, l'asset puis le membre. Par exemple, pour lire les racks présents dans la salle B, abonnez-vous à :

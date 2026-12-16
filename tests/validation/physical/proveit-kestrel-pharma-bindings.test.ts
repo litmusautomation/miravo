@@ -134,7 +134,7 @@ describe("Kestrel chilled water", () => {
       ["planetary-mixer-01", "planetary-mixer-02"]
         .map((id) => rig.num(id, "jacket_cooling_kw"))
         .concat(
-          ["curing-room-b-01", "curing-room-a-01"].map((id) => rig.num(id, "cooling_delivered_kw")),
+          ["curing-room-b-01", "curing-room-a-01"].map((id) => rig.num(id, "cooling_demand_kw")),
         )
         .reduce((a, b) => a + b, 0);
     let peak = 0;

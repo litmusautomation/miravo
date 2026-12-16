@@ -55,9 +55,11 @@ interface Run {
 }
 
 let run: Run;
+let activeRig: KestrelRig | undefined;
 beforeAll(async () => {
   const started = performance.now();
   const rig = await bootKestrel({ multiplier: STEP });
+  activeRig = rig;
   const sent = () => CENTERS.map((c) => rig.num(DOCK, c));
   let previous = rig.num(DOCK, "good_count");
   let before = sent();
@@ -77,8 +79,8 @@ beforeAll(async () => {
     rig.tick();
     const good = rig.num(DOCK, "good_count");
     const phase = t % CYCLE;
-    const outside = phase > DOCKED - DOOR + STEP || (phase > 0 && phase <= DOOR - STEP);
-    if (outside && phase !== 0 && good !== previous) offWindowShipments++;
+    const outside = phase === 0 || phase > DOCKED - DOOR + STEP || phase <= DOOR;
+    if (outside && good !== previous) offWindowShipments++;
     windowTotal += good - previous;
     previous = good;
     if (phase === 0) {
@@ -165,7 +167,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await run?.rig.close();
+  await activeRig?.close();
 });
 
 describe("Kestrel dispatch over 16 simulated hours", () => {
@@ -220,6 +222,7 @@ describe("Kestrel campaign changeover", () => {
     expect(firstAfter).toBeGreaterThan(lastBefore);
     const between = rows.slice(lastBefore + 1, firstAfter);
     expect(between.length).toBeGreaterThanOrEqual((15 * 60) / STEP);
+    expect(between.length).toBeLessThanOrEqual((15 * 60) / STEP + 1);
     expect(between.every((r) => r.cleaning)).toBe(true);
   });
 });
@@ -234,4 +237,51 @@ describe("Kestrel packing weights", () => {
     expect(rig.num("cartoner-01", "partial_packs_total")).toBeGreaterThanOrEqual(1);
     expect(rig.num("case-packer-01", "partial_packs_total")).toBeGreaterThanOrEqual(1);
   });
+});
+
+test("the first trailer respects both door edges and the short packs weigh their actual contents", async () => {
+  const rig = await bootKestrel({ multiplier: 1 });
+  try {
+    let shortCarton = false;
+    let shortCase = false;
+    let shipped = 0;
+    for (let t = 1; t <= 2 * HOUR; t++) {
+      rig.tick();
+      const count = rig.num(DOCK, "good_count");
+      if (count !== shipped) {
+        expect(t).toBeGreaterThan(DOOR);
+        expect(t).toBeLessThanOrEqual(DOCKED - DOOR);
+        shipped = count;
+      }
+      const cartoner = "cartoner-01";
+      const packer = "case-packer-01";
+      const pouches = rig.num(cartoner, "pouches_in_carton");
+      const cartons = rig.num(packer, "cartons_in_case");
+      if (pouches > 0 && pouches < 12) {
+        const area = areaOf(String(rig.value(cartoner, "product_code")));
+        expect(rig.value(cartoner, "partial_pack")).toBe(true);
+        expect(rig.num(cartoner, "expected_carton_weight_g")).toBeCloseTo(
+          cartonG(pouches, area),
+          3,
+        );
+        shortCarton = true;
+      }
+      if (cartons > 0 && cartons < 10) {
+        const area = areaOf(String(rig.value(packer, "product_code")));
+        const missing = rig.num(packer, "missing_pouches");
+        const grams = cartonG(1, area) - cartonG(0, area);
+        expect(rig.value(packer, "partial_pack")).toBe(true);
+        expect(rig.num(packer, "expected_case_weight_kg")).toBeCloseTo(
+          caseKg(cartons, area) - (missing * grams) / 1000,
+          5,
+        );
+        shortCase = true;
+      }
+    }
+    expect(shipped).toBeGreaterThan(0);
+    expect(shortCarton).toBe(true);
+    expect(shortCase).toBe(true);
+  } finally {
+    await rig.close();
+  }
 });

@@ -65,7 +65,7 @@ In the Console, open [**Assets**](/docs/console/assets) and select `chiller-001`
 
 ## Connections and settings
 
-Bind `load_demand_kw` to the cooling duty of the consumers on the loop, for example a mixer's jacket cooling and a curing room's delivered cooling; the chiller sums the bindings and carries that load as a share of its capacity. Unbound, it carries the base load of the loop. On a metered loop, send `flow_demand_lpm` to the pump and return its measured flow to `flow_m3h`. The compressor needs proven flow. Bind the standby’s `duty_compressor_stage` to the duty unit’s `cooling_permit` on this loop, or to `compressor_stage` on a standalone loop. The standalone chiller assumes air cooling with 35 °C entering the condenser. For water cooling, feed the supply temperature from a [cooling tower](/docs/models/cooling-tower) to the condenser. Cooler water lowers discharge pressure and compressor power.
+Bind `load_demand_kw` to the cooling duty of the consumers on the loop, for example a mixer's jacket cooling and a curing room’s `cooling_demand_kw`. The chiller sums the bindings and carries that load as a share of its capacity. Unbound, it carries the base load of the loop. On a metered loop, send `flow_demand_lpm` to the pump and return its measured flow to `flow_m3h`. The compressor needs proven flow. Bind the standby’s `duty_compressor_stage` to the duty unit’s `cooling_permit` on this loop, or to `compressor_stage` on a standalone loop. The standalone chiller assumes air cooling with 35 °C entering the condenser. For water cooling, feed the supply temperature from a [cooling tower](/docs/models/cooling-tower) to the condenser. Cooler water lowers discharge pressure and compressor power.
 
 ## Related pages
 

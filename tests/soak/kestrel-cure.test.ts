@@ -30,7 +30,13 @@ describe("Kestrel cure control", () => {
     rig.tick((30 * DAY) / step);
     const lots = rig.engine.runtime.lines.flowLots("patch");
     expect(lots.length).toBeGreaterThan(200);
-    expect(lots.filter((l) => l.flagged).length / lots.length).toBeLessThan(0.02);
+    const exposed = lots.filter((lot) =>
+      ["cure-b", "cure-a"].some((id) => lot.stages.get(id)?.firstIn !== undefined),
+    );
+    const flagged = lots.filter((lot) => lot.flagged).length;
+    expect(exposed.length).toBeGreaterThan(150);
+    expect(flagged / exposed.length).toBeLessThan(0.02);
+    console.log(`Kestrel cure control flagged ${flagged} of ${exposed.length} exposed lots`);
     expect(rig.engine.getMetrics().core.quarantinedAssetCount).toBe(0);
     console.log(
       `kestrel-cure: 30 days at ${step} s in ${((performance.now() - started) / 1000).toFixed(1)} s`,

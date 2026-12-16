@@ -52,10 +52,12 @@ interface Run {
 }
 
 let run: Run;
+let activeRig: KestrelRig | undefined;
 
 beforeAll(async () => {
   const started = performance.now();
   const rig = await bootKestrel({ multiplier: STEP });
+  activeRig = rig;
   rig.engine.runtime.setParameter(rig.id("air-system-01"), "lead_rotation_h", ROTATION_H);
   const windows = { day: blank(), night: blank() };
   const leads = new Map<number, number>();
@@ -190,7 +192,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await run?.rig.close();
+  await activeRig?.close();
 });
 
 describe("Kestrel utilities over 24 simulated hours", () => {
