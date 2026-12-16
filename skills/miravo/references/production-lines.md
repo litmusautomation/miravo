@@ -140,7 +140,7 @@ Members added to every flow station: `lot_id`, `lot_seq` (UInt32), `product_code
 
 ## Trace individual pieces
 
-A batch or rate flow stage can set `speed: { member: speed_setpoint, nominal: 50.25 }`: its rate (or cycle time) scales by the station's setpoint over `nominal`, so `SetSpeed`/`SetRate` change real output, mid-lot included; near zero the station stops with `stop_reason: zero_speed`. Use a setpoint, never a measured speed gated by `run_command` (it deadlocks at zero).
+Commands above 100 times nominal speed stop the station with `overspeed`. A batch or rate flow stage can set `speed: { member: speed_setpoint, nominal: 50.25 }`: its rate (or cycle time) scales by the station's setpoint over `nominal`, so `SetSpeed`/`SetRate` change real output, mid-lot included; near zero the station stops with `stop_reason: zero_speed`. Use a setpoint, never a measured speed gated by `run_command` (it deadlocks at zero).
 
 For any plant flow, bind `power_available: { asset: genset-001, member: grid_closed }` only to a single explicit asset with a Boolean or numeric member. Bad quality, missing readings, false or a value at or below 0.5 prevents production. `off_shift` and `down_planned` take priority over `down_unplanned` with reason `power_loss`. Batch `minor_stops` use positive `rate_per_hour` of processing and positive `mean_s` of downtime.
 

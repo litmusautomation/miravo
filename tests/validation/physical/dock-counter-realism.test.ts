@@ -251,6 +251,9 @@ describe("Dock counter: staging bound to the plant's queue", () => {
     const s = await createStack(true, 1, {}, true);
     run(s, 5);
     expect(val(s, "staging_cases")).toBe(500);
+    s.runtime.setMemberValue("packer-001", "queue", 120000);
+    run(s, 5);
+    expect(val(s, "staging_cases")).toBe(120000);
     s.runtime.setMemberValue("packer-001", "queue", 263);
     run(s, 120);
     expect(val(s, "staging_cases")).toBe(263);

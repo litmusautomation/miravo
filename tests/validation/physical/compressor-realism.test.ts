@@ -207,6 +207,24 @@ describe("Compressor: Loaded State", () => {
     expect(med).toBeLessThan(120);
   });
 
+  test("a 45 kW compressor draws about 81 A at full load on 400 V", async () => {
+    const { graph, scheduler } = await createCompressorStack(SEED, 1, { motor_power_kw: 45 });
+    runTicks(scheduler, 50);
+    const samples = collectWhen(
+      scheduler,
+      graph,
+      getAssetId(graph),
+      "motor_current",
+      "compressor_load_tag",
+      0.5,
+      500,
+      100,
+    );
+    expect(samples.length).toBeGreaterThan(50);
+    expect(median(samples)).toBeGreaterThan(79);
+    expect(median(samples)).toBeLessThan(84);
+  });
+
   test("loaded, the motor draws its nameplate full-load current", async () => {
     const { graph, scheduler } = await createCompressorStack();
     const id = getAssetId(graph);

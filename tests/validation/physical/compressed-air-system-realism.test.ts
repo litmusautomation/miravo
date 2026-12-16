@@ -152,7 +152,11 @@ describe("Compressed air system: lead rotation", () => {
         hour.max = Math.max(hour.max, val(s, "header_pressure"));
       }
       hours.push(hour);
-      run(s, 300);
+      for (let t = 0; t < 300; t++) {
+        s.scheduler.tick();
+        hour.min = Math.min(hour.min, val(s, "header_pressure"));
+        hour.max = Math.max(hour.max, val(s, "header_pressure"));
+      }
     }
     expect(hours.map((h) => h.lead)).toEqual([1, 2, 1]);
     for (const h of hours) {

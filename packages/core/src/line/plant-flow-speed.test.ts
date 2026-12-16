@@ -3,7 +3,7 @@ import { batchStage, flow, flowRig, sourceStage } from "./plant-flow-fixture.ts"
 
 const speed = { member: "wear", nominal: 100 };
 
-function rateRig() {
+function rateRig(nominal = speed.nominal) {
   const rig = flowRig([
     flow([
       sourceStage(100),
@@ -15,7 +15,7 @@ function rateRig() {
         buffer: { capacity: 100_000, seed: { lots: 1, units_per_lot: 10_000 } },
         rate_per_min: 60,
         unit: "patch",
-        speed,
+        speed: { ...speed, nominal },
       },
     ]),
   ]);
@@ -40,6 +40,32 @@ test("a rate station makes product at its speed reading over the nominal, throug
   expect(atHalf).toBeLessThanOrEqual(301);
   expect(rig.value("cut1", "lot_id")).toBe(lot);
   expect(rig.value("cut1", "lot_count")).toBe(good(rig, "cut1"));
+});
+
+test("an excessive speed ratio stops production without blocking the tick", () => {
+  for (const nominal of [1e-308, 0.01]) {
+    const rig = rateRig(nominal);
+    rig.engine.runtime.setMemberValue("cut1", "wear", 100);
+    rig.runTo(30, 10);
+    expect(good(rig, "cut1")).toBe(0);
+    expect(rig.value("cut1", "stop_reason")).toBe("overspeed");
+  }
+});
+
+test("a speed change partway through a batch keeps work already completed", () => {
+  const rig = flowRig([
+    flow([
+      sourceStage(1, 10),
+      batchStage("pack", ["pack1"], ["src"], { buffer: { capacity: 1000 }, speed }),
+    ]),
+  ]);
+  rig.engine.runtime.setMemberValue("pack1", "wear", 100);
+  rig.runTo(51, 1);
+  rig.engine.runtime.setMemberValue("pack1", "wear", 50);
+  rig.runTo(150, 1);
+  expect(good(rig, "pack1")).toBe(0);
+  rig.runTo(151, 1);
+  expect(good(rig, "pack1")).toBe(10);
 });
 
 test("a batch station's cycle shortens when its speed rises above the nominal", () => {

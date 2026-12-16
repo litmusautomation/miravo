@@ -1,12 +1,13 @@
 import type { AssetNode } from "../asset-graph.ts";
 import type { CompiledModel } from "../model-compiler.ts";
+import type { Effects } from "./plant-flow-types.ts";
 
 /** Fault and lifecycle effects on production: cycle derate, scrap probability, forced stop. */
 export function productionEffects(
   model: CompiledModel | undefined,
   node: AssetNode,
   baseScrap: number,
-): { derate: number; scrap: number; stop: string } {
+): Effects {
   let derate = 1;
   let scrap =
     baseScrap +
@@ -25,13 +26,11 @@ export function productionEffects(
 }
 
 /** Scale a station's pace by its speed reading over the nominal; an unreadable speed leaves it. */
-export function withSpeed(
-  effects: { derate: number; scrap: number; stop: string },
-  reading: number | undefined,
-  nominal: number,
-): { derate: number; scrap: number; stop: string } {
+export function withSpeed(effects: Effects, reading: number | undefined, nominal: number): Effects {
   if (reading === undefined) return effects;
   const factor = reading / nominal;
+  if (!Number.isFinite(factor) || factor > 100)
+    return { ...effects, stop: effects.stop || "overspeed" };
   if (factor < 0.01) return { ...effects, stop: effects.stop || "zero_speed" };
   return { ...effects, derate: effects.derate * factor };
 }

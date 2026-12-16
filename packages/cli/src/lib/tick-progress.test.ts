@@ -52,6 +52,7 @@ test("/readyz is ready as soon as resume returns, however long the engine was pa
   });
 
   expect((await engine.execute({ type: "resume" })).success).toBe(true);
+  engine.scheduler.pause();
   expect((await ready()).status).toBe(200);
 });
 
