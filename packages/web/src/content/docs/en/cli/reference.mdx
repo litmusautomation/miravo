@@ -226,6 +226,47 @@ Exit codes: `0` success or dry-run validation, `1` invalid input, flag, or envir
 
 `-t` accepts a template id, a `.miravo.yaml` file, or a bundle folder such as `-t ./ci-factory`. A folder must hold exactly one root `.miravo.yaml`. Otherwise the error names the files it found. A bare name that matches no built-in or personal template id falls back to `./<name>` when that is a bundle folder (explicit ids win; `validate`, `lint`, `load`, `le export template` and `le apply` resolve the same way). `--opcua-port`, `--opcua-host`, `--modbus-port` and `--modbus-host` are ignored with a warning unless that protocol is enabled by `--opcua`/`--modbus` or a `protocols.opcua`/`protocols.modbus` block. When it is, the flag wins over a port saved in the state file. If a detached start fails, the output has one line with the child's first error, one `Fix:` line (for a port conflict it names the flag, such as `-p/--mqtt-port`), a short deduplicated log tail, and the log path.
 
+## miravo upgrade
+
+Upgrade Miravo to the latest published version. A standalone install re-runs the official installer, which replaces the binary in place and keeps your existing home. An npm install is told to upgrade through npm instead.
+
+```bash
+miravo upgrade
+```
+
+Check first, and change nothing:
+
+```bash
+miravo upgrade --check
+```
+
+Agents should read the machine-readable form and act on `upgradeAvailable`:
+
+```bash
+miravo upgrade --check --json
+```
+
+```json
+{
+  "currentVersion": "0.18.2",
+  "installKind": "standalone",
+  "latestVersion": "0.19.0",
+  "upgradeAvailable": true
+}
+```
+
+Never upgrade while a factory is running: the executable is replaced in place. Stop the factory first.
+
+| Option              | Purpose                                            |
+| ------------------- | -------------------------------------------------- |
+| `--check`           | Report what an upgrade would do, and change nothing |
+| `--json`            | Machine-readable output; use with `--check`         |
+| `--to <version>`    | Install this version instead of the latest          |
+
+Side effects: without `--check`, replaces the installed binary. Open a new shell session afterwards.
+
+Exit codes: `0` success, `1` the registry was unreachable, the install came from npm, or the installer failed.
+
 ## miravo status
 
 Check factory health, loaded templates and live equipment values.

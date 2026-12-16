@@ -48,5 +48,5 @@ For an upgrade request, respect version pins and the existing installation metho
 
 1. Check the intended local home with the admin URL override unset for that process. Exit 2 with `NOT_FOUND` means no runtime was found. Otherwise identify the running factory or resolve the error. Never upgrade a serving binary during a status check.
 2. Before an authorized stop, capture the template list, speed and listener settings without secrets. Check whether active faults, a connected test or saved state would be disrupted. Follow [Change and preserve](../SKILL.md#change-and-preserve).
-3. Upgrade via the original installer or `npm install -g @litmusio/miravo` for an npm installation. Verify `miravo --version` and run `miravo skill install` from that binary.
+3. Run `miravo upgrade`. It re-runs the original installer for a standalone install and names the npm command for an npm one. Use `miravo upgrade --check --json` to decide first, and `miravo upgrade --to <version>` for a pin. Verify `miravo --version` and run `miravo skill install` from that binary.
 4. Restart only what you stopped, with the same endpoints. Verify loaded templates, core health, changed mappings and requested clients. Report the versions, resets and any recovery still needed.
