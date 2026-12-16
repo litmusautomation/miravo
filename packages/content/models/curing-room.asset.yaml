@@ -390,6 +390,20 @@ members:
         strength: 0.002
         scale: 30
 
+  # What the coil asks of the chiller: the open valve at the design 7 degC supply. Unlike the cooling
+  # delivered, it stays up while the chilled water is warm, so a chiller staged on it restarts.
+  cooling_demand_kw:
+    kind: variable
+    data_type: Double
+    access: read
+    unit: kW
+    eu_range: [0, 500]
+    generator:
+      type: expression
+      expression: "cooling_valve_pct / 100 * $param.cooling_capacity_kw * clamp(($prev.air_temperature - 7 - 3) / 8, 0, 1)"
+      min: 0
+      max: 500
+
   # --- Heat sources and losses into the air node ---
   # Doors open at 1.5 per hour, about 2 minutes each: 0.1 kW of exchange per K of hall-to-room difference.
   door_event_tag:

@@ -529,7 +529,7 @@ const MODELS: readonly ModelExpectation[] = [
   {
     file: "curing-room.asset.yaml",
     name: "curing-room",
-    memberCount: 44,
+    memberCount: 45,
     methodCount: 4,
     faultCount: 4,
     lifecycleStageCount: 5,
