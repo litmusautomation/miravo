@@ -377,8 +377,10 @@ members:
           max: 13000
     observation_effects:
       - type: white_noise
+        scale: 60
         strength: 0.003
       - type: drift
+        scale: 60
         tau: 600
         sigma: 0.001
 
