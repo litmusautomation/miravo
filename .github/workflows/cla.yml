@@ -33,7 +33,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           path-to-document: https://github.com/litmusautomation/miravo/blob/main/CLA.md
-          path-to-signatures: signatures/cla.json
+          path-to-signatures: signatures/version1/cla.json
           branch: cla-signatures
           allowlist: amine-amaach,vatsal12,vish74,pydesai,jlundy2,abhaykavaswala,Mgad-Litmus,sainath-duddala,pradipsakhavala,SumitSali2613,ethancafferty-del,pgiraultmatz-litmus,dependabot[bot]
           lock-pullrequest-aftermerge: true

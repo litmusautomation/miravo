@@ -1,9 +1,6 @@
 # Miravo Contributor License Agreement
 
-> **Draft.** This text has not been reviewed by counsel. It is modelled on the
-> Apache Software Foundation Individual Contributor License Agreement v2.2 and
-> must be approved by Litmus Automation's legal counsel before any contributor
-> is asked to sign it.
+Version 1.0, effective 16 December 2026.
 
 Thank you for your interest in Miravo, a project of Litmus Automation Inc.
 ("Litmus"). This agreement sets out the terms under which you contribute to the
