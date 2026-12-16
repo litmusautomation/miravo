@@ -1,6 +1,0 @@
-services:
-  redpanda:
-    environment:
-      STREAM_HOST: ${DETROIT_HOST:?Set DETROIT_HOST to the appliance-facing lab interface IP}
-    ports:
-      - "${DETROIT_HOST:?Set DETROIT_HOST}:19092:19092"

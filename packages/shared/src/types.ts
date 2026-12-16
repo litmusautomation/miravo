@@ -185,10 +185,7 @@ export type MemberScalar = number | string | boolean;
 
 /** Why a runtime member write was rejected. Protocol adapters map this to their native error code. */
 export type MemberWriteFailureReason =
-  | "not-found"
-  | "not-writable"
-  | "type-mismatch"
-  | "out-of-range";
+  "not-found" | "not-writable" | "type-mismatch" | "out-of-range";
 
 /** Outcome of a runtime member write; failures carry an actionable message and fix. */
 export type MemberWriteResult =

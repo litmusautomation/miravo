@@ -27,12 +27,7 @@ interface ReplaceRuntimeOptions {
 }
 
 export type RuntimeConnectionState =
-  | "booting"
-  | "live"
-  | "reconnecting"
-  | "resyncing"
-  | "unauthenticated"
-  | "fatal";
+  "booting" | "live" | "reconnecting" | "resyncing" | "unauthenticated" | "fatal";
 
 interface EngineState {
   connectionState: RuntimeConnectionState;

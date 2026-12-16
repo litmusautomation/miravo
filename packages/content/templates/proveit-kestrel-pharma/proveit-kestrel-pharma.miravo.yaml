@@ -290,7 +290,8 @@ areas:
             display: { name: Air compressor 1 }
             starting_hours: 5600
             variation: 0.02
-            parameters: { rated_cfm: 50, load_pressure: 7.5, unload_pressure: 8.5, lag_offset_bar: 0.3 }
+            parameters:
+              { rated_cfm: 50, load_pressure: 7.5, unload_pressure: 8.5, lag_offset_bar: 0.3 }
             inputs:
               header_pressure_in: { asset: air-system-01, member: header_pressure }
               lead_unit: { asset: air-system-01, member: lead_unit }
@@ -300,7 +301,14 @@ areas:
             display: { name: Air compressor 2 }
             starting_hours: 4800
             variation: 0.02
-            parameters: { rated_cfm: 50, unit_number: 2, load_pressure: 7.5, unload_pressure: 8.5, lag_offset_bar: 0.3 }
+            parameters:
+              {
+                rated_cfm: 50,
+                unit_number: 2,
+                load_pressure: 7.5,
+                unload_pressure: 8.5,
+                lag_offset_bar: 0.3,
+              }
             inputs:
               header_pressure_in: { asset: air-system-01, member: header_pressure }
               lead_unit: { asset: air-system-01, member: lead_unit }

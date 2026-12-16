@@ -33,14 +33,14 @@
     "jscpd": "jscpd packages/shared/src/ packages/core/src/ packages/cli/src/ packages/protocols/mqtt/src/"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.8",
-    "@commitlint/cli": "^21.2.4",
+    "@biomejs/biome": "^2.6.11",
+    "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^20.5.3",
-    "@types/bun": "^1.4.4",
+    "@types/bun": "^1.4.5",
     "agent-browser": "0.45.1",
     "jscpd": "^4.3.0",
     "knip": "^5.85.0",
-    "lefthook": "^2.2.2",
+    "lefthook": "^2.3.2",
     "typescript": "^5",
     "zod": "^4.6.7"
   },
