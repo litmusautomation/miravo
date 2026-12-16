@@ -71,8 +71,6 @@ describe("maybeNotifyAboutUpdate", () => {
     let fetchCalls = 0;
     await maybeNotifyAboutUpdate(buildContext(["status"]), {
       now: () => Date.parse("2026-04-27T12:00:00.000Z"),
-      isStdoutTTY: () => true,
-      isStderrTTY: () => true,
       writeNotice: (message) => notices.push(message),
       currentVersion: "0.6.5",
       fetchImpl: asFetch(async () => {
@@ -87,14 +85,47 @@ describe("maybeNotifyAboutUpdate", () => {
     ]);
   });
 
+  test("notifies when neither stream is a terminal, so agent runs see a stale version", async () => {
+    await Bun.write(
+      join(testHome, "state", "update-check.json"),
+      `${JSON.stringify(
+        { version: 1, lastCheckedAt: "2026-04-27T00:00:00.000Z", latestVersion: "0.19.0" },
+        null,
+        2,
+      )}\n`,
+    );
+
+    const stdoutTTY = process.stdout.isTTY;
+    const stderrTTY = process.stderr.isTTY;
+    Object.defineProperty(process.stdout, "isTTY", { value: false, configurable: true });
+    Object.defineProperty(process.stderr, "isTTY", { value: false, configurable: true });
+
+    const notices: string[] = [];
+    try {
+      await maybeNotifyAboutUpdate(buildContext(["status"]), {
+        now: () => Date.parse("2026-04-27T12:00:00.000Z"),
+        writeNotice: (message) => notices.push(message),
+        currentVersion: "0.18.2",
+        fetchImpl: asFetch(async () => {
+          throw new Error("unexpected fetch");
+        }),
+      });
+    } finally {
+      Object.defineProperty(process.stdout, "isTTY", { value: stdoutTTY, configurable: true });
+      Object.defineProperty(process.stderr, "isTTY", { value: stderrTTY, configurable: true });
+    }
+
+    expect(notices).toEqual([
+      "New Miravo version available: 0.18.2 -> 0.19.0. Update: https://miravo.litmus.io/docs#install-miravo-yourself",
+    ]);
+  });
+
   test("stale cache triggers background refresh without blocking command start", async () => {
     const notices: string[] = [];
     let backgroundRefreshCalls = 0;
     let fetchCalls = 0;
     await maybeNotifyAboutUpdate(buildContext(["status"]), {
       now: () => Date.parse("2026-04-28T12:00:00.000Z"),
-      isStdoutTTY: () => true,
-      isStderrTTY: () => true,
       writeNotice: (message) => notices.push(message),
       currentVersion: "0.6.5",
       runBackgroundRefresh: () => {
@@ -130,8 +161,6 @@ describe("maybeNotifyAboutUpdate", () => {
     let fetchCalls = 0;
     await maybeNotifyAboutUpdate(buildContext(["status"]), {
       now: () => Date.parse("2026-04-28T12:00:00.000Z"),
-      isStdoutTTY: () => true,
-      isStderrTTY: () => true,
       writeNotice: (message) => notices.push(message),
       currentVersion: "0.6.5",
       runBackgroundRefresh: () => {
@@ -236,8 +265,6 @@ describe("maybeNotifyAboutUpdate", () => {
     let backgroundRefreshCalls = 0;
     await maybeNotifyAboutUpdate(buildContext(["status"]), {
       now: () => Date.parse("2026-04-28T12:00:00.000Z"),
-      isStdoutTTY: () => true,
-      isStderrTTY: () => true,
       writeNotice: (message) => notices.push(message),
       runBackgroundRefresh: () => {
         backgroundRefreshCalls += 1;
@@ -266,8 +293,6 @@ describe("maybeNotifyAboutUpdate", () => {
     const notices: string[] = [];
     await maybeNotifyAboutUpdate(buildContext(["status"]), {
       now: () => Date.parse("2026-04-27T12:00:00.000Z"),
-      isStdoutTTY: () => true,
-      isStderrTTY: () => true,
       writeNotice: (message) => notices.push(message),
       currentVersion: "0.6.5",
     });
@@ -292,8 +317,6 @@ describe("maybeNotifyAboutUpdate", () => {
     const notices: string[] = [];
     await maybeNotifyAboutUpdate(buildContext(["status"]), {
       now: () => Date.parse("2026-04-28T12:00:00.000Z"),
-      isStdoutTTY: () => true,
-      isStderrTTY: () => true,
       writeNotice: (message) => notices.push(message),
       currentVersion: "0.6.5-rc.2",
     });
@@ -406,16 +429,6 @@ describe("maybeNotifyAboutUpdate", () => {
           unlockLogger();
           configureLogger({ logFormat: "json" });
           setTTY(true, true);
-        },
-      },
-      {
-        args: ["status"],
-        setup: () => {
-          delete Bun.env["CI"];
-          delete Bun.env["MIRAVO_NO_UPDATE_CHECK"];
-          unlockLogger();
-          configureLogger({ plain: true });
-          setTTY(false, true);
         },
       },
     ];

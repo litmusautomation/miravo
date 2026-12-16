@@ -22,8 +22,6 @@ interface UpdateCheckCache {
 interface UpdateCheckDeps {
   readonly fetchImpl?: typeof fetch;
   readonly now?: () => number;
-  readonly isStdoutTTY?: () => boolean;
-  readonly isStderrTTY?: () => boolean;
   readonly writeNotice?: (message: string) => void;
   readonly runBackgroundRefresh?: () => void;
   readonly currentVersion?: string;
@@ -38,8 +36,6 @@ interface UpdateCheckContext {
 interface ShouldSkipOptions extends UpdateCheckContext {
   readonly quiet: boolean;
   readonly jsonLogFormat: boolean;
-  readonly stdoutTTY: boolean;
-  readonly stderrTTY: boolean;
 }
 
 interface VersionParts {
@@ -190,7 +186,9 @@ async function fetchLatestVersion(fetchImpl: typeof fetch): Promise<string | nul
 }
 
 function shouldSkipUpdateCheck(options: ShouldSkipOptions): boolean {
-  if (!options.stdoutTTY || !options.stderrTTY) return true;
+  // No TTY gate: the notice goes to stderr, so a piped stdout stays clean while
+  // an agent still learns it is running a stale version. Machine-readable output
+  // and --quiet are what suppress it.
   if (Bun.env["CI"] && Bun.env["CI"].trim().length > 0) return true;
   if (Bun.env[UPDATE_CHECK_OPT_OUT_ENV] === "1") return true;
   if (options.quiet || options.jsonLogFormat || options.commandJsonOutput) return true;
@@ -270,16 +268,11 @@ export async function maybeNotifyAboutUpdate(
   updateCheckStarted = true;
 
   const now = deps.now ?? Date.now;
-  const stdoutTTY = deps.isStdoutTTY ? deps.isStdoutTTY() : process.stdout.isTTY === true;
-  const stderrTTY = deps.isStderrTTY ? deps.isStderrTTY() : process.stderr.isTTY === true;
-
   if (
     shouldSkipUpdateCheck({
       ...context,
       quiet: isQuiet(),
       jsonLogFormat: isJsonLogFormat(),
-      stdoutTTY,
-      stderrTTY,
     })
   ) {
     return;
@@ -299,4 +292,20 @@ export async function maybeNotifyAboutUpdate(
 
   const backgroundRefresh = deps.runBackgroundRefresh ?? runBackgroundRefresh;
   backgroundRefresh();
+}
+
+/** The latest published version, or null when the registry cannot be reached. */
+export async function fetchLatestPublishedVersion(
+  fetchImpl: typeof fetch = globalThis.fetch,
+): Promise<string | null> {
+  try {
+    return await fetchLatestVersion(fetchImpl);
+  } catch {
+    return null;
+  }
+}
+
+/** True when `candidate` is a later release than `current`. */
+export function isNewerThanInstalled(candidate: string, current: string): boolean {
+  return isNewerVersion(candidate, current);
 }
