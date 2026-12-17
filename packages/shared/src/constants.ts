@@ -1,6 +1,6 @@
 import { MiravoError } from "./errors.ts";
 
-export const MIRAVO_VERSION = "0.19.0";
+export const MIRAVO_VERSION = "0.20.0";
 
 export const MIRAVO_URL = "https://miravo.litmus.io";
 /** Credit line stamped on every file Miravo generates and shown in the console. */
