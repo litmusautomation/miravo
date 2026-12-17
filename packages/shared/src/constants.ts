@@ -1,6 +1,6 @@
 import { MiravoError } from "./errors.ts";
 
-export const MIRAVO_VERSION = "0.18.3";
+export const MIRAVO_VERSION = "0.19.0";
 
 export const DEFAULT_TICK_INTERVAL_MS = 1000;
 /** Smallest scheduler tick interval the engine accepts. */
