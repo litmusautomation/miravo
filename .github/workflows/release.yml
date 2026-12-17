@@ -387,6 +387,7 @@ jobs:
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: "1"
+          trivyignores: .trivyignore.yaml
       - name: Rehearse the push
         run: bash scripts/oci-image.sh push "$RUNNER_TEMP/image.tar" localhost:5000/miravo-le-setup:rehearsal "$(cat "$RUNNER_TEMP/image.digest")"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

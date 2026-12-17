@@ -1,0 +1,10 @@
+vulnerabilities:
+  - id: CVE-2026-38754
+    expired_at: 2027-01-16
+    statement: >-
+      busybox heap overflow in ifsbreakup(). Alpine v3.24/main has built the fix
+      (1.37.0-r33) for x86_64 but not for aarch64, which is still on r32, so
+      `apk upgrade` in the le-setup image cannot reach it on arm64. The image
+      runs a Bun entrypoint as a non-root user against the operator's own Litmus
+      Edge, and the flaw is denial of service only. Remove this entry once
+      aarch64 ships r33 or later; it expires on its own.
