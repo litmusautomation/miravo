@@ -2,6 +2,10 @@ import { MiravoError } from "./errors.ts";
 
 export const MIRAVO_VERSION = "0.19.0";
 
+export const MIRAVO_URL = "https://miravo.litmus.io";
+/** Credit line stamped on every file Miravo generates and shown in the console. */
+export const MIRAVO_ATTRIBUTION = `Powered by Miravo — ${MIRAVO_URL}`;
+
 export const DEFAULT_TICK_INTERVAL_MS = 1000;
 /** Smallest scheduler tick interval the engine accepts. */
 export const MIN_TICK_INTERVAL_MS = 10;

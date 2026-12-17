@@ -6,6 +6,7 @@ import {
   type AssetModel,
   AssetModelSchema,
   IDENTIFIER_REGEX,
+  MIRAVO_ATTRIBUTION,
   MiravoError,
   type ResolvedTemplateBundle,
   TemplateBundleSource,
@@ -83,7 +84,10 @@ async function addAction(model: string, options: AddOptions): Promise<void> {
       if (options.from) {
         await copySourceModel(options.from, targetPath, modelName);
       } else {
-        await Bun.write(targetPath, stringify(scaffold ?? makeBlankModel(modelName)));
+        await Bun.write(
+          targetPath,
+          withAttribution(stringify(scaffold ?? makeBlankModel(modelName))),
+        );
       }
       targetCreated = true;
       registration = await registerAssetAssignmentInEntry(target.entryPath, modelName);
@@ -123,6 +127,10 @@ async function addAction(model: string, options: AddOptions): Promise<void> {
   }
 }
 
+function withAttribution(yaml: string): string {
+  return yaml.includes(MIRAVO_ATTRIBUTION) ? yaml : `# ${MIRAVO_ATTRIBUTION}\n${yaml}`;
+}
+
 async function resolveTargetTemplateBundle(
   id: string | undefined,
 ): Promise<ResolvedTemplateBundle> {
@@ -141,13 +149,13 @@ async function copySourceModel(
   const sourceName = model.model.name;
 
   if (sourceName === targetModelName) {
-    await Bun.write(targetPath, raw);
+    await Bun.write(targetPath, withAttribution(raw));
     return;
   }
 
   const parsed = AssetModelSchema.parse(parse(raw));
   const renamed: AssetModel = { ...parsed, model: { ...parsed.model, name: targetModelName } };
-  await Bun.write(targetPath, stringify(renamed));
+  await Bun.write(targetPath, withAttribution(stringify(renamed)));
 }
 
 async function resolveAddSource(src: string): Promise<string> {

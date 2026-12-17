@@ -5,6 +5,7 @@ import type { ResolvedTemplateBundle } from "@miravo/shared";
 import {
   ASSET_MODEL_FILE_EXTENSION,
   IDENTIFIER_REGEX,
+  MIRAVO_ATTRIBUTION,
   MiravoError,
   type MiravoTemplate,
   TEMPLATE_FILE_EXTENSION,
@@ -129,7 +130,7 @@ async function copyTemplateEntry(
   const title = toTitle(targetEnvId);
   doc.set("name", title);
   doc.set("namespace", { prefix: targetEnvId });
-  doc.commentBefore = ` ${title} — forked from ${source.id}`;
+  doc.commentBefore = ` ${title} — forked from ${source.id}\n ${MIRAVO_ATTRIBUTION}`;
 
   await Bun.write(join(targetRoot, `${targetEnvId}${TEMPLATE_FILE_EXTENSION}`), doc.toString());
   await copySiblingAssetModelFiles(source, targetRoot);
@@ -170,6 +171,7 @@ async function writeBlankTemplateBundle(targetRoot: string, bundleId: string): P
   };
 
   const header = `# ${title} — Miravo template bundle
+# ${MIRAVO_ATTRIBUTION}
 #
 # Compose this template bundle by editing 'description' and 'assets' below.
 # Models referenced here resolve to:

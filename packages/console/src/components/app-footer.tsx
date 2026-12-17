@@ -1,4 +1,4 @@
-import type { EngineRunState } from "@miravo/shared";
+import { type EngineRunState, MIRAVO_URL } from "@miravo/shared";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
@@ -148,6 +148,14 @@ function AppFooter() {
   return (
     <footer className="flex w-full min-w-0 shrink-0 flex-nowrap items-center gap-2 bg-chrome px-3 py-2 text-[10px] text-muted-foreground md:px-4">
       <SidebarTrigger className="shrink-0 md:hidden" />
+      <a
+        href={MIRAVO_URL}
+        target="_blank"
+        rel="noreferrer"
+        className="shrink-0 whitespace-nowrap text-muted-foreground no-underline outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        Powered by Miravo
+      </a>
       <div className="flex min-h-0 min-w-0 flex-1 flex-nowrap items-center justify-end gap-x-2 overflow-x-auto no-scrollbar *:shrink-0 sm:gap-x-3">
         <div className="max-sm:hidden sm:contents">
           <Metric

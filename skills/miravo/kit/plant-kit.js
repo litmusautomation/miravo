@@ -1170,6 +1170,13 @@
           ? h("span", {}, h("i", { "data-kind": "declared" }), "declared, not simulated")
           : null,
         h("span", {}, h("i", { class: "mp-legend-flow" }), "moving flow"),
+        h("a", {
+          class: "mp-credit",
+          href: "https://miravo.litmus.io",
+          target: "_blank",
+          rel: "noreferrer",
+          text: "Powered by Miravo",
+        }),
       ];
       legend.replaceChildren(...items.filter(Boolean));
     }
