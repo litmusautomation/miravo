@@ -13,7 +13,18 @@ Detroit uses fictional equipment manufacturers and a stable serial number for ea
 
 ## Local setup
 
-Use Docker with Linux containers, Docker API 1.45+ and Compose with `include` and `volume.subpath` support. Download [Litmus Edge](https://portal.litmus.io/downloads) for your CPU. Load the archive with `docker load -i path/to/archive.tar`. The demo looks for `litmusedge-std-docker:4.4.2` locally. If Docker prints another name, set `LE_IMAGE` to that name before starting. Supply `LITMUS_EDGE_LICENSE_KEY` privately for online activation if authorized. Check the license in Edge after startup.
+Use Docker with Linux containers, Docker API 1.45+ and Compose with `include` and `volume.subpath` support. The demo looks for `litmusedge-std-docker:4.4.2` locally and never downloads it, so put Litmus Edge on the machine first.
+
+Pull it from the Litmus registry, which serves these images without a login. Version tags carry the CPU architecture, so pick the one matching yours:
+
+```bash
+docker pull litmusedge.azurecr.io/litmusedge-std-docker:4.4.2-arm64
+docker tag litmusedge.azurecr.io/litmusedge-std-docker:4.4.2-arm64 litmusedge-std-docker:4.4.2
+```
+
+Use `4.4.2-amd64` on an Intel or AMD machine. The `latest` tag covers both architectures, but it moves with each Edge release, so the demo pins a version instead.
+
+You can also download an archive from [Litmus Edge](https://portal.litmus.io/downloads) and load it with `docker load -i path/to/archive.tar`. If Docker prints another name, set `LE_IMAGE` to that name before starting. Supply `LITMUS_EDGE_LICENSE_KEY` privately for online activation if authorized. Check the license in Edge after startup.
 
 The [local demo](README.md) uses the `miravo-detroit` project and binds ports to your computer. The `accept-eula` profile accepts the Edge terms. Use the shared password only for this demo. Existing projects started with `demo.sh` keep their own settings. Use the original launcher and `.env` to resume those projects.
 
