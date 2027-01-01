@@ -14,7 +14,7 @@
   "dependencies": {
     "@miravo/mqtt": "workspace:*",
     "@miravo/shared": "workspace:*",
-    "mqtt": "^5.17.0",
+    "mqtt": "^5.18.1",
     "protobufjs": "^8.8.1",
     "@miravo/core": "workspace:*"
   },
